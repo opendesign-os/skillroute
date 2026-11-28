@@ -17,18 +17,18 @@
   </defs>
 
   <rect width="1600" height="1000" fill="#ffffff"/>
-  <text x="40" y="56" font-size="28" font-weight="700" fill="#0f172a">Skill 真实存储 · 分层与读写路径</text>
-  <text x="40" y="86" font-size="14" fill="#64748b">内容不可变、按 sha256 寻址；元数据可变、事件只追加；索引是派生数据、可重建</text>
+  <text x="40" y="56" font-size="28" font-weight="700" fill="#0f172a">技能存储 · 分层与读写路径</text>
+  <text x="40" y="86" font-size="14" fill="#64748b">内容不可变、按 sha256 寻址；元数据可变、事件只追加；派生数据可重建</text>
 
   <text x="170" y="124" text-anchor="middle" class="head">来源</text>
-  <text x="520" y="124" text-anchor="middle" class="head">入库流水线 · 对应总体架构的入库层</text>
-  <text x="970" y="124" text-anchor="middle" class="head">存储三层 · 对应总体架构的数据层</text>
+  <text x="520" y="124" text-anchor="middle" class="head">入库服务 · 对应总体架构的入库层</text>
+  <text x="970" y="124" text-anchor="middle" class="head">技能数据三块 · 对应总体架构的数据层</text>
   <text x="1400" y="124" text-anchor="middle" class="head">读取方</text>
 
   <!-- 来源 -->
   <rect x="40" y="140" width="260" height="86" rx="8" class="box"/>
   <text x="170" y="166" text-anchor="middle" class="t">git 仓库</text>
-  <text x="170" y="188" text-anchor="middle" class="s">webhook → 拉取指定 commit</text>
+  <text x="170" y="188" text-anchor="middle" class="s">webhook → 按来源绑定拉取 commit</text>
   <text x="170" y="208" text-anchor="middle" class="s">记录 repo · commit · 路径</text>
   <rect x="40" y="246" width="260" height="86" rx="8" class="box"/>
   <text x="170" y="272" text-anchor="middle" class="t">上传 zip</text>
@@ -53,16 +53,16 @@
   <text x="520" y="338" text-anchor="middle" class="s">只上传缺失的 blob · 上传时校验</text>
   <rect x="340" y="368" width="360" height="58" rx="8" class="box"/>
   <text x="520" y="392" text-anchor="middle" class="t">④ 写元数据（单个事务）</text>
-  <text x="520" y="414" text-anchor="middle" class="s">versions(review) + files + 事件</text>
+  <text x="520" y="414" text-anchor="middle" class="s">versions(draft) + files + 事件</text>
   <rect x="340" y="444" width="360" height="58" rx="8" class="box"/>
-  <text x="520" y="468" text-anchor="middle" class="t">⑤ 扫描与审核</text>
-  <text x="520" y="490" text-anchor="middle" class="s">注入 · 脚本 · 依赖 · 签名</text>
+  <text x="520" y="468" text-anchor="middle" class="t">⑤ 生成元数据与审核</text>
+  <text x="520" y="490" text-anchor="middle" class="s">领域 · 标签 · 依赖 · 问法；扫描查重；public 加平台审核</text>
   <rect x="340" y="520" width="360" height="58" rx="8" class="box"/>
   <text x="520" y="544" text-anchor="middle" class="t">⑥ 发布</text>
   <text x="520" y="566" text-anchor="middle" class="s">移动 stable / beta 通道指针</text>
   <rect x="340" y="596" width="360" height="58" rx="8" class="box"/>
-  <text x="520" y="620" text-anchor="middle" class="t">⑦ 构建派生索引</text>
-  <text x="520" y="642" text-anchor="middle" class="s">按版本 id 幂等，可随时重建</text>
+  <text x="520" y="620" text-anchor="middle" class="t">⑦ 生成派生数据</text>
+  <text x="520" y="642" text-anchor="middle" class="s">摘录写派生层 · 向量交编码服务</text>
   <line x1="520" y1="199" x2="520" y2="214" class="flow" marker-end="url(#arrow)"/>
   <line x1="520" y1="275" x2="520" y2="290" class="flow" marker-end="url(#arrow)"/>
   <line x1="520" y1="351" x2="520" y2="366" class="flow" marker-end="url(#arrow)"/>
@@ -81,38 +81,46 @@
   <text x="960" y="196" class="s">每个文件一个对象，原始字节</text>
   <text x="760" y="222" class="ct">manifests/sha256/7c/7c02…</text>
   <text x="990" y="222" class="s">版本清单：路径 · 大小 · digest</text>
-  <text x="760" y="252" class="s">后端：本地磁盘（个人）/ S3 兼容对象存储（Hub）</text>
-  <text x="760" y="276" class="s">按租户分前缀 · 不跨租户去重 · 永久缓存（immutable）</text>
-  <text x="760" y="298" class="s">同一字节只存一份，跨版本自动复用</text>
+  <text x="760" y="252" class="s">后端：本地磁盘（个人）/ S3 兼容对象存储（团队）</text>
+  <text x="760" y="276" class="s">按所有者分前缀 · 不跨所有者去重 · 永久缓存（immutable）</text>
+  <text x="760" y="298" class="s">同一所有者内同一字节只存一份，跨版本复用</text>
 
   <!-- 元数据层 -->
   <rect x="740" y="330" width="460" height="190" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
   <text x="760" y="356" font-size="15" font-weight="700" fill="#1d4ed8">元数据层 Registry · 可变，事件只追加</text>
-  <rect x="760" y="372" width="130" height="28" rx="14" class="chip"/>
-  <text x="825" y="391" text-anchor="middle" class="ct">skills</text>
-  <rect x="902" y="372" width="130" height="28" rx="14" class="chip"/>
-  <text x="967" y="391" text-anchor="middle" class="ct">versions</text>
-  <rect x="1044" y="372" width="130" height="28" rx="14" class="chip"/>
-  <text x="1109" y="391" text-anchor="middle" class="ct">files</text>
-  <rect x="760" y="410" width="130" height="28" rx="14" class="chip"/>
-  <text x="825" y="429" text-anchor="middle" class="ct">channels</text>
-  <rect x="902" y="410" width="130" height="28" rx="14" class="chip"/>
-  <text x="967" y="429" text-anchor="middle" class="ct">reviews</text>
-  <rect x="1044" y="410" width="130" height="28" rx="14" class="chip"/>
-  <text x="1109" y="429" text-anchor="middle" class="ct">signatures</text>
-  <rect x="760" y="448" width="130" height="28" rx="14" class="chip"/>
-  <text x="825" y="467" text-anchor="middle" class="ct">grants</text>
-  <rect x="902" y="448" width="130" height="28" rx="14" class="chip"/>
-  <text x="967" y="467" text-anchor="middle" class="ct">aliases</text>
-  <rect x="1044" y="448" width="130" height="28" rx="14" class="chip"/>
-  <text x="1109" y="467" text-anchor="middle" class="ct">events</text>
-  <text x="760" y="504" class="s">SQLite（个人）/ Postgres（Hub）· 发布与回滚只改 channels</text>
+  <rect x="760" y="368" width="96" height="24" rx="12" class="chip"/>
+  <text x="808" y="385" text-anchor="middle" class="ct">skills</text>
+  <rect x="868" y="368" width="96" height="24" rx="12" class="chip"/>
+  <text x="916" y="385" text-anchor="middle" class="ct">versions</text>
+  <rect x="976" y="368" width="96" height="24" rx="12" class="chip"/>
+  <text x="1024" y="385" text-anchor="middle" class="ct">files</text>
+  <rect x="1084" y="368" width="96" height="24" rx="12" class="chip"/>
+  <text x="1132" y="385" text-anchor="middle" class="ct">blobs</text>
+  <rect x="760" y="398" width="96" height="24" rx="12" class="chip"/>
+  <text x="808" y="415" text-anchor="middle" class="ct">channels</text>
+  <rect x="868" y="398" width="96" height="24" rx="12" class="chip"/>
+  <text x="916" y="415" text-anchor="middle" class="ct">sources</text>
+  <rect x="976" y="398" width="96" height="24" rx="12" class="chip"/>
+  <text x="1024" y="415" text-anchor="middle" class="ct">grants</text>
+  <rect x="1084" y="398" width="96" height="24" rx="12" class="chip"/>
+  <text x="1132" y="415" text-anchor="middle" class="ct">annotations</text>
+  <rect x="760" y="428" width="96" height="24" rx="12" class="chip"/>
+  <text x="808" y="445" text-anchor="middle" class="ct">overrides</text>
+  <rect x="868" y="428" width="96" height="24" rx="12" class="chip"/>
+  <text x="916" y="445" text-anchor="middle" class="ct">reviews</text>
+  <rect x="976" y="428" width="96" height="24" rx="12" class="chip"/>
+  <text x="1024" y="445" text-anchor="middle" class="ct">signatures</text>
+  <rect x="1084" y="428" width="96" height="24" rx="12" class="chip"/>
+  <text x="1132" y="445" text-anchor="middle" class="ct">aliases</text>
+  <rect x="760" y="458" width="96" height="24" rx="12" class="chip"/>
+  <text x="808" y="475" text-anchor="middle" class="ct">events</text>
+  <text x="760" y="504" class="s">SQLite（个人）/ Postgres（团队）· 发布与回滚只改 channels</text>
 
   <!-- 派生层 -->
   <rect x="740" y="540" width="460" height="114" rx="10" fill="#fff7ed" stroke="#fdba74"/>
-  <text x="760" y="566" font-size="15" font-weight="700" fill="#9a3412">派生层 Index · 可重建</text>
-  <text x="760" y="596" class="s">正文副本 · 摘录 · lexicon / grams · vectors · 扩展问法</text>
-  <text x="760" y="620" class="s">键：版本 id；丢失或换模型时从内容层整体重建</text>
+  <text x="760" y="566" font-size="15" font-weight="700" fill="#9a3412">派生层 Derived · 可重建</text>
+  <text x="760" y="596" class="s">正文副本 · 摘录</text>
+  <text x="760" y="620" class="s">键：版本号；丢失时从内容层整体重建</text>
   <text x="760" y="642" class="s">从不作为事实来源</text>
 
   <text x="760" y="676" font-size="12" fill="#64748b">运行记录（traces · outcomes · runs）也属于数据层，见 数据层.md</text>
@@ -125,19 +133,19 @@
   <text x="1400" y="210" text-anchor="middle" class="s">兼容工具 load / read（可固定版本）</text>
   <rect x="1240" y="248" width="320" height="92" rx="8" class="box"/>
   <text x="1400" y="274" text-anchor="middle" class="t">Edge 缓存</text>
-  <text x="1400" y="296" text-anchor="middle" class="s">同样的 CAS 布局，只镜像用到的 blob</text>
+  <text x="1400" y="296" text-anchor="middle" class="s">同样的内容寻址布局，只镜像用到的 blob</text>
   <text x="1400" y="318" text-anchor="middle" class="s">每次读取重算 sha256</text>
   <rect x="1240" y="356" width="320" height="92" rx="8" class="box"/>
   <text x="1400" y="382" text-anchor="middle" class="t">执行层</text>
-  <text x="1400" y="404" text-anchor="middle" class="s">从 CAS 物化脚本到只读目录</text>
+  <text x="1400" y="404" text-anchor="middle" class="s">从内容层物化脚本到只读目录</text>
   <text x="1400" y="426" text-anchor="middle" class="s">按 scripts.yaml 启动</text>
   <rect x="1240" y="464" width="320" height="92" rx="8" class="box"/>
-  <text x="1400" y="490" text-anchor="middle" class="t">路由层</text>
-  <text x="1400" y="512" text-anchor="middle" class="s">读派生层 + 通道指针</text>
+  <text x="1400" y="490" text-anchor="middle" class="t">Hub 检索</text>
+  <text x="1400" y="512" text-anchor="middle" class="s">读派生数据，本机建关键词索引</text>
   <text x="1400" y="534" text-anchor="middle" class="s">只看已发布版本</text>
   <rect x="1240" y="572" width="320" height="82" rx="8" class="box"/>
   <text x="1400" y="598" text-anchor="middle" class="t">事件流</text>
-  <text x="1400" y="620" text-anchor="middle" class="s">发布 · 撤回 → Edge 清理缓存和批准</text>
+  <text x="1400" y="620" text-anchor="middle" class="s">发布 · 撤回 → Hub 更新索引，Edge 清理缓存</text>
   <line x1="1220" y1="186" x2="1238" y2="186" class="flow" marker-end="url(#arrow)"/>
   <line x1="1220" y1="294" x2="1238" y2="294" class="flow" marker-end="url(#arrow)"/>
   <line x1="1220" y1="402" x2="1238" y2="402" class="flow" marker-end="url(#arrow)"/>

@@ -1,0 +1,33 @@
+[project]
+name = "skillroute-encoder"
+version = "0.1.0"
+description = "skillroute 编码服务：向量的编码、存储、检索、相似度、近似重复、换模型"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.32",
+  "pydantic-settings>=2.6",
+  "typer>=0.29",
+  "openai>=3.60",
+  "httpx2>=2.16",
+  "qdrant-client>=1.20",
+  "numpy>=2.1",
+  "async-lru>=2.4.0",
+  "grpcio>=1.60",
+]
+
+[project.scripts]
+encoder = "encoder.__main__:cli"
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "encoder"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["ignore:Payload indexes have no effect in the local Qdrant"]
