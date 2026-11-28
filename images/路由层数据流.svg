@@ -1,0 +1,213 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1180" viewBox="0 0 1600 1180" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC','Segoe UI',sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+    </marker>
+    <style>
+      .t{font-size:15px;font-weight:600;fill:#0f172a}
+      .s{font-size:12.5px;fill:#475569}
+      .box{fill:#ffffff;stroke:#cbd5e1;stroke-width:1}
+      .ct{font-size:13.5px;fill:#0f172a;font-family:Consolas,'Microsoft YaHei',monospace}
+      .flow{stroke:#64748b;stroke-width:1.5;fill:none}
+      .dash{stroke:#10b981;stroke-width:1.5;fill:none;stroke-dasharray:5 4}
+      .ph{font-size:16px;font-weight:700;fill:#ffffff}
+      .it{font-size:14px;font-weight:600;fill:#0f172a}
+      .is{font-size:12px;fill:#475569}
+      .tag{font-size:11px;fill:#64748b}
+      .div{stroke:#e2e8f0}
+    </style>
+  </defs>
+
+  <rect width="1600" height="1180" fill="#ffffff"/>
+  <text x="40" y="56" font-size="28" font-weight="700" fill="#0f172a">路由层详细设计 · 数据流</text>
+  <text x="40" y="86" font-size="14" fill="#64748b">一次 route 调用从输入到决策的全过程；右侧为缓存、降级与记录；底部为延迟预算（设计值）</text>
+
+  <!-- 输入 -->
+  <rect x="40" y="110" width="1060" height="72" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text x="60" y="140" font-size="16" font-weight="700" fill="#0f172a">输入 RouteRequest</text>
+  <text x="60" y="166" class="s">request · languages · os · commands · harness · active（已加载技能）· interactive（能否反问）· local（有无 Edge）· tenant</text>
+  <line x1="565" y1="184" x2="565" y2="203" class="flow" marker-end="url(#arrow)"/>
+
+  <!-- 规范化 / L0 / 直接 route -->
+  <rect x="40" y="205" width="330" height="84" rx="8" class="box"/>
+  <text x="205" y="231" text-anchor="middle" class="t">规范化</text>
+  <text x="205" y="253" text-anchor="middle" class="s">截断 2000 字 · 提取 /技能 和 skill://</text>
+  <text x="205" y="273" text-anchor="middle" class="s">语言识别 · 中英文分词</text>
+  <line x1="372" y1="247" x2="398" y2="247" class="flow" marker-end="url(#arrow)"/>
+  <rect x="400" y="205" width="330" height="84" rx="8" class="box"/>
+  <text x="565" y="231" text-anchor="middle" class="t">L0 规则</text>
+  <text x="565" y="253" text-anchor="middle" class="s">显式点名 · URI · 项目规则</text>
+  <text x="565" y="273" text-anchor="middle" class="s">会话延续：短追问沿用已加载技能</text>
+  <line x1="732" y1="247" x2="758" y2="247" class="dash" marker-end="url(#arrow)"/>
+  <text x="745" y="239" text-anchor="middle" class="tag">命中</text>
+  <rect x="760" y="205" width="340" height="84" rx="8" fill="#ecfdf5" stroke="#6ee7b7"/>
+  <text x="930" y="231" text-anchor="middle" class="t">直接 route</text>
+  <text x="930" y="253" text-anchor="middle" class="s">跳过召回与重排</text>
+  <text x="930" y="273" text-anchor="middle" class="s">仍经过预过滤并写入记录</text>
+  <path d="M1100,247 H1115 V1017 H1104" class="dash" marker-end="url(#arrow)"/>
+  <line x1="565" y1="291" x2="565" y2="308" class="flow" marker-end="url(#arrow)"/>
+  <text x="575" y="303" class="tag">未命中</text>
+
+  <!-- 预过滤 -->
+  <rect x="40" y="310" width="1060" height="60" rx="8" class="box"/>
+  <text x="60" y="335" class="t">预过滤 · 生成可用技能掩码</text>
+  <text x="60" y="358" class="s">租户权限 · 信任等级（未审核技能只能显式点名）· OS 与命令兼容 · 停用或撤销的版本　→　掩码同时作用于三路召回</text>
+  <line x1="565" y1="372" x2="565" y2="396" class="flow" marker-end="url(#arrow)"/>
+
+  <!-- L1 -->
+  <rect x="40" y="398" width="1060" height="212" rx="10" fill="#fff7ed" stroke="#fed7aa"/>
+  <text x="60" y="424" font-size="15" font-weight="700" fill="#9a3412">L1 混合召回 · 三路并行</text>
+  <rect x="60" y="438" width="600" height="50" rx="8" class="box"/>
+  <text x="76" y="459" class="it">lexicon · BM25</text>
+  <text x="76" y="478" class="s">jieba 分词，词间 OR · 字段权重 名称 2.5 / 描述 2.0 / 触发 1.5 / 标题 1.2 / 首段 1.0</text>
+  <rect x="60" y="496" width="600" height="50" rx="8" class="box"/>
+  <text x="76" y="517" class="it">grams · trigram</text>
+  <text x="76" y="536" class="s">连续 ≥3 个汉字的片段做子串匹配，分词不一致时兜底</text>
+  <rect x="60" y="554" width="600" height="50" rx="8" class="box"/>
+  <text x="76" y="575" class="it">dense · 向量</text>
+  <text x="76" y="594" class="s">查询加指令前缀编码 · 技能向量 + 扩展问法向量，同一技能取最高分</text>
+  <line x1="662" y1="463" x2="698" y2="463" class="flow" marker-end="url(#arrow)"/>
+  <line x1="662" y1="521" x2="698" y2="521" class="flow" marker-end="url(#arrow)"/>
+  <line x1="662" y1="579" x2="698" y2="579" class="flow" marker-end="url(#arrow)"/>
+  <rect x="700" y="438" width="380" height="166" rx="8" class="box"/>
+  <text x="890" y="468" text-anchor="middle" class="t">加权 RRF 融合</text>
+  <text x="890" y="498" text-anchor="middle" class="ct">score = Σ w / (k + rank)</text>
+  <text x="890" y="524" text-anchor="middle" class="s">k = 60 · 通道权重可调</text>
+  <text x="890" y="548" text-anchor="middle" class="s">按 URI 去重 → top-50</text>
+  <text x="890" y="576" text-anchor="middle" font-size="13" font-weight="700" fill="#9a3412">上限指标：Recall@50</text>
+  <line x1="565" y1="612" x2="565" y2="636" class="flow" marker-end="url(#arrow)"/>
+
+  <!-- L2 -->
+  <rect x="40" y="638" width="1060" height="150" rx="10" fill="#fff7ed" stroke="#fed7aa"/>
+  <text x="60" y="662" font-size="15" font-weight="700" fill="#c2410c">L2 正文重排 · 级联</text>
+  <rect x="60" y="676" width="232" height="70" rx="8" class="box"/>
+  <text x="176" y="704" text-anchor="middle" class="t">批量加载 top-20</text>
+  <text x="176" y="728" text-anchor="middle" class="s">一次 IN 查询，不逐个查</text>
+  <rect x="322" y="676" width="232" height="70" rx="8" class="box"/>
+  <text x="438" y="704" text-anchor="middle" class="t">第一批 top-5 打分</text>
+  <text x="438" y="728" text-anchor="middle" class="s">先查分数缓存</text>
+  <rect x="584" y="676" width="232" height="70" rx="8" class="box"/>
+  <text x="700" y="704" text-anchor="middle" class="t">已经清晰？</text>
+  <text x="700" y="728" text-anchor="middle" class="s">是 → 直接进入 L3</text>
+  <rect x="846" y="676" width="232" height="70" rx="8" class="box"/>
+  <text x="962" y="704" text-anchor="middle" class="t">否 → 再打 6–20</text>
+  <text x="962" y="728" text-anchor="middle" class="s">请求含并列结构时也继续</text>
+  <line x1="294" y1="711" x2="320" y2="711" class="flow" marker-end="url(#arrow)"/>
+  <line x1="556" y1="711" x2="582" y2="711" class="flow" marker-end="url(#arrow)"/>
+  <line x1="818" y1="711" x2="844" y2="711" class="flow" marker-end="url(#arrow)"/>
+  <text x="60" y="770" font-size="12.5" fill="#7c2d12">输入：name | description[:500] | 正文片段[:2000] + 任务指令　　正文片段默认取开头，可选按请求挑章节（需 A/B）</text>
+  <line x1="565" y1="790" x2="565" y2="814" class="flow" marker-end="url(#arrow)"/>
+
+  <!-- L3 -->
+  <rect x="40" y="816" width="1060" height="146" rx="10" fill="#f0fdf4" stroke="#bbf7d0"/>
+  <text x="60" y="840" font-size="15" font-weight="700" fill="#166534">L3 决策</text>
+  <rect x="60" y="856" width="232" height="88" rx="8" class="box"/>
+  <text x="176" y="882" text-anchor="middle" class="t">校准</text>
+  <text x="176" y="905" text-anchor="middle" class="ct">p = σ(a·score + b)</text>
+  <text x="176" y="926" text-anchor="middle" class="s">按重排模型分别拟合</text>
+  <rect x="322" y="856" width="232" height="88" rx="8" class="box"/>
+  <text x="438" y="882" text-anchor="middle" class="t">代价决策</text>
+  <text x="438" y="905" text-anchor="middle" class="ct">min{(1−p)·C错, p·C漏, C问}</text>
+  <text x="438" y="926" text-anchor="middle" class="s">route / ambiguous / no_route</text>
+  <rect x="584" y="856" width="232" height="88" rx="8" class="box"/>
+  <text x="700" y="882" text-anchor="middle" class="t">多技能选择</text>
+  <text x="700" y="905" text-anchor="middle" class="s">残差相似度去冗余 · 最多 3 个</text>
+  <text x="700" y="926" text-anchor="middle" class="s">互补就加，二选一就问</text>
+  <rect x="846" y="856" width="232" height="88" rx="8" class="box"/>
+  <text x="962" y="882" text-anchor="middle" class="t">排序与解释</text>
+  <text x="962" y="905" text-anchor="middle" class="s">按 requires 拓扑排序</text>
+  <text x="962" y="926" text-anchor="middle" class="s">理由 · 依据 · 反问问题</text>
+  <line x1="294" y1="900" x2="320" y2="900" class="flow" marker-end="url(#arrow)"/>
+  <line x1="556" y1="900" x2="582" y2="900" class="flow" marker-end="url(#arrow)"/>
+  <line x1="818" y1="900" x2="844" y2="900" class="flow" marker-end="url(#arrow)"/>
+  <line x1="565" y1="964" x2="565" y2="984" class="flow" marker-end="url(#arrow)"/>
+
+  <!-- 输出 -->
+  <rect x="40" y="986" width="1060" height="62" rx="8" fill="#ecfdf5" stroke="#6ee7b7"/>
+  <text x="60" y="1011" font-size="16" font-weight="700" fill="#0f172a">输出 Result</text>
+  <text x="60" y="1035" class="s">decision · skills[uri, version, p, reasons, evidence] · questions · trace · timings · fallback</text>
+
+  <!-- 延迟预算 -->
+  <text x="40" y="1084" font-size="13" font-weight="700" fill="#334155">延迟预算（P95 目标 800ms · 设计值，需实测）</text>
+  <rect x="40" y="1096" width="1060" height="24" rx="4" fill="#f1f5f9"/>
+  <rect x="40" y="1096" width="6.6" height="24" fill="#94a3b8"/>
+  <rect x="46.6" y="1096" width="132.5" height="24" fill="#fdba74"/>
+  <rect x="179.1" y="1096" width="13.25" height="24" fill="#fb923c"/>
+  <rect x="192.35" y="1096" width="6.6" height="24" fill="#cbd5e1"/>
+  <rect x="198.95" y="1096" width="530" height="24" fill="#f97316"/>
+  <rect x="728.95" y="1096" width="2.65" height="24" fill="#64748b"/>
+  <rect x="731.6" y="1096" width="368.4" height="24" fill="#e2e8f0"/>
+  <rect x="46.6" y="1122" width="26.5" height="5" fill="#3b82f6"/>
+  <text x="113" y="1113" text-anchor="middle" font-size="12" fill="#7c2d12">查询向量 100</text>
+  <text x="464" y="1113" text-anchor="middle" font-size="12" font-weight="600" fill="#ffffff">重排 400</text>
+  <text x="916" y="1113" text-anchor="middle" font-size="12" fill="#475569">余量 278</text>
+  <rect x="40" y="1141" width="10" height="10" fill="#94a3b8"/>
+  <text x="56" y="1150" font-size="12" fill="#475569">规范化 / L0 / 过滤 5ms</text>
+  <rect x="220" y="1141" width="10" height="10" fill="#3b82f6"/>
+  <text x="236" y="1150" font-size="12" fill="#475569">关键词 + 子串 20ms（与向量并行）</text>
+  <rect x="470" y="1141" width="10" height="10" fill="#fb923c"/>
+  <text x="486" y="1150" font-size="12" fill="#475569">稠密 10ms</text>
+  <rect x="570" y="1141" width="10" height="10" fill="#cbd5e1"/>
+  <text x="586" y="1150" font-size="12" fill="#475569">融合 + 加载 5ms</text>
+  <rect x="710" y="1141" width="10" height="10" fill="#64748b"/>
+  <text x="726" y="1150" font-size="12" fill="#475569">决策 2ms</text>
+  <text x="820" y="1150" font-size="12" fill="#475569">合计约 522ms，余量留给网络抖动和第二批重排</text>
+
+  <!-- 缓存 -->
+  <rect x="1130" y="110" width="430" height="230" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <rect x="1130" y="110" width="430" height="34" rx="10" fill="#334155"/>
+  <rect x="1130" y="134" width="430" height="10" fill="#334155"/>
+  <text x="1345" y="133" text-anchor="middle" class="ph">缓存</text>
+  <text x="1150" y="174" class="it">查询向量</text>
+  <text x="1150" y="192" class="is">键：规范化请求哈希 + 模型名</text>
+  <line x1="1146" y1="205" x2="1544" y2="205" class="div"/>
+  <text x="1150" y="228" class="it">重排分</text>
+  <text x="1150" y="246" class="is">键：请求哈希 + 技能版本</text>
+  <line x1="1146" y1="259" x2="1544" y2="259" class="div"/>
+  <text x="1150" y="282" class="it">路由结果</text>
+  <text x="1150" y="300" class="is">键：请求 + 上下文签名 + 库版本 + 配置版本</text>
+  <text x="1150" y="326" font-size="12" fill="#64748b">技能库或配置版本一变，相关缓存自动失效</text>
+
+  <!-- 降级 -->
+  <rect x="1130" y="360" width="430" height="290" rx="10" fill="#fff7ed" stroke="#fed7aa"/>
+  <rect x="1130" y="360" width="430" height="34" rx="10" fill="#9a3412"/>
+  <rect x="1130" y="384" width="430" height="10" fill="#9a3412"/>
+  <text x="1345" y="383" text-anchor="middle" class="ph">降级</text>
+  <text x="1150" y="422" class="it">向量超时</text>
+  <text x="1150" y="440" class="is">只用关键词与子串两路召回</text>
+  <line x1="1146" y1="451" x2="1544" y2="451" stroke="#fed7aa"/>
+  <text x="1150" y="470" class="it">重排超时</text>
+  <text x="1150" y="488" class="is">用 RRF 排名，换更严格的阈值</text>
+  <line x1="1146" y1="499" x2="1544" y2="499" stroke="#fed7aa"/>
+  <text x="1150" y="518" class="it">第二批超时</text>
+  <text x="1150" y="536" class="is">只用第一批 top-5 的分数</text>
+  <line x1="1146" y1="547" x2="1544" y2="547" stroke="#fed7aa"/>
+  <text x="1150" y="566" class="it">Hub 不可用</text>
+  <text x="1150" y="584" class="is">Edge 本地关键词路由（仅已缓存技能）</text>
+  <line x1="1146" y1="595" x2="1544" y2="595" stroke="#fed7aa"/>
+  <text x="1150" y="614" class="it">非交互宿主</text>
+  <text x="1150" y="632" class="is">不反问：C问 视为无穷大</text>
+
+  <!-- 记录、配置与回放 -->
+  <rect x="1130" y="670" width="430" height="378" rx="10" fill="#eff6ff" stroke="#bfdbfe"/>
+  <rect x="1130" y="670" width="430" height="34" rx="10" fill="#1d4ed8"/>
+  <rect x="1130" y="694" width="430" height="10" fill="#1d4ed8"/>
+  <text x="1345" y="693" text-anchor="middle" class="ph">记录、配置与回放</text>
+  <text x="1150" y="732" class="it">候选明细</text>
+  <text x="1150" y="752" class="is">三路排名 · 融合分 · 重排分 · p</text>
+  <line x1="1146" y1="765" x2="1544" y2="765" stroke="#bfdbfe"/>
+  <text x="1150" y="788" class="it">路由明细</text>
+  <text x="1150" y="808" class="is">决策 · 降级原因 · 各阶段耗时</text>
+  <line x1="1146" y1="821" x2="1544" y2="821" stroke="#bfdbfe"/>
+  <text x="1150" y="844" class="it">配置版本</text>
+  <text x="1150" y="864" class="is">router.yaml：k · 权重 · 代价 · 校准参数</text>
+  <line x1="1146" y1="877" x2="1544" y2="877" stroke="#bfdbfe"/>
+  <text x="1150" y="900" class="it">技能库版本</text>
+  <text x="1150" y="920" class="is">全部技能版本号再取一次哈希</text>
+  <line x1="1146" y1="933" x2="1544" y2="933" stroke="#bfdbfe"/>
+  <text x="1150" y="956" class="it">回放门禁</text>
+  <text x="1150" y="976" class="is">新配置重跑历史请求，对比决策差异</text>
+  <line x1="1146" y1="989" x2="1544" y2="989" stroke="#bfdbfe"/>
+  <text x="1150" y="1012" class="it">反馈</text>
+  <text x="1150" y="1032" class="is">feedback 工具 + route→load→run 链路</text>
+</svg>

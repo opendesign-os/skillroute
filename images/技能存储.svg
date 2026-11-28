@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC','Segoe UI',sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+    </marker>
+    <style>
+      .t{font-size:15px;font-weight:600;fill:#0f172a}
+      .s{font-size:12.5px;fill:#475569}
+      .box{fill:#ffffff;stroke:#cbd5e1;stroke-width:1}
+      .ct{font-size:13px;fill:#0f172a;font-family:Consolas,'Microsoft YaHei',monospace}
+      .flow{stroke:#64748b;stroke-width:1.5;fill:none}
+      .bus{stroke:#94a3b8;stroke-width:1.5;fill:none}
+      .head{font-size:15px;font-weight:700;fill:#334155}
+      .chip{fill:#ffffff;stroke:#93c5fd;stroke-width:1}
+      .state{fill:#ffffff;stroke:#94a3b8;stroke-width:1}
+    </style>
+  </defs>
+
+  <rect width="1600" height="1000" fill="#ffffff"/>
+  <text x="40" y="56" font-size="28" font-weight="700" fill="#0f172a">Skill 真实存储 · 分层与读写路径</text>
+  <text x="40" y="86" font-size="14" fill="#64748b">内容不可变、按 sha256 寻址；元数据可变、事件只追加；索引是派生数据、可重建</text>
+
+  <text x="170" y="124" text-anchor="middle" class="head">来源</text>
+  <text x="520" y="124" text-anchor="middle" class="head">入库流水线 · 对应总体架构的入库层</text>
+  <text x="970" y="124" text-anchor="middle" class="head">存储三层 · 对应总体架构的数据层</text>
+  <text x="1400" y="124" text-anchor="middle" class="head">读取方</text>
+
+  <!-- 来源 -->
+  <rect x="40" y="140" width="260" height="86" rx="8" class="box"/>
+  <text x="170" y="166" text-anchor="middle" class="t">git 仓库</text>
+  <text x="170" y="188" text-anchor="middle" class="s">webhook → 拉取指定 commit</text>
+  <text x="170" y="208" text-anchor="middle" class="s">记录 repo · commit · 路径</text>
+  <rect x="40" y="246" width="260" height="86" rx="8" class="box"/>
+  <text x="170" y="272" text-anchor="middle" class="t">上传 zip</text>
+  <text x="170" y="294" text-anchor="middle" class="s">服务端安全解压（唯一入口）</text>
+  <text x="170" y="314" text-anchor="middle" class="s">拒绝软链接 · 路径穿越 · 压缩炸弹</text>
+  <rect x="40" y="352" width="260" height="86" rx="8" class="box"/>
+  <text x="170" y="378" text-anchor="middle" class="t">本地目录</text>
+  <text x="170" y="400" text-anchor="middle" class="s">个人模式：import 生成快照</text>
+  <text x="170" y="420" text-anchor="middle" class="s">watch 到变化就生成新版本</text>
+  <path d="M300,183 H320 M300,289 H320 M300,395 H320 M320,395 V169" class="bus"/>
+  <line x1="320" y1="169" x2="338" y2="169" class="flow" marker-end="url(#arrow)"/>
+
+  <!-- 入库流水线 -->
+  <rect x="340" y="140" width="360" height="58" rx="8" class="box"/>
+  <text x="520" y="164" text-anchor="middle" class="t">① 规范化与检查</text>
+  <text x="520" y="186" text-anchor="middle" class="s">路径 NFC · 大小写冲突 · 512 文件 / 16 MiB</text>
+  <rect x="340" y="216" width="360" height="58" rx="8" class="box"/>
+  <text x="520" y="240" text-anchor="middle" class="t">② 逐文件 sha256 · 规范校验</text>
+  <text x="520" y="262" text-anchor="middle" class="s">name = 目录名 = URI 最后一段</text>
+  <rect x="340" y="292" width="360" height="58" rx="8" class="box"/>
+  <text x="520" y="316" text-anchor="middle" class="t">③ 写内容层</text>
+  <text x="520" y="338" text-anchor="middle" class="s">只上传缺失的 blob · 上传时校验</text>
+  <rect x="340" y="368" width="360" height="58" rx="8" class="box"/>
+  <text x="520" y="392" text-anchor="middle" class="t">④ 写元数据（单个事务）</text>
+  <text x="520" y="414" text-anchor="middle" class="s">versions(review) + files + 事件</text>
+  <rect x="340" y="444" width="360" height="58" rx="8" class="box"/>
+  <text x="520" y="468" text-anchor="middle" class="t">⑤ 扫描与审核</text>
+  <text x="520" y="490" text-anchor="middle" class="s">注入 · 脚本 · 依赖 · 签名</text>
+  <rect x="340" y="520" width="360" height="58" rx="8" class="box"/>
+  <text x="520" y="544" text-anchor="middle" class="t">⑥ 发布</text>
+  <text x="520" y="566" text-anchor="middle" class="s">移动 stable / beta 通道指针</text>
+  <rect x="340" y="596" width="360" height="58" rx="8" class="box"/>
+  <text x="520" y="620" text-anchor="middle" class="t">⑦ 构建派生索引</text>
+  <text x="520" y="642" text-anchor="middle" class="s">按版本 id 幂等，可随时重建</text>
+  <line x1="520" y1="199" x2="520" y2="214" class="flow" marker-end="url(#arrow)"/>
+  <line x1="520" y1="275" x2="520" y2="290" class="flow" marker-end="url(#arrow)"/>
+  <line x1="520" y1="351" x2="520" y2="366" class="flow" marker-end="url(#arrow)"/>
+  <line x1="520" y1="427" x2="520" y2="442" class="flow" marker-end="url(#arrow)"/>
+  <line x1="520" y1="503" x2="520" y2="518" class="flow" marker-end="url(#arrow)"/>
+  <line x1="520" y1="579" x2="520" y2="594" class="flow" marker-end="url(#arrow)"/>
+  <line x1="702" y1="315" x2="738" y2="262" class="flow" marker-end="url(#arrow)"/>
+  <line x1="702" y1="397" x2="738" y2="420" class="flow" marker-end="url(#arrow)"/>
+  <line x1="702" y1="549" x2="738" y2="476" class="flow" marker-end="url(#arrow)"/>
+  <line x1="702" y1="625" x2="738" y2="606" class="flow" marker-end="url(#arrow)"/>
+
+  <!-- 内容层 -->
+  <rect x="740" y="140" width="460" height="170" rx="10" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="760" y="166" font-size="15" font-weight="700" fill="#166534">内容层 Content · 不可变</text>
+  <text x="760" y="196" class="ct">blobs/sha256/3f/3fa1…</text>
+  <text x="960" y="196" class="s">每个文件一个对象，原始字节</text>
+  <text x="760" y="222" class="ct">manifests/sha256/7c/7c02…</text>
+  <text x="990" y="222" class="s">版本清单：路径 · 大小 · digest</text>
+  <text x="760" y="252" class="s">后端：本地磁盘（个人）/ S3 兼容对象存储（Hub）</text>
+  <text x="760" y="276" class="s">按租户分前缀 · 不跨租户去重 · 永久缓存（immutable）</text>
+  <text x="760" y="298" class="s">同一字节只存一份，跨版本自动复用</text>
+
+  <!-- 元数据层 -->
+  <rect x="740" y="330" width="460" height="190" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="760" y="356" font-size="15" font-weight="700" fill="#1d4ed8">元数据层 Registry · 可变，事件只追加</text>
+  <rect x="760" y="372" width="130" height="28" rx="14" class="chip"/>
+  <text x="825" y="391" text-anchor="middle" class="ct">skills</text>
+  <rect x="902" y="372" width="130" height="28" rx="14" class="chip"/>
+  <text x="967" y="391" text-anchor="middle" class="ct">versions</text>
+  <rect x="1044" y="372" width="130" height="28" rx="14" class="chip"/>
+  <text x="1109" y="391" text-anchor="middle" class="ct">files</text>
+  <rect x="760" y="410" width="130" height="28" rx="14" class="chip"/>
+  <text x="825" y="429" text-anchor="middle" class="ct">channels</text>
+  <rect x="902" y="410" width="130" height="28" rx="14" class="chip"/>
+  <text x="967" y="429" text-anchor="middle" class="ct">reviews</text>
+  <rect x="1044" y="410" width="130" height="28" rx="14" class="chip"/>
+  <text x="1109" y="429" text-anchor="middle" class="ct">signatures</text>
+  <rect x="760" y="448" width="130" height="28" rx="14" class="chip"/>
+  <text x="825" y="467" text-anchor="middle" class="ct">grants</text>
+  <rect x="902" y="448" width="130" height="28" rx="14" class="chip"/>
+  <text x="967" y="467" text-anchor="middle" class="ct">aliases</text>
+  <rect x="1044" y="448" width="130" height="28" rx="14" class="chip"/>
+  <text x="1109" y="467" text-anchor="middle" class="ct">events</text>
+  <text x="760" y="504" class="s">SQLite（个人）/ Postgres（Hub）· 发布与回滚只改 channels</text>
+
+  <!-- 派生层 -->
+  <rect x="740" y="540" width="460" height="114" rx="10" fill="#fff7ed" stroke="#fdba74"/>
+  <text x="760" y="566" font-size="15" font-weight="700" fill="#9a3412">派生层 Index · 可重建</text>
+  <text x="760" y="596" class="s">正文副本 · 摘录 · lexicon / grams · vectors · 扩展问法</text>
+  <text x="760" y="620" class="s">键：版本 id；丢失或换模型时从内容层整体重建</text>
+  <text x="760" y="642" class="s">从不作为事实来源</text>
+
+  <text x="760" y="676" font-size="12" fill="#64748b">运行记录（traces · outcomes · runs）也属于数据层，见 数据层.md</text>
+
+  <!-- 读取方 -->
+  <path d="M1200,225 H1220 M1200,425 H1220 M1200,597 H1220 M1220,186 V613" class="bus"/>
+  <rect x="1240" y="140" width="320" height="92" rx="8" class="box"/>
+  <text x="1400" y="166" text-anchor="middle" class="t">MCP 服务</text>
+  <text x="1400" y="188" text-anchor="middle" class="s">skills/list · skills/get · resources/read</text>
+  <text x="1400" y="210" text-anchor="middle" class="s">兼容工具 load / read（可固定版本）</text>
+  <rect x="1240" y="248" width="320" height="92" rx="8" class="box"/>
+  <text x="1400" y="274" text-anchor="middle" class="t">Edge 缓存</text>
+  <text x="1400" y="296" text-anchor="middle" class="s">同样的 CAS 布局，只镜像用到的 blob</text>
+  <text x="1400" y="318" text-anchor="middle" class="s">每次读取重算 sha256</text>
+  <rect x="1240" y="356" width="320" height="92" rx="8" class="box"/>
+  <text x="1400" y="382" text-anchor="middle" class="t">执行层</text>
+  <text x="1400" y="404" text-anchor="middle" class="s">从 CAS 物化脚本到只读目录</text>
+  <text x="1400" y="426" text-anchor="middle" class="s">按 scripts.yaml 启动</text>
+  <rect x="1240" y="464" width="320" height="92" rx="8" class="box"/>
+  <text x="1400" y="490" text-anchor="middle" class="t">路由层</text>
+  <text x="1400" y="512" text-anchor="middle" class="s">读派生层 + 通道指针</text>
+  <text x="1400" y="534" text-anchor="middle" class="s">只看已发布版本</text>
+  <rect x="1240" y="572" width="320" height="82" rx="8" class="box"/>
+  <text x="1400" y="598" text-anchor="middle" class="t">事件流</text>
+  <text x="1400" y="620" text-anchor="middle" class="s">发布 · 撤回 → Edge 清理缓存和批准</text>
+  <line x1="1220" y1="186" x2="1238" y2="186" class="flow" marker-end="url(#arrow)"/>
+  <line x1="1220" y1="294" x2="1238" y2="294" class="flow" marker-end="url(#arrow)"/>
+  <line x1="1220" y1="402" x2="1238" y2="402" class="flow" marker-end="url(#arrow)"/>
+  <line x1="1220" y1="510" x2="1238" y2="510" class="flow" marker-end="url(#arrow)"/>
+  <line x1="1220" y1="613" x2="1238" y2="613" class="flow" marker-end="url(#arrow)"/>
+
+  <!-- 版本与通道 -->
+  <rect x="40" y="690" width="740" height="262" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="60" y="716" class="head">版本与通道</text>
+  <text x="60" y="746" class="ct">skill://acme/billing/refunds</text>
+  <rect x="60" y="770" width="200" height="64" rx="8" class="box"/>
+  <text x="160" y="796" text-anchor="middle" class="t">v1 · 2.0.0</text>
+  <text x="160" y="818" text-anchor="middle" class="ct">sha256:7c02…</text>
+  <rect x="300" y="770" width="200" height="64" rx="8" class="box"/>
+  <text x="400" y="796" text-anchor="middle" class="t">v2 · 2.1.0</text>
+  <text x="400" y="818" text-anchor="middle" class="ct">sha256:91ab…</text>
+  <rect x="540" y="770" width="200" height="64" rx="8" class="box"/>
+  <text x="640" y="796" text-anchor="middle" class="t">v3 · 2.2.0-beta</text>
+  <text x="640" y="818" text-anchor="middle" class="ct">sha256:e4f0…</text>
+  <line x1="262" y1="802" x2="298" y2="802" class="bus"/>
+  <line x1="502" y1="802" x2="538" y2="802" class="bus"/>
+  <rect x="360" y="858" width="80" height="26" rx="13" fill="#1d4ed8"/>
+  <text x="400" y="876" text-anchor="middle" font-size="13" font-weight="600" fill="#ffffff">stable</text>
+  <rect x="600" y="858" width="80" height="26" rx="13" fill="#9a3412"/>
+  <text x="640" y="876" text-anchor="middle" font-size="13" font-weight="600" fill="#ffffff">beta</text>
+  <line x1="400" y1="856" x2="400" y2="838" class="flow" marker-end="url(#arrow)"/>
+  <line x1="640" y1="856" x2="640" y2="838" class="flow" marker-end="url(#arrow)"/>
+  <text x="60" y="912" class="s">发布 = 移动指针；回滚 = 把指针改回旧版本；版本本身永不修改</text>
+  <text x="60" y="934" class="s">v2 → v3 只改了 scripts/refund.py，其余文件的 blob 直接复用</text>
+
+  <!-- 生命周期 -->
+  <rect x="820" y="690" width="740" height="262" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="840" y="716" class="head">生命周期</text>
+  <rect x="840" y="750" width="120" height="44" rx="22" class="state"/>
+  <text x="900" y="777" text-anchor="middle" class="t">draft</text>
+  <rect x="990" y="750" width="120" height="44" rx="22" class="state"/>
+  <text x="1050" y="777" text-anchor="middle" class="t">review</text>
+  <rect x="1140" y="750" width="140" height="44" rx="22" fill="#ecfdf5" stroke="#10b981"/>
+  <text x="1210" y="777" text-anchor="middle" class="t">published</text>
+  <rect x="1320" y="730" width="120" height="40" rx="20" class="state"/>
+  <text x="1380" y="755" text-anchor="middle" class="t">yanked</text>
+  <rect x="1320" y="782" width="120" height="40" rx="20" fill="#fff1f2" stroke="#e11d48"/>
+  <text x="1380" y="807" text-anchor="middle" class="t">revoked</text>
+  <rect x="990" y="812" width="120" height="36" rx="18" class="state"/>
+  <text x="1050" y="835" text-anchor="middle" class="s">rejected</text>
+  <line x1="962" y1="772" x2="988" y2="772" class="flow" marker-end="url(#arrow)"/>
+  <line x1="1112" y1="772" x2="1138" y2="772" class="flow" marker-end="url(#arrow)"/>
+  <line x1="1282" y1="766" x2="1318" y2="752" class="flow" marker-end="url(#arrow)"/>
+  <line x1="1282" y1="780" x2="1318" y2="800" class="flow" marker-end="url(#arrow)"/>
+  <line x1="1050" y1="796" x2="1050" y2="810" class="flow" marker-end="url(#arrow)"/>
+  <text x="840" y="880" class="s">yanked：不再进入通道和路由；按版本号仍可读取，保证可复现</text>
+  <text x="840" y="904" class="s">revoked：安全撤回，任何读取都拒绝；Edge 收到事件后清理缓存和批准</text>
+  <text x="840" y="928" class="s">deprecated（技能级标记）：仍可读取，不参与自动推荐；改名时用别名指向新技能</text>
+
+  <text x="40" y="982" font-size="13" fill="#475569">git 是创作来源，不是分发存储：git 的对象哈希带 "blob &lt;size&gt;\0" 头，不等于 SEP-2640 要求的原始字节 sha256</text>
+</svg>
