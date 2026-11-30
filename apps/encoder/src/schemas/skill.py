@@ -1,11 +1,11 @@
 from typing import Literal
 
-from pydantic import BaseModel
+from src.schemas.base import Schema
 
 Level = Literal["public", "internal", "private"]
 
 
-class Skill(BaseModel):
+class Skill(Schema):
     version: str
     name: str
     description: str
@@ -16,9 +16,9 @@ class Skill(BaseModel):
     commands: list[str] = []
 
 
-class Visibility(BaseModel):
+class Visibility(Schema):
     visibility: Level
 
 
-class Encoding(BaseModel):
+class Encoding(Schema):
     model: str

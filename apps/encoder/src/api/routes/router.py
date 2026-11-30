@@ -1,9 +1,16 @@
+from typing import Any
+
 from fastapi import APIRouter
 
 from src.api.controllers import health, search, skills
 from src.schemas.error import ErrorModel
 
-router = APIRouter(responses={"default": {"model": ErrorModel, "description": "错误"}})
+
+def errors(*codes: int) -> dict[int | str, dict[str, Any]]:
+    return {code: {"model": ErrorModel} for code in codes}
+
+
+router = APIRouter()
 router.add_api_route(
     "/skills/{skill:path}",
     skills.put,
@@ -11,6 +18,7 @@ router.add_api_route(
     operation_id="set-skill",
     tags=["技能"],
     summary="写入技能：编码技能和扩展问法，保存向量和过滤字段",
+    responses=errors(415, 422, 500, 502),
 )
 router.add_api_route(
     "/skills/{skill:path}",
@@ -20,6 +28,7 @@ router.add_api_route(
     operation_id="update-skill",
     tags=["技能"],
     summary="更新可见性",
+    responses=errors(404, 415, 422, 500, 502),
 )
 router.add_api_route(
     "/skills/{skill:path}",
@@ -29,6 +38,7 @@ router.add_api_route(
     operation_id="delete-skill",
     tags=["技能"],
     summary="删除技能",
+    responses=errors(404, 422, 500, 502),
 )
 router.add_api_route(
     "/duplicates",
@@ -37,6 +47,7 @@ router.add_api_route(
     operation_id="find-duplicates",
     tags=["检索"],
     summary="查近似重复，只查不写",
+    responses=errors(404, 415, 422, 500, 502),
 )
 router.add_api_route(
     "/search",
@@ -45,6 +56,7 @@ router.add_api_route(
     operation_id="search",
     tags=["检索"],
     summary="在调用方可见的范围内检索技能",
+    responses=errors(404, 415, 422, 500, 502),
 )
 router.add_api_route(
     "/similarity",
@@ -53,6 +65,7 @@ router.add_api_route(
     operation_id="compare-skills",
     tags=["检索"],
     summary="候选技能两两之间的残差相似度",
+    responses=errors(404, 415, 422, 500, 502),
 )
 router.add_api_route(
     "/health",
@@ -61,4 +74,5 @@ router.add_api_route(
     operation_id="health",
     tags=["运维"],
     summary="默认模型、有向量的模型和技能数",
+    responses=errors(500, 502),
 )

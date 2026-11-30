@@ -7,7 +7,7 @@ skillroute 里负责向量相关一切的服务：编码技能和扩展问法、
 | 依赖 | 用途 |
 |---|---|
 | 召回模型 | 云端 embedding API，兼容 OpenAI 的 `/v1/embeddings`，如百炼、硅基流动、OpenAI；用 openai SDK 调用 |
-| Qdrant | 保存向量和过滤字段；检索时在 HNSW 内部过滤，按技能分组取最高分。中心部署连 Qdrant 服务，个人模式和测试用 qdrant-client 的本地模式 |
+| Qdrant | 保存向量和过滤字段；检索时在 HNSW 内部过滤，按技能分组取最高分。中心部署连 Qdrant 服务，个人模式用 qdrant-client 的本地模式 |
 
 主要的库：FastAPI、pydantic-settings、Typer、openai、qdrant-client、numpy。
 
@@ -19,9 +19,10 @@ skillroute 里负责向量相关一切的服务：编码技能和扩展问法、
 main.py                        命令行：serve、reencode、drop、openapi，组装各层
 src/
 ├── api/
-│   ├── routes/router.py       登记接口
+│   ├── routes/router.py       登记接口和每个接口的错误状态码
+│   ├── routes/contract.py     按接口约定整理契约：中文说明、错误响应、schema 写法
 │   ├── controllers/           写入与删除、检索与查重、健康检查
-│   ├── middlewares/errors.py  把异常映射为 HTTP 状态码
+│   ├── middlewares/errors.py  把异常映射为 problem+json
 │   └── dependencies/          当前的编码服务实例、技能路径
 ├── domain/
 │   ├── entities/skill.py      技能
@@ -33,26 +34,11 @@ src/
 ├── infrastructure/external/   召回模型客户端
 └── core/                      配置、创建 FastAPI 应用
 docs/openapi.json              接口契约，从代码生成
-tests/                         全部测试
 ```
 
 ## 接口
 
-契约见 [docs/openapi.json](docs/openapi.json)；服务运行时可在 `/docs` 在线调试。
-
-| 接口 | 调用方 | 作用 |
-|---|---|---|
-| `PUT /skills/{skill}` | 入库服务 | 写入技能：编码技能和扩展问法，保存向量和过滤字段 |
-| `PATCH /skills/{skill}` | 入库服务 | 更新可见性 |
-| `DELETE /skills/{skill}` | 入库服务 | 删除技能 |
-| `POST /duplicates` | 入库服务 | 查近似重复，只查不写 |
-| `POST /search` | Hub | 在调用方可见的范围内检索技能 |
-| `POST /similarity` | Hub | 候选技能两两之间的残差相似度 |
-| `GET /health` | 运维 | 默认模型、有向量的模型和技能数 |
-
-- `{skill}` 是去掉 `skill://` 的技能 URI，整体 URL 编码，如 `PUT /skills/acme%2Fbilling%2Frefunds`；所有者取 URI 首段。
-- 请求可带 `model` 指定模型，默认用默认模型。
-- 错误按 RFC 9457 返回 `application/problem+json`，结构与入库服务相同：请求校验失败 422（`errors` 里逐条列出问题），未配置的模型 404，召回模型或 Qdrant 调用失败 502。
+接口、调用方、请求示例和 `model` 参数见[检索与模型层.md](../../docs/layers/检索与模型层.md#接口)，契约见 [docs/openapi.json](docs/openapi.json)；服务运行时可在 `/docs` 在线调试。入参校验和错误格式遵守[接口约定](../../AGENTS.md#接口约定)：契约外的字段和类型不对的值返回 422，请求体不是 `application/json` 返回 415。
 
 ## 配置
 
@@ -85,7 +71,7 @@ export ENCODER_MODELS='[{"name": "text-embedding-v4", "url": "https://dashscope.
 export ENCODER_QDRANT='{"host": "qdrant", "prefer_grpc": true}'
 ```
 
-- `query`：模型要求查询带指令时（如 Qwen3-Embedding 系列），按服务商文档逐字填写，否则分数会偏；不需要指令的模型保持 `{text}`。
+- `query` 怎么填见[拼接规则](../../docs/layers/检索与模型层.md#拼接规则)：模型要求查询带指令时按服务商文档逐字填写，否则保持 `{text}`。
 - httpx 会读取系统代理和 `HTTP(S)_PROXY`。召回模型和 Qdrant 不该走代理时，把它们的地址加进 `NO_PROXY`。
 
 ## 运行
@@ -101,9 +87,9 @@ uv run main.py serve --host 0.0.0.0 --port 8100 --workers 4
 ## 部署与并发
 
 - 编码服务无状态，可以开多个实例放在负载均衡后面；单机用 `--workers` 开多个进程，通常等于 CPU 核数。
-- 多个实例连同一个 Qdrant 服务。本地模式只支持单进程，只用于个人模式和测试。
+- 多个实例连同一个 Qdrant 服务。本地模式只支持单进程，只用于个人模式。
 - 连 Qdrant 用 gRPC（`"prefer_grpc": true`）：高并发下比 REST 快，也更稳定。REST 默认最多 100 个连接，用 REST 时要调大 `pool_size`。
-- Windows 上压测时，gRPC 异步客户端在高并发写入下出现过卡住，Windows 开发机用 REST。
+- Windows 开发机用 REST：2026-11 在 Windows 上压测时，gRPC 异步客户端在高并发写入下出现过卡住。
 - `ENCODER_COLLECTION` 的默认值针对读多写少的检索负载，在新建集合时生效：
 
 ```json
@@ -123,13 +109,12 @@ uv run main.py serve --host 0.0.0.0 --port 8100 --workers 4
 4. 通过后把 `ENCODER_MODEL` 改为新模型，重启各实例。
 5. `uv run main.py drop <旧模型>` 删除旧向量，再把旧模型移出 `ENCODER_MODELS`。
 
+本地模式（`ENCODER_QDRANT` 是 `{"path": …}`）同一时间只允许一个进程打开数据目录：执行 `reencode`、`drop` 前先停掉服务。
+
 ## 开发
 
 ```bash
 cd apps/encoder
-uv run pytest
 uv run ruff check . && uv run ruff format --check .
 uv run main.py openapi > docs/openapi.json   # 改了接口后
 ```
-
-测试用 Qdrant 内存模式和模拟的召回模型接口，不需要外部服务。

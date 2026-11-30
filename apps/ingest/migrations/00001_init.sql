@@ -53,15 +53,14 @@ CREATE TABLE channels (
 
 CREATE TABLE sources (
   id        bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  repo      text NOT NULL,
-  ref       text NOT NULL,
-  path      text NOT NULL,
+  kind      text NOT NULL,
+  location  jsonb NOT NULL,
   namespace text NOT NULL,
   channel   text NOT NULL,
-  head      text,
+  revision  text,
   error     text,
   synced_at timestamptz,
-  UNIQUE (repo, ref, path)
+  UNIQUE (kind, location)
 );
 
 CREATE TABLE grants (

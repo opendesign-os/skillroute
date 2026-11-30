@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/opendesign-os/skillroute/apps/ingest/src/domain/value_objects"
 )
 
 var (
@@ -22,6 +24,10 @@ var addresses = []string{"clone_url", "ssh_url", "git_url", "html_url", "url", "
 type Push struct {
 	Branch string
 	Repos  map[string]bool
+}
+
+func (p Push) Matches(location value_objects.Location) bool {
+	return p.Branch == location["ref"] && p.Repos[Key(location["repo"])]
 }
 
 func Verify(secret, signature, token string, body []byte) error {

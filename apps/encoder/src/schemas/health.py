@@ -1,7 +1,7 @@
-from pydantic import BaseModel
+from src.schemas.base import Schema
 
 
-class Health(BaseModel):
+class Health(Schema):
     model: str
     models: list[str]
     skills: int

@@ -3,7 +3,8 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
-from src.api.middlewares.errors import install
+from src.api.middlewares import errors
+from src.api.routes import contract
 from src.api.routes.router import router
 from src.services.encoder import Encoder
 
@@ -14,5 +15,6 @@ def create(encoder: Encoder | None) -> FastAPI:
     app = FastAPI(title="skillroute encoder", version=PROJECT["version"])
     app.state.encoder = encoder
     app.include_router(router)
-    install(app)
+    errors.install(app)
+    contract.install(app)
     return app

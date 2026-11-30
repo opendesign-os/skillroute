@@ -6,38 +6,11 @@ import (
 	"net/http"
 
 	"github.com/opendesign-os/skillroute/apps/ingest/src/domain/value_objects"
+	"github.com/opendesign-os/skillroute/apps/ingest/src/schemas"
 )
 
-type Error struct {
-	Title  string   `json:"title"`
-	Status int      `json:"status"`
-	Detail string   `json:"detail"`
-	Errors []Detail `json:"errors,omitempty"`
-}
-
-type Detail struct {
-	Message  string `json:"message"`
-	Location string `json:"location,omitempty"`
-	Value    any    `json:"value,omitempty"`
-}
-
-func (e *Error) Error() string {
-	return e.Detail
-}
-
-func (e *Error) GetStatus() int {
-	return e.Status
-}
-
-func (e *Error) ContentType(contentType string) string {
-	if contentType == "application/json" {
-		return "application/problem+json"
-	}
-	return contentType
-}
-
-func fail(status int, format string, args ...any) *Error {
-	return &Error{Title: http.StatusText(status), Status: status, Detail: fmt.Sprintf(format, args...)}
+func fail(status int, format string, args ...any) *schemas.ErrorModel {
+	return &schemas.ErrorModel{Title: http.StatusText(status), Status: status, Detail: fmt.Sprintf(format, args...)}
 }
 
 func Invalid(err error) error {
@@ -47,7 +20,7 @@ func Invalid(err error) error {
 	}
 	problem := fail(http.StatusUnprocessableEntity, "%s", invalid.Error())
 	for _, f := range invalid.Findings {
-		problem.Errors = append(problem.Errors, Detail{Message: f.Message, Location: f.Field, Value: f.Severity})
+		problem.Errors = append(problem.Errors, schemas.ErrorDetail{Message: f.Message, Location: f.Field, Value: f.Severity})
 	}
 	return problem
 }
@@ -81,6 +54,6 @@ func disabled(format string, args ...any) error {
 }
 
 func Expected(err error) bool {
-	var e *Error
+	var e *schemas.ErrorModel
 	return errors.As(err, &e)
 }

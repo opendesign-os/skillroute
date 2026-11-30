@@ -6,11 +6,12 @@ import (
 	"errors"
 
 	"github.com/opendesign-os/skillroute/apps/ingest/src/domain/entities"
+	"github.com/opendesign-os/skillroute/apps/ingest/src/domain/interfaces"
+	domain "github.com/opendesign-os/skillroute/apps/ingest/src/domain/services"
 	"github.com/opendesign-os/skillroute/apps/ingest/src/domain/value_objects"
 	"github.com/opendesign-os/skillroute/apps/ingest/src/infrastructure/database"
 	"github.com/opendesign-os/skillroute/apps/ingest/src/infrastructure/external"
 	"github.com/opendesign-os/skillroute/apps/ingest/src/infrastructure/storage"
-	"github.com/opendesign-os/skillroute/apps/ingest/src/integrations"
 	"github.com/opendesign-os/skillroute/apps/ingest/src/models"
 	"github.com/opendesign-os/skillroute/apps/ingest/src/queries"
 	"github.com/opendesign-os/skillroute/apps/ingest/src/repositories"
@@ -22,7 +23,7 @@ type Options struct {
 	Storage  *storage.Storage
 	Encoder  *external.Encoder
 	Chat     *external.Chat
-	Fetcher  *integrations.Fetcher
+	Remotes  []interfaces.Remote
 	Domains  []string
 	Webhook  string
 	Personal bool
@@ -54,8 +55,12 @@ func New(o Options) *Services {
 		Derive:     &Derive{base: b, encoder: o.Encoder},
 	}
 	s.Review = &Review{base: b, metadata: s.Metadata, namespaces: s.Namespaces, release: s.Release, encoder: o.Encoder, personal: o.Personal}
-	s.Ingest = &Ingest{base: b, release: s.Release}
-	s.Sources = &Sources{base: b, ingest: s.Ingest, fetcher: o.Fetcher, secret: o.Webhook}
+	s.Ingest = &Ingest{base: b, release: s.Release, archive: domain.Archive{}}
+	remotes := map[string]interfaces.Remote{}
+	for _, remote := range o.Remotes {
+		remotes[remote.Kind()] = remote
+	}
+	s.Sources = &Sources{base: b, ingest: s.Ingest, remotes: remotes, secret: o.Webhook}
 	return s
 }
 

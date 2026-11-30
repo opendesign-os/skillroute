@@ -1,3 +1,4 @@
+import re
 from http import HTTPStatus
 from typing import Any
 
@@ -13,6 +14,40 @@ from src.schemas.error import ErrorDetail, ErrorModel
 from src.services.encoder import UnknownModel
 
 PROBLEM = "application/problem+json"
+
+DETAILS = {
+    "Not Found": "接口不存在",
+    "Method Not Allowed": "接口不支持 {method} 方法",
+    "There was an error parsing the body": "读取请求体失败",
+}
+
+MESSAGES = {
+    "missing": "缺少必填字段",
+    "extra_forbidden": "未知字段",
+    "string_type": "应为字符串",
+    "int_type": "应为整数",
+    "int_parsing": "应为整数",
+    "int_from_float": "应为整数",
+    "float_type": "应为数字",
+    "float_parsing": "应为数字",
+    "bool_type": "应为布尔值",
+    "bool_parsing": "应为布尔值",
+    "list_type": "应为数组",
+    "dict_type": "应为对象",
+    "model_type": "应为对象",
+    "model_attributes_type": "应为对象",
+    "literal_error": "应为以下值之一：{expected}",
+    "enum": "应为以下值之一：{expected}",
+    "greater_than_equal": "应大于或等于 {ge}",
+    "greater_than": "应大于 {gt}",
+    "less_than_equal": "应小于或等于 {le}",
+    "less_than": "应小于 {lt}",
+    "string_too_short": "长度应大于或等于 {min_length}",
+    "string_too_long": "长度应小于或等于 {max_length}",
+    "too_short": "元素个数应大于或等于 {min_length}",
+    "too_long": "元素个数应小于或等于 {max_length}",
+    "json_invalid": "不是有效的 JSON",
+}
 
 
 def problem(status: int, detail: str, errors: list[ErrorDetail] | None = None, headers=None) -> JSONResponse:
@@ -31,18 +66,31 @@ def location(path: tuple[str | int, ...]) -> str:
     return text
 
 
+def field(error: dict[str, Any]) -> ErrorDetail:
+    context = dict(error.get("ctx") or {})
+    if "expected" in context:
+        context["expected"] = ", ".join(choice.strip("'") for choice in re.split(r", | or ", context["expected"]))
+    message = MESSAGES.get(error["type"], "取值无效").format(**context)
+    if error["type"] == "json_invalid":
+        return ErrorDetail(message=message, location="body")
+    if error["type"] == "missing":
+        return ErrorDetail(message=message, location=location(error["loc"]))
+    return ErrorDetail(message=message, location=location(error["loc"]), value=error.get("input"))
+
+
 def install(app: FastAPI) -> None:
     @app.exception_handler(HTTPException)
     async def refused(request: Request, error: HTTPException) -> JSONResponse:
-        return problem(error.status_code, str(error.detail), headers=error.headers)
+        detail = str(error.detail)
+        if detail in DETAILS:
+            detail = DETAILS[detail].format(method=request.method)
+        return problem(error.status_code, detail, headers=error.headers)
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, error: RequestValidationError) -> JSONResponse:
-        errors = [
-            ErrorDetail(message=item["msg"], location=location(item["loc"]), value=item.get("input"))
-            for item in error.errors()
-        ]
-        return problem(422, "请求校验失败", errors)
+        if isinstance(error.body, bytes):
+            return problem(415, "不支持的请求体类型")
+        return problem(422, "请求校验失败", [field(item) for item in error.errors()])
 
     @app.exception_handler(UnknownModel)
     async def unknown(request: Request, error: UnknownModel) -> JSONResponse:
@@ -63,15 +111,3 @@ def install(app: FastAPI) -> None:
     @app.exception_handler(Exception)
     async def crashed(request: Request, error: Exception) -> JSONResponse:
         return problem(500, "内部错误，详见服务日志")
-
-    generate = app.openapi
-
-    def openapi() -> dict[str, Any]:
-        if app.openapi_schema is None:
-            for operations in generate()["paths"].values():
-                for operation in operations.values():
-                    content = operation["responses"]["default"]["content"]
-                    content[PROBLEM] = content.pop("application/json")
-        return app.openapi_schema
-
-    app.openapi = openapi

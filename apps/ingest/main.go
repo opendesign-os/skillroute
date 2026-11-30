@@ -14,7 +14,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/spf13/cobra"
 
 	"github.com/opendesign-os/skillroute/apps/ingest/src/core"
@@ -120,7 +119,7 @@ func (t target) send(ctx context.Context, dir string) error {
 	}
 	defer response.Body.Close()
 	if response.StatusCode >= 300 {
-		var problem huma.ErrorModel
+		var problem schemas.ErrorModel
 		_ = json.NewDecoder(response.Body).Decode(&problem)
 		return fmt.Errorf("上传失败（%d）：%s", response.StatusCode, problem.Detail)
 	}

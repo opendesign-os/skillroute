@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"path"
 	"slices"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 
 	"github.com/opendesign-os/skillroute/apps/ingest/src/domain/entities"
 	"github.com/opendesign-os/skillroute/apps/ingest/src/domain/events"
+	"github.com/opendesign-os/skillroute/apps/ingest/src/domain/interfaces"
 	domain "github.com/opendesign-os/skillroute/apps/ingest/src/domain/services"
 	"github.com/opendesign-os/skillroute/apps/ingest/src/domain/value_objects"
 	"github.com/opendesign-os/skillroute/apps/ingest/src/infrastructure/database"
@@ -27,6 +29,15 @@ import (
 type Ingest struct {
 	*base
 	release *Release
+	archive interfaces.Source
+}
+
+type Delivery struct {
+	Actor     string
+	Namespace string
+	Channel   string
+	Source    int64
+	Snapshot  value_objects.Snapshot
 }
 
 type Submission struct {
@@ -47,20 +58,29 @@ func (s *Ingest) Upload(ctx context.Context, caller entities.Caller, upload sche
 	if err := s.require(ctx, caller, namespace, value_objects.Write); err != nil {
 		return schemas.Outcomes{}, err
 	}
-	entries, err := domain.Unzip(archive)
+	snapshot, err := s.archive.Read(ctx, value_objects.Request{Body: archive})
 	if err != nil {
 		return schemas.Outcomes{}, Invalid(err)
 	}
-	bundles := domain.Discover(entries, "")
-	if len(bundles) == 0 {
+	outcomes := s.Receive(ctx, Delivery{Actor: caller.User, Namespace: namespace, Channel: upload.Channel, Snapshot: snapshot})
+	if len(outcomes) == 0 {
 		return schemas.Outcomes{}, unprocessable("zip 里没有 SKILL.md：技能放在根目录，或者每个技能一个顶层目录")
 	}
-	outcomes := schemas.Outcomes{Outcomes: []schemas.Outcome{}}
-	for _, b := range bundles {
-		sub := Submission{Actor: caller.User, Namespace: namespace, Bundle: b, Origin: value_objects.Origin{Kind: "upload", Channel: upload.Channel}}
-		outcomes.Outcomes = append(outcomes.Outcomes, s.Submit(ctx, sub))
+	return schemas.Outcomes{Outcomes: outcomes}, nil
+}
+
+func (s *Ingest) Receive(ctx context.Context, d Delivery) []schemas.Outcome {
+	rooted := domain.Rooted(d.Snapshot.Entries)
+	outcomes := []schemas.Outcome{}
+	for _, b := range domain.Discover(d.Snapshot.Entries, d.Snapshot.Root) {
+		origin := d.Snapshot.Origin
+		origin.Source, origin.Channel = d.Source, d.Channel
+		if !rooted {
+			origin.Path = path.Join(origin.Path, b.Dir)
+		}
+		outcomes = append(outcomes, s.Submit(ctx, Submission{Actor: d.Actor, Namespace: d.Namespace, Bundle: b, Origin: origin}))
 	}
-	return outcomes, nil
+	return outcomes
 }
 
 func (s *Ingest) Submit(ctx context.Context, sub Submission) schemas.Outcome {
@@ -176,7 +196,7 @@ func (s *Ingest) claim(ctx context.Context, q *queries.Queries, uri string, o va
 		return err
 	}
 	writer := origin(v)
-	if writer.Kind != "git" || writer.Source == o.Source {
+	if writer.Source == 0 || writer.Source == o.Source {
 		return nil
 	}
 	if _, err := q.Source(ctx, writer.Source); database.Missing(err) {
@@ -184,7 +204,7 @@ func (s *Ingest) claim(ctx context.Context, q *queries.Queries, uri string, o va
 	} else if err != nil {
 		return err
 	}
-	return conflict("技能 %s 的 %s 通道由来源 %d（%s %s）写入，一个通道只能有一个来源", uri, o.Channel, writer.Source, writer.Repo, writer.Ref)
+	return conflict("技能 %s 的 %s 通道由来源 %d（%s）写入，一个通道只能有一个来源", uri, o.Channel, writer.Source, writer.Kind)
 }
 
 func (s *Ingest) follow(ctx context.Context, actor string, v models.Version, o value_objects.Origin) error {

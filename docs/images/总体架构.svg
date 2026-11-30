@@ -58,7 +58,7 @@
   <text x="113" y="274" text-anchor="middle" class="lt">协议层</text>
   <text x="113" y="292" text-anchor="middle" class="ls">MCP</text>
   <rect x="200" y="226" width="430" height="100" rx="8" class="box"/>
-  <text x="415" y="250" text-anchor="middle" class="t">兼容工具 · 今天可用</text>
+  <text x="415" y="250" text-anchor="middle" class="t">兼容工具 · 主流宿主可用</text>
   <circle cx="618" cy="238" r="5" class="sk"/>
   <circle cx="604" cy="238" r="5" class="new"/>
   <rect x="305" y="262" width="72" height="26" rx="13" class="chip"/>
@@ -179,7 +179,7 @@
   <circle cx="820" cy="620" r="5" class="new"/>
   <rect x="866" y="608" width="202" height="84" rx="8" class="box"/>
   <text x="967" y="634" text-anchor="middle" class="t">召回模型</text>
-  <text x="967" y="656" text-anchor="middle" class="s">SkillRouter-Embedding</text>
+  <text x="967" y="656" text-anchor="middle" class="s">云端 embedding API</text>
   <text x="967" y="676" text-anchor="middle" class="s">只经编码服务调用</text>
   <circle cx="1056" cy="620" r="5" class="sr"/>
   <rect x="1088" y="608" width="202" height="84" rx="8" class="box"/>
@@ -210,7 +210,7 @@
   <circle cx="834" cy="746" r="5" class="new"/>
   <rect x="866" y="734" width="202" height="84" rx="8" class="box"/>
   <text x="967" y="760" text-anchor="middle" class="t">宿主 shell · 兜底</text>
-  <text x="967" y="782" text-anchor="middle" class="s">仅可信技能</text>
+  <text x="967" y="782" text-anchor="middle" class="s">仅已发布、无需密钥的脚本</text>
   <text x="967" y="802" text-anchor="middle" class="s">宿主权限确认</text>
   <circle cx="1056" cy="746" r="5" class="new"/>
   <rect x="1088" y="734" width="202" height="84" rx="8" class="box"/>
@@ -235,13 +235,13 @@
   <rect x="477" y="860" width="257" height="84" rx="8" class="box"/>
   <text x="605.5" y="886" text-anchor="middle" class="t">元数据层 · 事实来源</text>
   <text x="605.5" y="908" text-anchor="middle" class="s">skills · versions · files · channels</text>
-  <text x="605.5" y="928" text-anchor="middle" class="s">SQLite / Postgres</text>
+  <text x="605.5" y="928" text-anchor="middle" class="s">Postgres</text>
   <circle cx="722" cy="872" r="5" class="sk"/>
   <circle cx="708" cy="872" r="5" class="new"/>
   <rect x="754" y="860" width="257" height="84" rx="8" class="box"/>
   <text x="882.5" y="886" text-anchor="middle" class="t">派生层 · 可重建</text>
   <text x="882.5" y="908" text-anchor="middle" class="s">正文副本 · 摘录</text>
-  <text x="882.5" y="928" text-anchor="middle" class="s">生成的元数据，按版本号</text>
+  <text x="882.5" y="928" text-anchor="middle" class="s">生效的元数据，每个技能一行</text>
   <circle cx="999" cy="872" r="5" class="sr"/>
   <circle cx="985" cy="872" r="5" class="new"/>
   <rect x="1031" y="860" width="257" height="84" rx="8" class="box"/>
@@ -280,7 +280,7 @@
   <rect x="1092" y="986" width="195" height="84" rx="8" class="box"/>
   <text x="1189.5" y="1012" text-anchor="middle" class="t">生成派生数据</text>
   <text x="1189.5" y="1034" text-anchor="middle" class="s">摘录 · 向量交编码服务</text>
-  <text x="1189.5" y="1054" text-anchor="middle" class="s">按版本号幂等</text>
+  <text x="1189.5" y="1054" text-anchor="middle" class="s">按当前元数据对账</text>
   <circle cx="1275" cy="998" r="5" class="sr"/>
   <circle cx="1261" cy="998" r="5" class="new"/>
   <line x1="398" y1="1028" x2="420" y2="1028" class="flow" marker-end="url(#arrow)"/>

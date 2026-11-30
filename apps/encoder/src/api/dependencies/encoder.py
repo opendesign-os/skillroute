@@ -1,6 +1,7 @@
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Path, Request
+from fastapi import Depends, Path, Request
+from fastapi.exceptions import RequestValidationError
 
 from src.domain.value_objects.uri import SCHEME
 from src.services.encoder import Encoder
@@ -20,7 +21,7 @@ async def uri(
 ) -> str:
     path = skill.strip("/")
     if not path:
-        raise HTTPException(422, "技能路径不能为空")
+        raise RequestValidationError([{"type": "missing", "loc": ("path", "skill")}])
     return SCHEME + path
 
 

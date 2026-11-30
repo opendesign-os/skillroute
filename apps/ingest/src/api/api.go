@@ -43,15 +43,15 @@ func New(o Options) *Server {
 	config.Info.Description = description
 	config.CreateHooks = nil
 	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{"bearer": {Type: "http", Scheme: "bearer", BearerFormat: "JWT"}}
-	config.Transformers = append(config.Transformers, middlewares.Conceal(o.Log), middlewares.Translate)
+	config.Transformers = append(config.Transformers, middlewares.Conceal(o.Log))
 	public := humago.New(mux, config)
 	secured := huma.NewGroup(public)
 	secured.UseSimpleModifier(func(op *huma.Operation) { op.Security = []map[string][]string{{"bearer": {}}} })
 	secured.UseMiddleware(middlewares.Authenticate(public, o.Local, o.Verifier))
 	routes.Register(public, secured, controllers.New(o.Services, o.Ping, o.Local != nil))
-	server := &Server{API: public, Handler: mux}
+	server := &Server{API: public, Handler: middlewares.Typed(middlewares.Unmatched(mux))}
 	if o.Local != nil {
-		server.Handler = middlewares.Local(mux)
+		server.Handler = middlewares.Local(server.Handler)
 	}
 	return server
 }

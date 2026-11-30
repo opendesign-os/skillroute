@@ -2,16 +2,15 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"path"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/opendesign-os/skillroute/apps/ingest/src/domain/entities"
 	"github.com/opendesign-os/skillroute/apps/ingest/src/domain/events"
-	domain "github.com/opendesign-os/skillroute/apps/ingest/src/domain/services"
+	"github.com/opendesign-os/skillroute/apps/ingest/src/domain/interfaces"
 	"github.com/opendesign-os/skillroute/apps/ingest/src/domain/value_objects"
 	"github.com/opendesign-os/skillroute/apps/ingest/src/infrastructure/database"
 	"github.com/opendesign-os/skillroute/apps/ingest/src/infrastructure/messaging"
@@ -21,39 +20,40 @@ import (
 	"github.com/opendesign-os/skillroute/apps/ingest/src/schemas"
 )
 
-var refPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
-
 type Sources struct {
 	*base
 	ingest  *Ingest
-	fetcher *integrations.Fetcher
+	remotes map[string]interfaces.Remote
 	secret  string
 }
 
 func sourceOf(s models.Source) schemas.Source {
-	return schemas.Source{ID: s.ID, Repo: s.Repo, Ref: s.Ref, Path: s.Path, Namespace: s.Namespace, Channel: s.Channel,
-		Head: string(s.Head), Error: string(s.Error), SyncedAt: time.Time(s.SyncedAt)}
+	return schemas.Source{ID: s.ID, Kind: s.Kind, Location: located(s), Namespace: s.Namespace, Channel: s.Channel,
+		Revision: string(s.Revision), Error: string(s.Error), SyncedAt: time.Time(s.SyncedAt)}
+}
+
+func located(s models.Source) value_objects.Location {
+	location := value_objects.Location{}
+	_ = json.Unmarshal(s.Location, &location)
+	return location
 }
 
 func (s *Sources) Timeout() time.Duration {
-	return s.fetcher.Timeout
+	var longest time.Duration
+	for _, remote := range s.remotes {
+		longest = max(longest, remote.Timeout())
+	}
+	return longest
 }
 
 func (s *Sources) Bind(ctx context.Context, caller entities.Caller, b schemas.Binding) (schemas.Source, error) {
-	repo := strings.TrimSpace(b.Repo)
-	if err := integrations.Check(repo); err != nil {
+	remote, ok := s.remotes[b.Kind]
+	if !ok {
+		return schemas.Source{}, unprocessable("不支持 %s 来源", b.Kind)
+	}
+	location, err := remote.Locate(b.Location)
+	if err != nil {
 		return schemas.Source{}, Invalid(err)
-	}
-	if !refPattern.MatchString(b.Ref) || strings.Contains(b.Ref, "..") || strings.HasSuffix(b.Ref, "/") || strings.HasSuffix(b.Ref, ".lock") {
-		return schemas.Source{}, unprocessable("分支名无效：%q", b.Ref)
-	}
-	dir := strings.Trim(b.Path, "/")
-	if dir != "" {
-		normalized, err := value_objects.CheckPath(dir, map[string]struct{}{})
-		if err != nil {
-			return schemas.Source{}, Invalid(err)
-		}
-		dir = normalized
 	}
 	if err := value_objects.CheckNamespace(b.Namespace); err != nil {
 		return schemas.Source{}, Invalid(err)
@@ -64,15 +64,19 @@ func (s *Sources) Bind(ctx context.Context, caller entities.Caller, b schemas.Bi
 	if err := s.require(ctx, caller, b.Namespace, value_objects.Write); err != nil {
 		return schemas.Source{}, err
 	}
-	if !s.fetcher.Allows(b.Namespace, repo) {
-		return schemas.Source{}, forbidden("仓库 %s 不在命名空间 %s 允许绑定的范围内，由平台在配置的 git.repos 里设置", repo, b.Namespace)
+	if err := remote.Allow(b.Namespace, location); err != nil {
+		return schemas.Source{}, forbidden("%v", err)
+	}
+	encoded, err := json.Marshal(location)
+	if err != nil {
+		return schemas.Source{}, err
 	}
 	var bound models.Source
-	err := s.store.Tx(ctx, func(tx *repositories.Tx) error {
+	err = s.store.Tx(ctx, func(tx *repositories.Tx) error {
 		var err error
-		bound, err = tx.InsertSource(ctx, models.Source{Repo: repo, Ref: b.Ref, Path: dir, Namespace: b.Namespace, Channel: b.Channel})
+		bound, err = tx.InsertSource(ctx, models.Source{Kind: b.Kind, Location: encoded, Namespace: b.Namespace, Channel: b.Channel})
 		if database.Duplicate(err) {
-			return conflict("%s 的 %s 分支 %q 目录已经绑定", repo, b.Ref, dir)
+			return conflict("%s 来源 %s 已经绑定", b.Kind, encoded)
 		}
 		if err != nil {
 			return err
@@ -161,40 +165,34 @@ func (s *Sources) sync(ctx context.Context, found models.Source) (schemas.Outcom
 }
 
 func (s *Sources) fetch(ctx context.Context, found models.Source) ([]schemas.Outcome, error) {
-	if !s.fetcher.Allows(found.Namespace, found.Repo) {
-		err := forbidden("仓库 %s 已不在命名空间 %s 允许绑定的范围内", found.Repo, found.Namespace)
-		return nil, errors.Join(err, s.finish(ctx, found, string(found.Head), err.Error()))
+	remote, ok := s.remotes[found.Kind]
+	if !ok {
+		failure := unprocessable("不支持 %s 来源", found.Kind)
+		return nil, errors.Join(failure, s.finish(ctx, found, string(found.Revision), failure.Error()))
 	}
-	snapshot, err := s.fetcher.Fetch(ctx, found.Repo, found.Ref, found.Path)
+	location := located(found)
+	if err := remote.Allow(found.Namespace, location); err != nil {
+		return nil, errors.Join(forbidden("%v", err), s.finish(ctx, found, string(found.Revision), err.Error()))
+	}
+	snapshot, err := remote.Read(ctx, value_objects.Request{Location: location})
 	if err != nil {
-		failure := unavailable("拉取 %s 的 %s 失败：%v", found.Repo, found.Ref, err)
-		return nil, errors.Join(failure, s.finish(ctx, found, string(found.Head), err.Error()))
+		return nil, errors.Join(unavailable("%v", err), s.finish(ctx, found, string(found.Revision), err.Error()))
 	}
-	bundles := domain.Discover(snapshot.Entries, integrations.Name(found.Repo, found.Path))
-	single := domain.Rooted(snapshot.Entries)
-	actor := fmt.Sprintf("source:%d", found.ID)
-	outcomes := []schemas.Outcome{}
+	outcomes := s.ingest.Receive(ctx, Delivery{Actor: fmt.Sprintf("source:%d", found.ID), Namespace: found.Namespace, Channel: found.Channel, Source: found.ID, Snapshot: snapshot})
 	var failures []string
-	for _, b := range bundles {
-		dir := found.Path
-		if !single {
-			dir = path.Join(found.Path, b.Dir)
-		}
-		origin := value_objects.Origin{Kind: "git", Source: found.ID, Repo: found.Repo, Ref: found.Ref, Commit: snapshot.Commit, Path: dir, Channel: found.Channel}
-		outcome := s.ingest.Submit(ctx, Submission{Actor: actor, Namespace: found.Namespace, Bundle: b, Origin: origin})
+	for _, outcome := range outcomes {
 		if outcome.Error != "" {
 			failures = append(failures, outcome.URI+"："+outcome.Error)
 		}
-		outcomes = append(outcomes, outcome)
 	}
-	if len(bundles) == 0 {
+	if len(outcomes) == 0 {
 		failures = append(failures, "目录下没有 SKILL.md")
 	}
-	return outcomes, s.finish(ctx, found, snapshot.Commit, strings.Join(failures, "\n"))
+	return outcomes, s.finish(ctx, found, snapshot.Origin.Revision, strings.Join(failures, "\n"))
 }
 
-func (s *Sources) finish(ctx context.Context, found models.Source, head, failure string) error {
-	return s.store.FinishSync(ctx, found.ID, head, failure)
+func (s *Sources) finish(ctx context.Context, found models.Source, revision, failure string) error {
+	return s.store.FinishSync(ctx, found.ID, revision, failure)
 }
 
 func (s *Sources) Push(ctx context.Context, signature, token string, body []byte) (schemas.Push, error) {
@@ -218,7 +216,7 @@ func (s *Sources) Push(ctx context.Context, signature, token string, body []byte
 	}
 	err = s.store.Tx(ctx, func(tx *repositories.Tx) error {
 		for _, row := range rows {
-			if row.Ref != push.Branch || !push.Repos[integrations.Key(row.Repo)] {
+			if row.Kind != "git" || !push.Matches(located(row)) {
 				continue
 			}
 			if err := tx.Enqueue(ctx, messaging.Sync{Source: row.ID}); err != nil {

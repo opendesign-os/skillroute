@@ -1,57 +1,61 @@
-from pydantic import BaseModel, Field
+from pydantic import Field
+
+from src.schemas.base import Schema
+
+MODEL = "用哪个模型，默认用默认模型"
 
 
-class Draft(BaseModel):
+class Draft(Schema):
     uri: str
     name: str
     description: str
     body: str
-    limit: int = Field(10, ge=1, le=100)
-    model: str | None = None
+    limit: int = Field(10, ge=1, le=100, strict=True)
+    model: str | None = Field(None, description=MODEL)
 
 
-class Duplicate(BaseModel):
+class Duplicate(Schema):
     uri: str
     similarity: float
 
 
-class Duplicates(BaseModel):
+class Duplicates(Schema):
     model: str
     duplicates: list[Duplicate]
 
 
-class Filter(BaseModel):
+class Filter(Schema):
     user: str = ""
     orgs: list[str] = []
     prefixes: list[str] = []
     os: str = ""
-    commands: list[str] | None = None
+    commands: list[str] | None = Field(None, description="调用方能用的命令；null 表示不按命令过滤")
 
 
-class Query(BaseModel):
+class Query(Schema):
     text: str
-    limit: int = Field(50, ge=1, le=1000)
+    limit: int = Field(50, ge=1, le=1000, strict=True)
     filter: Filter = Field(default_factory=Filter)
-    model: str | None = None
+    model: str | None = Field(None, description=MODEL)
 
 
-class Result(BaseModel):
+class Result(Schema):
     uri: str
     score: float
-    question: str | None
+    question: str | None = Field(description="命中的扩展问法；命中技能本身时为 null")
 
 
-class Results(BaseModel):
+class Results(Schema):
     model: str
     results: list[Result]
 
 
-class Comparison(BaseModel):
+class Comparison(Schema):
     text: str
     uris: list[str]
-    model: str | None = None
+    model: str | None = Field(None, description=MODEL)
 
 
-class Similarity(BaseModel):
+class Similarity(Schema):
     model: str
     overlap: list[list[float]]

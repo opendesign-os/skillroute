@@ -51,7 +51,7 @@
   <!-- 预过滤 -->
   <rect x="40" y="310" width="1060" height="60" rx="8" class="box"/>
   <text x="60" y="335" class="t">预过滤 · 生成可用技能掩码</text>
-  <text x="60" y="358" class="s">可见范围 · 未审核技能只能显式点名 · OS 与命令兼容 · 排除停用的技能和撤回的版本　→　掩码同时作用于三路召回</text>
+  <text x="60" y="358" class="s">可见范围 · 未审核技能只能显式点名 · OS 与命令兼容 · 排除停用的技能、下架和撤回的版本　→　掩码同时作用于三路召回</text>
   <line x1="565" y1="372" x2="565" y2="396" class="flow" marker-end="url(#arrow)"/>
 
   <!-- L1 -->
@@ -128,7 +128,7 @@
   <text x="60" y="1035" class="s">decision · skills[uri, version, p, reasons, evidence] · questions · trace · timings · fallback</text>
 
   <!-- 延迟预算 -->
-  <text x="40" y="1084" font-size="13" font-weight="700" fill="#334155">延迟预算（P95 目标 800ms · 设计值，需实测）</text>
+  <text x="40" y="1084" font-size="13" font-weight="700" fill="#334155">延迟预算（P95 目标 800ms · 设计值）</text>
   <rect x="40" y="1096" width="1060" height="24" rx="4" fill="#f1f5f9"/>
   <rect x="40" y="1096" width="6.6" height="24" fill="#94a3b8"/>
   <rect x="46.6" y="1096" width="132.5" height="24" fill="#fdba74"/>
@@ -159,7 +159,7 @@
   <rect x="1130" y="134" width="430" height="10" fill="#334155"/>
   <text x="1345" y="133" text-anchor="middle" class="ph">缓存</text>
   <text x="1150" y="174" class="it">查询向量</text>
-  <text x="1150" y="192" class="is">编码服务统一缓存，键：请求哈希 + 模型名</text>
+  <text x="1150" y="192" class="is">编码服务按模型名 + 原文缓存，每个进程一份</text>
   <line x1="1146" y1="205" x2="1544" y2="205" class="div"/>
   <text x="1150" y="228" class="it">重排分</text>
   <text x="1150" y="246" class="is">键：请求哈希 + 技能版本</text>

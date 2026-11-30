@@ -103,18 +103,14 @@
   <rect x="976" y="398" width="96" height="24" rx="12" class="chip"/>
   <text x="1024" y="415" text-anchor="middle" class="ct">grants</text>
   <rect x="1084" y="398" width="96" height="24" rx="12" class="chip"/>
-  <text x="1132" y="415" text-anchor="middle" class="ct">annotations</text>
+  <text x="1132" y="415" text-anchor="middle" class="ct">policies</text>
   <rect x="760" y="428" width="96" height="24" rx="12" class="chip"/>
-  <text x="808" y="445" text-anchor="middle" class="ct">overrides</text>
+  <text x="808" y="445" text-anchor="middle" class="ct">reviews</text>
   <rect x="868" y="428" width="96" height="24" rx="12" class="chip"/>
-  <text x="916" y="445" text-anchor="middle" class="ct">reviews</text>
+  <text x="916" y="445" text-anchor="middle" class="ct">signatures</text>
   <rect x="976" y="428" width="96" height="24" rx="12" class="chip"/>
-  <text x="1024" y="445" text-anchor="middle" class="ct">signatures</text>
-  <rect x="1084" y="428" width="96" height="24" rx="12" class="chip"/>
-  <text x="1132" y="445" text-anchor="middle" class="ct">aliases</text>
-  <rect x="760" y="458" width="96" height="24" rx="12" class="chip"/>
-  <text x="808" y="475" text-anchor="middle" class="ct">events</text>
-  <text x="760" y="504" class="s">SQLite（个人）/ Postgres（团队）· 发布与回滚只改 channels</text>
+  <text x="1024" y="445" text-anchor="middle" class="ct">events</text>
+  <text x="760" y="504" class="s">Postgres（个人模式用内嵌的）· 发布与回滚只改 channels</text>
 
   <!-- 派生层 -->
   <rect x="740" y="540" width="460" height="114" rx="10" fill="#fff7ed" stroke="#fdba74"/>
@@ -198,7 +194,7 @@
   <line x1="1050" y1="796" x2="1050" y2="810" class="flow" marker-end="url(#arrow)"/>
   <text x="840" y="880" class="s">yanked：不再进入通道和路由；按版本号仍可读取，保证可复现</text>
   <text x="840" y="904" class="s">revoked：安全撤回，任何读取都拒绝；Edge 收到事件后清理缓存和批准</text>
-  <text x="840" y="928" class="s">deprecated（技能级标记）：仍可读取，不参与自动推荐；改名时用别名指向新技能</text>
+  <text x="840" y="928" class="s">deprecated（技能级标记）：仍可读取，不参与自动推荐；改名时用 successor 指向新技能</text>
 
   <text x="40" y="982" font-size="13" fill="#475569">git 是创作来源，不是分发存储：git 的对象哈希带 "blob &lt;size&gt;\0" 头，不等于 SEP-2640 要求的原始字节 sha256</text>
 </svg>

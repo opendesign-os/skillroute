@@ -16,7 +16,7 @@ func (q *Queries) Source(ctx context.Context, id int64) (models.Source, error) {
 }
 
 func (q *Queries) Sources(ctx context.Context) ([]models.Source, error) {
-	sources := database.Statement.Select("*").From("sources").OrderBy("namespace", "repo", "ref", "path")
+	sources := database.Statement.Select("*").From("sources").OrderBy("namespace", "kind", "id")
 	return database.Collect(ctx, q.db, sources, pgx.RowToStructByName[models.Source])
 }
 

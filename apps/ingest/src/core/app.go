@@ -16,6 +16,7 @@ import (
 	"github.com/opendesign-os/skillroute/apps/ingest/src/api"
 	"github.com/opendesign-os/skillroute/apps/ingest/src/api/dependencies"
 	"github.com/opendesign-os/skillroute/apps/ingest/src/domain/entities"
+	"github.com/opendesign-os/skillroute/apps/ingest/src/domain/interfaces"
 	"github.com/opendesign-os/skillroute/apps/ingest/src/domain/value_objects"
 	"github.com/opendesign-os/skillroute/apps/ingest/src/infrastructure/database"
 	"github.com/opendesign-os/skillroute/apps/ingest/src/infrastructure/external"
@@ -32,7 +33,7 @@ type Dependencies struct {
 	Storage  *storage.Storage
 	Encoder  *external.Encoder
 	Chat     *external.Chat
-	Fetcher  *integrations.Fetcher
+	Remotes  []interfaces.Remote
 	Verifier dependencies.Verifier
 	Local    *entities.Caller
 	Domains  []string
@@ -60,7 +61,7 @@ func New(d Dependencies) (*App, error) {
 	}
 	s := services.New(services.Options{
 		Store: repositories.New(d.Pool, queue), Storage: d.Storage, Encoder: d.Encoder, Chat: d.Chat,
-		Fetcher: d.Fetcher, Domains: d.Domains, Webhook: d.Webhook, Personal: d.Local != nil,
+		Remotes: d.Remotes, Domains: d.Domains, Webhook: d.Webhook, Personal: d.Local != nil,
 	})
 	tasks.Register(workers, s, d.Grace)
 	server := api.New(api.Options{Services: s, Local: d.Local, Verifier: d.Verifier, Ping: d.Pool.Ping, Log: d.Log})
@@ -98,7 +99,7 @@ func Open(ctx context.Context, c Config, log *slog.Logger) (*App, error) {
 		return fail(err)
 	}
 	closers = append(closers, content.Close)
-	d := Dependencies{Pool: pool, Storage: content, Fetcher: integrations.NewFetcher(c.Git), Domains: c.Domains, Webhook: c.Webhook, Grace: c.Grace, Log: log}
+	d := Dependencies{Pool: pool, Storage: content, Remotes: []interfaces.Remote{integrations.NewFetcher(c.Git)}, Domains: c.Domains, Webhook: c.Webhook, Grace: c.Grace, Log: log}
 	if c.Encoder != "" {
 		d.Encoder = external.NewEncoder(c.Encoder)
 	}

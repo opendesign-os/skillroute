@@ -62,12 +62,11 @@ type Channel struct {
 
 type Source struct {
 	ID        int64                `db:"id"`
-	Repo      string               `db:"repo"`
-	Ref       string               `db:"ref"`
-	Path      string               `db:"path"`
+	Kind      string               `db:"kind"`
+	Location  json.RawMessage      `db:"location"`
 	Namespace string               `db:"namespace"`
 	Channel   string               `db:"channel"`
-	Head      zeronull.Text        `db:"head"`
+	Revision  zeronull.Text        `db:"revision"`
 	Error     zeronull.Text        `db:"error"`
 	SyncedAt  zeronull.Timestamptz `db:"synced_at"`
 }

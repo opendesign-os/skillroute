@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本仓库的约定，写代码前先读。设计文档见 [docs/README.md](docs/README.md)。
+本仓库的约定，写代码前先读。项目的总文档见 [README.md](README.md)，各层的详细设计在 [docs/layers/](docs/layers/)。
 
 ## 服务目录结构
 
@@ -65,7 +65,7 @@
 
 ## 语言约定
 
-- Go：`src/` 下一个目录一个包，包名与目录名相同（包括 `value_objects`）。同名的包同时导入时用固定别名，领域服务导入为 `domain`。数据访问用 pgx，SQL 用 squirrel 拼：读查询在 `src/queries`，写入、加锁和事务在 `src/repositories`，表对应的结构在 `src/models`；迁移由 goose 执行。入口是服务根目录的 `main.go`。
+- Go：`src/` 下一个目录一个包，包名与目录名相同（包括 `value_objects`）。同名的包同时导入时用固定别名，领域服务导入为 `domain`。数据访问用 pgx，SQL 用 squirrel 拼，迁移由 goose 执行。入口是服务根目录的 `main.go`。
 - Python：`src` 是包，导入写 `from src.domain...`；项目不打包，用 `uv run main.py <命令>` 运行，测试用 `uv run pytest`。入口是服务根目录的 `main.py`。
 
 ## 接口约定
@@ -76,8 +76,23 @@
 - schema 用名词命名，不加 `Request`、`Response` 之类的后缀；同一个概念在各服务里用同一个名字和字段，如 `Visibility`、`ErrorModel`。
 - 列表响应包一层对象，schema 名和数组字段用同一个复数名词，如 `Skills{skills}`、`Results{results}`；分页用查询参数 `after`、`limit`，响应里的 `next` 是下一页的游标。
 - 路径里的技能写作 `{skill}`：去掉 `skill://` 的 URI，整体 URL 编码。
-- 错误一律按 RFC 9457 返回 `application/problem+json`，schema 是 `ErrorModel`：`title` 是状态码的标准短语，`detail` 说明原因，字段级问题逐条放在 `errors`（`message`、`location`、`value`），`location` 形如 `body.filter.os`。请求校验失败 422，资源不存在或看不到 404，外部系统失败 502，内部错误 500 且不暴露细节。
 - operationId 是短横线连接的动词短语，如 `list-skills`、`set-skill`；tag 和 summary 用中文。
+- 契约里的 schema 用 OpenAPI 3.1 的标准写法，各服务一致：不写 `title`，说明用中文；对象都是 `additionalProperties: false`；可空写成 `type: [..., "null"]`，不用 `anyOf`；响应里的数组不为 null，没有内容时返回 `[]`。
+- 入参严格按契约校验：契约外的字段、类型不对的值（如把 `true` 当整数）都返回 422；请求体的 `Content-Type` 缺失或不是接口声明的类型时返回 415，`detail` 是「不支持的请求体类型」。
+- 每个接口按状态码列出成功和错误响应，不写 `default`；同一个状态码在各服务里用同一句中文说明，如 404「资源不存在或看不到」、422「请求校验失败」。错误响应的类型是 `application/problem+json`，schema 是 `ErrorModel`。
+- 错误一律按 RFC 9457 返回，`ErrorModel` 的字段是 `type`（省略时为 `about:blank`）、`title`、`status`、`detail`、`instance` 和 `errors`：`title` 是状态码的标准短语，`detail` 说明原因。请求校验失败 422，资源不存在或看不到 404，外部系统失败 502，内部错误 500 且不暴露细节。路径不存在同样返回 404，`detail` 是「接口不存在」；方法不对返回 405，`detail` 形如「接口不支持 POST 方法」，并带 `Allow` 头。
+- 请求校验失败（包括缺少请求体、请求体不是 JSON）的 `detail` 是「请求校验失败」，字段级问题逐条放在 `errors`（`message`、`location`、`value`）。`location` 指向出问题的字段，形如 `body.filter.os`，缺少的字段也指向它自己，请求体整体有问题时是 `body`；`value` 是收到的值，缺少字段时省略；`message` 不用框架自带的英文，用下表的措辞：
+
+| 问题 | `message` |
+|---|---|
+| 缺少字段或请求体 | 缺少必填字段 |
+| 不认识的字段 | 未知字段 |
+| 类型不对 | 应为字符串、应为整数、应为数字、应为布尔值、应为数组、应为对象 |
+| 不在可选值里 | 应为以下值之一：public, internal, private |
+| 数值超出范围 | 应大于或等于 1、应大于 0、应小于或等于 100、应小于 100 |
+| 字符串长度超出范围 | 长度应大于或等于 1、长度应小于或等于 2000 |
+| 数组元素个数超出范围 | 元素个数应大于或等于 1、元素个数应小于或等于 10 |
+| 请求体不是 JSON | 不是有效的 JSON |
 
 ## 代码风格
 

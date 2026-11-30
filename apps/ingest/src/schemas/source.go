@@ -30,15 +30,14 @@ type UploadInput struct {
 }
 
 type Source struct {
-	ID        int64     `json:"id"`
-	Repo      string    `json:"repo"`
-	Ref       string    `json:"ref" doc:"绑定的分支"`
-	Path      string    `json:"path" doc:"仓库里的目录：本身是技能，或者每个子目录是一个技能；空表示仓库根目录"`
-	Namespace string    `json:"namespace"`
-	Channel   string    `json:"channel" doc:"审核通过后移动的通道"`
-	Head      string    `json:"head,omitempty" doc:"最近一次同步的 commit"`
-	Error     string    `json:"error,omitempty" doc:"最近一次同步的错误"`
-	SyncedAt  time.Time `json:"synced_at,omitzero" doc:"最近一次同步的时间"`
+	ID        int64                  `json:"id"`
+	Kind      string                 `json:"kind" enum:"git" doc:"来源类型"`
+	Location  value_objects.Location `json:"location" doc:"来源的位置，字段随类型而定：git 是 repo、ref、path"`
+	Namespace string                 `json:"namespace"`
+	Channel   string                 `json:"channel" doc:"审核通过后移动的通道"`
+	Revision  string                 `json:"revision,omitempty" doc:"最近一次同步的修订号：git 是 commit"`
+	Error     string                 `json:"error,omitempty" doc:"最近一次同步的错误"`
+	SyncedAt  time.Time              `json:"synced_at,omitzero" doc:"最近一次同步的时间"`
 }
 
 type Sources struct {
@@ -50,11 +49,10 @@ type SourceQuery struct {
 }
 
 type Binding struct {
-	Repo      string `json:"repo" doc:"仓库地址，https 或 ssh" example:"https://github.com/acme/skills.git"`
-	Ref       string `json:"ref" doc:"分支" example:"main"`
-	Path      string `json:"path,omitempty" doc:"仓库里的目录：本身是技能，或者每个子目录是一个技能；空表示仓库根目录" example:"skills"`
-	Namespace string `json:"namespace" example:"acme/billing"`
-	Channel   string `json:"channel,omitempty" default:"stable" doc:"审核通过后移动的通道"`
+	Kind      string                 `json:"kind" enum:"git" doc:"来源类型"`
+	Location  value_objects.Location `json:"location" doc:"来源的位置。git：repo 是仓库地址（https 或 ssh），ref 是分支，path 是仓库里的目录（本身是技能，或者每个子目录是一个技能；省略表示仓库根目录）" example:"{\"repo\": \"https://github.com/acme/skills.git\", \"ref\": \"main\", \"path\": \"skills\"}"`
+	Namespace string                 `json:"namespace" example:"acme/billing"`
+	Channel   string                 `json:"channel,omitempty" default:"stable" doc:"审核通过后移动的通道"`
 }
 
 type BindInput struct {

@@ -132,7 +132,7 @@ func (s *Metadata) targets(ctx context.Context, caller entities.Caller, uri stri
 			return unprocessable("requires 不能指向自己")
 		}
 		if _, _, err := s.visible(ctx, caller, target); err != nil {
-			var problem *Error
+			var problem *schemas.ErrorModel
 			if errors.As(err, &problem) && problem.Status == http.StatusNotFound {
 				return unprocessable("requires 指向不存在的技能 %s", target)
 			}

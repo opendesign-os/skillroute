@@ -123,8 +123,8 @@ func (w *Writer) DeleteChannel(ctx context.Context, uri, name string) (bool, err
 }
 
 func (w *Writer) InsertSource(ctx context.Context, s models.Source) (models.Source, error) {
-	inserted := database.Statement.Insert("sources").Columns("repo", "ref", "path", "namespace", "channel").
-		Values(s.Repo, s.Ref, s.Path, s.Namespace, s.Channel).Suffix("RETURNING *")
+	inserted := database.Statement.Insert("sources").Columns("kind", "location", "namespace", "channel").
+		Values(s.Kind, s.Location, s.Namespace, s.Channel).Suffix("RETURNING *")
 	return database.First(ctx, w.db, inserted, pgx.RowToStructByName[models.Source])
 }
 
@@ -132,9 +132,9 @@ func (w *Writer) DeleteSource(ctx context.Context, id int64) error {
 	return w.exec(ctx, database.Statement.Delete("sources").Where(squirrel.Eq{"id": id}))
 }
 
-func (w *Writer) FinishSync(ctx context.Context, id int64, head, failure string) error {
+func (w *Writer) FinishSync(ctx context.Context, id int64, revision, failure string) error {
 	return w.exec(ctx, database.Statement.Update("sources").
-		SetMap(map[string]any{"head": zeronull.Text(head), "error": zeronull.Text(failure), "synced_at": squirrel.Expr("now()")}).
+		SetMap(map[string]any{"revision": zeronull.Text(revision), "error": zeronull.Text(failure), "synced_at": squirrel.Expr("now()")}).
 		Where(squirrel.Eq{"id": id}))
 }
 

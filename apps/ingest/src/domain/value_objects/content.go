@@ -79,13 +79,3 @@ type Excerpt struct {
 	Triggers    string
 	Summary     string
 }
-
-type Origin struct {
-	Kind    string `json:"kind" enum:"upload,git"`
-	Source  int64  `json:"source,omitempty"`
-	Repo    string `json:"repo,omitempty"`
-	Ref     string `json:"ref,omitempty"`
-	Commit  string `json:"commit,omitempty"`
-	Path    string `json:"path,omitempty"`
-	Channel string `json:"channel"`
-}

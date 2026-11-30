@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -29,17 +30,14 @@ type Fetcher struct {
 	Git
 }
 
-type Snapshot struct {
-	Commit  string
-	Entries []value_objects.Entry
-}
-
 type object struct {
 	path string
 	id   string
 }
 
 const entryLimit = 10000
+
+var refPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
 
 func NewFetcher(g Git) *Fetcher {
 	if len(g.Protocols) == 0 {
@@ -54,19 +52,51 @@ func NewFetcher(g Git) *Fetcher {
 	return &Fetcher{Git: g}
 }
 
-func (f *Fetcher) Allows(namespace, repo string) bool {
-	key := Key(repo)
+func (f *Fetcher) Kind() string {
+	return "git"
+}
+
+func (f *Fetcher) Timeout() time.Duration {
+	return f.Git.Timeout
+}
+
+func (f *Fetcher) Locate(location value_objects.Location) (value_objects.Location, error) {
+	for key := range location {
+		if key != "repo" && key != "ref" && key != "path" {
+			return nil, fmt.Errorf("git 来源只有 repo、ref、path，没有 %s", key)
+		}
+	}
+	repo, ref := strings.TrimSpace(location["repo"]), location["ref"]
+	if err := Check(repo); err != nil {
+		return nil, err
+	}
+	if !refPattern.MatchString(ref) || strings.Contains(ref, "..") || strings.HasSuffix(ref, "/") || strings.HasSuffix(ref, ".lock") {
+		return nil, fmt.Errorf("分支名无效：%q", ref)
+	}
+	dir := strings.Trim(location["path"], "/")
+	if dir != "" {
+		normalized, err := value_objects.CheckPath(dir, map[string]struct{}{})
+		if err != nil {
+			return nil, err
+		}
+		dir = normalized
+	}
+	return value_objects.Location{"repo": repo, "ref": ref, "path": dir}, nil
+}
+
+func (f *Fetcher) Allow(namespace string, location value_objects.Location) error {
+	key := Key(location["repo"])
 	for prefix, repos := range f.Repos {
 		if !value_objects.Covers(prefix, namespace) {
 			continue
 		}
 		for _, allowed := range repos {
 			if value_objects.Covers(Key(allowed), key) {
-				return true
+				return nil
 			}
 		}
 	}
-	return false
+	return fmt.Errorf("仓库 %s 不在命名空间 %s 允许绑定的范围内，由平台在配置的 git.repos 里设置", location["repo"], namespace)
 }
 
 func Key(address string) string {
@@ -103,34 +133,44 @@ func Name(repo, dir string) string {
 	return name[strings.LastIndexAny(name, "/:")+1:]
 }
 
-func (f *Fetcher) Fetch(ctx context.Context, repo, ref, dir string) (Snapshot, error) {
-	ctx, cancel := context.WithTimeout(ctx, f.Timeout)
+func (f *Fetcher) Read(ctx context.Context, request value_objects.Request) (value_objects.Snapshot, error) {
+	repo, ref, dir := request.Location["repo"], request.Location["ref"], request.Location["path"]
+	commit, entries, err := f.fetch(ctx, repo, ref, dir)
+	if err != nil {
+		return value_objects.Snapshot{}, fmt.Errorf("拉取 %s 的 %s 失败：%w", repo, ref, err)
+	}
+	origin := value_objects.Origin{Kind: f.Kind(), Location: request.Location, Revision: commit, Path: dir}
+	return value_objects.Snapshot{Origin: origin, Root: Name(repo, dir), Entries: entries}, nil
+}
+
+func (f *Fetcher) fetch(ctx context.Context, repo, ref, dir string) (string, []value_objects.Entry, error) {
+	ctx, cancel := context.WithTimeout(ctx, f.Git.Timeout)
 	defer cancel()
 	tmp, err := os.MkdirTemp("", "ingest-git-*")
 	if err != nil {
-		return Snapshot{}, err
+		return "", nil, err
 	}
 	defer remove(tmp)
 	clone := append(f.config(), "clone", "--quiet", "--no-checkout", "--depth=1", "--single-branch", "--branch="+ref, "--filter=blob:none", "--", repo, tmp)
 	if _, err := f.run(ctx, "", nil, clone...); err != nil {
-		return Snapshot{}, err
+		return "", nil, err
 	}
 	head, err := f.run(ctx, tmp, nil, "rev-parse", "HEAD")
 	if err != nil {
-		return Snapshot{}, err
+		return "", nil, err
 	}
 	objects, err := f.list(ctx, tmp, dir)
 	if err != nil {
-		return Snapshot{}, err
+		return "", nil, err
 	}
 	if err := f.prefetch(ctx, tmp, objects); err != nil {
-		return Snapshot{}, err
+		return "", nil, err
 	}
 	entries, err := f.read(ctx, tmp, objects)
 	if err != nil {
-		return Snapshot{}, err
+		return "", nil, err
 	}
-	return Snapshot{Commit: strings.TrimSpace(string(head)), Entries: entries}, nil
+	return strings.TrimSpace(string(head)), entries, nil
 }
 
 func (f *Fetcher) config() []string {
