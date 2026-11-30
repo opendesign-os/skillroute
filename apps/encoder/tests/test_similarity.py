@@ -1,6 +1,6 @@
 import numpy as np
 
-from encoder.domain.similarity import overlap
+from src.domain.services.similarity import overlap
 
 
 def unit(*values: float) -> np.ndarray:

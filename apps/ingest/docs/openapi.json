@@ -1,0 +1,2892 @@
+{
+  "components": {
+    "schemas": {
+      "Annotation": {
+        "additionalProperties": false,
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "model": {
+            "description": "生成用的模型；没有调用模型时为空",
+            "type": "string"
+          },
+          "questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "requires": {
+            "items": {
+              "$ref": "#/components/schemas/Requirement"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "domain",
+          "tags",
+          "requires",
+          "questions",
+          "model"
+        ],
+        "type": "object"
+      },
+      "Approval": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
+          },
+          "version": {
+            "description": "待审核的版本；为空表示把技能设为 public 的请求",
+            "type": "string"
+          },
+          "visibility": {
+            "description": "版本所属技能的可见性，或请求的可见性",
+            "type": "string"
+          }
+        },
+        "required": [
+          "uri",
+          "visibility"
+        ],
+        "type": "object"
+      },
+      "Approvals": {
+        "additionalProperties": false,
+        "properties": {
+          "approvals": {
+            "items": {
+              "$ref": "#/components/schemas/Approval"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "approvals"
+        ],
+        "type": "object"
+      },
+      "Assignment": {
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "enum": [
+              "read",
+              "write",
+              "admin"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "type": "object"
+      },
+      "Binding": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "default": "stable",
+            "description": "审核通过后移动的通道",
+            "type": "string"
+          },
+          "namespace": {
+            "examples": [
+              "acme/billing"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "description": "仓库里的目录：本身是技能，或者每个子目录是一个技能；空表示仓库根目录",
+            "examples": [
+              "skills"
+            ],
+            "type": "string"
+          },
+          "ref": {
+            "description": "分支",
+            "examples": [
+              "main"
+            ],
+            "type": "string"
+          },
+          "repo": {
+            "description": "仓库地址，https 或 ssh",
+            "examples": [
+              "https://github.com/acme/skills.git"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo",
+          "ref",
+          "namespace"
+        ],
+        "type": "object"
+      },
+      "Channel": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version"
+        ],
+        "type": "object"
+      },
+      "Decision": {
+        "additionalProperties": false,
+        "properties": {
+          "comment": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "approved",
+              "rejected"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "type": "object"
+      },
+      "Effective": {
+        "additionalProperties": false,
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "requires": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "domain",
+          "tags",
+          "requires",
+          "questions"
+        ],
+        "type": "object"
+      },
+      "ErrorDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "location": {
+            "description": "Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id'",
+            "type": "string"
+          },
+          "message": {
+            "description": "Error message text",
+            "type": "string"
+          },
+          "value": {
+            "description": "The value at the given location"
+          }
+        },
+        "type": "object"
+      },
+      "ErrorModel": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "description": "A human-readable explanation specific to this occurrence of the problem.",
+            "examples": [
+              "Property foo is required but is missing."
+            ],
+            "type": "string"
+          },
+          "errors": {
+            "description": "Optional list of individual error details",
+            "items": {
+              "$ref": "#/components/schemas/ErrorDetail"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "instance": {
+            "description": "A URI reference that identifies the specific occurrence of the problem.",
+            "examples": [
+              "https://example.com/error-log/abc123"
+            ],
+            "format": "uri",
+            "type": "string"
+          },
+          "status": {
+            "description": "HTTP status code",
+            "examples": [
+              400
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "description": "A short, human-readable summary of the problem type. This value should not change between occurrences of the error.",
+            "examples": [
+              "Bad Request"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "default": "about:blank",
+            "description": "A URI reference to human-readable documentation for the error.",
+            "examples": [
+              "https://example.com/errors/example"
+            ],
+            "format": "uri",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Event": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {},
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "actor",
+          "action"
+        ],
+        "type": "object"
+      },
+      "Events": {
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "type": "object"
+      },
+      "File": {
+        "additionalProperties": false,
+        "properties": {
+          "digest": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "digest",
+          "size"
+        ],
+        "type": "object"
+      },
+      "Finding": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "description": "出问题的字段或文件",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "severity": {
+            "description": "error 阻止入库，warning 只提示",
+            "enum": [
+              "error",
+              "warning"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "severity",
+          "field",
+          "message"
+        ],
+        "type": "object"
+      },
+      "Grant": {
+        "additionalProperties": false,
+        "properties": {
+          "prefix": {
+            "description": "命名空间前缀，按整段匹配",
+            "type": "string"
+          },
+          "principal": {
+            "description": "user:\u003c用户名\u003e 或 team:\u003c组织\u003e/\u003c团队\u003e",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "read",
+              "write",
+              "admin"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "prefix",
+          "principal",
+          "role"
+        ],
+        "type": "object"
+      },
+      "Grants": {
+        "additionalProperties": false,
+        "properties": {
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/Grant"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "grants"
+        ],
+        "type": "object"
+      },
+      "Health": {
+        "additionalProperties": false,
+        "properties": {
+          "database": {
+            "description": "数据库状态",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "team",
+              "personal"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "database"
+        ],
+        "type": "object"
+      },
+      "Listing": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "listed": {
+            "description": "是否出现在 skills/list 的部分列表里",
+            "type": "boolean"
+          },
+          "requested": {
+            "description": "等待平台审核的可见性请求",
+            "type": "string"
+          },
+          "stable": {
+            "description": "stable 通道指向的版本",
+            "type": "string"
+          },
+          "status": {
+            "description": "deprecated 停用：仍可读取，不参与自动推荐",
+            "enum": [
+              "active",
+              "deprecated"
+            ],
+            "type": "string"
+          },
+          "successor": {
+            "description": "改名或转移后的新 URI",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "uri": {
+            "examples": [
+              "skill://acme/billing/refunds"
+            ],
+            "type": "string"
+          },
+          "visibility": {
+            "enum": [
+              "public",
+              "internal",
+              "private"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "domain",
+          "tags",
+          "uri",
+          "visibility",
+          "status",
+          "listed"
+        ],
+        "type": "object"
+      },
+      "Origin": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "upload",
+              "git"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "source": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "channel"
+        ],
+        "type": "object"
+      },
+      "Outcome": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "description": "false 表示同样的内容已经入库过",
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "findings": {
+            "description": "校验结果：error 阻止入库，warning 只提示",
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "uri",
+          "created",
+          "findings"
+        ],
+        "type": "object"
+      },
+      "Outcomes": {
+        "additionalProperties": false,
+        "properties": {
+          "outcomes": {
+            "items": {
+              "$ref": "#/components/schemas/Outcome"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "outcomes"
+        ],
+        "type": "object"
+      },
+      "Override": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "value": {
+            "description": "domain 是领域列表中的一个；tags、requires（技能 URI）、questions 是字符串数组"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      },
+      "Policy": {
+        "additionalProperties": false,
+        "properties": {
+          "prefix": {
+            "description": "规则所在的前缀；为空表示默认规则",
+            "readOnly": true,
+            "type": "string"
+          },
+          "review": {
+            "description": "manual 人工审批，auto 扫描没有 error 时自动通过；public 技能总是人工",
+            "enum": [
+              "manual",
+              "auto"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "prefix",
+          "review"
+        ],
+        "type": "object"
+      },
+      "Push": {
+        "additionalProperties": false,
+        "properties": {
+          "sources": {
+            "description": "要同步的来源",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "sources"
+        ],
+        "type": "object"
+      },
+      "Rebuild": {
+        "additionalProperties": false,
+        "properties": {
+          "skills": {
+            "description": "排队重建的技能数",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "skills"
+        ],
+        "type": "object"
+      },
+      "Requirement": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "来源：作者声明、规则推断或模型生成",
+            "enum": [
+              "author",
+              "rule",
+              "model"
+            ],
+            "type": "string"
+          },
+          "ref": {
+            "description": "技能名或 URI",
+            "type": "string"
+          },
+          "uri": {
+            "description": "解析出的唯一技能 URI；解析不出时为空，留给人工确认",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "from"
+        ],
+        "type": "object"
+      },
+      "Review": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {},
+          "kind": {
+            "enum": [
+              "duplicates",
+              "scan",
+              "decision",
+              "platform",
+              "visibility"
+            ],
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "pass",
+              "warn",
+              "fail",
+              "approved",
+              "rejected"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "verdict",
+          "detail",
+          "actor",
+          "at"
+        ],
+        "type": "object"
+      },
+      "Skill": {
+        "additionalProperties": false,
+        "properties": {
+          "listed": {
+            "description": "是否出现在 skills/list 的部分列表里",
+            "type": "boolean"
+          },
+          "requested": {
+            "description": "等待平台审核的可见性请求",
+            "type": "string"
+          },
+          "status": {
+            "description": "deprecated 停用：仍可读取，不参与自动推荐",
+            "enum": [
+              "active",
+              "deprecated"
+            ],
+            "type": "string"
+          },
+          "successor": {
+            "description": "改名或转移后的新 URI",
+            "type": "string"
+          },
+          "uri": {
+            "examples": [
+              "skill://acme/billing/refunds"
+            ],
+            "type": "string"
+          },
+          "visibility": {
+            "enum": [
+              "public",
+              "internal",
+              "private"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "uri",
+          "visibility",
+          "status",
+          "listed"
+        ],
+        "type": "object"
+      },
+      "SkillChange": {
+        "additionalProperties": false,
+        "properties": {
+          "listed": {
+            "description": "是否出现在 skills/list 的部分列表里",
+            "type": "boolean"
+          },
+          "status": {
+            "description": "deprecated 停用：仍可读取，不参与自动推荐",
+            "enum": [
+              "active",
+              "deprecated"
+            ],
+            "type": "string"
+          },
+          "successor": {
+            "description": "改名或转移后的新 URI，同时停用本技能；空字符串取消",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SkillDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/Channel"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "listed": {
+            "description": "是否出现在 skills/list 的部分列表里",
+            "type": "boolean"
+          },
+          "overrides": {
+            "additionalProperties": {},
+            "description": "人工修正，按字段；换版本后继续生效",
+            "type": "object"
+          },
+          "requested": {
+            "description": "等待平台审核的可见性请求",
+            "type": "string"
+          },
+          "role": {
+            "description": "调用方在这个技能上的角色",
+            "enum": [
+              "none",
+              "read",
+              "write",
+              "admin"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "description": "deprecated 停用：仍可读取，不参与自动推荐",
+            "enum": [
+              "active",
+              "deprecated"
+            ],
+            "type": "string"
+          },
+          "successor": {
+            "description": "改名或转移后的新 URI",
+            "type": "string"
+          },
+          "uri": {
+            "examples": [
+              "skill://acme/billing/refunds"
+            ],
+            "type": "string"
+          },
+          "visibility": {
+            "enum": [
+              "public",
+              "internal",
+              "private"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "channels",
+          "overrides",
+          "uri",
+          "visibility",
+          "status",
+          "listed"
+        ],
+        "type": "object"
+      },
+      "Skills": {
+        "additionalProperties": false,
+        "properties": {
+          "next": {
+            "description": "下一页的游标；为空表示没有下一页",
+            "type": "string"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/Listing"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "skills"
+        ],
+        "type": "object"
+      },
+      "Source": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "description": "审核通过后移动的通道",
+            "type": "string"
+          },
+          "error": {
+            "description": "最近一次同步的错误",
+            "type": "string"
+          },
+          "head": {
+            "description": "最近一次同步的 commit",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "path": {
+            "description": "仓库里的目录：本身是技能，或者每个子目录是一个技能；空表示仓库根目录",
+            "type": "string"
+          },
+          "ref": {
+            "description": "绑定的分支",
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "synced_at": {
+            "description": "最近一次同步的时间",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "repo",
+          "ref",
+          "path",
+          "namespace",
+          "channel"
+        ],
+        "type": "object"
+      },
+      "Sources": {
+        "additionalProperties": false,
+        "properties": {
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "sources"
+        ],
+        "type": "object"
+      },
+      "Target": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "description": "已发布的版本号",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "type": "object"
+      },
+      "Version": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "id": {
+            "description": "版本号：文件清单的 sha256",
+            "type": "string"
+          },
+          "label": {
+            "description": "frontmatter 的 metadata.version，只用于展示",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "state": {
+            "enum": [
+              "draft",
+              "review",
+              "published",
+              "rejected",
+              "yanked",
+              "revoked"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "source",
+          "created_by",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "VersionDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "annotation": {
+            "$ref": "#/components/schemas/Annotation",
+            "description": "作者声明、规则推断和模型生成合并后的领域、标签、依赖和扩展问法；还没生成时为空"
+          },
+          "channels": {
+            "description": "指向这个版本的通道",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "conflicts": {
+            "description": "人工修正与本版本生成结果不一致的字段，需要复核",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "effective": {
+            "$ref": "#/components/schemas/Effective",
+            "description": "生效值：有人工修正用修正，否则用合并的结果"
+          },
+          "frontmatter": {
+            "additionalProperties": {},
+            "description": "原样的 frontmatter",
+            "type": "object"
+          },
+          "id": {
+            "description": "版本号：文件清单的 sha256",
+            "type": "string"
+          },
+          "label": {
+            "description": "frontmatter 的 metadata.version，只用于展示",
+            "type": "string"
+          },
+          "manifest": {
+            "items": {
+              "$ref": "#/components/schemas/File"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/Review"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "state": {
+            "enum": [
+              "draft",
+              "review",
+              "published",
+              "rejected",
+              "yanked",
+              "revoked"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "frontmatter",
+          "manifest",
+          "channels",
+          "effective",
+          "conflicts",
+          "reviews",
+          "id",
+          "state",
+          "source",
+          "created_by",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "Versions": {
+        "additionalProperties": false,
+        "properties": {
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/Version"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "versions"
+        ],
+        "type": "object"
+      },
+      "Visibility": {
+        "additionalProperties": false,
+        "properties": {
+          "visibility": {
+            "description": "设为 public 需要平台审核：admin 发起请求，平台审核员审批；再次提交当前可见性撤回请求",
+            "enum": [
+              "public",
+              "internal",
+              "private"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "visibility"
+        ],
+        "type": "object"
+      },
+      "Withdrawal": {
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "description": "yanked 下架（write）：离开通道和路由，按版本号仍可读取；revoked 撤回（admin）：任何读取都拒绝",
+            "enum": [
+              "yanked",
+              "revoked"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "bearerFormat": "JWT",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "skillroute 入库服务的管理接口：上传和 git 来源、审核与发布、通道、人工修正、可见性与授权。\n\n- 路径里的 {skill} 是去掉 skill:// 的技能 URI，整体 URL 编码，如 acme%2Fbilling%2Frefunds；{namespace} 和 {principal} 同样整体编码。\n- 除 /health 和 /webhooks/git 外都需要身份提供方签发的 Bearer 令牌；个人模式不需要。",
+    "title": "skillroute ingest",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "运行模式和数据库状态",
+        "tags": [
+          "运维"
+        ]
+      }
+    },
+    "/namespaces/{namespace}/grants": {
+      "get": {
+        "operationId": "list-grants",
+        "parameters": [
+          {
+            "description": "命名空间前缀，整体 URL 编码",
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "description": "命名空间前缀，整体 URL 编码",
+              "examples": [
+                "acme/billing"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Grants"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "前缀上、上级和下级的授权（admin）",
+        "tags": [
+          "命名空间"
+        ]
+      }
+    },
+    "/namespaces/{namespace}/grants/{principal}": {
+      "delete": {
+        "operationId": "remove-grant",
+        "parameters": [
+          {
+            "description": "命名空间前缀，整体 URL 编码",
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "description": "命名空间前缀，整体 URL 编码",
+              "examples": [
+                "acme/billing"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "user:\u003c用户名\u003e 或 team:\u003c组织\u003e/\u003c团队\u003e，整体 URL 编码",
+            "in": "path",
+            "name": "principal",
+            "required": true,
+            "schema": {
+              "description": "user:\u003c用户名\u003e 或 team:\u003c组织\u003e/\u003c团队\u003e，整体 URL 编码",
+              "examples": [
+                "team:acme/billing"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "收回授权（admin）",
+        "tags": [
+          "命名空间"
+        ]
+      },
+      "put": {
+        "operationId": "grant",
+        "parameters": [
+          {
+            "description": "命名空间前缀，整体 URL 编码",
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "description": "命名空间前缀，整体 URL 编码",
+              "examples": [
+                "acme/billing"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "user:\u003c用户名\u003e 或 team:\u003c组织\u003e/\u003c团队\u003e，整体 URL 编码",
+            "in": "path",
+            "name": "principal",
+            "required": true,
+            "schema": {
+              "description": "user:\u003c用户名\u003e 或 team:\u003c组织\u003e/\u003c团队\u003e，整体 URL 编码",
+              "examples": [
+                "team:acme/billing"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Assignment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "把前缀授给用户或团队（admin）",
+        "tags": [
+          "命名空间"
+        ]
+      }
+    },
+    "/namespaces/{namespace}/policy": {
+      "get": {
+        "operationId": "get-policy",
+        "parameters": [
+          {
+            "description": "命名空间前缀，整体 URL 编码",
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "description": "命名空间前缀，整体 URL 编码",
+              "examples": [
+                "acme/billing"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "前缀生效的审核策略（write）",
+        "tags": [
+          "命名空间"
+        ]
+      },
+      "put": {
+        "operationId": "set-policy",
+        "parameters": [
+          {
+            "description": "命名空间前缀，整体 URL 编码",
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "description": "命名空间前缀，整体 URL 编码",
+              "examples": [
+                "acme/billing"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Policy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "设置 private、internal 技能的版本是否需要人工审批（admin）",
+        "tags": [
+          "命名空间"
+        ]
+      }
+    },
+    "/rebuild": {
+      "post": {
+        "operationId": "rebuild",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rebuild"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "按元数据和内容层重建全部派生数据和向量（admin:*）",
+        "tags": [
+          "运维"
+        ]
+      }
+    },
+    "/reviews": {
+      "get": {
+        "operationId": "list-reviews",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approvals"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "等待调用方审批的版本和 public 请求",
+        "tags": [
+          "审核"
+        ]
+      }
+    },
+    "/skills": {
+      "get": {
+        "operationId": "list-skills",
+        "parameters": [
+          {
+            "description": "命名空间前缀，按整段匹配",
+            "explode": false,
+            "in": "query",
+            "name": "namespace",
+            "schema": {
+              "description": "命名空间前缀，按整段匹配",
+              "type": "string"
+            }
+          },
+          {
+            "description": "在 URI 和描述里查找",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "在 URI 和描述里查找",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "domain",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "tag",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "分页游标：上一页最后一个技能的 URI",
+            "explode": false,
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "description": "分页游标：上一页最后一个技能的 URI",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Skills"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "浏览调用方可见的技能",
+        "tags": [
+          "技能"
+        ]
+      }
+    },
+    "/skills/{skill}": {
+      "get": {
+        "operationId": "get-skill",
+        "parameters": [
+          {
+            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "in": "path",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "examples": [
+                "acme/billing/refunds"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "技能详情：通道、人工修正和调用方的角色",
+        "tags": [
+          "技能"
+        ]
+      },
+      "patch": {
+        "operationId": "update-skill",
+        "parameters": [
+          {
+            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "in": "path",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "examples": [
+                "acme/billing/refunds"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Skill"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "停用、列出和改名指向（admin）",
+        "tags": [
+          "技能"
+        ]
+      }
+    },
+    "/skills/{skill}/channels/{channel}": {
+      "delete": {
+        "operationId": "remove-channel",
+        "parameters": [
+          {
+            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "in": "path",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "examples": [
+                "acme/billing/refunds"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "channel",
+            "required": true,
+            "schema": {
+              "examples": [
+                "stable"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "删除通道（write）",
+        "tags": [
+          "发布"
+        ]
+      },
+      "put": {
+        "operationId": "move-channel",
+        "parameters": [
+          {
+            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "in": "path",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "examples": [
+                "acme/billing/refunds"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "channel",
+            "required": true,
+            "schema": {
+              "examples": [
+                "stable"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Target"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "把通道指向已发布的版本，用于发布和回滚（write）",
+        "tags": [
+          "发布"
+        ]
+      }
+    },
+    "/skills/{skill}/events": {
+      "get": {
+        "operationId": "list-events",
+        "parameters": [
+          {
+            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "in": "path",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "examples": [
+                "acme/billing/refunds"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "分页游标：上一页最后一个事件的 id",
+            "explode": false,
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "description": "分页游标：上一页最后一个事件的 id",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "format": "int32",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Events"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "技能的变更历史（write）",
+        "tags": [
+          "技能"
+        ]
+      }
+    },
+    "/skills/{skill}/overrides/{field}": {
+      "delete": {
+        "operationId": "remove-override",
+        "parameters": [
+          {
+            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "in": "path",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "examples": [
+                "acme/billing/refunds"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "field",
+            "required": true,
+            "schema": {
+              "enum": [
+                "domain",
+                "tags",
+                "requires",
+                "questions"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "取消修正，恢复生成的值（write）",
+        "tags": [
+          "技能"
+        ]
+      },
+      "put": {
+        "operationId": "set-override",
+        "parameters": [
+          {
+            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "in": "path",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "examples": [
+                "acme/billing/refunds"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "field",
+            "required": true,
+            "schema": {
+              "enum": [
+                "domain",
+                "tags",
+                "requires",
+                "questions"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Override"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Override"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "修正领域、标签、依赖或扩展问法，换版本后继续生效（write）",
+        "tags": [
+          "技能"
+        ]
+      }
+    },
+    "/skills/{skill}/reviews": {
+      "post": {
+        "operationId": "review-visibility",
+        "parameters": [
+          {
+            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "in": "path",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "examples": [
+                "acme/billing/refunds"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Skill"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "审批设为 public 的请求（平台审核员）",
+        "tags": [
+          "审核"
+        ]
+      }
+    },
+    "/skills/{skill}/versions": {
+      "get": {
+        "operationId": "list-versions",
+        "parameters": [
+          {
+            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "in": "path",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "examples": [
+                "acme/billing/refunds"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Versions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "版本列表；未审核和撤回的版本只对 write 可见",
+        "tags": [
+          "技能"
+        ]
+      }
+    },
+    "/skills/{skill}/versions/{version}": {
+      "delete": {
+        "operationId": "delete-version",
+        "parameters": [
+          {
+            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "in": "path",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "examples": [
+                "acme/billing/refunds"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "版本号",
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "description": "版本号",
+              "examples": [
+                "sha256:91ab0c…"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "删除 draft 或 rejected 版本（write）",
+        "tags": [
+          "发布"
+        ]
+      },
+      "get": {
+        "operationId": "get-version",
+        "parameters": [
+          {
+            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "in": "path",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "examples": [
+                "acme/billing/refunds"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "版本号",
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "description": "版本号",
+              "examples": [
+                "sha256:91ab0c…"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "版本详情：frontmatter、文件清单、元数据、生效值和审核记录",
+        "tags": [
+          "技能"
+        ]
+      },
+      "patch": {
+        "operationId": "withdraw-version",
+        "parameters": [
+          {
+            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "in": "path",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "examples": [
+                "acme/billing/refunds"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "版本号",
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "description": "版本号",
+              "examples": [
+                "sha256:91ab0c…"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Withdrawal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Version"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "下架或撤回版本",
+        "tags": [
+          "发布"
+        ]
+      }
+    },
+    "/skills/{skill}/versions/{version}/reviews": {
+      "post": {
+        "operationId": "review-version",
+        "parameters": [
+          {
+            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "in": "path",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "examples": [
+                "acme/billing/refunds"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "版本号",
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "description": "版本号",
+              "examples": [
+                "sha256:91ab0c…"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Version"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "审批待审核的版本：public 技能由平台审核员，其他由命名空间 admin",
+        "tags": [
+          "审核"
+        ]
+      }
+    },
+    "/skills/{skill}/visibility": {
+      "put": {
+        "operationId": "set-visibility",
+        "parameters": [
+          {
+            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "in": "path",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "examples": [
+                "acme/billing/refunds"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Visibility"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Skill"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "修改可见性；设为 public 由 admin 发起、平台审核员审批（admin）",
+        "tags": [
+          "审核"
+        ]
+      }
+    },
+    "/sources": {
+      "get": {
+        "operationId": "list-sources",
+        "parameters": [
+          {
+            "description": "命名空间前缀",
+            "explode": false,
+            "in": "query",
+            "name": "namespace",
+            "schema": {
+              "description": "命名空间前缀",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sources"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "调用方有 write 的 git 来源",
+        "tags": [
+          "来源"
+        ]
+      },
+      "post": {
+        "operationId": "bind-source",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Binding"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Source"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "把 git 仓库的分支和目录绑定到命名空间（write）",
+        "tags": [
+          "来源"
+        ]
+      }
+    },
+    "/sources/{id}": {
+      "delete": {
+        "operationId": "unbind-source",
+        "parameters": [
+          {
+            "description": "来源 ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "来源 ID",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "解除绑定，已入库的版本保留（write）",
+        "tags": [
+          "来源"
+        ]
+      }
+    },
+    "/sources/{id}/sync": {
+      "post": {
+        "operationId": "sync-source",
+        "parameters": [
+          {
+            "description": "来源 ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "来源 ID",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcomes"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "立即拉取绑定分支的最新 commit 并入库（write）",
+        "tags": [
+          "来源"
+        ]
+      }
+    },
+    "/uploads": {
+      "post": {
+        "operationId": "upload",
+        "parameters": [
+          {
+            "description": "目标命名空间，需要 write 权限；默认是调用方自己的命名空间",
+            "explode": false,
+            "in": "query",
+            "name": "namespace",
+            "schema": {
+              "description": "目标命名空间，需要 write 权限；默认是调用方自己的命名空间",
+              "examples": [
+                "acme/billing"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "审核通过后移动的通道",
+            "explode": false,
+            "in": "query",
+            "name": "channel",
+            "schema": {
+              "default": "stable",
+              "description": "审核通过后移动的通道",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/zip": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcomes"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "上传 zip 入库，命名空间需要 write；同样的内容返回已有版本",
+        "tags": [
+          "入库"
+        ]
+      }
+    },
+    "/webhooks/git": {
+      "post": {
+        "operationId": "push",
+        "parameters": [
+          {
+            "description": "GitHub、Gitea、Forgejo：sha256=\u003cHMAC-SHA256\u003e",
+            "in": "header",
+            "name": "X-Hub-Signature-256",
+            "schema": {
+              "description": "GitHub、Gitea、Forgejo：sha256=\u003cHMAC-SHA256\u003e",
+              "type": "string"
+            }
+          },
+          {
+            "description": "GitLab：webhook 密钥",
+            "in": "header",
+            "name": "X-Gitlab-Token",
+            "schema": {
+              "description": "GitLab：webhook 密钥",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Push"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "git push webhook：校验签名后同步绑定了该分支的来源",
+        "tags": [
+          "来源"
+        ]
+      }
+    }
+  }
+}

@@ -5,11 +5,11 @@ import zlib
 import httpx2
 import numpy as np
 
-from encoder.api.app import create
-from encoder.config import ModelConfig
-from encoder.domain.skill import Skill
-from encoder.infrastructure.embedding import Embedder
-from encoder.service.encoder import Encoder
+from src.core.app import create
+from src.core.config import ModelConfig
+from src.domain.entities.skill import Skill
+from src.infrastructure.external.embedding import Embedder
+from src.services.encoder import Encoder
 
 
 def bag(text: str, dims: int) -> list[float]:
@@ -61,12 +61,13 @@ def skill(uri: str, body: str = "", visibility: str = "public", questions: tuple
 
 
 def payload(name: str, body: str, visibility: str = "public", questions=(), os=(), commands=()) -> dict:
-    given = {"visibility": visibility, "os": list(os), "commands": list(commands)}
     return {
         "version": "sha256:1",
         "name": name,
         "description": f"{name} skill",
         "body": body,
         "questions": list(questions),
-        "filter": given,
+        "visibility": visibility,
+        "os": list(os),
+        "commands": list(commands),
     }

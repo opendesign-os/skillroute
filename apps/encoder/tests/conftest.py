@@ -1,9 +1,9 @@
 import pytest
 from qdrant_client import AsyncQdrantClient
 
-from encoder.infrastructure.vectors import Store
-from encoder.service.encoder import Encoder
 from fakes import Upstream, connect, embedder
+from src.repositories.vectors import Store
+from src.services.encoder import Encoder
 
 
 @pytest.fixture

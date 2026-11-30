@@ -2,8 +2,8 @@ import asyncio
 
 import grpc
 
-from encoder.service.encoder import Encoder
 from fakes import Upstream, connect, embedder, payload
+from src.services.encoder import Encoder
 
 
 def uris(response) -> list[str]:
@@ -46,7 +46,23 @@ async def test_delete_removes_skill(client):
 
 
 async def test_empty_path_is_rejected(client):
-    assert (await client.delete("/skills/")).status_code == 400
+    assert (await client.delete("/skills/")).status_code == 422
+
+
+async def test_encoded_path_names_the_same_skill(client):
+    await client.put("/skills/acme%2Ftools%2Flint", json=payload("lint", "lint python code"))
+    assert (await client.delete("/skills/acme/tools/lint")).status_code == 204
+
+
+async def test_invalid_request_is_a_problem(client):
+    body = payload("lint", "lint python code", visibility="secret")
+    response = await client.put("/skills/acme/tools/lint", json=body)
+    assert response.status_code == 422
+    assert response.headers["content-type"] == "application/problem+json"
+    problem = response.json()
+    assert problem["title"] == "Unprocessable Entity"
+    assert problem["detail"] == "请求校验失败"
+    assert [(error["location"], error["value"]) for error in problem["errors"]] == [("body.visibility", "secret")]
 
 
 async def test_search_filters_by_environment(client):
@@ -82,7 +98,8 @@ async def test_similarity_returns_matrix_in_request_order(client):
 async def test_unknown_model_is_404(client):
     response = await client.post("/search", json={"text": "x", "model": "nope"})
     assert response.status_code == 404
-    assert response.json() == {"detail": "未知模型：nope"}
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.json() == {"title": "Not Found", "status": 404, "detail": "未知模型：nope"}
 
 
 async def test_query_vectors_are_cached(client, upstream):
@@ -128,4 +145,8 @@ async def test_store_timeout_is_502(client, encoder, monkeypatch):
     monkeypatch.setattr(encoder.store, "search", timeout)
     response = await client.post("/search", json={"text": "x"})
     assert response.status_code == 502
-    assert response.json() == {"detail": "向量库调用失败：DEADLINE_EXCEEDED slow"}
+    assert response.json() == {
+        "title": "Bad Gateway",
+        "status": 502,
+        "detail": "向量库调用失败：DEADLINE_EXCEEDED slow",
+    }

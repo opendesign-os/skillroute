@@ -13,43 +13,46 @@ skillroute 里负责向量相关一切的服务：编码技能和扩展问法、
 
 ## 代码结构
 
-按功能分层，依赖方向为 api → service → domain、infrastructure，infrastructure → domain。
+遵循仓库的[服务目录结构](../../AGENTS.md#服务目录结构)：
 
 ```
-src/encoder/
-├── __main__.py          命令行（serve、reencode、drop），组装各层
-├── config.py            配置
-├── api/                 接口层
-│   ├── app.py           创建 FastAPI 应用，把异常映射为 HTTP 状态码
-│   ├── routes.py        路由
-│   └── schemas.py       请求与响应模型
-├── service/             业务层
-│   └── encoder.py       写入、检索、查重、相似度、换模型
-├── domain/              领域层，不依赖外部系统
-│   ├── skill.py         技能、访问范围、命中结果；所有者和路径前缀从 URI 推出
-│   ├── rules.py         拼接规则
-│   └── similarity.py    残差相似度
-└── infrastructure/      基础设施层
-    ├── embedding.py     召回模型客户端
-    └── vectors.py       Qdrant 存储、过滤与检索
+main.py                        命令行：serve、reencode、drop、openapi，组装各层
+src/
+├── api/
+│   ├── routes/router.py       登记接口
+│   ├── controllers/           写入与删除、检索与查重、健康检查
+│   ├── middlewares/errors.py  把异常映射为 HTTP 状态码
+│   └── dependencies/          当前的编码服务实例、技能路径
+├── domain/
+│   ├── entities/skill.py      技能
+│   ├── value_objects/         访问范围、命中结果；所有者和路径前缀从 URI 推出
+│   └── services/              拼接规则、残差相似度
+├── schemas/                   请求与响应模型
+├── services/encoder.py        应用服务：写入、检索、查重、相似度、换模型
+├── repositories/vectors.py    Qdrant 存储、过滤与检索
+├── infrastructure/external/   召回模型客户端
+└── core/                      配置、创建 FastAPI 应用
+docs/openapi.json              接口契约，从代码生成
+tests/                         全部测试
 ```
 
 ## 接口
 
-契约见 [openapi.json](openapi.json)；服务运行时可在 `/docs` 在线调试。
+契约见 [docs/openapi.json](docs/openapi.json)；服务运行时可在 `/docs` 在线调试。
 
 | 接口 | 调用方 | 作用 |
 |---|---|---|
-| `PUT /skills/{path}` | 入库服务 | 写入技能：编码技能和扩展问法，保存向量和过滤字段 |
-| `PATCH /skills/{path}` | 入库服务 | 更新可见性 |
-| `DELETE /skills/{path}` | 入库服务 | 删除技能 |
+| `PUT /skills/{skill}` | 入库服务 | 写入技能：编码技能和扩展问法，保存向量和过滤字段 |
+| `PATCH /skills/{skill}` | 入库服务 | 更新可见性 |
+| `DELETE /skills/{skill}` | 入库服务 | 删除技能 |
 | `POST /duplicates` | 入库服务 | 查近似重复，只查不写 |
 | `POST /search` | Hub | 在调用方可见的范围内检索技能 |
 | `POST /similarity` | Hub | 候选技能两两之间的残差相似度 |
 | `GET /health` | 运维 | 默认模型、有向量的模型和技能数 |
 
-- `{path}` 是去掉 `skill://` 的技能 URI，如 `PUT /skills/acme/billing/refunds`；所有者取 URI 首段。
-- 请求可带 `model` 指定模型，默认用默认模型。未配置的模型返回 404，召回模型或 Qdrant 调用失败返回 502。
+- `{skill}` 是去掉 `skill://` 的技能 URI，整体 URL 编码，如 `PUT /skills/acme%2Fbilling%2Frefunds`；所有者取 URI 首段。
+- 请求可带 `model` 指定模型，默认用默认模型。
+- 错误按 RFC 9457 返回 `application/problem+json`，结构与入库服务相同：请求校验失败 422（`errors` 里逐条列出问题），未配置的模型 404，召回模型或 Qdrant 调用失败 502。
 
 ## 配置
 
@@ -87,11 +90,12 @@ export ENCODER_QDRANT='{"host": "qdrant", "prefer_grpc": true}'
 
 ## 运行
 
-在仓库根目录：
+在仓库根目录安装依赖，再在本目录运行：
 
 ```bash
 uv sync --all-packages
-uv run encoder serve --host 0.0.0.0 --port 8100 --workers 4
+cd apps/encoder
+uv run main.py serve --host 0.0.0.0 --port 8100 --workers 4
 ```
 
 ## 部署与并发
@@ -114,16 +118,18 @@ uv run encoder serve --host 0.0.0.0 --port 8100 --workers 4
 ## 换模型
 
 1. 把新模型加进 `ENCODER_MODELS`，重启服务。
-2. `uv run encoder reencode <新模型>`：用保存的输入文本重新编码全部技能，与默认模型的向量并存。此后的写入同时写两份；重新编码期间漏掉的变化会自动补齐。
+2. `uv run main.py reencode <新模型>`：用保存的输入文本重新编码全部技能，与默认模型的向量并存。此后的写入同时写两份；重新编码期间漏掉的变化会自动补齐。
 3. 检索请求带 `"model": "<新模型>"` 做评测。
 4. 通过后把 `ENCODER_MODEL` 改为新模型，重启各实例。
-5. `uv run encoder drop <旧模型>` 删除旧向量，再把旧模型移出 `ENCODER_MODELS`。
+5. `uv run main.py drop <旧模型>` 删除旧向量，再把旧模型移出 `ENCODER_MODELS`。
 
 ## 开发
 
 ```bash
-uv run pytest apps/encoder
+cd apps/encoder
+uv run pytest
 uv run ruff check . && uv run ruff format --check .
+uv run main.py openapi > docs/openapi.json   # 改了接口后
 ```
 
-测试用 Qdrant 内存模式和模拟的召回模型接口，不需要外部服务。改了接口后，设置 `UPDATE_OPENAPI=1` 再跑一次 `tests/test_contract.py`，重新生成 `openapi.json`。
+测试用 Qdrant 内存模式和模拟的召回模型接口，不需要外部服务。

@@ -5,10 +5,10 @@ import pytest
 from pydantic import ValidationError
 from qdrant_client import AsyncQdrantClient, models
 
-from encoder.config import Settings
-from encoder.domain.skill import Scope
-from encoder.infrastructure.vectors import Store
 from fakes import skill
+from src.core.config import Settings
+from src.domain.value_objects.scope import Scope
+from src.repositories.vectors import Store
 
 
 def vector(*values: float) -> np.ndarray:

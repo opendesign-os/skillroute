@@ -1,9 +1,9 @@
 import pytest
 
-from encoder.domain.skill import Scope
-from encoder.infrastructure.embedding import Embedder
-from encoder.service.encoder import Encoder, UnknownModel
 from fakes import Upstream, embedder, skill
+from src.domain.value_objects.scope import Scope
+from src.infrastructure.external.embedding import Embedder
+from src.services.encoder import Encoder, UnknownModel
 
 EVERYONE = Scope()
 

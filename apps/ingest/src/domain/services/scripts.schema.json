@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skillroute.dev/schemas/scripts.json",
+  "title": "scripts.yaml",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "scripts": {
+      "type": "object",
+      "propertyNames": {"maxLength": 64, "pattern": "^[a-z0-9]+(?:[-_][a-z0-9]+)*$"},
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1},
+          "runtime": {"type": "string"},
+          "lock": {"type": "string", "minLength": 1},
+          "args": {"type": "object"},
+          "placement": {"type": "array", "items": {"enum": ["local", "remote", "host"]}},
+          "workspace": {"enum": ["none", "read", "write"]},
+          "network": {"type": "array", "items": {"type": "string", "pattern": "^[^\\s/\\\\]+$"}},
+          "secrets": {"type": "array", "items": {"type": "string", "pattern": "^[^\\s=]+$"}},
+          "os": {"type": "array", "items": {"enum": ["linux", "macos", "windows"]}},
+          "commands": {"type": "array", "items": {"type": "string", "pattern": "^[^\\s/\\\\]+$"}},
+          "assets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["url", "sha256"],
+              "properties": {
+                "url": {"type": "string", "pattern": "^https://"},
+                "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+              }
+            }
+          },
+          "timeout": {"type": "integer", "minimum": 0, "maximum": 86400}
+        }
+      }
+    }
+  }
+}

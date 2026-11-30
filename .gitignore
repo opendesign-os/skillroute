@@ -3,3 +3,5 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 qdrant/
+apps/ingest/ingest
+apps/ingest/ingest.exe

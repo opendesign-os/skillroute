@@ -1,4 +1,4 @@
-from encoder.domain.rules import query_text, skill_text
+from src.domain.services.rules import query_text, skill_text
 
 
 def test_skill_text_truncates_description_and_body():

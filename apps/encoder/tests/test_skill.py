@@ -1,4 +1,4 @@
-from encoder.domain.skill import owner, paths
+from src.domain.value_objects.uri import owner, paths
 
 
 def test_owner_is_the_first_segment():

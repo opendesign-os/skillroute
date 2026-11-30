@@ -1,0 +1,270 @@
+{
+  "paths": [
+    {
+      "input": [
+        "SKILL.md",
+        "scripts/extract.py",
+        "references/表格说明.md"
+      ],
+      "output": [
+        "SKILL.md",
+        "scripts/extract.py",
+        "references/表格说明.md"
+      ]
+    },
+    {
+      "input": [
+        "Café.md"
+      ],
+      "output": [
+        "Café.md"
+      ]
+    },
+    {
+      "input": [
+        "a.md",
+        "b.md",
+        "A/b.md"
+      ],
+      "output": [
+        "a.md",
+        "b.md",
+        "A/b.md"
+      ]
+    },
+    {
+      "input": [
+        "i.md",
+        "ı.md"
+      ],
+      "output": [
+        "i.md",
+        "ı.md"
+      ]
+    },
+    {
+      "input": [
+        "/abs.md"
+      ],
+      "error": "invalid",
+      "at": 0
+    },
+    {
+      "input": [
+        "a/../b.md"
+      ],
+      "error": "invalid",
+      "at": 0
+    },
+    {
+      "input": [
+        "./a.md"
+      ],
+      "error": "invalid",
+      "at": 0
+    },
+    {
+      "input": [
+        "a//b.md"
+      ],
+      "error": "invalid",
+      "at": 0
+    },
+    {
+      "input": [
+        "dir/"
+      ],
+      "error": "invalid",
+      "at": 0
+    },
+    {
+      "input": [
+        ""
+      ],
+      "error": "invalid",
+      "at": 0
+    },
+    {
+      "input": [
+        "..."
+      ],
+      "output": [
+        "..."
+      ]
+    },
+    {
+      "input": [
+        "a\\b.md"
+      ],
+      "error": "invalid",
+      "at": 0
+    },
+    {
+      "input": [
+        "a\u0001.md"
+      ],
+      "error": "control",
+      "at": 0
+    },
+    {
+      "input": [
+        "a.md"
+      ],
+      "error": "control",
+      "at": 0
+    },
+    {
+      "input": [
+        "line\nbreak.md"
+      ],
+      "error": "control",
+      "at": 0
+    },
+    {
+      "input": [
+        "README.md",
+        "readme.md"
+      ],
+      "error": "collision",
+      "at": 1
+    },
+    {
+      "input": [
+        "Straße.md",
+        "STRASSE.md"
+      ],
+      "error": "collision",
+      "at": 1
+    },
+    {
+      "input": [
+        "Café.md",
+        "Café.md"
+      ],
+      "error": "collision",
+      "at": 1
+    },
+    {
+      "input": [
+        "K.md",
+        "K.md"
+      ],
+      "error": "collision",
+      "at": 1
+    },
+    {
+      "input": [
+        "Ꭰ.md",
+        "ꭰ.md"
+      ],
+      "error": "collision",
+      "at": 1
+    },
+    {
+      "input": [
+        "σ.md",
+        "ς.md"
+      ],
+      "error": "collision",
+      "at": 1
+    },
+    {
+      "input": [
+        "ǅ.md",
+        "ǆ.md"
+      ],
+      "error": "collision",
+      "at": 1
+    },
+    {
+      "input": [
+        "ﬁle.md",
+        "FILE.md"
+      ],
+      "error": "collision",
+      "at": 1
+    },
+    {
+      "input": [
+        "scripts/Run.py",
+        "Scripts/run.py"
+      ],
+      "error": "collision",
+      "at": 1
+    }
+  ],
+  "versions": [
+    {
+      "files": [
+        {
+          "path": "SKILL.md",
+          "content": "---\nname: extract\ndescription: Extract tables from PDF files into Excel.\n---\n\n# Extract\n",
+          "size": 88,
+          "digest": "sha256:973320e68cbcc689447d812abcb67e86bf0f8c03fee18ee0e6ff8be7f90a8c86"
+        }
+      ],
+      "canonical": "SKILL.md\t88\tsha256:973320e68cbcc689447d812abcb67e86bf0f8c03fee18ee0e6ff8be7f90a8c86\n",
+      "version": "sha256:cfec8ed1b975c8d0290658b501e258f2e531a310a29dfa56e6c508aa5cce8d98"
+    },
+    {
+      "files": [
+        {
+          "path": "SKILL.md",
+          "content": "---\nname: refunds\ndescription: 处理客户退款。\n---\n正文\n",
+          "size": 64,
+          "digest": "sha256:1ec7ce112a5f81f3624654538e839537c8ffa32b9051bb086d0417613931b09b"
+        },
+        {
+          "path": "scripts/refund.py",
+          "content": "print('refund')\n",
+          "size": 16,
+          "digest": "sha256:e224544ae652b7400b5df2ac8c0fc3b5175dad8f0b0032b66a9c2e6543c01ec0"
+        },
+        {
+          "path": "scripts.yaml",
+          "content": "scripts:\n  refund:\n    path: scripts/refund.py\n",
+          "size": 47,
+          "digest": "sha256:872686b5fc50e8c112507c8357cc1c67e5fa311726ad14d0826cf5351c4b07d0"
+        },
+        {
+          "path": "a-b.md",
+          "content": "dash",
+          "size": 4,
+          "digest": "sha256:af9d2c92ddc38ca77b3cd29e944c9b61928032808d3a3cb6c3a3c8965067291e"
+        },
+        {
+          "path": "a.b",
+          "content": "dot",
+          "size": 3,
+          "digest": "sha256:e392dad8b08599f74d4819cd291feef81ab4389e0a6fae2b1286f99411b0c7ca"
+        },
+        {
+          "path": "a/b.md",
+          "content": "slash",
+          "size": 5,
+          "digest": "sha256:939d59d1285efa522f3964451c00cbfea1e22d19a6769b9aa00317fecd681e93"
+        },
+        {
+          "path": "Z.md",
+          "content": "upper",
+          "size": 5,
+          "digest": "sha256:aee610558292023758a4229ddcf75f167c9904313a83cf795232ed7f7e2131c9"
+        },
+        {
+          "path": "表格.md",
+          "content": "中文",
+          "size": 6,
+          "digest": "sha256:72726d8818f693066ceb69afa364218b692e62ea92b385782363780f47529c21"
+        },
+        {
+          "path": "empty.txt",
+          "content": "",
+          "size": 0,
+          "digest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "canonical": "SKILL.md\t64\tsha256:1ec7ce112a5f81f3624654538e839537c8ffa32b9051bb086d0417613931b09b\nZ.md\t5\tsha256:aee610558292023758a4229ddcf75f167c9904313a83cf795232ed7f7e2131c9\na-b.md\t4\tsha256:af9d2c92ddc38ca77b3cd29e944c9b61928032808d3a3cb6c3a3c8965067291e\na.b\t3\tsha256:e392dad8b08599f74d4819cd291feef81ab4389e0a6fae2b1286f99411b0c7ca\na/b.md\t5\tsha256:939d59d1285efa522f3964451c00cbfea1e22d19a6769b9aa00317fecd681e93\nempty.txt\t0\tsha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nscripts.yaml\t47\tsha256:872686b5fc50e8c112507c8357cc1c67e5fa311726ad14d0826cf5351c4b07d0\nscripts/refund.py\t16\tsha256:e224544ae652b7400b5df2ac8c0fc3b5175dad8f0b0032b66a9c2e6543c01ec0\n表格.md\t6\tsha256:72726d8818f693066ceb69afa364218b692e62ea92b385782363780f47529c21\n",
+      "version": "sha256:f7229371d707239c9fcd90269dbfc5dbac22970f8ff2fe9c07e1bcf01759b839"
+    }
+  ]
+}

@@ -10,7 +10,7 @@ dev = [
 
 [tool.ruff]
 line-length = 120
-src = ["apps/*/src", "apps/*/tests"]
+src = ["apps/*", "apps/*/tests"]
 target-version = "py312"
 
 [tool.ruff.lint]

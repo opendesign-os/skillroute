@@ -3,8 +3,8 @@ import json
 import httpx2
 import numpy as np
 
-from encoder.config import ModelConfig
-from encoder.infrastructure.embedding import Embedder
+from src.core.config import ModelConfig
+from src.infrastructure.external.embedding import Embedder
 
 
 async def test_embedder_batches_sorts_and_normalizes():
