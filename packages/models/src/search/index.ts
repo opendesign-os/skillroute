@@ -1,0 +1,61 @@
+import { z } from 'zod'
+
+export const SkillsSearch = z.object({
+  q: z.string().default('').catch(''),
+  namespace: z.string().default('all').catch('all'),
+  domain: z.string().default('all').catch('all'),
+  tag: z.string().default('all').catch('all'),
+})
+
+export const SkillTab = z.enum(['overview', 'versions', 'overrides', 'events', 'settings'])
+export type SkillTab = z.infer<typeof SkillTab>
+
+export const SkillSearch = z.object({
+  tab: SkillTab.default('overview').catch('overview'),
+})
+
+export const SourcesSearch = z.object({
+  namespace: z.string().default('all').catch('all'),
+})
+
+export const ReviewTab = z.enum(['versions', 'visibility'])
+export type ReviewTab = z.infer<typeof ReviewTab>
+
+export const ReviewsSearch = z.object({
+  tab: ReviewTab.default('versions').catch('versions'),
+})
+
+export const Symptom = z.enum(['silent', 'short', 'rivals', 'duplicates'])
+export type Symptom = z.infer<typeof Symptom>
+
+export const HealthSearch = z.object({
+  tab: Symptom.default('silent').catch('silent'),
+})
+
+export const EvalsSearch = z.object({
+  run: z.string().default('').catch(''),
+})
+
+export const View = z.enum(['clusters', 'graph', 'tree', 'matrix'])
+export type View = z.infer<typeof View>
+
+export const Facet = z.enum(['domain', 'tag'])
+export type Facet = z.infer<typeof Facet>
+
+export const Heat = z.enum(['routed', 'skills'])
+export type Heat = z.infer<typeof Heat>
+
+export const Relation = z.enum(['requires', 'successor', 'duplicates', 'rivals'])
+export type Relation = z.infer<typeof Relation>
+
+export const AtlasSearch = z.object({
+  view: View.default('clusters').catch('clusters'),
+  facet: Facet.default('domain').catch('domain'),
+  heat: Heat.default('routed').catch('routed'),
+  q: z.string().default('').catch(''),
+  focus: z.string().default('').catch(''),
+  hidden: z.array(z.string()).default([]).catch([]),
+  relations: z.array(Relation).default([...Relation.options]).catch([...Relation.options]),
+  orphans: z.boolean().default(false).catch(false),
+  rivals: z.boolean().default(false).catch(false),
+})

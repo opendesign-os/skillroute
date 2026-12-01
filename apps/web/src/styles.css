@@ -1,0 +1,33 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@skillroute/shadcn/theme.css";
+@import "vue-sonner/style.css";
+
+@plugin "tailwind-scrollbar" {
+  nocompatible: true;
+  preferredstrategy: pseudoelements;
+}
+
+@source "../../../packages/shadcn/src";
+@source "../../../packages/components/src";
+
+@layer base {
+  html,
+  html * {
+    @apply scrollbar scrollbar-w-1.5 scrollbar-h-1.5 scrollbar-thumb-rounded-full scrollbar-corner-transparent;
+    --scrollbar-track: transparent;
+    --scrollbar-thumb: transparent;
+
+    @supports (-moz-appearance: none) {
+      scrollbar-width: thin;
+    }
+  }
+
+  html :hover {
+    --scrollbar-thumb: var(--color-gray-300);
+  }
+
+  html ::-webkit-scrollbar-thumb:hover {
+    --scrollbar-thumb: var(--color-gray-400);
+  }
+}

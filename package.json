@@ -1,0 +1,14 @@
+{
+  "name": "skillroute",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.25.1",
+  "scripts": {
+    "dev": "pnpm --filter @skillroute/web dev",
+    "build": "pnpm --filter @skillroute/web build",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

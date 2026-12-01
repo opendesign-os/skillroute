@@ -1,0 +1,251 @@
+<script setup lang="ts">
+import type { Assignment } from '../../../samples'
+import { ArrowLeft, Plus, SearchX } from '@lucide/vue'
+import { columnHelper, DataTable, Page, Panel, Picker, Segment, Tag } from '@skillroute/components'
+import { useOptions } from '@skillroute/composables'
+import { Mode, Role } from '@skillroute/models'
+import { invalid } from '@skillroute/queries'
+import { Button } from '@skillroute/shadcn/components/button'
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@skillroute/shadcn/components/field'
+import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@skillroute/shadcn/components/input-group'
+import { Spinner } from '@skillroute/shadcn/components/spinner'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@skillroute/shadcn/components/tooltip'
+import { useMutation } from '@tanstack/vue-query'
+import { getRouteApi, Link } from '@tanstack/vue-router'
+import { computed, h, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { toast } from 'vue-sonner'
+import Confirm from '../../../components/Confirm.vue'
+import Modal from '../../../components/Modal.vue'
+import Notice from '../../../components/Notice.vue'
+import { grantsOf, namespaces, policyOf, skills, within } from '../../../samples'
+import { store } from '../../../store'
+
+const params = getRouteApi('/_shell/namespaces/$namespace').useParams()
+
+const { t } = useI18n()
+
+const prefix = computed(() => params.value.namespace)
+const namespace = computed(() => namespaces.find((item) => item.prefix === prefix.value))
+const grants = computed(() => grantsOf(prefix.value))
+const policy = computed(() => policyOf(prefix.value))
+const count = computed(() => skills.filter((skill) => within(skill.uri, prefix.value)).length)
+
+const roles = Role.options.map((value) => ({ value, label: value }))
+const modes = useOptions('mode', Mode.options)
+const kinds = computed(() => [
+  { value: 'user' as const, label: t('namespaces.dialog.user') },
+  { value: 'team' as const, label: t('namespaces.dialog.team') },
+])
+const scopes = { self: 'blue', ancestor: 'gray', descendant: 'orange' } as const
+
+const grant = reactive(useMutation({ mutationFn: store.namespaces.grant }))
+const revoke = reactive(useMutation({ mutationFn: store.namespaces.revoke }))
+const configure = reactive(useMutation({ mutationFn: store.namespaces.configure }))
+
+const adding = ref(false)
+const form = ref<{ kind: 'user' | 'team'; name: string; role: Role }>({ kind: 'user', name: '', role: 'read' })
+const touched = ref(false)
+const principal = computed(() => `${form.value.kind}:${form.value.name.trim()}`)
+const problem = computed(() => {
+  const name = form.value.name.trim()
+  const server = invalid(grant.error)['path.principal'] ?? ''
+  if (!touched.value) return server
+  if (!name) return t('namespaces.dialog.required')
+  const pattern = form.value.kind === 'user' ? /^[\w.-]+$/ : /^[\w.-]+(\/[\w.-]+)*$/
+  if (!pattern.test(name)) return t(form.value.kind === 'user' ? 'namespaces.dialog.userFormat' : 'namespaces.dialog.teamFormat')
+  if (grants.value.some((item) => item.principal === principal.value && item.prefix === prefix.value)) return t('namespaces.dialog.exists')
+  return server
+})
+
+function start() {
+  form.value = { kind: 'user', name: '', role: 'read' }
+  touched.value = false
+  grant.reset()
+  adding.value = true
+}
+
+function add() {
+  touched.value = true
+  if (problem.value) return
+  const { role } = form.value
+  grant.mutate({ namespace: prefix.value, principal: principal.value, role }, {
+    onSuccess: () => {
+      toast.success(t('namespaces.done.grant', { principal: principal.value, role }))
+      adding.value = false
+    },
+  })
+}
+
+function change(item: Assignment, role: Role | undefined) {
+  if (!role || role === item.role) return
+  grant.mutate({ namespace: prefix.value, principal: item.principal, role }, { onSuccess: () => toast.success(t('namespaces.done.change', { principal: item.principal, role })) })
+}
+
+const revoking = ref<Assignment | null>(null)
+
+function remove() {
+  const item = revoking.value
+  if (!item) return
+  revoke.mutate({ namespace: prefix.value, principal: item.principal }, {
+    onSuccess: () => {
+      toast.success(t('namespaces.done.revoke', { principal: item.principal }))
+      revoking.value = null
+    },
+  })
+}
+
+function choose(review: Mode) {
+  const previous = policy.value
+  if (previous.prefix === prefix.value && previous.review === review) return
+  configure.mutate({ namespace: prefix.value, review }, {
+    onSuccess: () =>
+      toast.success(t('namespaces.done.policy', { mode: t(`mode.${review}`) }), {
+        action: previous.prefix === prefix.value ? { label: t('ui.undo'), onClick: () => configure.mutate({ namespace: prefix.value, review: previous.review }) } : undefined,
+      }),
+  })
+}
+
+const changing = (item: Assignment) => grant.isPending && grant.variables?.principal === item.principal
+
+const column = columnHelper<Assignment>()
+const columns = column.columns([
+  column.accessor('principal', { header: () => t('term.principal'), meta: { mono: true } }),
+  column.accessor('role', {
+    header: () => t('term.role'),
+    cell: ({ row }) =>
+      row.original.scope !== 'self'
+        ? h(Tag, () => row.original.role)
+        : h('span', { class: 'flex items-center gap-2' }, [
+            h(Picker<Role>, {
+              'modelValue': row.original.role,
+              'options': roles,
+              'label': t('term.role'),
+              'size': 'sm',
+              'disabled': changing(row.original),
+              'onUpdate:modelValue': (role: Role | undefined) => change(row.original, role),
+            }),
+            changing(row.original) ? h(Spinner, { class: 'text-muted-foreground' }) : null,
+          ]),
+  }),
+  column.accessor('prefix', { header: () => t('term.prefix'), meta: { mono: true } }),
+  column.accessor('scope', { header: () => t('term.scope'), cell: ({ getValue }) => h(Tag, { tone: scopes[getValue()] }, () => t(`scope.${getValue()}`)) }),
+  column.display({
+    id: 'revoke',
+    cell: ({ row }) =>
+      row.original.scope === 'self'
+        ? h(Button, { variant: 'ghost', size: 'xs', class: 'text-bad hover:text-bad', onClick: () => (revoking.value = row.original) }, () => t('namespaces.remove'))
+        : h(Tooltip, null, {
+            default: () => [
+              h(TooltipTrigger, { asChild: true }, () => h('span', { tabindex: 0 }, h(Button, { variant: 'ghost', size: 'xs', disabled: true }, () => t('namespaces.remove')))),
+              h(TooltipContent, () => t(row.original.scope === 'ancestor' ? 'namespaces.inherited' : 'namespaces.below')),
+            ],
+          }),
+  }),
+])
+</script>
+
+<template>
+  <Page v-if="!namespace" :title="prefix">
+    <Notice :icon="SearchX" :title="t('namespaces.missing')" :detail="t('namespaces.missingDetail')">
+      <Button variant="outline" size="sm" as-child>
+        <Link to="/namespaces">
+          {{ t('namespaces.back') }}
+        </Link>
+      </Button>
+    </Notice>
+  </Page>
+  <Page v-else :title="namespace.prefix" :description="t('namespaces.summary', { owner: t(`owner.${namespace.owner}`), skills: count })">
+    <template #actions>
+      <Button variant="ghost" size="sm" class="font-normal" as-child>
+        <Link to="/namespaces">
+          <ArrowLeft />
+          {{ t('namespaces.back') }}
+        </Link>
+      </Button>
+      <Button size="sm" @click="start">
+        <Plus />
+        {{ t('namespaces.add') }}
+      </Button>
+    </template>
+
+    <div class="grid items-start gap-4 xl:grid-cols-[1.55fr_1fr]">
+      <Panel :title="t('namespaces.grants')" flush>
+        <template #actions>
+          <span class="hidden text-xs text-muted-foreground lg:inline">{{ t('namespaces.inherited') }}</span>
+        </template>
+        <DataTable :columns="columns" :data="grants">
+          <template #empty>
+            {{ t('namespaces.empty') }}
+          </template>
+        </DataTable>
+      </Panel>
+      <Panel :title="t('namespaces.policy')">
+        <template #actions>
+          <Tag>{{ t('namespaces.effective', { prefix: policy.prefix }) }}</Tag>
+        </template>
+        <div class="flex items-center gap-2">
+          <Segment :model-value="policy.review" :options="modes" :label="t('namespaces.policy')" @update:model-value="choose" />
+          <Spinner v-if="configure.isPending" class="text-muted-foreground" />
+        </div>
+        <p class="text-muted-foreground">
+          {{ t('namespaces.policyNote') }}
+        </p>
+        <p v-if="policy.prefix !== namespace.prefix" class="text-xs text-muted-foreground">
+          {{ t('namespaces.override', { prefix: policy.prefix }) }}
+        </p>
+        <p class="text-xs text-muted-foreground">
+          {{ t('namespaces.note') }}
+        </p>
+      </Panel>
+    </div>
+
+    <Modal
+      v-model:open="adding"
+      :title="t('namespaces.dialog.title')"
+      :description="t('namespaces.dialog.description')"
+      :action="t('namespaces.dialog.submit')"
+      :busy="grant.isPending"
+      @submit="add"
+    >
+      <FieldGroup>
+        <Field>
+          <FieldLabel>{{ t('namespaces.dialog.kind') }}</FieldLabel>
+          <Segment v-model="form.kind" :options="kinds" :label="t('namespaces.dialog.kind')" />
+        </Field>
+        <Field :data-invalid="!!problem || undefined">
+          <FieldLabel for="principal">
+            {{ t('term.principal') }}
+          </FieldLabel>
+          <InputGroup class="shadow-none">
+            <InputGroupAddon>
+              <InputGroupText class="font-mono text-xs">
+                {{ form.kind }}:
+              </InputGroupText>
+            </InputGroupAddon>
+            <InputGroupInput id="principal" v-model="form.name" class="pl-0.5 font-mono" :placeholder="t('namespaces.dialog.name')" :aria-invalid="!!problem" />
+          </InputGroup>
+          <FieldError v-if="problem" :errors="[problem]" />
+          <FieldDescription v-else>
+            {{ t('namespaces.dialog.scope', { prefix: namespace.prefix }) }}
+          </FieldDescription>
+        </Field>
+        <Field>
+          <FieldLabel>{{ t('term.role') }}</FieldLabel>
+          <Segment v-model="form.role" :options="roles" :label="t('term.role')" />
+          <FieldDescription>{{ t(`namespaces.roles.${form.role}`) }}</FieldDescription>
+        </Field>
+      </FieldGroup>
+    </Modal>
+
+    <Confirm
+      :open="revoking !== null"
+      :title="revoking ? t('namespaces.confirm', { principal: revoking.principal, prefix: revoking.prefix, role: revoking.role }) : ''"
+      :detail="t('namespaces.confirmDetail')"
+      :action="t('namespaces.remove')"
+      :busy="revoke.isPending"
+      @update:open="revoking = null"
+      @confirm="remove"
+    />
+  </Page>
+</template>

@@ -1,0 +1,26 @@
+{
+  "name": "@skillroute/shadcn",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./components/*": "./src/components/*/index.ts",
+    "./theme.css": "./src/theme.css"
+  },
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "@lucide/vue": "catalog:",
+    "@unovis/vue": "catalog:",
+    "@vueuse/core": "catalog:",
+    "class-variance-authority": "^0.7.1",
+    "cn": "catalog:",
+    "reka-ui": "catalog:",
+    "vue": "catalog:",
+    "vue-sonner": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vue-tsc": "catalog:"
+  }
+}

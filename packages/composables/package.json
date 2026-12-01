@@ -1,0 +1,22 @@
+{
+  "name": "@skillroute/composables",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@skillroute/i18n": "workspace:*",
+    "@skillroute/models": "workspace:*",
+    "@vueuse/core": "catalog:",
+    "vue": "catalog:",
+    "vue-i18n": "catalog:",
+    "vue-sonner": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

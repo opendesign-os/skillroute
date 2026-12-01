@@ -1,0 +1,25 @@
+{
+  "name": "@skillroute/components",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "@lucide/vue": "catalog:",
+    "@skillroute/models": "workspace:*",
+    "@skillroute/shadcn": "workspace:*",
+    "@tanstack/vue-table": "catalog:",
+    "@unovis/vue": "catalog:",
+    "cn": "catalog:",
+    "vue": "catalog:",
+    "vue-i18n": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vue-tsc": "catalog:"
+  }
+}

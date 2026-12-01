@@ -1,0 +1,41 @@
+{
+  "name": "@skillroute/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && vue-tsc --noEmit",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "@lucide/vue": "catalog:",
+    "@skillroute/components": "workspace:*",
+    "@skillroute/composables": "workspace:*",
+    "@skillroute/i18n": "workspace:*",
+    "@skillroute/models": "workspace:*",
+    "@skillroute/queries": "workspace:*",
+    "@skillroute/schemas": "workspace:*",
+    "@skillroute/shadcn": "workspace:*",
+    "@tanstack/vue-query": "catalog:",
+    "@tanstack/vue-router": "catalog:",
+    "@unovis/ts": "catalog:",
+    "@unovis/vue": "catalog:",
+    "@vueuse/core": "catalog:",
+    "vue": "catalog:",
+    "vue-i18n": "catalog:",
+    "vue-sonner": "catalog:"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/router-plugin": "^1.170.0",
+    "@tanstack/vue-router-devtools": "^1.167.4",
+    "@vitejs/plugin-vue": "^6.0.11",
+    "tailwind-scrollbar": "^4.0.2",
+    "tailwindcss": "catalog:",
+    "tw-animate-css": "catalog:",
+    "typescript": "catalog:",
+    "vite": "^8.4.0",
+    "vue-tsc": "catalog:"
+  }
+}

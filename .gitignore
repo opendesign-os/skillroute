@@ -4,3 +4,8 @@ __pycache__/
 qdrant/
 apps/ingest/ingest
 apps/ingest/ingest.exe
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+.tanstack/
