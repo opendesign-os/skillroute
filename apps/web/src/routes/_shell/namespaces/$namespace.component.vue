@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { Assignment } from '../../../samples'
+import type { Grant } from '@skillroute/models/ingest'
 import { ArrowLeft, Plus, SearchX } from '@lucide/vue'
 import { columnHelper, DataTable, Page, Panel, Picker, Segment, Tag } from '@skillroute/components'
 import { useOptions } from '@skillroute/composables'
-import { Mode, Role } from '@skillroute/models'
+import { Assignment, Policy } from '@skillroute/models/ingest'
 import { invalid } from '@skillroute/queries'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@skillroute/shadcn/components/field'
@@ -15,11 +15,8 @@ import { getRouteApi, Link } from '@tanstack/vue-router'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
-import Confirm from '../../../components/Confirm.vue'
-import Modal from '../../../components/Modal.vue'
-import Notice from '../../../components/Notice.vue'
-import { grantsOf, namespaces, policyOf, skills, within } from '../../../samples'
-import { store } from '../../../store'
+import { Confirm, Modal, Notice } from '../../../components'
+import { grantsOf, namespaces, policyOf, skills, store, within } from '../../../utils'
 
 const params = getRouteApi('/_shell/namespaces/$namespace').useParams()
 
@@ -31,20 +28,21 @@ const grants = computed(() => grantsOf(prefix.value))
 const policy = computed(() => policyOf(prefix.value))
 const count = computed(() => skills.filter((skill) => within(skill.uri, prefix.value)).length)
 
-const roles = Role.options.map((value) => ({ value, label: value }))
-const modes = useOptions('mode', Mode.options)
+const roles = Assignment.shape.role.options.map((value) => ({ value, label: value }))
+const modes = useOptions('mode', Policy.shape.review.options)
 const kinds = computed(() => [
   { value: 'user' as const, label: t('namespaces.dialog.user') },
   { value: 'team' as const, label: t('namespaces.dialog.team') },
 ])
 const scopes = { self: 'blue', ancestor: 'gray', descendant: 'orange' } as const
+const scopeOf = (item: Grant) => (item.prefix === prefix.value ? 'self' : within(prefix.value, item.prefix) ? 'ancestor' : 'descendant')
 
-const grant = reactive(useMutation({ mutationFn: store.namespaces.grant }))
-const revoke = reactive(useMutation({ mutationFn: store.namespaces.revoke }))
-const configure = reactive(useMutation({ mutationFn: store.namespaces.configure }))
+const grant = reactive(useMutation({ mutationFn: store.grant }))
+const revoke = reactive(useMutation({ mutationFn: store.removeGrant }))
+const configure = reactive(useMutation({ mutationFn: store.setPolicy }))
 
 const adding = ref(false)
-const form = ref<{ kind: 'user' | 'team'; name: string; role: Role }>({ kind: 'user', name: '', role: 'read' })
+const form = ref<{ kind: 'user' | 'team'; name: string; role: Grant['role'] }>({ kind: 'user', name: '', role: 'read' })
 const touched = ref(false)
 const principal = computed(() => `${form.value.kind}:${form.value.name.trim()}`)
 const problem = computed(() => {
@@ -69,7 +67,7 @@ function add() {
   touched.value = true
   if (problem.value) return
   const { role } = form.value
-  grant.mutate({ namespace: prefix.value, principal: principal.value, role }, {
+  grant.mutate({ namespace: prefix.value, principal: principal.value, data: { role } }, {
     onSuccess: () => {
       toast.success(t('namespaces.done.grant', { principal: principal.value, role }))
       adding.value = false
@@ -77,12 +75,12 @@ function add() {
   })
 }
 
-function change(item: Assignment, role: Role | undefined) {
+function change(item: Grant, role: Grant['role'] | undefined) {
   if (!role || role === item.role) return
-  grant.mutate({ namespace: prefix.value, principal: item.principal, role }, { onSuccess: () => toast.success(t('namespaces.done.change', { principal: item.principal, role })) })
+  grant.mutate({ namespace: prefix.value, principal: item.principal, data: { role } }, { onSuccess: () => toast.success(t('namespaces.done.change', { principal: item.principal, role })) })
 }
 
-const revoking = ref<Assignment | null>(null)
+const revoking = ref<Grant | null>(null)
 
 function remove() {
   const item = revoking.value
@@ -95,50 +93,50 @@ function remove() {
   })
 }
 
-function choose(review: Mode) {
+function choose(review: Policy['review']) {
   const previous = policy.value
   if (previous.prefix === prefix.value && previous.review === review) return
-  configure.mutate({ namespace: prefix.value, review }, {
+  configure.mutate({ namespace: prefix.value, data: { prefix: prefix.value, review } }, {
     onSuccess: () =>
       toast.success(t('namespaces.done.policy', { mode: t(`mode.${review}`) }), {
-        action: previous.prefix === prefix.value ? { label: t('ui.undo'), onClick: () => configure.mutate({ namespace: prefix.value, review: previous.review }) } : undefined,
+        action: previous.prefix === prefix.value ? { label: t('ui.undo'), onClick: () => configure.mutate({ namespace: prefix.value, data: { prefix: prefix.value, review: previous.review } }) } : undefined,
       }),
   })
 }
 
-const changing = (item: Assignment) => grant.isPending && grant.variables?.principal === item.principal
+const changing = (item: Grant) => grant.isPending && grant.variables?.principal === item.principal
 
-const column = columnHelper<Assignment>()
+const column = columnHelper<Grant>()
 const columns = column.columns([
   column.accessor('principal', { header: () => t('term.principal'), meta: { mono: true } }),
   column.accessor('role', {
     header: () => t('term.role'),
     cell: ({ row }) =>
-      row.original.scope !== 'self'
+      scopeOf(row.original) !== 'self'
         ? h(Tag, () => row.original.role)
         : h('span', { class: 'flex items-center gap-2' }, [
-            h(Picker<Role>, {
+            h(Picker<Grant['role']>, {
               'modelValue': row.original.role,
               'options': roles,
               'label': t('term.role'),
               'size': 'sm',
               'disabled': changing(row.original),
-              'onUpdate:modelValue': (role: Role | undefined) => change(row.original, role),
+              'onUpdate:modelValue': (role: Grant['role'] | undefined) => change(row.original, role),
             }),
             changing(row.original) ? h(Spinner, { class: 'text-muted-foreground' }) : null,
           ]),
   }),
   column.accessor('prefix', { header: () => t('term.prefix'), meta: { mono: true } }),
-  column.accessor('scope', { header: () => t('term.scope'), cell: ({ getValue }) => h(Tag, { tone: scopes[getValue()] }, () => t(`scope.${getValue()}`)) }),
+  column.display({ id: 'scope', header: () => t('term.scope'), cell: ({ row }) => h(Tag, { tone: scopes[scopeOf(row.original)] }, () => t(`scope.${scopeOf(row.original)}`)) }),
   column.display({
     id: 'revoke',
     cell: ({ row }) =>
-      row.original.scope === 'self'
+      scopeOf(row.original) === 'self'
         ? h(Button, { variant: 'ghost', size: 'xs', class: 'text-bad hover:text-bad', onClick: () => (revoking.value = row.original) }, () => t('namespaces.remove'))
         : h(Tooltip, null, {
             default: () => [
               h(TooltipTrigger, { asChild: true }, () => h('span', { tabindex: 0 }, h(Button, { variant: 'ghost', size: 'xs', disabled: true }, () => t('namespaces.remove')))),
-              h(TooltipContent, () => t(row.original.scope === 'ancestor' ? 'namespaces.inherited' : 'namespaces.below')),
+              h(TooltipContent, () => t(scopeOf(row.original) === 'ancestor' ? 'namespaces.inherited' : 'namespaces.below')),
             ],
           }),
   }),

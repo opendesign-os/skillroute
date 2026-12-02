@@ -5,8 +5,7 @@ import { Kbd } from '@skillroute/shadcn/components/kbd'
 import { useNavigate } from '@tanstack/vue-router'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { isUri, short } from '../../../display'
-import { skills } from '../../../samples'
+import { isUri, short, skills } from '../../../utils'
 import { useActions, useAreas } from './menu'
 
 const emit = defineEmits<{ done: [] }>()

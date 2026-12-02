@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Source } from '@skillroute/models'
+import type { Source } from '@skillroute/models/ingest'
 import { CircleAlert, CircleCheck, Copy, FolderTree, GitBranch, GitCommitHorizontal, Plus, RefreshCw, Webhook } from '@lucide/vue'
 import { columnHelper, DataTable, Metric, Page, Panel, Picker, Tag } from '@skillroute/components'
 import { useAgo, useCopy } from '@skillroute/composables'
@@ -12,12 +12,9 @@ import { useMutation, useMutationState } from '@tanstack/vue-query'
 import { computed, h, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
-import Confirm from '../../components/Confirm.vue'
-import Modal from '../../components/Modal.vue'
-import { channelOptions } from '../../display'
-import { namespaces as owned, now, sources } from '../../samples'
-import { useSearchParams } from '../../search'
-import { store } from '../../store'
+import { Confirm, Modal } from '../../components'
+import { useSearchParams } from '../../composables'
+import { channelOptions, namespaces as owned, now, sources, store } from '../../utils'
 
 const { search, update } = useSearchParams('/_shell/sources')
 
@@ -42,7 +39,7 @@ const metrics = computed(() => [
 const binding = ref(false)
 const form = ref({ namespace: '', repo: '', ref: '', path: '', channel: '' })
 const touched = ref(false)
-const bind = reactive(useMutation({ mutationFn: store.sources.bind }))
+const bind = reactive(useMutation({ mutationFn: store.bindSource }))
 
 watch(() => form.value.repo, () => bind.error && bind.reset())
 
@@ -64,7 +61,7 @@ function submit() {
   if (problems.value.repo || problems.value.ref) return
   const { namespace, repo, ref, path, channel } = form.value
   bind.mutate(
-    { kind: 'git', namespace, location: { repo: repo.trim(), ref: ref.trim(), path: path.trim() }, channel },
+    { data: { kind: 'git', namespace, location: { repo: repo.trim(), ref: ref.trim(), path: path.trim() }, channel } },
     {
       onSuccess: (source) => {
         toast.success(t('sources.done.bind', { repo: source.location.repo }))
@@ -77,13 +74,13 @@ function submit() {
 
 const sync = reactive(useMutation({
   mutationKey: ['sources', 'sync'],
-  mutationFn: (source: Source) => store.sources.sync({ id: source.id }),
+  mutationFn: (source: Source) => store.syncSource({ id: source.id }),
   onSuccess: (_result, source) => toast.success(t('sources.done.sync', { repo: source.location.repo })),
 }))
 const syncing = useMutationState({ filters: { mutationKey: ['sources', 'sync'], status: 'pending' }, select: (mutation) => (mutation.state.variables as Source).id })
 
 const unbinding = ref<Source | null>(null)
-const unbind = reactive(useMutation({ mutationFn: store.sources.unbind }))
+const unbind = reactive(useMutation({ mutationFn: store.unbindSource }))
 
 function remove() {
   const source = unbinding.value

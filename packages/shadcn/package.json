@@ -3,24 +3,25 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./components/*": "./src/components/*/index.ts",
-    "./theme.css": "./src/theme.css"
+    ".": "./index.ts",
+    "./components/*": "./components/*/index.ts",
+    "./theme.css": "./theme.css"
   },
   "scripts": {
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
-    "@lucide/vue": "catalog:",
-    "@unovis/vue": "catalog:",
-    "@vueuse/core": "catalog:",
+    "@lucide/vue": "^1.84.0",
+    "@unovis/vue": "^1.8.1",
+    "@vueuse/core": "^15.1.0",
     "class-variance-authority": "^0.7.1",
-    "cn": "catalog:",
-    "reka-ui": "catalog:",
-    "vue": "catalog:",
-    "vue-sonner": "catalog:"
+    "cn": "^0.5.2",
+    "reka-ui": "^2.12.0",
+    "vue": "^3.5.46",
+    "vue-sonner": "^2.0.9"
   },
   "devDependencies": {
-    "typescript": "catalog:",
-    "vue-tsc": "catalog:"
+    "typescript": "~6.0.3",
+    "vue-tsc": "^3.3.14"
   }
 }

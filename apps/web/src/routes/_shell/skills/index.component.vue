@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Listing } from '@skillroute/models'
+import type { Listing } from '@skillroute/models/ingest'
 import { Boxes, CircleCheck, CircleOff, FolderTree, Globe, Search, Shapes, Tags, Upload } from '@lucide/vue'
 import { columnHelper, DataTable, Metric, Page, Panel, Picker, Tag } from '@skillroute/components'
 import { Button } from '@skillroute/shadcn/components/button'
@@ -7,10 +7,9 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@skillroute/shadcn
 import { Link } from '@tanstack/vue-router'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Uri from '../../../components/Uri.vue'
-import { short, statuses, visibilities } from '../../../display'
-import { skills, within } from '../../../samples'
-import { useSearchParams } from '../../../search'
+import { Uri } from '../../../components'
+import { useSearchParams } from '../../../composables'
+import { labelOf, short, skills, statuses, visibilities, within } from '../../../utils'
 
 const { search, update } = useSearchParams('/_shell/skills/')
 const keyword = computed({ get: () => search.value.q, set: (q: string) => update({ q }) })
@@ -71,7 +70,7 @@ const columns = column.columns([
         row.original.requested ? h(Tag, { tone: 'blue', dot: true }, () => t('visibility.requested')) : null,
       ]),
   }),
-  column.accessor('stable', { header: () => t('term.stable'), meta: { mono: true } }),
+  column.accessor('stable', { header: () => t('term.stable'), cell: ({ row }) => (row.original.stable ? labelOf(row.original.uri, row.original.stable) : '—'), meta: { mono: true } }),
   column.accessor('status', {
     header: () => t('term.status'),
     cell: ({ row }) =>

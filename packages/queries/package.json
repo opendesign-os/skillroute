@@ -2,19 +2,21 @@
   "name": "@skillroute/queries",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./index.ts",
+    "./ingest": "./ingest/index.ts",
+    "./encoder": "./encoder/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@skillroute/models": "workspace:*",
-    "@skillroute/schemas": "workspace:*",
-    "@tanstack/vue-query": "catalog:",
-    "vue": "catalog:"
+    "@tanstack/vue-query": "^5.108.4",
+    "vue": "^3.5.46"
   },
   "devDependencies": {
-    "typescript": "catalog:"
+    "typescript": "~7.0.2"
   }
 }

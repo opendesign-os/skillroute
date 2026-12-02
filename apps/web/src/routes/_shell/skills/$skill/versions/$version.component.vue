@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { File } from '@skillroute/models'
+import type { File } from '@skillroute/models/ingest'
 import { ArrowDownToLine, ArrowLeft, Check, Copy, Ellipsis, Eye, SearchX, ShieldX, Trash2, X } from '@lucide/vue'
 import { columnHelper, DataTable, Menu, Page, Panel, Tag } from '@skillroute/components'
 import { useAccess, useAgo, useCopy } from '@skillroute/composables'
@@ -12,15 +12,8 @@ import { getRouteApi, Link } from '@tanstack/vue-router'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
-import Confirm from '../../../../../components/Confirm.vue'
-import Modal from '../../../../../components/Modal.vue'
-import Notice from '../../../../../components/Notice.vue'
-import Reviews from '../../../../../components/Reviews.vue'
-import Uri from '../../../../../components/Uri.vue'
-import { bases, digest, short, states, versionOf } from '../../../../../display'
-import { detailOf, detailOfVersion, find, now } from '../../../../../samples'
-import { store } from '../../../../../store'
-import { persona } from '../../../../../viewer'
+import { Confirm, Modal, Notice, Reviews, Uri } from '../../../../../components'
+import { bases, detailOf, detailOfVersion, digest, fields, find, now, persona, short, states, store, versionOf } from '../../../../../utils'
 
 const route = getRouteApi('/_shell/skills/$skill/versions/$version')
 const params = route.useParams()
@@ -39,7 +32,7 @@ const decider = computed(() => detail.value?.state === 'review' && (access.can('
 
 const deciding = ref<'approved' | 'rejected' | null>(null)
 const comment = ref('')
-const review = reactive(useMutation({ mutationFn: store.versions.review }))
+const review = reactive(useMutation({ mutationFn: store.reviewVersion }))
 
 function start(decision: 'approved' | 'rejected') {
   comment.value = ''
@@ -52,7 +45,7 @@ function decide() {
   const found = detail.value
   if (!decision || !found) return
   review.mutate(
-    { skill: path.value, version: found.id, decision, comment: comment.value.trim() || undefined },
+    { skill: path.value, version: found.id, data: { decision, comment: comment.value.trim() || undefined } },
     {
       onSuccess: () => {
         toast.success(t(decision === 'approved' ? 'version.done.approve' : 'version.done.reject', { version: versionOf(found) }))
@@ -63,20 +56,20 @@ function decide() {
 }
 
 const confirming = ref<'yank' | 'revoke' | 'remove' | null>(null)
-const withdraw = reactive(useMutation({ mutationFn: store.versions.withdraw }))
-const remove = reactive(useMutation({ mutationFn: store.versions.delete }))
+const withdraw = reactive(useMutation({ mutationFn: store.withdrawVersion }))
+const remove = reactive(useMutation({ mutationFn: store.deleteVersion }))
 
 function apply() {
   const kind = confirming.value
   const found = detail.value
   if (!kind || !found) return
-  const input = { skill: path.value, version: found.id }
+  const target = { skill: path.value, version: found.id }
   const done = () => {
     toast.success(t(`version.done.${kind}`, { version: versionOf(found) }))
     confirming.value = null
   }
   if (kind === 'remove') {
-    remove.mutate(input, {
+    remove.mutate(target, {
       onSuccess: () => {
         done()
         void navigate({ to: '/skills/$skill', params: { skill: path.value }, search: { tab: 'versions' } })
@@ -84,7 +77,7 @@ function apply() {
     })
   }
   else {
-    withdraw.mutate({ ...input, state: kind === 'yank' ? 'yanked' : 'revoked' }, { onSuccess: done })
+    withdraw.mutate({ ...target, data: { state: kind === 'yank' ? 'yanked' : 'revoked' } }, { onSuccess: done })
   }
 }
 
@@ -128,7 +121,7 @@ const columns = column.columns([
 ])
 
 const values = computed(() =>
-  (['domain', 'tags', 'requires', 'questions'] as const).map((field) => ({
+  fields.map((field) => ({
     field,
     generated: field === 'requires' ? [] : ([] as string[]).concat(detail.value?.annotation?.[field] ?? []),
     effective: ([] as string[]).concat(detail.value?.effective[field] ?? []),
@@ -140,9 +133,9 @@ const origin = computed(() => {
   const source = detail.value?.source
   if (source?.kind !== 'git') return [{ key: 'term.source', value: t('version.zip') }]
   return [
-    { key: 'term.repo', value: source.location.repo },
-    { key: 'term.branch', value: source.location.ref },
-    { key: 'term.revision', value: source.revision },
+    { key: 'term.repo', value: source.location?.repo ?? '' },
+    { key: 'term.branch', value: source.location?.ref ?? '' },
+    { key: 'term.revision', value: source.revision ?? '' },
     { key: 'term.path', value: source.path || t('sources.root') },
     { key: 'term.channel', value: source.channel },
   ] as const
@@ -263,7 +256,6 @@ const origin = computed(() => {
       :description="t(deciding === 'approved' ? 'version.approveDetail' : 'version.rejectDetail')"
       :action="t(deciding === 'approved' ? 'version.approve' : 'version.reject')"
       :busy="review.isPending"
-      :disabled="deciding === 'rejected' && !comment.trim()"
       :destructive="deciding === 'rejected'"
       @update:open="deciding = null"
       @submit="decide"

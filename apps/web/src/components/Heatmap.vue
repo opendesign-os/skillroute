@@ -6,7 +6,7 @@ import { Heatmap, HeatmapLayoutType } from '@unovis/ts'
 import { VisHeatmap, VisSingleContainer } from '@unovis/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ramp, stops, tint, tip } from '../atlas'
+import { ramp, stops, tint, tip } from '../utils'
 import Stage from './Stage.vue'
 
 interface Cell {

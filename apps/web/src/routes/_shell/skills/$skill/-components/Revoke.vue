@@ -5,9 +5,8 @@ import { useMutation } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
-import Modal from '../../../../../components/Modal.vue'
-import { versionOf } from '../../../../../display'
-import { store } from '../../../../../store'
+import { Modal } from '../../../../../components'
+import { store, versionOf } from '../../../../../utils'
 import { useSkill } from './skill'
 
 const props = defineProps<{ skill: string }>()
@@ -23,10 +22,10 @@ const target = ref('')
 
 watch(open, (value) => value && (target.value = revocable.value[0]?.id ?? ''))
 
-const withdraw = reactive(useMutation({ mutationFn: store.versions.withdraw }))
+const withdraw = reactive(useMutation({ mutationFn: store.withdrawVersion }))
 
 function submit() {
-  withdraw.mutate({ skill: path.value, version: target.value, state: 'revoked' }, {
+  withdraw.mutate({ skill: path.value, version: target.value, data: { state: 'revoked' } }, {
     onSuccess: () => {
       toast.success(t('version.done.revoke', { version: label(target.value) }))
       open.value = false

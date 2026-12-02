@@ -1,0 +1,18 @@
+-- name: KnownBlobs :many
+SELECT digest FROM blobs WHERE owner = $1 AND digest = ANY($2::text[]);
+
+-- name: TouchBlobs :exec
+INSERT INTO blobs (owner, digest) SELECT $1::text, unnest($2::text[])
+ON CONFLICT (owner, digest) DO UPDATE SET used_at = now();
+
+-- name: Orphan :one
+SELECT b.* FROM blobs b
+WHERE b.used_at < $1
+  AND NOT EXISTS (SELECT 1 FROM files f JOIN skills s ON s.uri = f.skill_uri WHERE s.owner = b.owner AND f.digest = b.digest)
+  AND NOT EXISTS (SELECT 1 FROM versions v JOIN skills s ON s.uri = v.skill_uri WHERE s.owner = b.owner AND v.id = b.digest)
+ORDER BY b.owner, b.digest
+LIMIT 1
+FOR UPDATE OF b SKIP LOCKED;
+
+-- name: DeleteBlob :exec
+DELETE FROM blobs WHERE owner = $1 AND digest = $2;

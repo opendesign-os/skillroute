@@ -2,7 +2,7 @@
 import { TriangleAlert } from '@lucide/vue'
 import { Button } from '@skillroute/shadcn/components/button'
 import { useI18n } from 'vue-i18n'
-import Notice from '../components/Notice.vue'
+import { Notice } from '../components'
 
 defineProps<{ error: Error }>()
 

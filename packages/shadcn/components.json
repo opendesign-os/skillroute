@@ -4,7 +4,7 @@
   "typescript": true,
   "tailwind": {
     "config": "",
-    "css": "src/theme.css",
+    "css": "theme.css",
     "baseColor": "neutral",
     "cssVariables": true,
     "prefix": ""

@@ -1,20 +1,19 @@
 <script setup lang="ts">
-import type { Mode } from '@skillroute/models'
-import type { Namespace } from '../../../samples'
+import type { Policy } from '@skillroute/models/ingest'
+import type { Namespace } from '../../../utils'
 import { Building2, KeyRound, ShieldCheck } from '@lucide/vue'
 import { columnHelper, DataTable, Metric, Page, Panel, Tag } from '@skillroute/components'
 import { Link } from '@tanstack/vue-router'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { modes } from '../../../display'
-import { grantsOf, namespaces, policyOf, skills, within } from '../../../samples'
+import { grantsOf, modes, namespaces, policyOf, skills, within } from '../../../utils'
 
 const { t, n } = useI18n()
 
 interface Row extends Namespace {
   skills: number
   grants: number
-  review: Mode
+  review: Policy['review']
   inherited: boolean
 }
 
@@ -24,7 +23,7 @@ const rows = computed<Row[]>(() =>
     return {
       ...namespace,
       skills: skills.filter((skill) => within(skill.uri, namespace.prefix)).length,
-      grants: grantsOf(namespace.prefix).filter((grant) => grant.scope !== 'ancestor').length,
+      grants: grantsOf(namespace.prefix).filter((grant) => within(grant.prefix, namespace.prefix)).length,
       review: policy.review,
       inherited: policy.prefix !== namespace.prefix,
     }

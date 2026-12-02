@@ -14,7 +14,6 @@ skillroute 通过 MCP 提供 Agent Skills：从大型技能库里为每个任务
 - [最佳实践](#最佳实践)
 - [调研结论](#调研结论)：开源方案对比、SkillRouter 与 jestatsio/skillroute、MCP 规范
 - [术语](#术语)
-- [文档约定](#文档约定)
 - [来源](#来源)
 
 ## 总体架构
@@ -59,12 +58,12 @@ skillroute 通过 MCP 提供 Agent Skills：从大型技能库里为每个任务
 
 ### 代码结构
 
-所有应用和库放在一个仓库里。应用之间只通过接口和数据层协作，各自选择实现语言；每个应用目录自带构建文件、README 和接口契约。
+所有应用和库放在一个仓库里。
 
 ```
 skillroute/
 ├── README.md             项目的总文档（本文）
-├── AGENTS.md             代码与接口约定：服务目录结构、语言、接口、代码风格
+├── AGENTS.md             规范：编码、文档、目录结构、服务目录结构、路由、国际化、语言、接口、工作区
 ├── docs/                 各层的详细设计和插图
 ├── apps/                 可独立部署的应用，一个应用一个目录
 │   ├── hub/              Hub；Edge 是它的另一种角色，不单独建目录
@@ -77,10 +76,9 @@ skillroute/
 └── 各语言的工作区文件    pyproject.toml（uv）、go.work、pnpm-workspace.yaml、Cargo.toml，有该语言的项目时才加
 ```
 
-- 每个应用目录自带构建文件（由所在语言的工作区管理）、README（职责、依赖、代码结构、配置、运行）和接口契约 `docs/openapi.json`（从代码生成后提交）；应用内部的目录结构、分层和依赖方向见 [AGENTS.md](AGENTS.md#服务目录结构)。
-- 应用之间不引用彼此的代码，只依赖对方的接口契约；同一语言的共享代码放 `libs/<语言>/`，TypeScript 按 pnpm 工作区的惯例放 `packages/`。
+- 应用内部的目录结构、分层和依赖方向，以及共享包的分工，见 [AGENTS.md](AGENTS.md#服务目录结构)。
 - 数据层的表结构由写入方维护：技能数据在入库服务，运行记录在 Hub。
-- 入库服务在 [apps/ingest/](apps/ingest/README.md)（Go），编码服务在 [apps/encoder/](apps/encoder/README.md)（Python），管理控制台在 [apps/web/](apps/web/README.md)（Vue，共享包在 `packages/`），依赖、配置和运行见各自的 README。
+- 入库服务在 [apps/ingest/](apps/ingest/README.md)，编码服务在 [apps/encoder/](apps/encoder/README.md)，管理控制台在 [apps/web/](apps/web/README.md)。
 
 ### 端到端流程
 
@@ -151,7 +149,7 @@ skillroute/
 | 15 | 脚本执行位置由策略决定，优先沙箱，宿主 shell 只做兜底；未审核技能和没有 Edge 的调用方只在远端执行 | SEP-2640 禁止未经批准的本地执行；宿主 shell 和本地沙箱都依赖 Edge 的缓存与批准 | [执行层.md](docs/layers/执行层.md#位置决策) |
 | 16 | 脚本声明放在独立的 scripts.yaml | Agent Skills 的 `metadata` 只允许字符串键值对 | [执行层.md](docs/layers/执行层.md#scriptsyaml) |
 | 17 | 本地沙箱复用 sandbox-runtime | 覆盖 Linux 和 macOS，自带域名白名单代理 | [执行层.md](docs/layers/执行层.md#沙箱) |
-| 18 | 文档：总文档一份 + 每层一份；图片只存 SVG | 便于整体阅读；SVG 体积小、可改文字、能看 diff | [文档约定](#文档约定) |
+| 18 | 文档：总文档一份 + 每层一份；图片只存 SVG | 便于整体阅读；SVG 体积小、可改文字、能看 diff | [AGENTS.md](AGENTS.md#文档规范) |
 | 19 | 访问控制用所有者 + 可见性 + 授权，团队和组织成员关系取自身份提供方 | 与 GitHub、Hugging Face、npm 一致，用户熟悉；个人、团队、组织都能表达；不用自建账号和团队管理 | [数据层.md](docs/layers/数据层.md#访问控制) |
 | 20 | public 技能的每个版本都要经平台审核 | public 技能进入所有用户的检索范围；逐版本审核，防止先用无害版本过审、再换成恶意版本 | [入库层.md](docs/layers/入库层.md#审核与发布) |
 | 21 | 领域、标签、依赖和扩展问法由作者声明、规则推断、模型生成三者合并，人可修正 | 作者声明最可信但常常缺；规则推断确定、不花钱、不依赖模型；模型补上语义空缺，保证每个技能都有。按可信程度合并，作者的意图不被覆盖；修正按技能记录，换版本不丢 | [入库层.md](docs/layers/入库层.md#生成元数据) |
@@ -166,6 +164,7 @@ skillroute/
 | 30 | 各服务的 HTTP 接口遵守同一套约定：命名、分页、错误格式和契约写法，细则只写在 AGENTS.md | 调用方只学一套规则；入库服务解析编码服务的错误和解析自己的一样；两个服务的契约可以互相校验 | [AGENTS.md](AGENTS.md#接口约定) |
 | 31 | 技能来源由适配器接入：每种来源把内容转成统一的技能快照（Agent Skills 目录布局的文件 + 来源类型、位置、修订号），入库流程只处理快照 | 来源会越来越多（zip、git，以后可能有 URL、对象存储）；检查、写入、审核只写一处，新增来源只加一个适配器；来源信息结构统一，追溯和展示不区分来源 | [入库层.md](docs/layers/入库层.md#技能来源) |
 | 32 | 管理控制台是独立的前端应用（Vue 3、TanStack Router、shadcn-vue），放在 `apps/web`，共享包放 `packages/`；构建产物由入库服务同源托管在根路径，页面和管理接口路径相同时按 `Accept` 区分 | 前端的构建链和发布节奏和 Go 服务不同，分开维护；同源托管不跨域，个人模式只接受本机请求的限制也成立；按 `Accept` 区分，管理接口的路径不用改 | [展示层.md](docs/layers/展示层.md) |
+| 33 | 前端调用服务的代码从契约生成：`models`、`queries` 两个包用 Orval（8.51）从各服务的 `docs/openapi.json` 生成：`models` 是 zod 模型和由它推出的类型，和服务的 `models` 是同一份数据模型；`queries` 是请求函数和 TanStack Vue Query 的代码 | 契约只有一份，接口改了重新生成，前后端的字段和类型不会对不上；数据模型和调用接口的代码分开，依赖只有 queries 到 models 一个方向；Orval 不依赖 TypeScript 编译器，能和 TypeScript 7 一起用 | [AGENTS.md](AGENTS.md#目录结构) |
 
 ## 最佳实践
 
@@ -197,7 +196,7 @@ skillroute/
 
 - 先找再写：换三种说法都搜不到、内容是私有知识、而且已经重复出现两次以上，才新建技能（cangurel81）。
 - 清理副本：翻译和镜像目录会把一个技能变成多个，曾有 966 个里 651 个是副本（cangurel81）。
-- 定期看[健康清单](#治理与可观测)：从未被推荐的、描述过短的、互相抢推荐的、近似重复的（jestatsio/skillroute 的 stats、hussi9 的采纳率）。
+- 定期看[健康清单](#治理与可观测)（jestatsio/skillroute 的 stats、hussi9 的采纳率）。
 - 未审核的技能不参与自动推荐，只能显式点名。
 - 用元数据覆盖修正第三方技能的路由信息，不改它的源文件（jestatsio/skillroute 的 overlay）；下发给宿主的 frontmatter 必须保持原样（SEP-2640）。
 
@@ -521,16 +520,6 @@ skill = "name | desc[:500] | body[:8000]"（run_open_model_eval.py:158）
 | MRTR | MCP 2026-07-28 的多轮请求模式：服务器返回 `input_required`，客户端补齐信息后重试 |
 | host / local / remote | 三个执行位置：宿主 shell、本地沙箱（Edge）、远端沙箱（Hub） |
 | 执行器 | 实际运行脚本并注入密钥的一方：本地沙箱是 Edge，远端沙箱是 Hub；宿主 shell 没有执行器 |
-
-## 文档约定
-
-- 文档结构：本文是唯一的总文档，跨层的结论、决策、实践、调研都写在这里；架构每层一份，放在 docs/layers/，只写该层的设计。
-- 文件名：文档除 README.md、AGENTS.md 外一律用中文。层文档与一级标题一致，如 `docs/layers/路由层.md`；图片与引用处的图题一致，如 `docs/images/总体架构.svg`。
-- 图只放 SVG，统一放在 docs/images/：体积小、可以直接改文字、能看 diff。需要 PNG（PPT、聊天）时从 SVG 临时导出，不入库，例如 `msedge --headless=new --force-device-scale-factor=2 --window-size=1600,1200 --screenshot=out.png file:///…/docs/images/总体架构.svg`。
-- 图片用 `<img src="…" alt="图题">` 引用，不用 `![图题](…)`：Markdown 图片语法会把路径里的中文编码成 `%E6…`，AionUi 等预览器不解码就找不到文件。
-- 正文用中文；代码标识符、API、参数、命令用英文。
-- 改变设计时先改[关键决策](#关键决策)，再同步对应的层文档。文档只写最终的架构与分层设计：不写实施计划和阶段，不保留被替换的内容和放弃的方案。
-- 涉及外部规范和第三方项目的结论注明版本或日期，如 MCP 2026-07-28、SEP-2640 Beta。
 
 ## 来源
 

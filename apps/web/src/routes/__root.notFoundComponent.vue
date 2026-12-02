@@ -3,7 +3,7 @@ import { FileQuestion } from '@lucide/vue'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Link } from '@tanstack/vue-router'
 import { useI18n } from 'vue-i18n'
-import Notice from '../components/Notice.vue'
+import { Notice } from '../components'
 
 const { t } = useI18n()
 </script>

@@ -20,8 +20,7 @@ import {
 import { Link } from '@tanstack/vue-router'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { diagnoses, skills } from '../../../samples'
-import { allowed } from '../../../viewer'
+import { allowed, diagnoses, skills } from '../../../utils'
 import { useActions, useArea } from './menu'
 
 const emit = defineEmits<{ command: [] }>()
@@ -104,7 +103,7 @@ const heading = 'h-6 px-2 text-[11px] font-medium tracking-wider text-muted-fore
         </SidebarMenu>
       </SidebarGroup>
     </SidebarContent>
-    <SidebarFooter v-if="allowed('health')" class="p-3 [@media(max-height:760px)]:hidden">
+    <SidebarFooter v-if="allowed('health')" class="p-3">
       <div class="space-y-2.5 rounded-xl bg-muted p-3">
         <div class="flex items-center gap-2">
           <span class="grid size-6 shrink-0 place-items-center rounded-md bg-card text-bad shadow-xs" aria-hidden="true">

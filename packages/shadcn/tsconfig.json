@@ -2,8 +2,13 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "paths": {
-      "@skillroute/shadcn/*": ["./src/*"]
+      "@skillroute/shadcn/*": [
+        "./*"
+      ]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.vue"]
+  "include": [
+    "**/*.ts",
+    "**/*.vue"
+  ]
 }

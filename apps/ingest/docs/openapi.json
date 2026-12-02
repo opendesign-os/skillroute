@@ -155,6 +155,34 @@
         ],
         "type": "object"
       },
+      "Clearance": {
+        "additionalProperties": false,
+        "properties": {
+          "comment": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "approved",
+              "rejected"
+            ],
+            "type": "string"
+          },
+          "versions": {
+            "description": "审核过、随请求一并通过平台审核的已发布版本；通过时每个通道指向的版本都要在里面，否则返回 409，需要重新查看后再审批",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "type": "object"
+      },
       "Decision": {
         "additionalProperties": false,
         "properties": {
@@ -308,6 +336,11 @@
               "$ref": "#/components/schemas/Event"
             },
             "type": "array"
+          },
+          "next": {
+            "description": "下一页的游标，作为 after 传入；为空表示没有下一页",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -2637,7 +2670,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Decision"
+                "$ref": "#/components/schemas/Clearance"
               }
             }
           },
@@ -2730,7 +2763,7 @@
             "bearer": []
           }
         ],
-        "summary": "审批设为 public 的请求（平台审核员）",
+        "summary": "审批设为 public 的请求，通过时列出审核过的版本（平台审核员）",
         "tags": [
           "审核"
         ]
@@ -3286,7 +3319,7 @@
             "bearer": []
           }
         ],
-        "summary": "审批待审核的版本：public 技能由平台审核员，其他由命名空间 admin",
+        "summary": "审批待审核的版本，或给 public 技能还没经平台审核的已发布版本补做平台审核：public 技能由平台审核员，其他由命名空间 admin",
         "tags": [
           "审核"
         ]
@@ -3704,6 +3737,16 @@
             },
             "description": "资源不存在或看不到"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "状态冲突"
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -3740,7 +3783,7 @@
             "bearer": []
           }
         ],
-        "summary": "立即拉取来源的最新内容并入库（write）",
+        "summary": "立即拉取来源的最新内容并入库；来源正在同步时返回 409（write）",
         "tags": [
           "来源"
         ]

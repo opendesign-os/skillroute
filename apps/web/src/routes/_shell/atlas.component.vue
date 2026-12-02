@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { Listing } from '@skillroute/models'
-import type { Branch, Dot, Group, Line } from '../../atlas'
+import type { Listing } from '@skillroute/models/ingest'
+import type { Branch, Dot, Group, Line } from '../../utils'
 import { ArrowUpRight, Search, Shapes } from '@lucide/vue'
 import { Page, Panel, Picker, Segment, Tag } from '@skillroute/components'
 import { useOptions } from '@skillroute/composables'
@@ -12,13 +12,9 @@ import { Switch } from '@skillroute/shadcn/components/switch'
 import { Link } from '@tanstack/vue-router'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { heat, hues, other, palette, ranking, relations } from '../../atlas'
-import Branches from '../../components/Branches.vue'
-import Heatmap from '../../components/Heatmap.vue'
-import Network from '../../components/Network.vue'
-import { short, statuses, visibilities } from '../../display'
-import { find, skills, usageOf } from '../../samples'
-import { useSearchParams } from '../../search'
+import { Branches, Heatmap, Network } from '../../components'
+import { useSearchParams } from '../../composables'
+import { find, heat, hues, other, palette, ranking, relations, short, skills, statuses, usageOf, visibilities } from '../../utils'
 
 const { search, update } = useSearchParams('/_shell/atlas')
 const keyword = computed({ get: () => search.value.q, set: (q: string) => update({ q }) })

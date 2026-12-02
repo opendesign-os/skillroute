@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Field } from '@skillroute/models'
+import type { Field } from '../../../../../utils'
 import { Pencil, TriangleAlert } from '@lucide/vue'
 import { Panel, Tag } from '@skillroute/components'
 import { invalid } from '@skillroute/queries'
@@ -13,12 +13,9 @@ import { Link } from '@tanstack/vue-router'
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
-import Modal from '../../../../../components/Modal.vue'
-import Uri from '../../../../../components/Uri.vue'
-import { bases, versionOf } from '../../../../../display'
-import { annotations, detailOfVersion, effectiveOf } from '../../../../../samples'
-import { store } from '../../../../../store'
-import { fields, list, useSkill } from './skill'
+import { Modal, Uri } from '../../../../../components'
+import { annotations, bases, detailOfVersion, effectiveOf, fields, store, versionOf } from '../../../../../utils'
+import { list, useSkill } from './skill'
 
 const props = defineProps<{ skill: string }>()
 
@@ -31,8 +28,8 @@ const overridden = (field: Field) => detail.value?.overrides[field] !== undefine
 
 const editing = ref<Field | null>(null)
 const draft = ref('')
-const save = reactive(useMutation({ mutationFn: store.skills.override }))
-const restore = reactive(useMutation({ mutationFn: store.skills.restore }))
+const save = reactive(useMutation({ mutationFn: store.setOverride }))
+const restore = reactive(useMutation({ mutationFn: store.removeOverride }))
 
 function edit(field: Field) {
   draft.value = list(detail.value?.overrides[field] ?? effectiveOf(path.value)[field]).join('\n')
@@ -45,7 +42,7 @@ function submit() {
   if (!field) return
   const value = field === 'domain' ? draft.value.trim() : draft.value.split('\n').map((line) => line.trim()).filter(Boolean)
   save.mutate(
-    { skill: path.value, field, value },
+    { skill: path.value, field, data: { value } },
     {
       onSuccess: () => {
         toast.success(t('skill.saved', { field: t(`field.${field}`) }))
@@ -63,7 +60,7 @@ function reset(field: Field) {
     {
       onSuccess: () =>
         toast.success(t('skill.restored', { field: t(`field.${field}`) }), {
-          action: { label: t('ui.undo'), onClick: () => save.mutate({ skill: path.value, field, value: previous }) },
+          action: { label: t('ui.undo'), onClick: () => save.mutate({ skill: path.value, field, data: { value: previous } }) },
         }),
     },
   )
@@ -79,7 +76,7 @@ const lines = computed(() => draft.value.split('\n').filter((line) => line.trim(
       <AlertTitle>{{ t('skill.conflict') }}</AlertTitle>
       <AlertDescription>
         {{ t('skill.conflictDetail', { version: versionOf(latest) }) }}
-        <Link to="/skills/$skill/versions/$version" :params="{ skill: path, version: versionOf(latest) }" class="font-medium text-primary hover:underline">
+        <Link to="/skills/$skill/versions/$version" :params="{ skill: path, version: latest.id }" class="font-medium text-primary hover:underline">
           {{ t('skill.review') }}
         </Link>
       </AlertDescription>

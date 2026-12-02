@@ -6,13 +6,9 @@ import { Link, Outlet } from '@tanstack/vue-router'
 import { useTitle } from '@vueuse/core'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Notice from '../components/Notice.vue'
-import { allowed } from '../viewer'
-import Navigation from './_shell/-components/Navigation.vue'
-import Palette from './_shell/-components/Palette.vue'
-import Rail from './_shell/-components/Rail.vue'
-import Topbar from './_shell/-components/Topbar.vue'
-import { usePage } from './_shell/-components/menu'
+import { Notice } from '../components'
+import { allowed } from '../utils'
+import { Navigation, Palette, Rail, Topbar, usePage } from './_shell/-components'
 
 const { t } = useI18n()
 const page = usePage()

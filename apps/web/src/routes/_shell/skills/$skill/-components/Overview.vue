@@ -7,10 +7,9 @@ import { Item, ItemActions, ItemContent, ItemGroup } from '@skillroute/shadcn/co
 import { Link } from '@tanstack/vue-router'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Uri from '../../../../../components/Uri.vue'
-import { actions, digest, versionOf } from '../../../../../display'
-import { detailOfVersion, effectiveOf, eventsOf, now } from '../../../../../samples'
-import { fields, list, useSkill } from './skill'
+import { Uri } from '../../../../../components'
+import { actions, detailOfVersion, digest, effectiveOf, eventsOf, fields, now, versionOf } from '../../../../../utils'
+import { list, useSkill } from './skill'
 
 const props = defineProps<{ skill: string }>()
 
@@ -18,7 +17,7 @@ const emit = defineEmits<{ move: [] }>()
 
 const { t } = useI18n()
 const ago = useAgo(() => now)
-const { path, detail, access, pointers } = useSkill(() => props.skill)
+const { path, detail, access, pointers, label } = useSkill(() => props.skill)
 
 const current = computed(() => {
   const stable = detail.value?.channels.find((channel) => channel.name === 'stable')?.version
@@ -99,7 +98,7 @@ const history = computed(() => eventsOf(path.value).slice(0, 5))
         </template>
         <ItemGroup v-if="pointers.length" class="-mx-2 gap-0.5">
           <Item v-for="pointer in pointers" :key="pointer.name" size="sm" class="px-2 py-2.5" as-child>
-            <Link to="/skills/$skill/versions/$version" :params="{ skill: path, version: pointer.label }">
+            <Link to="/skills/$skill/versions/$version" :params="{ skill: path, version: pointer.version }">
               <ItemContent class="flex-row items-center gap-3">
                 <Tag tone="blue">
                   {{ pointer.name }}
@@ -124,7 +123,7 @@ const history = computed(() => eventsOf(path.value).slice(0, 5))
               {{ t(`action.${event.action}`) }}
             </Tag>
             <span class="min-w-0 flex-1">
-              <span class="block truncate font-mono text-xs">{{ event.version || '—' }}</span>
+              <span class="block truncate font-mono text-xs">{{ event.version ? label(event.version) : '—' }}</span>
               <span class="block truncate text-xs text-muted-foreground">{{ event.actor }} · {{ ago(event.at) }}</span>
             </span>
           </li>

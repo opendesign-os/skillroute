@@ -12,10 +12,8 @@ import { Switch } from '@skillroute/shadcn/components/switch'
 import { useMutation } from '@tanstack/vue-query'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Uri from '../../components/Uri.vue'
-import { decisions, short } from '../../display'
-import { candidates, marks, routing } from '../../samples'
-import { store } from '../../store'
+import { Uri } from '../../components'
+import { candidates, choices, marks, routing, short, store } from '../../utils'
 
 const { t, n } = useI18n()
 const copy = useCopy()
@@ -44,14 +42,16 @@ const texts = [
 const split = (value: string) => value.split(',').map((item) => item.trim()).filter(Boolean)
 const invalid = computed(() => !request.value.trim() || request.value.length > limit)
 
-const route = reactive(useMutation({ mutationFn: store.debug.route }))
+const route = reactive(useMutation({ mutationFn: store.route }))
 const result = computed(() => route.data ?? routing)
 
 function run() {
   if (invalid.value || route.isPending) return
   route.mutate({
-    request: request.value,
-    context: { ...form, languages: split(form.languages), commands: split(form.commands), active: split(form.active), explicit: split(form.explicit) },
+    data: {
+      request: request.value,
+      context: { ...form, languages: split(form.languages), commands: split(form.commands), active: split(form.active), explicit: split(form.explicit) },
+    },
   })
 }
 
@@ -180,8 +180,8 @@ const columns = column.columns([
       <template v-else>
         <div class="grid gap-4 lg:grid-cols-[auto_1fr]">
           <div class="flex items-center gap-3 rounded-lg border px-4 py-3">
-            <Tag :tone="decisions[result.decision]" dot>
-              {{ t(`decision.${result.decision}`) }}
+            <Tag :tone="choices[result.decision]" dot>
+              {{ t(`choice.${result.decision}`) }}
             </Tag>
             <span class="font-medium">{{ t('debug.summary', { n: result.skills.length, ms: n(elapsed, 'integer') }) }}</span>
             <span class="text-xs text-muted-foreground">{{ t('debug.fallback') }} {{ result.fallback ?? t('ui.none') }}</span>

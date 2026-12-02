@@ -16,9 +16,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/opendesign-os/skillroute/apps/ingest/src/core"
-	"github.com/opendesign-os/skillroute/apps/ingest/src/infrastructure/storage"
-	"github.com/opendesign-os/skillroute/apps/ingest/src/schemas"
+	"github.com/opendesign-os/skillroute/apps/ingest/internal/app"
+	"github.com/opendesign-os/skillroute/apps/ingest/internal/models"
 )
 
 func main() {
@@ -35,12 +34,12 @@ func serve() *cobra.Command {
 	var path string
 	command := &cobra.Command{Use: "serve", Short: "启动管理接口和后台任务", Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
-			config, err := core.Load(path)
+			config, err := app.Load(path)
 			if err != nil {
 				return err
 			}
 			log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-			service, err := core.Open(command.Context(), config, log)
+			service, err := app.Open(command.Context(), config, log)
 			if err != nil {
 				return err
 			}
@@ -55,7 +54,7 @@ func serve() *cobra.Command {
 func contract() *cobra.Command {
 	return &cobra.Command{Use: "openapi", Short: "输出接口契约", Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
-			spec, err := core.Contract()
+			spec, err := app.Contract()
 			if err != nil {
 				return err
 			}
@@ -83,7 +82,7 @@ func upload(name, summary string) *cobra.Command {
 				return nil
 			}
 			fmt.Printf("正在监视 %s，按 Ctrl+C 退出\n", dir)
-			return storage.Watch(ctx, dir, time.Second, func() {
+			return app.Watch(ctx, dir, time.Second, func() {
 				if err := t.send(ctx, dir); err != nil {
 					fmt.Fprintln(os.Stderr, err)
 				}
@@ -97,7 +96,7 @@ func upload(name, summary string) *cobra.Command {
 }
 
 func (t target) send(ctx context.Context, dir string) error {
-	archive, err := storage.Pack(dir)
+	archive, err := app.Pack(dir)
 	if err != nil {
 		return err
 	}
@@ -119,11 +118,11 @@ func (t target) send(ctx context.Context, dir string) error {
 	}
 	defer response.Body.Close()
 	if response.StatusCode >= 300 {
-		var problem schemas.ErrorModel
+		var problem models.ErrorModel
 		_ = json.NewDecoder(response.Body).Decode(&problem)
 		return fmt.Errorf("上传失败（%d）：%s", response.StatusCode, problem.Detail)
 	}
-	var out schemas.Outcomes
+	var out models.Outcomes
 	if err := json.NewDecoder(response.Body).Decode(&out); err != nil {
 		return err
 	}

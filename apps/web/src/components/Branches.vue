@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import type { ChartConfig } from '@skillroute/shadcn/components/chart'
-import type { Branch } from '../atlas'
+import type { Branch } from '../utils'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, componentToString } from '@skillroute/shadcn/components/chart'
 import { Graph, GraphLayoutType, GraphNodeShape } from '@unovis/ts'
 import { VisGraph, VisSingleContainer } from '@unovis/vue'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { defs, sphere, tint, tip } from '../atlas'
+import { defs, sphere, tint, tip } from '../utils'
 import Stage from './Stage.vue'
 
 interface Node {

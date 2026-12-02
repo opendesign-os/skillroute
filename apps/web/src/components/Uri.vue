@@ -3,7 +3,7 @@ import { Copy } from '@lucide/vue'
 import { useCopy } from '@skillroute/composables'
 import { Link } from '@tanstack/vue-router'
 import { useI18n } from 'vue-i18n'
-import { short, uriOf } from '../display'
+import { short, uriOf } from '../utils'
 
 withDefaults(defineProps<{ uri: string; link?: boolean }>(), { link: true })
 

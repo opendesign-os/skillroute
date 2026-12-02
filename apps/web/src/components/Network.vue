@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ChartConfig } from '@skillroute/shadcn/components/chart'
-import type { Dot, Group, Line, Point } from '../atlas'
+import type { Dot, Group, Line, Point } from '../utils'
 import { Maximize, Minus, Plus } from '@lucide/vue'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, componentToString } from '@skillroute/shadcn/components/chart'
 import { Graph, GraphLayoutType, GraphLinkStyle } from '@unovis/ts'
@@ -8,7 +8,7 @@ import { VisGraph, VisSingleContainer } from '@unovis/vue'
 import { useTimeoutFn } from '@vueuse/core'
 import { computed, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { alpha, defs, radial, sphere, tint, tip } from '../atlas'
+import { alpha, defs, radial, sphere, tint, tip } from '../utils'
 import Stage from './Stage.vue'
 
 interface Node {

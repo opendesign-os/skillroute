@@ -17,9 +17,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@skillroute/shadcn/comp
 import { Link } from '@tanstack/vue-router'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Logo from '../../../components/Logo.vue'
-import { short } from '../../../display'
-import { events, now } from '../../../samples'
+import { Logo } from '../../../components'
+import { events, labelOf, now, short } from '../../../utils'
 import { useArea, useAreas } from './menu'
 
 const emit = defineEmits<{ command: [] }>()
@@ -33,7 +32,7 @@ const unread = ref(true)
 const notifications = computed(() =>
   events.slice(0, 4).map((event) => ({
     id: event.id,
-    title: [event.actor, t(`action.${event.action}`), short(event.uri), event.version].filter(Boolean).join(' · '),
+    title: [event.actor, t(`action.${event.action}`), short(event.uri), event.version && labelOf(event.uri, event.version)].filter(Boolean).join(' · '),
     meta: ago(event.at),
   })),
 )

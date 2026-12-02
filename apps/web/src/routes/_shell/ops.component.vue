@@ -7,9 +7,8 @@ import { useMutation } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
-import Confirm from '../../components/Confirm.vue'
-import { encoder, ingest, skills } from '../../samples'
-import { store } from '../../store'
+import { Confirm } from '../../components'
+import { health, skills, store } from '../../utils'
 
 const { t, n } = useI18n()
 
@@ -17,22 +16,22 @@ const metrics = computed(() => [
   {
     label: `${t('ops.ingest')} · ${t('ops.mode')}`,
     icon: Server,
-    value: t(`ops.${ingest.mode}`),
-    rows: [{ label: t('ops.database'), value: ingest.database === 'ok' ? t('ops.ok') : ingest.database, icon: Database }],
+    value: t(`ops.${health.ingest.mode}`),
+    rows: [{ label: t('ops.database'), value: health.ingest.database === 'ok' ? t('ops.ok') : health.ingest.database, icon: Database }],
   },
   {
     label: `${t('ops.encoder')} · ${t('ops.model')}`,
     icon: Binary,
-    value: encoder.model,
+    value: health.encoder.model,
     rows: [
-      { label: t('ops.models'), value: encoder.models.join(', '), icon: Waypoints },
-      { label: t('ops.skills'), value: `${n(encoder.skills, 'integer')}/${n(skills.length, 'integer')}`, icon: Boxes },
+      { label: t('ops.models'), value: health.encoder.models.join(', '), icon: Waypoints },
+      { label: t('ops.skills'), value: `${n(health.encoder.skills, 'integer')}/${n(skills.length, 'integer')}`, icon: Boxes },
     ],
   },
 ])
 
 const confirming = ref(false)
-const rebuild = reactive(useMutation({ mutationFn: store.service.rebuild }))
+const rebuild = reactive(useMutation({ mutationFn: store.rebuild }))
 
 function start() {
   rebuild.mutate(undefined, {

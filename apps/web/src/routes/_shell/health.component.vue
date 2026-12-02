@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Diagnosis } from '../../samples'
+import type { Diagnosis } from '../../utils'
 import { Copy, Megaphone, Swords, TextCursorInput } from '@lucide/vue'
 import { columnHelper, DataTable, Metric, Page, Panel, Segment } from '@skillroute/components'
 import { useOptions } from '@skillroute/composables'
@@ -8,10 +8,9 @@ import { Button } from '@skillroute/shadcn/components/button'
 import { Link } from '@tanstack/vue-router'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Uri from '../../components/Uri.vue'
-import { namespaceOf, short } from '../../display'
-import { diagnoses } from '../../samples'
-import { useSearchParams } from '../../search'
+import { Uri } from '../../components'
+import { useSearchParams } from '../../composables'
+import { diagnoses, namespaceOf, short } from '../../utils'
 
 const { search, update } = useSearchParams('/_shell/health')
 

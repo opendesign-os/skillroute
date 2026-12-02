@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Outcome } from '@skillroute/models'
+import type { Outcome } from '@skillroute/models/ingest'
 import { FileArchive, FileUp, Upload, X } from '@lucide/vue'
 import { columnHelper, DataTable, Page, Panel, Picker, Tag } from '@skillroute/components'
 import { Button } from '@skillroute/shadcn/components/button'
@@ -10,14 +10,12 @@ import { useDropZone, useFileDialog } from '@vueuse/core'
 import { computed, h, reactive, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
-import Uri from '../../components/Uri.vue'
-import { channelOptions, severities, states } from '../../display'
-import { namespaces, outcomes } from '../../samples'
-import { store } from '../../store'
+import { Uri } from '../../components'
+import { channelOptions, labelOf, namespaces, outcomes, severities, states, store } from '../../utils'
 
 const { t, n } = useI18n()
 
-const limit = 16 * 1024 * 1024
+const limit = 64 * 1024 * 1024
 const prefixes = computed(() => namespaces.map((item) => ({ value: item.prefix, label: item.prefix })))
 const namespace = ref('acme/billing')
 const channel = ref('stable')
@@ -35,12 +33,12 @@ const problem = computed(() => {
   return ''
 })
 
-const upload = reactive(useMutation({ mutationFn: store.uploads.create }))
+const upload = reactive(useMutation({ mutationFn: store.upload }))
 
 function submit() {
   const archive = file.value
   if (!archive || problem.value) return
-  upload.mutate({ namespace: namespace.value, channel: channel.value, archive }, {
+  upload.mutate({ data: archive, params: { namespace: namespace.value, channel: channel.value } }, {
     onSuccess: (result) => {
       file.value = null
       const summary = {
@@ -62,7 +60,7 @@ const rules = computed(() => (['files', 'paths', 'links', 'nested', 'name'] as c
 const column = columnHelper<Outcome>()
 const columns = column.columns([
   column.accessor('uri', { header: () => t('term.skill'), cell: ({ row }) => h(Uri, { uri: row.original.uri, link: !row.original.error }) }),
-  column.accessor('version', { header: () => t('term.version'), cell: ({ getValue }) => getValue() || '—', meta: { mono: true } }),
+  column.accessor('version', { header: () => t('term.version'), cell: ({ row }) => (row.original.version ? labelOf(row.original.uri, row.original.version) : '—'), meta: { mono: true } }),
   column.accessor('created', {
     header: () => t('upload.outcome'),
     cell: ({ row }) => {

@@ -3,7 +3,7 @@ import { KeyRound, LogIn } from '@lucide/vue'
 import { Button } from '@skillroute/shadcn/components/button'
 import { useTitle } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
-import Logo from '../components/Logo.vue'
+import { Logo } from '../components'
 
 const { t } = useI18n()
 

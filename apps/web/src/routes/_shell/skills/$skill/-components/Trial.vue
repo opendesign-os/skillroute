@@ -6,9 +6,8 @@ import { Button } from '@skillroute/shadcn/components/button'
 import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from '@skillroute/shadcn/components/item'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Modal from '../../../../../components/Modal.vue'
-import { states, uriOf, versionOf } from '../../../../../display'
-import { now } from '../../../../../samples'
+import { Modal } from '../../../../../components'
+import { now, states, uriOf, versionOf } from '../../../../../utils'
 import { useSkill } from './skill'
 
 const props = defineProps<{ skill: string }>()

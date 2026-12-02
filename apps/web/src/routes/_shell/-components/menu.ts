@@ -1,6 +1,6 @@
 import type { Tone } from '@skillroute/components'
 import type { Component } from 'vue'
-import type { Area, Screen } from '../../../viewer'
+import type { Area, Screen } from '../../../utils'
 import {
   Boxes,
   Building2,
@@ -23,8 +23,7 @@ import {
 import { linkOptions, useMatches } from '@tanstack/vue-router'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { diagnoses, namespaces, pending, proposals, skills, sources, user, within } from '../../../samples'
-import { allowed, reviewable } from '../../../viewer'
+import { allowed, diagnoses, namespaces, pending, proposals, reviewable, skills, sources, user, within } from '../../../utils'
 
 const loose = { includeSearch: false }
 
@@ -79,8 +78,8 @@ export function useAreas() {
     const badges: Record<string, { count: number; tone: Tone }> = {
       skills: { count: skills.length, tone: 'blue' },
       sources: { count: sources.length, tone: 'blue' },
-      versions: { count: pending.filter((item) => reviewable(item.visibility)).length, tone: 'red' },
-      visibility: { count: proposals.length, tone: 'red' },
+      versions: { count: pending().filter((item) => reviewable(item.visibility)).length, tone: 'red' },
+      visibility: { count: proposals().length, tone: 'red' },
       health: { count: diagnoses.length, tone: 'red' },
       namespaces: { count: namespaces.length, tone: 'blue' },
     }

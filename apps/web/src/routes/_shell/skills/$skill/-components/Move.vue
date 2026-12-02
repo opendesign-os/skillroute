@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Version } from '@skillroute/models'
+import type { Version } from '@skillroute/models/ingest'
 import { Picker } from '@skillroute/components'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@skillroute/shadcn/components/field'
@@ -7,11 +7,8 @@ import { useMutation } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
-import Confirm from '../../../../../components/Confirm.vue'
-import Modal from '../../../../../components/Modal.vue'
-import { channelOptions, versionOf } from '../../../../../display'
-import { reviews } from '../../../../../samples'
-import { store } from '../../../../../store'
+import { Confirm, Modal } from '../../../../../components'
+import { certified, channelOptions, store, versionOf } from '../../../../../utils'
 import { useSkill } from './skill'
 
 const props = defineProps<{ skill: string }>()
@@ -31,22 +28,20 @@ watch(open, (value) => {
   target.value = detail.value?.channels.find((item) => item.name === 'stable')?.version ?? ''
 })
 
-const approved = (version: Version) => (reviews[version.id] ?? []).some((review) => review.kind === 'platform' && review.verdict === 'approved')
-
 function blocked(version: Version) {
   if (version.state !== 'published') return t('skill.move.blocked', { state: t(`state.${version.state}`) })
-  if (detail.value?.visibility === 'public' && !approved(version)) return t('skill.move.unreviewed')
+  if (detail.value?.visibility === 'public' && !certified(version.id)) return t('skill.move.unreviewed')
   return ''
 }
 
 const options = computed(() => versions.value.map((version) => ({ value: version.id, label: versionOf(version), disabled: !!blocked(version), hint: blocked(version) })))
 const pointed = computed(() => detail.value?.channels.some((item) => item.name === channel.value) ?? false)
 
-const move = reactive(useMutation({ mutationFn: store.channels.move }))
-const clear = reactive(useMutation({ mutationFn: store.channels.remove }))
+const move = reactive(useMutation({ mutationFn: store.moveChannel }))
+const clear = reactive(useMutation({ mutationFn: store.removeChannel }))
 
 function submit() {
-  move.mutate({ skill: path.value, channel: channel.value, version: target.value }, {
+  move.mutate({ skill: path.value, channel: channel.value, data: { version: target.value } }, {
     onSuccess: () => {
       toast.success(t('skill.move.done', { channel: channel.value, version: label(target.value) }))
       open.value = false

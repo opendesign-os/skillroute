@@ -9,18 +9,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@skillroute/shadcn/com
 import { getRouteApi, Link } from '@tanstack/vue-router'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Notice from '../../../../components/Notice.vue'
-import { short, statuses, uriOf, versionOf, visibilities } from '../../../../display'
-import { useSearchParams } from '../../../../search'
-import Events from './-components/Events.vue'
-import Move from './-components/Move.vue'
-import Overrides from './-components/Overrides.vue'
-import Overview from './-components/Overview.vue'
-import Revoke from './-components/Revoke.vue'
-import Settings from './-components/Settings.vue'
-import { useSkill } from './-components/skill'
-import Trial from './-components/Trial.vue'
-import Versions from './-components/Versions.vue'
+import { Notice } from '../../../../components'
+import { useSearchParams } from '../../../../composables'
+import { short, statuses, uriOf, visibilities } from '../../../../utils'
+import { Events, Move, Overrides, Overview, Revoke, Settings, Trial, Versions, useSkill } from './-components'
 
 const params = getRouteApi('/_shell/skills/$skill/').useParams()
 const { search, update } = useSearchParams('/_shell/skills/$skill/')
@@ -81,14 +73,14 @@ const menu = computed(() => [
         {{ t('status.unlisted') }}
       </Tag>
       <Button v-for="pointer in pointers" :key="pointer.name" variant="outline" size="sm" class="font-normal shadow-none" :title="pointer.version" as-child>
-        <Link to="/skills/$skill/versions/$version" :params="{ skill: path, version: pointer.label }">
+        <Link to="/skills/$skill/versions/$version" :params="{ skill: path, version: pointer.version }">
           <span class="text-muted-foreground">{{ pointer.name }}</span>
           <ArrowRight class="text-muted-foreground" aria-hidden="true" />
           <span class="font-mono font-medium">{{ pointer.label }}</span>
         </Link>
       </Button>
       <Button v-if="waiting && access.can('admin')" size="sm" as-child>
-        <Link to="/skills/$skill/versions/$version" :params="{ skill: path, version: versionOf(waiting) }">
+        <Link to="/skills/$skill/versions/$version" :params="{ skill: path, version: waiting.id }">
           <ClipboardCheck />
           {{ t('skill.menu.review') }}
         </Link>

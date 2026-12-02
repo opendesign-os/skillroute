@@ -24,6 +24,7 @@ CREATE TABLE versions (
   UNIQUE (skill_uri, label)
 );
 CREATE INDEX versions_state ON versions (state, created_at);
+CREATE INDEX versions_id ON versions (id);
 
 CREATE TABLE files (
   skill_uri  text NOT NULL,
@@ -52,14 +53,16 @@ CREATE TABLE channels (
 );
 
 CREATE TABLE sources (
-  id        bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  kind      text NOT NULL,
-  location  jsonb NOT NULL,
-  namespace text NOT NULL,
-  channel   text NOT NULL,
-  revision  text,
-  error     text,
-  synced_at timestamptz,
+  id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  kind         text NOT NULL,
+  location     jsonb NOT NULL,
+  namespace    text NOT NULL,
+  channel      text NOT NULL,
+  revision     text,
+  error        text,
+  synced_at    timestamptz,
+  requested_at timestamptz,
+  started_at   timestamptz,
   UNIQUE (kind, location)
 );
 

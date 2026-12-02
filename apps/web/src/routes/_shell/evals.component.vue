@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import type { Run, Score } from '../../samples'
+import type { Run, Score } from '../../utils'
 import { Crosshair, Dot, Flag, ListOrdered, Radar, Split } from '@lucide/vue'
 import { Chart, columnHelper, DataTable, Metric, Page, Panel, Tag } from '@skillroute/components'
-import { Decision } from '@skillroute/models'
+import { Choice } from '@skillroute/models'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@skillroute/shadcn/components/table'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { runs } from '../../samples'
-import { useSearchParams } from '../../search'
+import { useSearchParams } from '../../composables'
+import { runs } from '../../utils'
 
 const { search, update } = useSearchParams('/_shell/evals')
 
@@ -69,7 +69,7 @@ const gates = computed(() => {
   ] as const
 })
 
-const total = (expected: Decision) => Object.values(run.value.confusion[expected]).reduce((sum, value) => sum + value, 0)
+const total = (expected: Choice) => Object.values(run.value.confusion[expected]).reduce((sum, value) => sum + value, 0)
 
 const column = columnHelper<Run>()
 const columns = column.columns([
@@ -149,17 +149,17 @@ const columns = column.columns([
                 <TableHead class="h-9 pl-5 text-xs font-normal text-muted-foreground">
                   {{ t('evals.expected') }} \ {{ t('evals.actual') }}
                 </TableHead>
-                <TableHead v-for="actual in Decision.options" :key="actual" class="h-9 text-right text-xs font-normal text-muted-foreground last:pr-5">
-                  {{ t(`decision.${actual}`) }}
+                <TableHead v-for="actual in Choice.options" :key="actual" class="h-9 text-right text-xs font-normal text-muted-foreground last:pr-5">
+                  {{ t(`choice.${actual}`) }}
                 </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              <TableRow v-for="expected in Decision.options" :key="expected" class="hover:bg-transparent">
+              <TableRow v-for="expected in Choice.options" :key="expected" class="hover:bg-transparent">
                 <TableHead class="pl-5 font-medium text-foreground">
-                  {{ t(`decision.${expected}`) }}
+                  {{ t(`choice.${expected}`) }}
                 </TableHead>
-                <TableCell v-for="actual in Decision.options" :key="actual" class="text-right tabular-nums last:pr-5">
+                <TableCell v-for="actual in Choice.options" :key="actual" class="text-right tabular-nums last:pr-5">
                   <span
                     class="inline-block min-w-12 rounded-md px-1.5 py-0.5"
                     :class="actual === expected ? 'bg-good/10 font-semibold text-good' : run.confusion[expected][actual] / total(expected) > 0.1 ? 'bg-bad/10 text-bad' : ''"

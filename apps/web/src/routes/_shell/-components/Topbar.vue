@@ -18,8 +18,7 @@ import { Kbd } from '@skillroute/shadcn/components/kbd'
 import { useSidebar } from '@skillroute/shadcn/components/sidebar'
 import { Link } from '@tanstack/vue-router'
 import { useI18n } from 'vue-i18n'
-import { user } from '../../../samples'
-import { persona, personas } from '../../../viewer'
+import { persona, personas, user } from '../../../utils'
 import { useActions, useArea, usePage } from './menu'
 
 const emit = defineEmits<{ search: [] }>()

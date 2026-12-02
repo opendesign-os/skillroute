@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { State, Symptom, Visibility } from '@skillroute/models'
+import type { Symptom } from '@skillroute/models'
+import type { Listing, Version } from '@skillroute/models/ingest'
 import {
   Boxes,
   Building2,
@@ -25,10 +26,8 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle }
 import { Link, linkOptions } from '@tanstack/vue-router'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Activity from '../../components/Activity.vue'
-import { short, verdicts } from '../../display'
-import { diagnoses, events, now, pending, proposals, skills, versions } from '../../samples'
-import { allowed, reviewable } from '../../viewer'
+import { Activity } from '../../components'
+import { allowed, diagnoses, events, labelOf, now, pending, proposals, reviewable, short, skills, verdicts, versions } from '../../utils'
 
 const { t, n } = useI18n()
 const ago = useAgo(() => now)
@@ -36,13 +35,13 @@ const ago = useAgo(() => now)
 const week = 7 * 86400000
 const reviewer = computed(() => allowed('reviews'))
 const maintainer = computed(() => allowed('health'))
-const waiting = computed(() => (reviewer.value ? pending.filter((item) => reviewable(item.visibility)) : []))
-const asking = computed(() => (reviewer.value ? proposals : []))
+const waiting = computed(() => (reviewer.value ? pending().filter((item) => reviewable(item.visibility)) : []))
+const asking = computed(() => (reviewer.value ? proposals() : []))
 const issues = computed(() => (maintainer.value ? diagnoses : []))
 const fresh = computed(() => Object.values(versions).flat().filter((version) => now.getTime() - new Date(version.created_at).getTime() < week))
 
-const visible = (visibility: Visibility) => n(skills.filter((skill) => skill.visibility === visibility).length, 'integer')
-const created = (state: State) => n(fresh.value.filter((version) => version.state === state).length, 'integer')
+const visible = (visibility: Listing['visibility']) => n(skills.filter((skill) => skill.visibility === visibility).length, 'integer')
+const created = (state: Version['state']) => n(fresh.value.filter((version) => version.state === state).length, 'integer')
 const diagnosed = (symptom: Symptom) => issues.value.filter((item) => item.symptom === symptom).length
 
 const metrics = computed(() => [
@@ -97,7 +96,7 @@ const queue = computed(() =>
     ...waiting.value.map((item) => ({
       key: `${item.uri}@${item.version}`,
       uri: item.uri,
-      title: item.version,
+      title: labelOf(item.uri, item.version),
       tag: { tone: verdicts[item.scan], text: `${t('term.scan')} ${t(`verdict.${item.scan}`)}` },
       meta: `${item.author} · ${ago(item.created_at)}`,
       link: linkOptions({ to: '/skills/$skill/versions/$version', params: { skill: short(item.uri), version: item.version } }),
