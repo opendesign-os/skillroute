@@ -1,6 +1,6 @@
 import type { Messages } from '@skillroute/i18n'
 import { datetimeFormats, messages, numberFormats } from '@skillroute/i18n'
-import { createClient, invalid } from '@skillroute/queries'
+import { createClient, invalid, reason } from '@skillroute/queries'
 import { MutationCache, VueQueryPlugin } from '@tanstack/vue-query'
 import { RouterProvider } from '@tanstack/vue-router'
 import { createApp } from 'vue'
@@ -19,7 +19,7 @@ const queryClient = createClient({
   mutationCache: new MutationCache({
     onError: (error) => {
       if (Object.keys(invalid(error)).length) return
-      toast.error(error.message || i18n.global.t('ui.failed'))
+      toast.error(reason(error) || i18n.global.t('ui.failed'))
     },
   }),
 })

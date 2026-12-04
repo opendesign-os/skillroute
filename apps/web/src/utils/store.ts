@@ -50,7 +50,7 @@ function record(event: Pick<Event, 'action' | 'version' | 'detail'> & { uri: str
 
 const titles = { 403: 'Forbidden', 404: 'Not Found', 409: 'Conflict', 422: 'Unprocessable Entity', 502: 'Bad Gateway' }
 
-const problem = (status: keyof typeof titles, detail: string, errors?: ErrorDetail[]) => Object.assign(new Error(detail), { status, info: { status, title: titles[status], detail, errors } })
+const problem = (status: keyof typeof titles, detail: string, errors?: ErrorDetail[]) => Object.assign(new Error(), { status, info: { status, title: titles[status], detail, errors } })
 
 const kinds: Record<string, string> = { string: '字符串', number: '数字', int: '整数', bigint: '整数', boolean: '布尔值', array: '数组', object: '对象' }
 
