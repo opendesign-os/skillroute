@@ -18,5 +18,5 @@ ON CONFLICT (skill_uri) DO UPDATE SET
   os = excluded.os,
   commands = excluded.commands;
 
--- name: DeleteEntry :exec
+-- name: DeleteEntry :execrows
 DELETE FROM entries WHERE skill_uri = $1;

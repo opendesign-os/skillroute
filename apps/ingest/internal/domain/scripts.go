@@ -15,6 +15,8 @@ import (
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
 	"golang.org/x/text/message/catalog"
+
+	"github.com/opendesign-os/skillroute/libs/go/skill"
 )
 
 //go:embed scripts.schema.json
@@ -45,6 +47,7 @@ func translations() catalog.Catalog {
 		"additional properties %s not allowed": "不支持字段 %s",
 		"got %s, want %s":                      "类型是 %s，应为 %s",
 		"value must be %s":                     "只能是 %s",
+		"items at %d and %d are equal":         "下标 %d 和 %d 的值重复",
 		"value must be one of %s":              "只能是 %s 之一",
 		"%s does not match pattern %s":         "%s 不符合格式 %s",
 		"minLength: got %d, want %d":           "长度 %d，至少 %d",
@@ -96,11 +99,7 @@ func ParseScripts(data []byte, exists func(string) bool) (Scripts, []Finding) {
 	}
 	var findings []Finding
 	for _, name := range slices.Sorted(maps.Keys(file.Scripts)) {
-		script := file.Scripts[name]
-		findings = append(findings, reference(name, "path", script.Path, exists)...)
-		if script.Lock != "" {
-			findings = append(findings, reference(name, "lock", script.Lock, exists)...)
-		}
+		findings = append(findings, reference(name, file.Scripts[name].Path, exists)...)
 	}
 	return file.Scripts, findings
 }
@@ -120,13 +119,13 @@ func violations(e *jsonschema.ValidationError) []Finding {
 	return findings
 }
 
-func reference(name, field, value string, exists func(string) bool) []Finding {
-	path, err := CheckPath(value, map[string]struct{}{})
+func reference(name, value string, exists func(string) bool) []Finding {
+	path, err := skill.CheckPath(value, map[string]struct{}{})
 	switch {
 	case err != nil:
-		return malformed(fmt.Sprintf("脚本 %s 的 %s：%v", name, field, err))
+		return malformed(fmt.Sprintf("脚本 %s 的 path：%v", name, err))
 	case !exists(path):
-		return malformed(fmt.Sprintf("脚本 %s 的 %s 指向不存在的文件 %q", name, field, value))
+		return malformed(fmt.Sprintf("脚本 %s 的 path 指向不存在的文件 %q", name, value))
 	}
 	return nil
 }

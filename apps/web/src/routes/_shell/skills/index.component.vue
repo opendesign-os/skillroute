@@ -8,28 +8,33 @@ import { Link } from '@tanstack/vue-router'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Uri } from '../../../components'
-import { useSearchParams } from '../../../composables'
-import { labelOf, short, skills, statuses, visibilities, within } from '../../../utils'
+import { useSearchParams, useSkills } from '../../../composables'
+import { short, statuses, versionOf, visibilities, within } from '../../../utils'
 
 const { search, update } = useSearchParams('/_shell/skills/')
 const keyword = computed({ get: () => search.value.q, set: (q: string) => update({ q }) })
 const { t, n } = useI18n()
 
-const choices = (values: string[], all: string) => [{ value: 'all', label: all }, ...[...new Set(values)].sort().map((value) => ({ value, label: value }))]
+const catalog = useSkills()
+const skills = computed(() => catalog.data.value ?? [])
 
-const prefixes = skills.flatMap((skill) => {
-  const parts = short(skill.uri).split('/').slice(0, -1)
-  return parts.map((_part, index) => parts.slice(0, index + 1).join('/'))
-})
+const choices = (values: string[], all: string) => [{ value: 'all', label: all }, ...[...new Set(values)].filter(Boolean).sort().map((value) => ({ value, label: value }))]
 
-const namespaces = computed(() => choices(prefixes, t('namespaces.all')))
-const domains = computed(() => choices(skills.map((skill) => skill.domain), t('skills.domains')))
-const tags = computed(() => choices(skills.flatMap((skill) => skill.tags), t('skills.tags')))
+const prefixes = computed(() =>
+  skills.value.flatMap((skill) => {
+    const parts = short(skill.uri).split('/').slice(0, -1)
+    return parts.map((_part, index) => parts.slice(0, index + 1).join('/'))
+  }),
+)
+
+const namespaces = computed(() => choices(prefixes.value, t('namespaces.all')))
+const domains = computed(() => choices(skills.value.map((skill) => skill.domain), t('skills.domains')))
+const tags = computed(() => choices(skills.value.flatMap((skill) => skill.tags), t('skills.tags')))
 
 const rows = computed(() => {
   const { q, namespace, domain, tag } = search.value
   const query = q.trim().toLowerCase()
-  return skills.filter(
+  return skills.value.filter(
     (skill) =>
       (namespace === 'all' || within(skill.uri, namespace))
       && (domain === 'all' || skill.domain === domain)
@@ -70,7 +75,7 @@ const columns = column.columns([
         row.original.requested ? h(Tag, { tone: 'blue', dot: true }, () => t('visibility.requested')) : null,
       ]),
   }),
-  column.accessor('stable', { header: () => t('term.stable'), cell: ({ row }) => (row.original.stable ? labelOf(row.original.uri, row.original.stable) : '—'), meta: { mono: true } }),
+  column.accessor('stable', { header: () => t('term.stable'), cell: ({ row }) => (row.original.stable ? versionOf({ id: row.original.stable, label: row.original.label }) : '—'), meta: { mono: true } }),
   column.accessor('status', {
     header: () => t('term.status'),
     cell: ({ row }) =>

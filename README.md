@@ -1,6 +1,6 @@
 # skillroute
 
-skillroute 通过 MCP 提供 Agent Skills：从大型技能库里为每个任务挑出合适的技能，按 MCP Skills 扩展（SEP-2640）交付给 Agent，并在受控的位置执行技能里的脚本。
+skillroute 通过 MCP 提供 Agent Skills：从大型技能库里为每个任务挑出合适的技能，按 MCP Skills 扩展（SEP-2640）交付给 Agent；技能里的脚本由 Agent 所在的宿主自己执行。
 
 本文是项目的总文档；架构每一层的详细设计在 [docs/layers/](docs/layers/) 下单独成文。
 
@@ -23,38 +23,37 @@ skillroute 通过 MCP 提供 Agent Skills：从大型技能库里为每个任务
 | 层 | 位置 | 职责 | 详细设计 |
 |---|---|---|---|
 | 宿主层 | 用户侧 | Claude Code、Codex、Cursor、Web Agent；支持 hook 的宿主可在提交 prompt 时注入路由结果 | [宿主层.md](docs/layers/宿主层.md) |
-| 协议层 | Hub、Edge | 兼容工具 route / load / read / run / feedback；标准 Skills 扩展；stdio 与 Streamable HTTP + OAuth | [协议层.md](docs/layers/协议层.md) |
-| 边缘层 | 本地，可选 | 只读缓存、上下文信号、批准存储、代理访问 Hub、离线降级 | [边缘层.md](docs/layers/边缘层.md) |
-| 路由层 | Hub | L0 显式与规则 → 预过滤 → L1 混合召回 → L2 正文重排 → L3 决策 | [路由层.md](docs/layers/路由层.md) |
-| 检索与模型层 | Hub、编码服务 | lexicon、grams（Hub 本机）；编码服务（向量相关的一切）；重排模型（Hub） | [检索与模型层.md](docs/layers/检索与模型层.md) |
-| 执行层 | Edge + Hub | 位置决策、批准、密钥注入；本地沙箱、远端沙箱、宿主 shell | [执行层.md](docs/layers/执行层.md) |
-| 数据层 | 共享存储 | 内容层、元数据层、派生层、运行记录；技能数据由入库服务写，Hub 只读 | [数据层.md](docs/layers/数据层.md) |
+| 协议层 | 路由服务、Edge | 工具 route / load / read / feedback；标准 Skills 扩展；stdio 与 Streamable HTTP + OAuth | [协议层.md](docs/layers/协议层.md) |
+| 边缘层 | 本地，可选 | 只读缓存、上下文信号、代理访问路由服务、离线降级、hook | [边缘层.md](docs/layers/边缘层.md) |
+| 路由层 | 路由服务 | L0 显式与规则 → 预过滤 → L1 混合召回 → L2 正文重排 → L3 决策 | [路由层.md](docs/layers/路由层.md) |
+| 检索与模型层 | 路由服务、编码服务 | lexicon、grams（路由服务本机）；编码服务（向量相关的一切）；重排模型（路由服务） | [检索与模型层.md](docs/layers/检索与模型层.md) |
+| 数据层 | 共享存储 | 内容层、元数据层、派生层、运行记录；技能数据由入库服务写，路由服务只读 | [数据层.md](docs/layers/数据层.md) |
 | 入库层 | 入库服务 | 技能源 → 检查与校验 → 写入 → 生成元数据 → 审核与发布 → 生成派生数据 | [入库层.md](docs/layers/入库层.md) |
 | 展示层 | 浏览器，入库服务托管 | 管理控制台：浏览、技能图谱、修正、审核、权限、来源与上传、健康清单、路由调试、评测 | [展示层.md](docs/layers/展示层.md) |
+| 组织与权限 | IAM 服务维护目录，各服务本地判断 | 节点树、账号与成员、用户组、服务与密钥；授权 = 主体 × 角色 × 范围；can 和 scope；SCIM 和令牌声明 | [组织与权限.md](docs/layers/组织与权限.md) |
 
 贯穿各层：
 
 - 治理与可观测：路由记录、使用反馈、分阶段评测、调参、校准、技能库健康统计，集中在管理控制台，见[治理与可观测](#治理与可观测)；宿主接入清单见[宿主层.md](docs/layers/宿主层.md#接入方式)。
-- 安全：来源标注、内容绑定批准、禁止隐式本地执行、`allowed-tools` 默认无效、缓存校验与隔离、读取限定在技能目录、访问控制（所有者 + 可见性 + 授权）、签名与审核、依赖锁定。
+- 安全：来源标注、逐文件 digest、缓存校验与隔离、读取限定在技能目录、访问控制（节点树 + 授权，见[组织与权限.md](docs/layers/组织与权限.md)）、审核；脚本执行的批准、`allowed-tools` 和隔离按 SEP-2640 由宿主负责。
 
 ### 组件与部署
 
 | 组件 | 部署 | 包含的层 | 职责 |
 |---|---|---|---|
-| Hub | 中心服务，可多实例 | 协议层、路由层、检索与模型层（本地索引、重排）、执行层（远端沙箱） | 技能交付、路由与检索、远端执行、运行记录；对外提供 Streamable HTTP MCP；只读技能数据 |
+| 路由服务 | 中心服务，可多实例 | 协议层、路由层、检索与模型层（本地索引、重排） | 技能交付、路由与检索、运行记录；对外提供一整套 HTTP 接口，MCP（Streamable HTTP）是接口之上的适配层；只读技能数据 |
 | 入库服务 | 中心服务，独立部署 | 入库层 | 来源绑定、入库、生成元数据、审核发布、人工修正、可见性与授权；技能数据唯一的写入方，提供管理接口并托管管理控制台 |
-| 编码服务 | 中心服务，和 Qdrant 部署在一起；召回模型用云端 API | 检索与模型层（向量） | 向量相关的一切：编码、存储、检索、相似度、近似重复、换模型；入库服务写入，Hub 检索 |
-| Edge | 开发机本地进程 | 边缘层、协议层、执行层（本地沙箱、宿主 shell） | 对宿主是 stdio MCP 服务，对 Hub 是 MCP 客户端；缓存、上下文信号、批准、本地执行、离线降级 |
+| 编码服务 | 中心服务，和 Qdrant 部署在一起；召回模型用云端 API | 检索与模型层（向量） | 向量相关的一切：编码、存储、检索、相似度、近似重复、换模型；入库服务写入，路由服务检索 |
+| Edge | 开发机本地进程 | 边缘层、协议层 | 对宿主是 stdio MCP 服务，经路由服务的 HTTP 接口访问路由服务；缓存、上下文信号、离线降级、hook |
 
-- 数据层是共享存储（Postgres + 对象存储），不属于任何一个组件：技能数据由入库服务写、Hub 只读；运行记录由 Hub 写。向量不在数据层，由编码服务存在自己的 Qdrant 里。
-- Hub 和入库服务不互相调用，只通过数据层交换技能数据：入库服务写数据并记事件，Hub 读数据并拉取事件更新索引。向量相关的事两者都交给编码服务。管理控制台的路由调试例外，直接调用 Hub 的调试接口。
-- 各服务之间只靠接口和数据层协作，实现语言不限。Edge 和 Hub 是同一份代码的两种角色。
+- 数据层是共享存储（Postgres + 对象存储），不属于任何一个组件：技能数据由入库服务写、路由服务只读；运行记录由路由服务写。向量不在数据层，由编码服务存在自己的 Qdrant 里。
+- 路由服务和入库服务不互相调用，只通过数据层交换技能数据：入库服务写数据并记事件，路由服务读数据并拉取事件更新索引。向量相关的事两者都交给编码服务，路由服务和入库服务都不接触召回模型和向量。管理控制台的路由调试、运行统计和评测例外，直接调用路由服务的接口。
+- 各服务之间只靠接口和数据层协作，实现语言不限。Edge 和路由服务是同一份代码的两种角色。
 
-| 部署形态 | 组成 | 可用执行位置 |
-|---|---|---|
-| 个人本地 | 只有 Edge，Hub 各层、入库服务和编码服务都在本机运行 | 本地沙箱、宿主 shell |
-| 团队 / 企业（推荐） | Hub + 入库服务 + 编码服务 + 每台开发机一个 Edge | 全部 |
-| 无本地环境（Web Agent） | 直连 Hub | 远端沙箱 |
+| 部署形态 | 组成 |
+|---|---|
+| 团队 / 企业 | 路由服务 + 入库服务 + 编码服务 + 每台开发机一个 Edge |
+| 无本地环境（Web Agent） | 直连路由服务 |
 
 ### 代码结构
 
@@ -66,39 +65,38 @@ skillroute/
 ├── AGENTS.md             规范：编码、文档、目录结构、服务目录结构、路由、国际化、语言、接口、工作区
 ├── docs/                 各层的详细设计和插图
 ├── apps/                 可独立部署的应用，一个应用一个目录
-│   ├── hub/              Hub；Edge 是它的另一种角色，不单独建目录
+│   ├── router/           路由服务（Go）；Edge 是它的另一种角色，不单独建目录
 │   ├── ingest/           入库服务（Go）
 │   ├── encoder/          编码服务（Python）
 │   └── web/              管理控制台（Vue），构建产物由入库服务托管
-├── libs/<语言>/<库>/     同一语言的应用之间共享的代码
+├── libs/<语言>/<库>/     同一语言的应用之间共享的代码，如路由服务和入库服务共用的 libs/go
 ├── packages/             TypeScript 的共享包（pnpm 工作区）
-├── deploy/               编排文件，如 compose、Kubernetes 清单
-└── 各语言的工作区文件    pyproject.toml（uv）、go.work、pnpm-workspace.yaml、Cargo.toml，有该语言的项目时才加
+└── 各语言的工作区文件    pyproject.toml（uv）、go.work、pnpm-workspace.yaml
 ```
 
 - 应用内部的目录结构、分层和依赖方向，以及共享包的分工，见 [AGENTS.md](AGENTS.md#服务目录结构)。
-- 数据层的表结构由写入方维护：技能数据在入库服务，运行记录在 Hub。
-- 入库服务在 [apps/ingest/](apps/ingest/README.md)，编码服务在 [apps/encoder/](apps/encoder/README.md)，管理控制台在 [apps/web/](apps/web/README.md)。
+- 数据层的表结构由写入方维护：技能数据在入库服务，运行记录在路由服务。
+- 路由服务在 [apps/router/](apps/router/README.md)，入库服务在 [apps/ingest/](apps/ingest/README.md)，编码服务在 [apps/encoder/](apps/encoder/README.md)，管理控制台在 [apps/web/](apps/web/README.md)。
 
 ### 端到端流程
 
-一个技能从写好到被模型用上，经过四个阶段：
+一个技能从写好到被模型用上，经过三个阶段：
 
 | 阶段 | 何时 | 在哪 | 做什么 |
 |---|---|---|---|
-| [入库](docs/layers/入库层.md) | 作者推送到 git 后由 webhook 触发，审核通过后发布 | 入库服务；个人模式在 Edge 本机 | 按来源绑定拉取 commit → 校验 → 文件按 sha256 写入内容层 → 合并作者声明、规则推断和模型生成的领域、标签、依赖和扩展问法 → 审核发布（public 每个版本经平台审核）→ 摘录写入派生层，向量交给编码服务；Hub 各实例在本机建关键词索引 |
-| [路由](docs/layers/路由层.md) | 用户提交 prompt 时由 hook 推送，或模型开始非简单任务时调 `route` | Hub 路由层；Hub 不可用时，Edge 对已缓存技能做关键词路由 | 预过滤 → 三路召回取前 50 → 重排前 20 → 推荐 / 反问 / 不推荐，返回技能 URI |
-| [加载](docs/layers/协议层.md#兼容工具) | 拿到技能 URI 后，模型调 `load`、`read` | Hub 提供；有 Edge 时由 Edge 转发、校验 sha256 并缓存 | `load` 返回带来源标注的 SKILL.md、版本号和文件清单；附属文件用 `read` 按需取 |
-| [执行](docs/layers/执行层.md) | 需要跑脚本时，模型调 `run` | 本地沙箱、远端沙箱或宿主 shell，由位置决策选出 | 执行前确认批准；结果写入运行记录 |
+| [入库](docs/layers/入库层.md) | 作者推送到 git 后由 webhook 触发，审核通过后发布 | 入库服务 | 按来源绑定拉取 commit → 校验 → 文件按 sha256 写入内容层 → 合并作者声明、规则推断和模型生成的领域、标签、依赖和扩展问法 → 审核发布（public 每个版本经平台审核）→ 摘录写入派生层，向量交给编码服务；路由服务各实例在本机建关键词索引 |
+| [路由](docs/layers/路由层.md) | 用户提交 prompt 时由 hook 推送，或模型开始非简单任务时调 `route` | 路由服务的路由层；路由服务不可用时，Edge 对已缓存技能做关键词路由 | 预过滤 → 三路召回取前 50 → 重排前 20 → 推荐 / 反问 / 不推荐，返回技能 URI |
+| [加载](docs/layers/协议层.md#工具) | 拿到技能 URI 后，模型调 `load`、`read` | 路由服务提供；有 Edge 时由 Edge 转发、校验 sha256 并缓存 | `load` 返回带来源标注的 SKILL.md、版本号和文件清单；附属文件（包括脚本）用 `read` 按需取，经 Edge 时同时给出本机缓存里的路径 |
 
 - git 只是创作来源。模型读到的是内容层里按 sha256 存放的副本，不是 git 里的文件。
 - 检索不只靠向量：关键词擅长工具名和专有名词，向量擅长换说法和跨语言，三路互补，再由重排模型读正文定序。
 - 模型上下文里常驻的只有几个工具定义，技能正文在 `load` 之后才进入上下文。
-- 用完后的反馈（`feedback` 工具，或 route → load → run 链路）写入运行记录，用于校准和评测。
+- 脚本是技能里的普通文件：模型读到后用宿主自己的工具执行，执行前由宿主确认，skillroute 不参与执行（见[协议层.md](docs/layers/协议层.md#脚本)）。
+- 用完后的反馈（`feedback` 工具，或带 trace 的 `load`）写入运行记录，用于校准和评测。
 
 ### 治理与可观测
 
-管理控制台给技能作者、命名空间管理员和平台审核员使用，由入库服务同源托管，调用入库服务的管理接口；路由调试调用 Hub 的调试接口，运行统计来自运行记录；个人模式下由本机的入库服务提供。控制台只展示操作者可见的技能，每个操作都要求相应角色。页面、导航和接口见 [展示层.md](docs/layers/展示层.md)。
+管理控制台给技能作者、命名空间管理员和平台审核员使用，由入库服务同源托管，调用入库服务的管理接口；路由调试、运行统计和评测调用路由服务的接口，数据来自运行记录。控制台只展示操作者可见的技能，每个操作都要求相应角色。页面、导航和接口见 [展示层.md](docs/layers/展示层.md)。
 
 | 功能 | 内容 | 数据来源 |
 |---|---|---|
@@ -107,7 +105,7 @@ skillroute/
 | 健康清单 | 从未被推荐的、描述过短的、互相抢推荐的、近似重复的技能 | 运行记录、元数据层（`reviews`） |
 | 路由调试 | 输入请求，查看每个候选的三路排名、重排分、概率和最终决策 | 路由层 |
 | 审核 | 审批待发布的版本；public 版本由平台审核员审批 | `reviews` |
-| 权限 | 管理可见性和授权 | `grants` |
+| 权限 | 管理可见性、授权和审核策略 | 授权（[组织与权限.md](docs/layers/组织与权限.md)） |
 | 评测 | 分阶段指标、可靠性曲线、调参和上线门禁结果 | 评测集、运行记录 |
 
 ### 思想来源
@@ -116,55 +114,55 @@ skillroute/
 |---|---|
 | SkillRouter（arXiv 2603.22455） | 正文参与召回与重排、两段式检索、文本格式与重排模型、评测指标与数据格式 |
 | jestatsio/skillroute | 规范校验和摘录规则、路由记录与统计、调参、宿主接入清单 |
-| MCP Skills 扩展（SEP-2640） | `skill://` URI、skills/list 与 skills/get、内容绑定批准、禁止隐式执行、缓存规则 |
-| sandbox-runtime | 本地沙箱（bubblewrap / Seatbelt + 域名白名单代理） |
+| MCP Skills 扩展（SEP-2640） | `skill://` URI、skills/list 与 skills/get、逐文件 digest、来源标注、缓存规则 |
 | 其他论文与项目 | 扩展问法（Toollery）、多技能去冗余（DSR）、关系只用于排序（arXiv 2608.06196）、显式“不推荐”与反例评测（lparuchuru-titan、coderdoctor97）、Hook 推送与采纳率学习（hussi9） |
 
 ## 设计原则
 
 - 选得准：技能正文参与向量召回和重排；没有合适的技能时明确返回“不推荐”；需要多个技能时选互补的一组。
 - 不占上下文：宿主上下文里只放几个 MCP 工具定义，不列出全部技能。
-- 符合标准且主流宿主都能用：同时提供 MCP Skills 扩展和普通工具两套接口。
-- 执行可控：脚本在哪执行由策略决定，默认最小权限，全程审计。
+- 符合标准且主流宿主都能用：同时提供 MCP Skills 扩展和 MCP 工具两套接口。
+- 只选不跑：skillroute 负责选技能、交付内容，脚本由宿主执行，批准和隔离用宿主自己的机制。
 - 内容不可变：技能文件按 sha256 寻址，版本不可修改，发布和回滚只移动指针。
 
 ## 关键决策
 
 | # | 决策 | 原因 | 详细设计 |
 |---|---|---|---|
-| 1 | 协议面两套：标准 Skills 扩展 + 兼容工具 | SEP-2640 于 2026-09-13 定稿，截至 2026-09 主流宿主还没实现 | [协议层.md](docs/layers/协议层.md) |
-| 2 | MCP 服务进程内常驻（Python SDK） | jestatsio/skillroute 每次调用都起新进程，延迟随规模上升 | [协议层.md](docs/layers/协议层.md#实现) |
+| 1 | 协议面两套：标准 Skills 扩展 + 工具（route / load / read / feedback） | Skills 扩展只规定发现和读取，路由和反馈只能做成工具；工具是 MCP 的基础能力，每个宿主都能调用，`load`、`read` 和 Skills 扩展读到的是同一份内容 | [协议层.md](docs/layers/协议层.md) |
+| 2 | 路由服务先提供一整套 HTTP 接口，MCP 是接口之上的适配层：路由服务进程内直接调用应用服务，Edge 经 HTTP 接口访问路由服务；进程常驻 | 一份契约给 Edge、控制台、评测回放和其他系统共用；MCP 只管协议本身（工具定义、MRTR、来源标注、缓存属性），给模型的工具保持精简；GitHub、Hugging Face 的 MCP 服务器都是包在自家 API 外面的一层；jestatsio/skillroute 每次调用都起新进程，延迟随规模上升 | [协议层.md](docs/layers/协议层.md) |
 | 3 | 技能身份用 `skill://` URI，版本号单独记录 | URI 稳定，可直接交给支持标准扩展的宿主；ID 含内容哈希会导致每次修改身份都变 | [数据层.md](docs/layers/数据层.md#标识与版本) |
 | 4 | 内容按 sha256 寻址，版本不可变，发布 = 移动通道指针 | 自动去重、瞬时回滚、批准能绑定具体内容 | [数据层.md](docs/layers/数据层.md#内容层) |
 | 5 | git 只做创作来源 | git 对象哈希带头部，不等于 SEP-2640 要求的原始字节 sha256 | [入库层.md](docs/layers/入库层.md#技能来源) |
 | 6 | 不跨所有者去重 | 防止通过“文件已存在”推断其他用户或组织的内容 | [数据层.md](docs/layers/数据层.md#内容层) |
 | 7 | 不支持嵌套技能 | 嵌套会让同一个文件属于两个技能的不同版本 | [入库层.md](docs/layers/入库层.md#检查与校验) |
-| 8 | 个人模式先做快照再索引 | 避免列清单和读文件之间文件被改动；回滚瞬时 | [入库层.md](docs/layers/入库层.md#个人模式) |
-| 9 | 三路召回（jieba BM25 + trigram + 向量），用 RRF 合并 | 实测 FTS5 默认分词器对中文失效，trigram 搜不到 2 字词；各路分数尺度不同 | [检索与模型层.md](docs/layers/检索与模型层.md#中文分词) |
+| 8 | 本地目录先做快照再上传 | 避免列清单和读文件之间文件被改动，digest 对不上 | [入库层.md](docs/layers/入库层.md#技能来源) |
+| 9 | 三路召回（中文分词后 BM25 + trigram + 向量），用 RRF 合并 | 实测 FTS5 默认分词器对中文失效，trigram 搜不到 2 字词；各路分数尺度不同 | [检索与模型层.md](docs/layers/检索与模型层.md#分词) |
 | 10 | 正文用于向量召回和重排，不进关键词索引 | 大库里正文是区分相似技能的关键信号；关键词匹配全文会让无关请求误触发 | [检索与模型层.md](docs/layers/检索与模型层.md#lexicon) |
 | 11 | 按期望代价做三态决策 | 阈值有业务含义；非交互宿主自动退化为两态 | [路由层.md](docs/layers/路由层.md#代价决策) |
 | 12 | 多技能用残差相似度区分互补和替代 | 避免相似技能占满名额；二选一时反问 | [路由层.md](docs/layers/路由层.md#多技能与排序) |
 | 13 | 技能关系只用于排序 | 研究表明关系图扩大不了召回范围 | [路由层.md](docs/layers/路由层.md#多技能与排序) |
-| 14 | 反问问题用模板生成 | 不增加延迟、文字可控；MCP 2026-07-28 已弃用 Sampling | [路由层.md](docs/layers/路由层.md#多技能与排序) |
-| 15 | 脚本执行位置由策略决定，优先沙箱，宿主 shell 只做兜底；未审核技能和没有 Edge 的调用方只在远端执行 | SEP-2640 禁止未经批准的本地执行；宿主 shell 和本地沙箱都依赖 Edge 的缓存与批准 | [执行层.md](docs/layers/执行层.md#位置决策) |
-| 16 | 脚本声明放在独立的 scripts.yaml | Agent Skills 的 `metadata` 只允许字符串键值对 | [执行层.md](docs/layers/执行层.md#scriptsyaml) |
-| 17 | 本地沙箱复用 sandbox-runtime | 覆盖 Linux 和 macOS，自带域名白名单代理 | [执行层.md](docs/layers/执行层.md#沙箱) |
-| 18 | 文档：总文档一份 + 每层一份；图片只存 SVG | 便于整体阅读；SVG 体积小、可改文字、能看 diff | [AGENTS.md](AGENTS.md#文档规范) |
-| 19 | 访问控制用所有者 + 可见性 + 授权，团队和组织成员关系取自身份提供方 | 与 GitHub、Hugging Face、npm 一致，用户熟悉；个人、团队、组织都能表达；不用自建账号和团队管理 | [数据层.md](docs/layers/数据层.md#访问控制) |
-| 20 | public 技能的每个版本都要经平台审核 | public 技能进入所有用户的检索范围；逐版本审核，防止先用无害版本过审、再换成恶意版本 | [入库层.md](docs/layers/入库层.md#审核与发布) |
-| 21 | 领域、标签、依赖和扩展问法由作者声明、规则推断、模型生成三者合并，人可修正 | 作者声明最可信但常常缺；规则推断确定、不花钱、不依赖模型；模型补上语义空缺，保证每个技能都有。按可信程度合并，作者的意图不被覆盖；修正按技能记录，换版本不丢 | [入库层.md](docs/layers/入库层.md#生成元数据) |
-| 22 | 入库独立成服务，是技能数据唯一的写入方；Hub 只读技能数据，关键词索引在 Hub 各实例本机建 | 入库和检索的负载、节奏不同，可以分别扩缩容；单一写入方让一致性简单；分词留在 Hub，技能和查询用同一份代码 | [入库层.md](docs/layers/入库层.md#服务边界) |
-| 23 | 向量相关的一切统一在编码服务：编码、存储、检索、相似度、近似重复、换模型 | 模型、规则和向量只有一处，不散落在各服务；入库服务和 Hub 不接触向量，不限语言 | [检索与模型层.md](docs/layers/检索与模型层.md#编码服务) |
-| 24 | 向量用 Qdrant 存储和检索 | 过滤在 HNSW 检索内部生效、按技能分组取最高分，多实例共用一个服务不需要同步；本地模式可嵌入运行，个人模式不另起服务 | [检索与模型层.md](docs/layers/检索与模型层.md#存储与检索) |
-| 25 | 单仓库多语言：应用放 `apps/`，每个应用目录自带构建文件、README 和接口契约，内部用同一套目录结构；同一语言的共享代码放 `libs/<语言>/`，TypeScript 放 `packages/` | 应用各自选语言，又要和文档一起演进；契约跟着应用走，改接口、改实现、改契约在同一处完成；目录结构统一，换一个应用也知道代码在哪 | [代码结构](#代码结构)、[AGENTS.md](AGENTS.md) |
-| 26 | 召回模型用云端 embedding API，经兼容 OpenAI 的接口调用 | 多语言模型对中文更好（SkillRouter-Embedding 只用英文微调）；不用运维 GPU；换服务商只改编码服务的配置。代价是技能正文和用户请求会发给服务商 | [检索与模型层.md](docs/layers/检索与模型层.md#模型选型) |
-| 27 | 编码服务无状态，请求全程异步 | 检索量随用户数增长，耗时主要在等召回模型和 Qdrant；无状态才能按负载增减实例，异步让一个进程同时处理大量请求 | [检索与模型层.md](docs/layers/检索与模型层.md#多实例与并发) |
-| 28 | 入库服务用 Go 实现，只用 Postgres；个人模式和团队部署是同一个程序，个人模式启动内嵌的 Postgres | 单个静态二进制，个人模式下直接放到开发机和 Edge 一起运行；只有一种数据库，不用维护方言差异，后台任务队列也放在同一个库里 | [入库层.md](docs/layers/入库层.md#实现) |
-| 29 | 入库的后台任务（生成元数据、派生数据、同步来源）用 River 和业务数据在同一个事务里提交；派生数据和向量按当前元数据对账；events 的 id 顺序等于提交顺序 | 任务不会丢，也不会在数据回滚后多出来；对账幂等，失败重试即可，`POST /rebuild` 能整体重建；Hub 按 id 增量拉取 events 不会漏掉晚提交的事件 | [入库层.md](docs/layers/入库层.md#生成派生数据) |
-| 30 | 各服务的 HTTP 接口遵守同一套约定：命名、分页、错误格式和契约写法，细则只写在 AGENTS.md | 调用方只学一套规则；入库服务解析编码服务的错误和解析自己的一样；两个服务的契约可以互相校验 | [AGENTS.md](AGENTS.md#接口约定) |
-| 31 | 技能来源由适配器接入：每种来源把内容转成统一的技能快照（Agent Skills 目录布局的文件 + 来源类型、位置、修订号），入库流程只处理快照 | 来源会越来越多（zip、git，以后可能有 URL、对象存储）；检查、写入、审核只写一处，新增来源只加一个适配器；来源信息结构统一，追溯和展示不区分来源 | [入库层.md](docs/layers/入库层.md#技能来源) |
-| 32 | 管理控制台是独立的前端应用（Vue 3、TanStack Router、shadcn-vue），放在 `apps/web`，共享包放 `packages/`；构建产物由入库服务同源托管在根路径，页面和管理接口路径相同时按 `Accept` 区分 | 前端的构建链和发布节奏和 Go 服务不同，分开维护；同源托管不跨域，个人模式只接受本机请求的限制也成立；按 `Accept` 区分，管理接口的路径不用改 | [展示层.md](docs/layers/展示层.md) |
-| 33 | 前端调用服务的代码从契约生成：`models`、`queries` 两个包用 Orval（8.51）从各服务的 `docs/openapi.json` 生成：`models` 是 zod 模型和由它推出的类型，和服务的 `models` 是同一份数据模型；`queries` 是请求函数和 TanStack Vue Query 的代码 | 契约只有一份，接口改了重新生成，前后端的字段和类型不会对不上；数据模型和调用接口的代码分开，依赖只有 queries 到 models 一个方向；Orval 不依赖 TypeScript 编译器，能和 TypeScript 7 一起用 | [AGENTS.md](AGENTS.md#目录结构) |
+| 14 | 反问问题由协议层用模板生成 | 不增加延迟、文字可控；MCP 2026-07-28 已弃用 Sampling | [协议层.md](docs/layers/协议层.md#反问) |
+| 15 | skillroute 不执行技能里的脚本：脚本作为技能文件交付，由宿主用自己的工具执行，批准和隔离用宿主自己的机制 | SEP-2640 只规定发现和读取，和执行有关的要求（逐技能批准、批准绑定内容、`allowed-tools` 默认忽略）都写给宿主；调研过的开源路由项目都只选技能、交付内容；Claude Code、Codex 已有权限确认和沙箱，再做一套是重复 | [协议层.md](docs/layers/协议层.md#脚本) |
+| 16 | 脚本的环境要求（系统、命令）声明在独立的 scripts.yaml，用于路由的预过滤 | Agent Skills 的 `metadata` 只允许字符串键值对 | [入库层.md](docs/layers/入库层.md#scriptsyaml) |
+| 17 | 文档：总文档一份 + 每层一份；图片只存 SVG | 便于整体阅读；SVG 体积小、可改文字、能看 diff | [AGENTS.md](AGENTS.md#文档规范) |
+| 18 | 组织与权限用一套通用模型：资源层级是一棵节点树，平台、组织、个人空间、部门、项目、命名空间都是节点，各产品只是叫法不同；授权只有一种，主体 × 角色（功能权限）× 范围（数据权限），可见性和使用授权也是授权；业务只调用 can 和 scope；成员和用户组来自目录，可以由 SCIM 同步或按令牌声明映射 | 和 tandem、avrix 共用一套模型和判断代码；一棵树同时表达组织结构和资源归属，部门的管理员自然就能管本部门的技能；功能权限和数据权限分开配置容易组合失控、前后不一致；可见性做成授给节点的授权后只剩一条判断路径；参照 GCP IAM、Kubernetes RBAC、GitHub、Entra ID B2B 和 tandem 的组织与权限 | [组织与权限.md](docs/layers/组织与权限.md) |
+| 19 | public 技能的每个版本都要经平台审核 | public 技能进入所有用户的检索范围；逐版本审核，防止先用无害版本过审、再换成恶意版本 | [入库层.md](docs/layers/入库层.md#审核与发布) |
+| 20 | 领域、标签、依赖和扩展问法由作者声明、规则推断、模型生成三者合并，人可修正 | 作者声明最可信但常常缺；规则推断确定、不花钱、不依赖模型；模型补上语义空缺，保证每个技能都有。按可信程度合并，作者的意图不被覆盖；修正按技能记录，换版本不丢 | [入库层.md](docs/layers/入库层.md#生成元数据) |
+| 21 | 入库独立成服务，是技能数据唯一的写入方；路由服务只读技能数据，关键词索引在路由服务各实例本机建 | 入库和检索的负载、节奏不同，可以分别扩缩容；单一写入方让一致性简单；分词留在路由服务，技能和查询用同一份代码 | [入库层.md](docs/layers/入库层.md#服务边界) |
+| 22 | 向量相关的一切统一在编码服务：编码、存储、检索、相似度、近似重复、换模型 | 模型、规则和向量只有一处，不散落在各服务；入库服务和路由服务不接触向量，不限语言 | [检索与模型层.md](docs/layers/检索与模型层.md#编码服务) |
+| 23 | 向量用 Qdrant 存储和检索 | 过滤在 HNSW 检索内部生效、按技能分组取最高分，多实例共用一个服务不需要同步 | [检索与模型层.md](docs/layers/检索与模型层.md#存储与检索) |
+| 24 | 单仓库多语言：应用放 `apps/`，每个应用目录自带构建文件、README 和接口契约，内部用同一套目录结构；同一语言的共享代码放 `libs/<语言>/`，TypeScript 放 `packages/` | 应用各自选语言，又要和文档一起演进；契约跟着应用走，改接口、改实现、改契约在同一处完成；目录结构统一，换一个应用也知道代码在哪 | [代码结构](#代码结构)、[AGENTS.md](AGENTS.md) |
+| 25 | 召回模型用云端 embedding API，按 OpenAI 的接口格式调用 | 多语言模型对中文更好（SkillRouter-Embedding 只用英文微调）；不用运维 GPU；换服务商只改编码服务的配置。代价是技能正文和用户请求会发给服务商 | [检索与模型层.md](docs/layers/检索与模型层.md#模型选型) |
+| 26 | 编码服务无状态，请求全程异步 | 检索量随用户数增长，耗时主要在等召回模型和 Qdrant；无状态才能按负载增减实例，异步让一个进程同时处理大量请求 | [检索与模型层.md](docs/layers/检索与模型层.md#多实例与并发) |
+| 27 | 入库服务用 Go 实现，只用 Postgres | 单个静态二进制，部署简单；只有一种数据库，不用维护方言差异，后台任务队列也放在同一个库里 | [入库层.md](docs/layers/入库层.md#实现) |
+| 28 | 入库的后台任务（生成元数据、派生数据、同步来源）用 River 和业务数据在同一个事务里提交；派生数据和向量按当前元数据对账；events 的 id 顺序等于提交顺序 | 任务不会丢，也不会在数据回滚后多出来；对账幂等，失败重试即可，`POST /rebuild` 能整体重建；路由服务按 id 增量拉取 events 不会漏掉晚提交的事件 | [入库层.md](docs/layers/入库层.md#生成派生数据) |
+| 29 | 各服务的 HTTP 接口遵守同一套约定：命名、分页、错误格式和契约写法，细则只写在 AGENTS.md | 调用方只学一套规则；入库服务解析编码服务的错误和解析自己的一样；两个服务的契约可以互相校验 | [AGENTS.md](AGENTS.md#接口约定) |
+| 30 | 技能来源由适配器接入：每种来源把内容转成统一的技能快照（Agent Skills 目录布局的文件 + 来源类型、位置、修订号），入库流程只处理快照 | 检查、写入、审核只写一处，新增来源只加一个适配器；来源信息结构统一，追溯和展示不区分来源 | [入库层.md](docs/layers/入库层.md#技能来源) |
+| 31 | 管理控制台是独立的前端应用（Vue 3、TanStack Router、shadcn-vue），放在 `apps/web`，共享包放 `packages/`；构建产物由入库服务同源托管在根路径，页面和管理接口路径相同时按 `Accept` 区分 | 前端的构建链和发布节奏和 Go 服务不同，分开维护；同源托管不跨域；按 `Accept` 区分，管理接口的路径不用改 | [展示层.md](docs/layers/展示层.md) |
+| 32 | 前端调用服务的代码从契约生成：`models`、`queries` 两个包用 Orval（8.51）从各服务的 `docs/openapi.json` 生成：`models` 是 zod 模型和由它推出的类型，和服务的 `models` 是同一份数据模型；`queries` 是请求函数和 TanStack Vue Query 的代码 | 契约只有一份，接口改了重新生成，前后端的字段和类型不会对不上；数据模型和调用接口的代码分开，依赖只有 queries 到 models 一个方向；Orval 不依赖 TypeScript 编译器，能和 TypeScript 7 一起用 | [AGENTS.md](AGENTS.md#目录结构) |
+| 33 | 路由服务也用 Go 实现，和入库服务共用 `libs/go`：接口约定、身份与权限、技能 URI 与内容层、数据库、编码服务客户端；中文分词用 gse；MCP 用官方 Go SDK | 向量和模型都在编码服务和重排 API 后面，路由服务只剩编排、SQLite 索引和分词，不需要 Python 的模型生态；sqlc 直接引用入库服务的迁移，表结构只写一份；同一套访问规则和接口约定只实现一次；官方 SDK 实现了 2026-07-28 的无状态协议、MRTR 和自定义方法，Skills 扩展的方法直接挂上去；Edge 是同一份代码，打成单个二进制分发到开发机 | [apps/router/](apps/router/README.md) |
+| 34 | 扩展问法和标签中英文都生成：问法中英各 5 条，标签每个概念写中英两种说法；它们除了用于向量召回和浏览，也进关键词索引，权重低于作者写的字段；英文关键词去停用词、取词干 | 关键词匹配不能跨语言，要在技能一侧补上另一种语言的词，同跨语言检索里 BM25 把文档翻译成查询语言的基线（NeuCLIR）；生成问法并进文档建索引是 doc2query 的做法，工具检索里 Re-Invoke 用合成问法让 nDCG@5 相对提高 20%；生成内容可能答非所问（Doc2Query--），所以降权并折叠重复词；英文的处理同 Lucene 和 Elasticsearch 的 english 分析器 | [检索与模型层.md](docs/layers/检索与模型层.md#lexicon) |
 
 ## 最佳实践
 
@@ -188,8 +186,8 @@ skillroute/
 - 用户会说的任务短语写进 description 或“何时使用”触发段；description 不要堆砌关键词，否则会被当成路由投毒处理。
 - 关键的适用场景、步骤和必须遵守的规则放在正文开头：重排默认只读正文前 2000 字（SkillRouter），埋在正文后半段的规则容易被跳过（skillspec）。
 - 名字 = 目录名 = URI 最后一段；不要嵌套技能。
-- 控制体积：不超过 512 个文件、16 MiB；模型、数据集等大文件改为外部地址 + sha256。
-- 有脚本就写 scripts.yaml（字段见[执行层.md](docs/layers/执行层.md#scriptsyaml)）。脚本用解释器调用，不依赖可执行位和软链接（SEP-2640 无法表达）。
+- 控制体积：不超过 512 个文件、16 MiB；模型、数据集等大文件不放进技能，由技能在用到时下载（见[数据层.md](docs/layers/数据层.md#内容层)）。
+- 脚本对系统或命令有要求时写进 scripts.yaml（见[入库层.md](docs/layers/入库层.md#scriptsyaml)），路由据此排除环境不符的技能。脚本用解释器调用，不依赖可执行位和软链接（SEP-2640 无法表达）。
 - 想固定领域、标签和依赖时写在 frontmatter 的 `metadata` 里：`domain`、`tags`、`requires`，列表用逗号分隔。它们优先于模型生成的内容；依赖也可以在正文里直接写 `skill://` URI。
 
 ### 治理技能库
@@ -205,7 +203,9 @@ skillroute/
 - “不推荐”是正式输出，阈值由期望代价推出（lparuchuru-titan、coderdoctor97）。
 - 先保召回再求精度：Recall@50 漏掉的技能，后面补不回来。
 - 正文用于向量召回和重排，不进关键词索引：关键词匹配全文会误触发（lparuchuru-titan：0/10 → 3/10），而大库里正文是关键信号（SkillRouter：隐藏正文下降 37–44 个百分点）。
-- 中文：jieba 预分词 + trigram 兜底 + 多语言向量；不要用按空格分词或 FTS5 默认分词器。
+- 中文：词典分词（gse、jieba）预分词 + trigram 兜底 + 多语言向量；不要用按空格分词或 FTS5 默认分词器。
+- 英文：转小写、去停用词、取词干（Snowball），同 Lucene 和 Elasticsearch 的 english 分析器。
+- 跨语言：关键词匹配不能跨语言，扩展问法和标签中英文都生成，并进关键词索引（权重低于作者原文）。
 - 多技能是选一组互补的技能：区分“两个都要”和“二选一”，不要直接取 top-k（DSR）。
 - 关系图只用来排顺序，不用来召回（arXiv 2608.06196）。
 - 置信度要校准；换模型或正文片段策略后重新拟合。
@@ -221,9 +221,9 @@ skillroute/
 
 ### 交付与执行
 
-- 遵守 SEP-2640 的安全要求：技能当不可信输入并标明来源，批准绑定具体内容（全部 URI + digest）和执行位置，缓存按 digest 校验，解压只在服务端做（见 [MCP 规范](#mcp-规范)）。
-- 脚本默认在沙箱里执行；未审核的技能只在远端沙箱执行；密钥由执行器注入，不进模型上下文。
-- digest 不是安全保证，要对版本签名；锁定已审核的技能内容，防止审核后被改（jestatsio/skillroute 的 toolprint）。
+- 遵守 SEP-2640：技能标明来源、按不可信输入对待，逐文件给出 digest，缓存按 digest 校验，解压只在服务端做（见 [MCP 规范](#mcp-规范)）。
+- 脚本交给宿主执行：保持宿主的权限确认和沙箱开启，不要对技能缓存目录里的命令一律放行。
+- digest 只能发现损坏，不能证明内容可信：靠审核把关，并锁定审核过的内容，防止审核后被换掉（jestatsio/skillroute 的 toolprint；本项目的版本不可变，public 技能逐版本审核）。
 
 ## 调研结论
 
@@ -331,7 +331,7 @@ skillroute/
 | 评测 | 75 条专家标注任务、12 项指标 | 3–4 条示例 + 网格调参 |
 | 可观测 | 没有 | 路由记录、统计、可视化界面 |
 
-结论：SkillRouter 解决“选得准”，jestatsio/skillroute 解决“接得进、看得见”。本项目借用前者的文本格式、重排模板和评测方法（重排可选用它的模型），借用后者的规范校验、摘录规则、输出结构、调参和宿主清单，再补上中文分词、三态决策和执行层。
+结论：SkillRouter 解决“选得准”，jestatsio/skillroute 解决“接得进、看得见”。本项目借用前者的文本格式、重排模板和评测方法（重排可选用它的模型），借用后者的规范校验、摘录规则、输出结构、调参和宿主清单，再补上中文分词和三态决策。
 
 **SkillRouter**：论文的公开评测发布，包括评测脚本（约 660 行 Python）、基准、两个 0.6B 模型，没有训练代码。
 
@@ -401,11 +401,11 @@ skill = "name | desc[:500] | body[:8000]"（run_open_model_eval.py:158）
 |---|---|
 | spec.py | 规则移植到入库服务（Go），加上 SEP-2640 的限制 |
 | parser.py | 摘录规则移植到入库服务（Go）；改为完整文件清单、逐文件 digest、保留正文、用 URI 作身份 |
-| catalog.py | 运行记录的裁剪和按天汇总，用在 Hub |
+| catalog.py | 运行记录的裁剪和按天汇总，用在路由服务 |
 | routing.py | 保留输出结构（理由、依据、分项得分、反问） |
 | tuning.py | 保留网格调参写法，改为调 RRF k、各路权重和多技能参数 |
 | harnesses/ | 原样复用，修复 hook 模式 |
-| context.py | 原样复用，用在 Edge |
+| context.py | 操作系统和可用命令的探测移植到 Edge（Go） |
 
 许可：两个项目的代码都是 MIT，SkillRouter 的模型权重是 Apache-2.0。
 
@@ -426,7 +426,7 @@ skill = "name | desc[:500] | body[:8000]"（run_open_model_eval.py:158）
 - 服务器可以在 `server/discover` 的 instructions 里直接给出技能 URI。
 - 用 `resources/read` 读到 SKILL.md 不等于加载技能：只有宿主自己的加载流程（校验 digest、走批准）才算加载。
 - 嵌套技能只是外层技能的普通文件，单独启用需要重新征得用户同意。
-- 删掉的功能：打包分发（tar / zip）。原因是解压攻击面太大（压缩炸弹、路径穿越、软链接逃逸、大小写和 Unicode 冲突覆盖 SKILL.md、setuid 位等），而且两种分发方式会造成兼容问题；代价是无法表达可执行位和软链接。
+- 删掉的功能：打包分发（tar / zip）。原因是解压攻击面太大（压缩炸弹、路径穿越、软链接逃逸、大小写和 Unicode 冲突覆盖 SKILL.md、setuid 位等），而且两种分发方式并存会造成互通问题；代价是无法表达可执行位和软链接。
 
 安全要求：
 
@@ -472,28 +472,29 @@ skill = "name | desc[:500] | body[:8000]"（run_open_model_eval.py:158）
 | 结论 | 落在哪一层 |
 |---|---|
 | 两套接口；`skills/list` 只返回部分列表，大型技能库靠 `route` 给出 URI | [协议层.md](docs/layers/协议层.md) |
-| 无状态：会话信息由调用方传入；反问和批准走 MRTR | [协议层.md](docs/layers/协议层.md) |
+| 无状态：会话信息由调用方传入；反问走 MRTR | [协议层.md](docs/layers/协议层.md) |
 | 逐文件 sha256 清单、frontmatter 原样、缓存属性 | [数据层.md](docs/layers/数据层.md) |
 | 512 文件 / 16 MiB；只在服务端解压；不支持嵌套 | [入库层.md](docs/layers/入库层.md) |
-| 缓存规则、批准存储 | [边缘层.md](docs/layers/边缘层.md) |
-| 禁止隐式执行、`allowed-tools` 默认无效、批准绑定内容 | [执行层.md](docs/layers/执行层.md) |
-| 不依赖 Sampling：反问问题用模板生成 | [路由层.md](docs/layers/路由层.md#多技能与排序) |
+| 缓存规则 | [边缘层.md](docs/layers/边缘层.md) |
+| 禁止隐式执行、`allowed-tools` 默认无效、批准绑定内容都是对宿主的要求，skillroute 不执行脚本 | [协议层.md](docs/layers/协议层.md#脚本) |
+| 不依赖 Sampling：反问问题用模板生成 | [协议层.md](docs/layers/协议层.md#反问) |
 
 ## 术语
 
 | 术语 | 含义 |
 |---|---|
 | 宿主 | 运行 Agent 的程序，如 Claude Code、Codex、Cursor |
-| Hub | 中心服务：技能交付、路由与检索、远端执行，见[组件与部署](#组件与部署) |
+| 路由服务 | 中心服务：技能交付、路由与检索，见[组件与部署](#组件与部署) |
 | 入库服务 | 中心服务：技能数据唯一的写入方，见[组件与部署](#组件与部署) |
 | 编码服务 | 中心服务：向量相关的一切，见[组件与部署](#组件与部署) |
-| Edge | 开发机上的本地进程：对宿主是 stdio MCP 服务，对 Hub 是 MCP 客户端 |
+| Edge | 开发机上的本地进程：对宿主是 stdio MCP 服务，经路由服务的 HTTP 接口访问路由服务 |
 | 技能 URI | `skill://<命名空间>/<名字>`，技能的稳定身份；最后一段等于 frontmatter 的 `name` |
-| 命名空间 | 技能 URI 中名字之前的部分，如 `acme/billing`；第一段是所有者，后面可选的段是分组；授权和来源绑定都作用在命名空间上 |
-| 所有者 | 技能所属的用户或组织（平台本身也是组织），是技能 URI 的首段，也是存储隔离的单位 |
-| 可见性 | 技能级设置：public（所有人）、internal（所有者组织的成员）、private（所有者和被授权者） |
-| 授权 | 把命名空间前缀授给用户或团队，角色为 read / write / admin |
-| 团队 | 组织内的一组用户，来自身份提供方的分组，只用于授权 |
+| 节点 | 资源层级的一个节点；平台、组织、个人空间、部门、项目、命名空间都是节点，各产品叫法不同 |
+| 命名空间 | 技能 URI 中名字之前的部分，如 `acme/billing`，即节点的 slug 路径；第一段是所有者，后面是下级节点；授权和来源绑定都作用在命名空间上 |
+| 所有者 | 技能所属的租户：组织或个人空间（平台本身也是组织），是技能 URI 的首段，也是存储隔离的单位 |
+| 可见性 | 授给节点的读者角色：public 授给 `node:*`（全部账号），internal 授给所有者（组织的全体成员），private 没有这类授权，只有被授权者能看 |
+| 授权 | 在一个范围上把一个角色授给一个主体：角色给功能权限，范围给数据权限；主体是成员、用户组、服务、密钥，或一个节点（指其下的全体成员） |
+| 用户组 | 租户里的一组成员，只用于授权；可以手动维护、由 SCIM 同步或按令牌声明映射 |
 | 领域 / 标签 | 每个技能的分类，由作者声明、规则推断、模型生成合并：领域取平台维护的列表中的一个，标签是 3–8 个关键词；用于浏览和筛选 |
 | 人工修正 | 人对生成内容（领域、标签、依赖、扩展问法）的更正，按技能记录，换版本后继续生效；和分数的“校准”不是一回事 |
 | digest | 单个文件原始字节的 sha256，写作 `sha256:…` |
@@ -501,10 +502,10 @@ skill = "name | desc[:500] | body[:8000]"（run_open_model_eval.py:158）
 | 通道 | 指向某个版本号的指针，如 stable、beta；发布和回滚只移动它 |
 | listed | 技能是否出现在 `skills/list` 的部分列表里 |
 | 内容层 / 元数据层 / 派生层 | 数据层里存技能数据的三块：不可变的文件字节 / 事实来源 / 可重建的派生数据（正文副本、摘录）；第四块是运行记录 |
-| 运行记录 | traces（路由记录）、outcomes（使用反馈）、runs（执行审计） |
+| 运行记录 | traces（路由记录）、trace_candidates（候选明细）、outcomes（使用反馈）、evals（评测运行） |
 | yanked / revoked | 下架（不进通道和路由，按版本号仍可读）/ 撤回（任何读取都拒绝） |
 | 停用（deprecated） | 技能级标记：仍可读取，不参与自动推荐 |
-| 未审核 | 还没审核通过的版本（draft、review）：只有该命名空间有 write 权限的人能显式点名试用，不参与自动推荐，脚本只在远端执行 |
+| 未审核 | 还没审核通过的版本（draft、review）：只有该命名空间有 write 权限的人能用 `load` 带版本号试用，不参与自动推荐 |
 | 召回 / 重排 | 先从全库快速找出候选，再逐个精细打分 |
 | BM25 | 关键词相关度算法 |
 | trigram | 按连续 3 个字符建索引，用于子串匹配 |
@@ -518,14 +519,11 @@ skill = "name | desc[:500] | body[:8000]"（run_open_model_eval.py:158）
 | FullCoverage@k | 前 k 个覆盖全部所需技能的比例 |
 | ECE | 预期校准误差：预测概率与实际命中率的差距 |
 | MRTR | MCP 2026-07-28 的多轮请求模式：服务器返回 `input_required`，客户端补齐信息后重试 |
-| host / local / remote | 三个执行位置：宿主 shell、本地沙箱（Edge）、远端沙箱（Hub） |
-| 执行器 | 实际运行脚本并注入密钥的一方：本地沙箱是 Edge，远端沙箱是 Hub；宿主 shell 没有执行器 |
 
 ## 来源
 
 - 开源项目：[Liber1917/skill-router](https://github.com/Liber1917/skill-router) · [devansh0703/skill-router](https://github.com/devansh0703/skill-router) · [chrishan17/skill-router](https://github.com/chrishan17/skill-router) · [modiqo/skillspec](https://github.com/modiqo/skillspec) · [lparuchuru-titan/skill-router](https://github.com/lparuchuru-titan/skill-router) · [coderdoctor97/Skill-Router](https://github.com/coderdoctor97/Skill-Router) · [cangurel81/skill-router](https://github.com/cangurel81/skill-router) · [jestatsio/skillroute](https://github.com/jestatsio/skillroute) · [hussi9/skill-router](https://github.com/hussi9/skill-router) · [K-Dense-AI/claude-skills-mcp](https://github.com/K-Dense-AI/claude-skills-mcp) · [skill-search](https://pypi.org/project/skill-search-mcp/) · [Jignesh-Ponamwar/skills-mcp](https://github.com/Jignesh-Ponamwar/skills-mcp) · [ptbsare/skillsearch-mcp-server](https://github.com/ptbsare/skillsearch-mcp-server) · [mcp-skillset](https://pypi.org/project/mcp-skillset/) · [zhengyanzhao1997/SkillRouter](https://github.com/zhengyanzhao1997/SkillRouter)
 - 模型：[SkillRouter-Embedding-0.6B](https://huggingface.co/pipizhao/SkillRouter-Embedding-0.6B) · [SkillRouter-Reranker-0.6B](https://huggingface.co/pipizhao/SkillRouter-Reranker-0.6B) · [SkillRouter-Eval-Core](https://huggingface.co/datasets/pipizhao/SkillRouter-Eval-Core)
 - 论文：[SkillRouter](https://arxiv.org/abs/2603.22455) · [Toollery](https://arxiv.org/abs/2609.22218) · [DSR](https://arxiv.org/abs/2609.05824) · [Comparative Approaches](https://arxiv.org/abs/2608.06196) · [SkillOrchestra](https://arxiv.org/abs/2602.19672)
-- MCP：[SEP-2640 Skills Extension](https://modelcontextprotocol.io/seps/2640-skills-extension) · [modelcontextprotocol/ext-skills](https://github.com/modelcontextprotocol/ext-skills) · [Skills Over MCP 工作组](https://modelcontextprotocol.io/community/working-groups/skills-over-mcp) · [zeke/skills-over-mcp](https://github.com/zeke/skills-over-mcp) · [MCP 2026-07-28 changelog](https://modelcontextprotocol.io/specification/2026-07-28/changelog) · [Claude Code MCP 文档](https://code.claude.com/docs/en/mcp) · [MCP Python SDK](https://pypi.org/project/mcp/)
+- MCP：[SEP-2640 Skills Extension](https://modelcontextprotocol.io/seps/2640-skills-extension) · [modelcontextprotocol/ext-skills](https://github.com/modelcontextprotocol/ext-skills) · [Skills Over MCP 工作组](https://modelcontextprotocol.io/community/working-groups/skills-over-mcp) · [zeke/skills-over-mcp](https://github.com/zeke/skills-over-mcp) · [MCP 2026-07-28 changelog](https://modelcontextprotocol.io/specification/2026-07-28/changelog) · [Claude Code MCP 文档](https://code.claude.com/docs/en/mcp) · [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk) · [huma mcp](https://github.com/danielgtaylor/huma/tree/main/mcp)
 - 云 API 与部署：[百炼 文本排序 API](https://help.aliyun.com/en/model-studio/text-rerank-api) · [百炼 向量与排序模型](https://help.aliyun.com/zh/model-studio/embedding-rerank-model/) · [硅基流动 Rerank API](https://docs.siliconflow.cn/cn/api-reference/rerank/create-rerank) · [vLLM Qwen3-Reranker 示例](https://docs.vllm.ai/en/v0.10.2/examples/offline_inference/qwen3_reranker.html)
-- 沙箱：[anthropic-experimental/sandbox-runtime](https://github.com/anthropic-experimental/sandbox-runtime) · [Claude Code sandboxing](https://anthropic.com/engineering/claude-code-sandboxing) · [sandbox-runtime 网络沙箱漏洞通告](https://advisories.gitlab.com/pkg/npm/@anthropic-ai/sandbox-runtime/)

@@ -1,0 +1,1801 @@
+{
+  "components": {
+    "schemas": {
+      "Bin": {
+        "additionalProperties": false,
+        "properties": {
+          "accuracy": {
+            "format": "double",
+            "type": "number"
+          },
+          "confidence": {
+            "format": "double",
+            "type": "number"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "confidence",
+          "accuracy",
+          "count"
+        ],
+        "type": "object"
+      },
+      "Calibration": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "format": "double",
+            "type": "number"
+          },
+          "b": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "a",
+          "b"
+        ],
+        "type": "object"
+      },
+      "Candidate": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "description": "和请求用词重叠最多的摘录",
+            "type": "string"
+          },
+          "fused": {
+            "description": "三路排名的 RRF 融合分",
+            "format": "double",
+            "type": "number"
+          },
+          "p": {
+            "description": "校准后的概率；没有重排时为 null",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "question": {
+            "description": "向量召回命中的扩展问法；没命中问法时为 null",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ranks": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "在 lexicon、grams、dense 三路召回中的排名，没召回的路不出现",
+            "type": "object"
+          },
+          "reason": {
+            "description": "explicit 显式点名，rule 项目规则，continue 会话延续，recall 检索召回",
+            "enum": [
+              "explicit",
+              "rule",
+              "continue",
+              "recall"
+            ],
+            "type": "string"
+          },
+          "requires": {
+            "description": "依赖的技能 URI",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "score": {
+            "description": "重排分；没有重排时为 null",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "selected": {
+            "description": "是否被推荐",
+            "type": "boolean"
+          },
+          "substitute": {
+            "description": "和已推荐的技能高度相似，被判为替代",
+            "type": "boolean"
+          },
+          "uri": {
+            "examples": [
+              "skill://acme/billing/refunds"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "uri",
+          "version",
+          "reason",
+          "ranks",
+          "fused",
+          "score",
+          "p",
+          "requires",
+          "question",
+          "evidence",
+          "selected",
+          "substitute"
+        ],
+        "type": "object"
+      },
+      "Cell": {
+        "additionalProperties": false,
+        "properties": {
+          "actual": {
+            "description": "路由给出的决策",
+            "enum": [
+              "route",
+              "ambiguous",
+              "no_route"
+            ],
+            "type": "string"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "expected": {
+            "description": "评测集标注的决策",
+            "enum": [
+              "route",
+              "ambiguous",
+              "no_route"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected",
+          "actual",
+          "count"
+        ],
+        "type": "object"
+      },
+      "Check": {
+        "additionalProperties": false,
+        "properties": {
+          "baseline": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "current": {
+            "format": "double",
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "passed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "passed",
+          "current",
+          "baseline"
+        ],
+        "type": "object"
+      },
+      "Commands": {
+        "additionalProperties": false,
+        "properties": {
+          "commands": {
+            "description": "调用方可见的技能在 scripts.yaml 里声明的全部命令，去重排序",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "commands"
+        ],
+        "type": "object"
+      },
+      "ErrorDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "location": {
+            "description": "出问题的字段，如 body.filter.os、query.limit、path.skill",
+            "type": "string"
+          },
+          "message": {
+            "description": "问题说明",
+            "type": "string"
+          },
+          "value": {
+            "description": "收到的值"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "ErrorModel": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "description": "这次错误的原因",
+            "type": "string"
+          },
+          "errors": {
+            "description": "字段级问题，逐条列出",
+            "items": {
+              "$ref": "#/components/schemas/ErrorDetail"
+            },
+            "type": "array"
+          },
+          "instance": {
+            "description": "这次错误的 URI",
+            "format": "uri",
+            "type": "string"
+          },
+          "status": {
+            "description": "HTTP 状态码",
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "description": "状态码的标准短语",
+            "type": "string"
+          },
+          "type": {
+            "default": "about:blank",
+            "description": "问题类型的 URI，省略时为 about:blank",
+            "format": "uri",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "status",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "Eval": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "baseline": {
+            "description": "门禁比较的评测 id；没有可比较的评测时为 null",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "calibration": {
+            "$ref": "#/components/schemas/Calibration",
+            "description": "用这次评测的重排分拟合的校准参数，可以写进配置的 calibration；没有重排分时不返回"
+          },
+          "cases": {
+            "description": "任务数",
+            "format": "int64",
+            "type": "integer"
+          },
+          "catalog": {
+            "description": "技能库版本",
+            "format": "int64",
+            "type": "integer"
+          },
+          "checks": {
+            "description": "门禁逐项结论：recall 不能下降，hit 下降不超过 1 个百分点，negative 不能上升，latency 不超过 800 毫秒",
+            "items": {
+              "$ref": "#/components/schemas/Check"
+            },
+            "type": "array"
+          },
+          "config": {
+            "description": "路由配置版本",
+            "type": "string"
+          },
+          "confusion": {
+            "description": "决策的混淆矩阵",
+            "items": {
+              "$ref": "#/components/schemas/Cell"
+            },
+            "type": "array"
+          },
+          "dataset": {
+            "description": "评测集名称；门禁只和同一评测集上一次通过的评测比较",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "description": "重排模型；没有重排时为空",
+            "type": "string"
+          },
+          "passed": {
+            "description": "是否通过上线门禁",
+            "type": "boolean"
+          },
+          "reliability": {
+            "description": "可靠性曲线：把校准后的概率分成 10 段，每段的平均概率、实际命中率和样本数",
+            "items": {
+              "$ref": "#/components/schemas/Bin"
+            },
+            "type": "array"
+          },
+          "scores": {
+            "$ref": "#/components/schemas/Scores",
+            "description": "各阶段指标：recall、full 是 Recall@50、FullRecall@50，hit、ndcg、coverage 是 Hit@1、nDCG@3、FullCoverage@3，ece 是校准误差，cost 是平均期望代价，negative 是反例误推荐率，success、ask 是任务成功率和反问率，adoption 是近 30 天线上采纳率，latency 是 P95 延迟（毫秒）"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "dataset",
+          "cases",
+          "config",
+          "catalog",
+          "model",
+          "passed",
+          "baseline",
+          "scores",
+          "confusion",
+          "reliability",
+          "checks"
+        ],
+        "type": "object"
+      },
+      "Evals": {
+        "additionalProperties": false,
+        "properties": {
+          "evals": {
+            "items": {
+              "$ref": "#/components/schemas/Eval"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "下一页的游标，作为 after 传入；为空表示没有下一页",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "evals"
+        ],
+        "type": "object"
+      },
+      "Event": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "变更类型，如 channel、yank、revoke、visibility、status、derive",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "uri": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "action",
+          "uri"
+        ],
+        "type": "object"
+      },
+      "Events": {
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "下一页的游标，作为 after 传入；为空表示没有下一页",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "type": "object"
+      },
+      "File": {
+        "additionalProperties": false,
+        "properties": {
+          "digest": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "uri": {
+            "examples": [
+              "skill://acme/billing/refunds/SKILL.md"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "uri",
+          "digest",
+          "size"
+        ],
+        "type": "object"
+      },
+      "Health": {
+        "additionalProperties": false,
+        "properties": {
+          "catalog": {
+            "description": "技能库版本：本地索引已应用的最大事件 id",
+            "format": "int64",
+            "type": "integer"
+          },
+          "database": {
+            "description": "数据库状态",
+            "type": "string"
+          },
+          "skills": {
+            "description": "本地索引里的技能数",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "database",
+          "catalog",
+          "skills"
+        ],
+        "type": "object"
+      },
+      "Manifest": {
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/File"
+            },
+            "type": "array"
+          },
+          "frontmatter": {
+            "additionalProperties": {},
+            "description": "原样的 frontmatter",
+            "type": "object"
+          },
+          "uri": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "uri",
+          "version",
+          "frontmatter",
+          "files"
+        ],
+        "type": "object"
+      },
+      "Outcome": {
+        "additionalProperties": false,
+        "properties": {
+          "helpful": {
+            "description": "是否有帮助；不清楚时不传",
+            "type": "boolean"
+          },
+          "source": {
+            "description": "feedback 是显式反馈；load 是带 trace 加载时的隐式反馈；choice 是反问后用户选中的技能",
+            "enum": [
+              "feedback",
+              "load",
+              "choice"
+            ],
+            "type": "string"
+          },
+          "trace": {
+            "description": "路由记录 id",
+            "minLength": 1,
+            "type": "string"
+          },
+          "uri": {
+            "description": "技能 URI",
+            "type": "string"
+          },
+          "used": {
+            "description": "是否用了这个技能",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "trace",
+          "uri",
+          "used",
+          "source"
+        ],
+        "type": "object"
+      },
+      "Pair": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "requires：source 依赖 target；successor：target 接替停用的 source；duplicate：审核时近似重复；rival：经常一起进入前 5 名候选",
+            "enum": [
+              "requires",
+              "successor",
+              "duplicate",
+              "rival"
+            ],
+            "type": "string"
+          },
+          "source": {
+            "examples": [
+              "skill://acme/billing/refunds"
+            ],
+            "type": "string"
+          },
+          "target": {
+            "examples": [
+              "skill://acme/billing/orders"
+            ],
+            "type": "string"
+          },
+          "weight": {
+            "description": "duplicate 是相似度，rival 是一起进入前 5 名候选的次数，其余为 1",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "source",
+          "target",
+          "kind",
+          "weight"
+        ],
+        "type": "object"
+      },
+      "Scores": {
+        "additionalProperties": false,
+        "properties": {
+          "adoption": {
+            "format": "double",
+            "type": "number"
+          },
+          "ask": {
+            "format": "double",
+            "type": "number"
+          },
+          "cost": {
+            "format": "double",
+            "type": "number"
+          },
+          "coverage": {
+            "format": "double",
+            "type": "number"
+          },
+          "ece": {
+            "format": "double",
+            "type": "number"
+          },
+          "full": {
+            "format": "double",
+            "type": "number"
+          },
+          "hit": {
+            "format": "double",
+            "type": "number"
+          },
+          "latency": {
+            "format": "double",
+            "type": "number"
+          },
+          "ndcg": {
+            "format": "double",
+            "type": "number"
+          },
+          "negative": {
+            "format": "double",
+            "type": "number"
+          },
+          "recall": {
+            "format": "double",
+            "type": "number"
+          },
+          "success": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "recall",
+          "full",
+          "hit",
+          "ndcg",
+          "coverage",
+          "ece",
+          "cost",
+          "negative",
+          "success",
+          "adoption",
+          "ask",
+          "latency"
+        ],
+        "type": "object"
+      },
+      "Skill": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uri": {
+            "examples": [
+              "skill://acme/billing/refunds"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "stable 通道指向的版本",
+            "type": "string"
+          }
+        },
+        "required": [
+          "uri",
+          "name",
+          "description",
+          "version"
+        ],
+        "type": "object"
+      },
+      "Skills": {
+        "additionalProperties": false,
+        "properties": {
+          "next": {
+            "description": "下一页的游标；为空表示没有下一页",
+            "type": "string"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/Skill"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "skills"
+        ],
+        "type": "object"
+      },
+      "Stats": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "统计的天数，到今天为止",
+            "format": "int64",
+            "type": "integer"
+          },
+          "pairs": {
+            "description": "技能之间的关系，两端都是调用方可见的技能",
+            "items": {
+              "$ref": "#/components/schemas/Pair"
+            },
+            "type": "array"
+          },
+          "skills": {
+            "description": "统计期内进入过候选的技能；没出现的技能各项都是 0",
+            "items": {
+              "$ref": "#/components/schemas/Usage"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "days",
+          "skills",
+          "pairs"
+        ],
+        "type": "object"
+      },
+      "Task": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "会话里已加载的技能 URI，按加载顺序",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "commands": {
+            "description": "可用的命令；不传时不按命令过滤",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "explicit": {
+            "description": "项目规则命中的技能 URI，由 Edge 填写",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "harness": {
+            "description": "宿主标识，取宿主的 clientInfo",
+            "type": "string"
+          },
+          "interactive": {
+            "description": "能否反问用户，默认 true",
+            "type": "boolean"
+          },
+          "os": {
+            "description": "操作系统，如 linux、macos、windows；不传时不按系统过滤",
+            "type": "string"
+          },
+          "request": {
+            "description": "任务请求原文，超过 2000 字时截断",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "type": "object"
+      },
+      "Trace": {
+        "additionalProperties": false,
+        "properties": {
+          "candidates": {
+            "description": "进入重排的全部候选，按最终排名",
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            },
+            "type": "array"
+          },
+          "catalog": {
+            "description": "技能库版本：本地索引已应用的最大事件 id",
+            "format": "int64",
+            "type": "integer"
+          },
+          "config": {
+            "description": "路由配置版本",
+            "type": "string"
+          },
+          "decision": {
+            "description": "route 推荐，ambiguous 反问，no_route 不推荐",
+            "enum": [
+              "route",
+              "ambiguous",
+              "no_route"
+            ],
+            "type": "string"
+          },
+          "fallback": {
+            "description": "降级：keyword 只用关键词召回，rank 没有重排、按召回排名决策；没有降级时为 null",
+            "enum": [
+              "keyword",
+              "rank"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "路由记录 id，后续加载、执行和反馈时带上；dry_run 时为 null",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "skills": {
+            "description": "route 时是推荐的技能，已按依赖排序；ambiguous 时是让用户选择的候选",
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            },
+            "type": "array"
+          },
+          "timings": {
+            "additionalProperties": {
+              "format": "double",
+              "type": "number"
+            },
+            "description": "各阶段耗时（毫秒）：filter、recall、rerank、decide",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "decision",
+          "skills",
+          "candidates",
+          "timings",
+          "fallback",
+          "config",
+          "catalog"
+        ],
+        "type": "object"
+      },
+      "Usage": {
+        "additionalProperties": false,
+        "properties": {
+          "candidates": {
+            "description": "进入重排的次数",
+            "format": "int64",
+            "type": "integer"
+          },
+          "helpful": {
+            "description": "反馈有帮助的次数",
+            "format": "int64",
+            "type": "integer"
+          },
+          "loaded": {
+            "description": "推荐后被加载的次数；loaded / recommended 是采纳率",
+            "format": "int64",
+            "type": "integer"
+          },
+          "recommended": {
+            "description": "被推荐的次数",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unhelpful": {
+            "description": "反馈没帮助的次数",
+            "format": "int64",
+            "type": "integer"
+          },
+          "uri": {
+            "examples": [
+              "skill://acme/billing/refunds"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "uri",
+          "candidates",
+          "recommended",
+          "loaded",
+          "helpful",
+          "unhelpful"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "bearerFormat": "JWT",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "skillroute 路由服务的接口：路由、技能与文件读取、使用反馈、变更事件。MCP 适配层和 Edge 都建立在这套接口上。\n\n- 路径里的 {skill} 是去掉 skill:// 的技能 URI，整体 URL 编码，如 acme%2Fbilling%2Frefunds；{file} 是去掉 skill:// 的文件 URI，同样整体编码。\n- 除 /health 外都需要身份提供方签发的 Bearer 令牌；令牌从哪个身份提供方取见 /.well-known/oauth-protected-resource（RFC 9728）。\n- MCP（Streamable HTTP，无状态）在 /mcp。",
+    "title": "skillroute router",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/commands": {
+      "get": {
+        "operationId": "list-commands",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Commands"
+                }
+              }
+            },
+            "description": "成功"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "未认证"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "内部错误"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "调用方可见的技能声明的全部命令，Edge 据此探测本机有哪些命令",
+        "tags": [
+          "技能"
+        ]
+      }
+    },
+    "/evals": {
+      "get": {
+        "operationId": "list-evals",
+        "parameters": [
+          {
+            "description": "分页游标：上一页最后一次评测的 id；按时间倒序",
+            "explode": false,
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "description": "分页游标：上一页最后一次评测的 id；按时间倒序",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Evals"
+                }
+              }
+            },
+            "description": "成功"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "未认证"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "没有权限"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "请求校验失败"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "内部错误"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "评测运行列表，按时间倒序（admin:*）",
+        "tags": [
+          "评测"
+        ]
+      }
+    },
+    "/evals/{id}": {
+      "get": {
+        "operationId": "get-eval",
+        "parameters": [
+          {
+            "description": "评测 id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "评测 id",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Eval"
+                }
+              }
+            },
+            "description": "成功"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "未认证"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "没有权限"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "资源不存在或看不到"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "请求校验失败"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "内部错误"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "一次评测的指标、混淆矩阵、可靠性曲线、门禁结论和拟合的校准参数（admin:*）",
+        "tags": [
+          "评测"
+        ]
+      }
+    },
+    "/events": {
+      "get": {
+        "operationId": "list-events",
+        "parameters": [
+          {
+            "description": "分页游标：上一页最后一个事件的 id",
+            "explode": false,
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "description": "分页游标：上一页最后一个事件的 id",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "format": "int32",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Events"
+                }
+              }
+            },
+            "description": "成功"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "未认证"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "请求校验失败"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "内部错误"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "调用方可见的技能的变更事件，按 id 增量读取",
+        "tags": [
+          "技能"
+        ]
+      }
+    },
+    "/files/{file}": {
+      "get": {
+        "operationId": "read-file",
+        "parameters": [
+          {
+            "description": "去掉 skill:// 的文件 URI，整体 URL 编码",
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "description": "去掉 skill:// 的文件 URI，整体 URL 编码",
+              "examples": [
+                "acme/billing/refunds/SKILL.md"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "版本号；不传时取 stable 通道",
+            "explode": false,
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "description": "版本号；不传时取 stable 通道",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "成功",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "未认证"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "资源不存在或看不到"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "请求校验失败"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "内部错误"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "外部系统调用失败"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "按文件 URI 读取原始字节；只能读到技能目录下、调用方可见的文件",
+        "tags": [
+          "技能"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "成功"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "内部错误"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "服务不可用"
+          }
+        },
+        "summary": "数据库和本地索引状态",
+        "tags": [
+          "运维"
+        ]
+      }
+    },
+    "/outcomes": {
+      "post": {
+        "operationId": "create-outcome",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Outcome"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "成功，没有响应体"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "未认证"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "不支持的请求体类型"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "请求校验失败"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "内部错误"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "记录推荐的技能是否用了、有没有帮助",
+        "tags": [
+          "路由"
+        ]
+      }
+    },
+    "/skills": {
+      "get": {
+        "operationId": "list-skills",
+        "parameters": [
+          {
+            "description": "分页游标：上一页最后一个技能的 URI",
+            "explode": false,
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "description": "分页游标：上一页最后一个技能的 URI",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Skills"
+                }
+              }
+            },
+            "description": "成功"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "未认证"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "请求校验失败"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "内部错误"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "调用方可见、标记为 listed 的已发布技能",
+        "tags": [
+          "技能"
+        ]
+      }
+    },
+    "/skills/{skill}": {
+      "get": {
+        "operationId": "get-skill",
+        "parameters": [
+          {
+            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "in": "path",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "examples": [
+                "acme/billing/refunds"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "版本号；不传时取 stable 通道",
+            "explode": false,
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "description": "版本号；不传时取 stable 通道",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Manifest"
+                }
+              }
+            },
+            "description": "成功"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "未认证"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "资源不存在或看不到"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "请求校验失败"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "内部错误"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "外部系统调用失败"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "技能的文件清单和原样的 frontmatter",
+        "tags": [
+          "技能"
+        ]
+      }
+    },
+    "/stats": {
+      "get": {
+        "operationId": "get-stats",
+        "parameters": [
+          {
+            "description": "只统计这个命名空间前缀下的技能，按整段匹配",
+            "explode": false,
+            "in": "query",
+            "name": "namespace",
+            "schema": {
+              "description": "只统计这个命名空间前缀下的技能，按整段匹配",
+              "examples": [
+                "acme/billing"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stats"
+                }
+              }
+            },
+            "description": "成功"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "未认证"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "请求校验失败"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "内部错误"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "近 30 天调用方可见的技能的推荐、加载和反馈次数，以及技能之间的依赖、后继、近似重复和互相抢推荐",
+        "tags": [
+          "运行统计"
+        ]
+      }
+    },
+    "/traces": {
+      "post": {
+        "operationId": "create-trace",
+        "parameters": [
+          {
+            "description": "只返回结果，不写路由记录，用于调试",
+            "explode": false,
+            "in": "query",
+            "name": "dry_run",
+            "schema": {
+              "description": "只返回结果，不写路由记录，用于调试",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Task"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trace"
+                }
+              }
+            },
+            "description": "成功"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "未认证"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "不支持的请求体类型"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "请求校验失败"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "内部错误"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "路由一次任务请求：推荐、反问或不推荐，并写入路由记录",
+        "tags": [
+          "路由"
+        ]
+      }
+    }
+  }
+}

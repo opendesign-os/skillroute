@@ -12,7 +12,7 @@ class Settings(BaseModel):
 
     models: list[Model] = []
     model: str = ""
-    qdrant: dict[str, Any] = {"path": "qdrant"}
+    qdrant: dict[str, Any] = {}
     collection: dict[str, Any] = {
         "quantization_config": {"scalar": {"type": "int8", "always_ram": True}},
         "hnsw_config": {"full_scan_threshold": 100},

@@ -7,10 +7,10 @@ import (
 
 	"github.com/riverqueue/river"
 
-	"github.com/opendesign-os/skillroute/apps/ingest/internal/clients"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/domain"
-	"github.com/opendesign-os/skillroute/apps/ingest/internal/repositories"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/services"
+	"github.com/opendesign-os/skillroute/libs/go/content"
+	"github.com/opendesign-os/skillroute/libs/go/encoder"
 )
 
 type Annotate struct {
@@ -37,8 +37,8 @@ func (w *Derive) Timeout(*river.Job[domain.Derive]) time.Duration {
 
 func (w *Derive) Work(ctx context.Context, job *river.Job[domain.Derive]) error {
 	err := w.derive.Reconcile(ctx, job.Args)
-	var status *clients.StatusError
-	if errors.As(err, &status) && !clients.Temporary(err) {
+	var status *encoder.StatusError
+	if errors.As(err, &status) && !encoder.Temporary(err) {
 		return river.JobCancel(err)
 	}
 	return settle(err)
@@ -76,7 +76,7 @@ func (w *Collect) Work(ctx context.Context, _ *river.Job[domain.Collect]) error 
 }
 
 func settle(err error) error {
-	if errors.Is(err, repositories.ErrBroken) {
+	if errors.Is(err, content.ErrBroken) {
 		return river.JobCancel(err)
 	}
 	return err

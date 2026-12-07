@@ -17,7 +17,7 @@ func linked(path string, _ fs.FileInfo) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	defer syscall.CloseHandle(handle)
+	defer func() { _ = syscall.CloseHandle(handle) }()
 	var info syscall.ByHandleFileInformation
 	if err := syscall.GetFileInformationByHandle(handle, &info); err != nil {
 		return false, err

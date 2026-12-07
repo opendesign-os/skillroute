@@ -12,6 +12,32 @@ import (
 	"github.com/jackc/pgx/v5/pgtype/zeronull"
 )
 
+const certified = `-- name: Certified :many
+SELECT DISTINCT version_id::text AS version_id FROM reviews
+WHERE skill_uri = $1 AND version_id IS NOT NULL AND kind = 'platform' AND verdict = 'approved'
+ORDER BY version_id
+`
+
+func (q *Queries) Certified(ctx context.Context, skillUri string) ([]string, error) {
+	rows, err := q.db.Query(ctx, certified, skillUri)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var version_id string
+		if err := rows.Scan(&version_id); err != nil {
+			return nil, err
+		}
+		items = append(items, version_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertReview = `-- name: InsertReview :exec
 INSERT INTO reviews (skill_uri, version_id, kind, verdict, detail, actor) VALUES ($1, $2, $3, $4, $5, $6)
 `

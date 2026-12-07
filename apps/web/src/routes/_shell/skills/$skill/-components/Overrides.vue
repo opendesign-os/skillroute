@@ -3,36 +3,40 @@ import type { Field } from '../../../../../utils'
 import { Pencil, TriangleAlert } from '@lucide/vue'
 import { Panel, Tag } from '@skillroute/components'
 import { invalid } from '@skillroute/queries'
+import { useGetVersion, useRemoveOverride, useSetOverride } from '@skillroute/queries/ingest'
 import { Alert, AlertDescription, AlertTitle } from '@skillroute/shadcn/components/alert'
 import { Button } from '@skillroute/shadcn/components/button'
 import { FieldDescription, FieldError } from '@skillroute/shadcn/components/field'
 import { Input } from '@skillroute/shadcn/components/input'
 import { Textarea } from '@skillroute/shadcn/components/textarea'
-import { useMutation } from '@tanstack/vue-query'
 import { Link } from '@tanstack/vue-router'
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { Modal, Uri } from '../../../../../components'
-import { annotations, bases, detailOfVersion, effectiveOf, fields, store, versionOf } from '../../../../../utils'
+import { bases, fields, refresh, versionOf } from '../../../../../utils'
 import { list, useSkill } from './skill'
 
 const props = defineProps<{ skill: string }>()
 
 const { t } = useI18n()
-const { path, detail, versions } = useSkill(() => props.skill)
+const { path, key, detail, versions, stable } = useSkill(() => props.skill)
 
-const latest = computed(() => (versions.value[0] ? detailOfVersion(path.value, versions.value[0].id) : undefined))
-const generated = computed(() => annotations[path.value])
+const newest = computed(() => versions.value[0]?.id)
+const latestQuery = useGetVersion(key, () => newest.value ?? '', { query: { enabled: () => Boolean(newest.value) } })
+const stableQuery = useGetVersion(key, () => stable.value ?? '', { query: { enabled: () => Boolean(stable.value) } })
+const latest = computed(() => (newest.value ? latestQuery.data.value : undefined))
+const current = computed(() => (stable.value ? stableQuery.data.value : undefined) ?? latest.value)
+const generated = computed(() => current.value?.annotation)
 const overridden = (field: Field) => detail.value?.overrides[field] !== undefined
 
 const editing = ref<Field | null>(null)
 const draft = ref('')
-const save = reactive(useMutation({ mutationFn: store.setOverride }))
-const restore = reactive(useMutation({ mutationFn: store.removeOverride }))
+const save = reactive(useSetOverride({ mutation: { onSuccess: refresh } }))
+const restore = reactive(useRemoveOverride({ mutation: { onSuccess: refresh } }))
 
 function edit(field: Field) {
-  draft.value = list(detail.value?.overrides[field] ?? effectiveOf(path.value)[field]).join('\n')
+  draft.value = list(detail.value?.overrides[field] ?? current.value?.effective[field]).join('\n')
   save.reset()
   editing.value = field
 }
@@ -42,7 +46,7 @@ function submit() {
   if (!field) return
   const value = field === 'domain' ? draft.value.trim() : draft.value.split('\n').map((line) => line.trim()).filter(Boolean)
   save.mutate(
-    { skill: path.value, field, data: { value } },
+    { skill: key.value, field, data: { value } },
     {
       onSuccess: () => {
         toast.success(t('skill.saved', { field: t(`field.${field}`) }))
@@ -56,16 +60,17 @@ function reset(field: Field) {
   const previous = detail.value?.overrides[field]
   if (previous === undefined) return
   restore.mutate(
-    { skill: path.value, field },
+    { skill: key.value, field },
     {
       onSuccess: () =>
         toast.success(t('skill.restored', { field: t(`field.${field}`) }), {
-          action: { label: t('ui.undo'), onClick: () => save.mutate({ skill: path.value, field, data: { value: previous } }) },
+          action: { label: t('ui.undo'), onClick: () => save.mutate({ skill: key.value, field, data: { value: previous } }) },
         }),
     },
   )
 }
 
+const conflicts = computed(() => (latest.value?.conflicts ?? []).map((field) => t(`field.${field}`)).join('、'))
 const lines = computed(() => draft.value.split('\n').filter((line) => line.trim()).length)
 </script>
 
@@ -75,7 +80,7 @@ const lines = computed(() => draft.value.split('\n').filter((line) => line.trim(
       <TriangleAlert />
       <AlertTitle>{{ t('skill.conflict') }}</AlertTitle>
       <AlertDescription>
-        {{ t('skill.conflictDetail', { version: versionOf(latest) }) }}
+        {{ t('skill.conflictDetail', { version: versionOf(latest), fields: conflicts }) }}
         <Link to="/skills/$skill/versions/$version" :params="{ skill: path, version: latest.id }" class="font-medium text-primary hover:underline">
           {{ t('skill.review') }}
         </Link>

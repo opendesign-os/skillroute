@@ -15,27 +15,35 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@skillroute/shadcn/components/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@skillroute/shadcn/components/tooltip'
 import { Link } from '@tanstack/vue-router'
-import { computed, ref } from 'vue'
+import { useStorage } from '@vueuse/core'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Logo } from '../../../components'
-import { events, labelOf, now, short } from '../../../utils'
+import { useRecent } from '../../../composables'
+import { subject, versionOf } from '../../../utils'
 import { useArea, useAreas } from './menu'
 
 const emit = defineEmits<{ command: [] }>()
 
 const { t } = useI18n()
-const ago = useAgo(() => now)
+const ago = useAgo()
 const area = useArea()
 const areas = useAreas()
 
-const unread = ref(true)
+const recent = useRecent()
+const seen = useStorage('skillroute.seen', 0)
+const events = computed(() => recent.data.value?.events ?? [])
+const unread = computed(() => events.value.filter((event) => event.id > seen.value).length)
 const notifications = computed(() =>
-  events.slice(0, 4).map((event) => ({
+  events.value.slice(0, 4).map((event) => ({
     id: event.id,
-    title: [event.actor, t(`action.${event.action}`), short(event.uri), event.version && labelOf(event.uri, event.version)].filter(Boolean).join(' · '),
+    title: [event.actor, t(`action.${event.action}`), subject(event), event.version && versionOf({ id: event.version, label: event.label })].filter(Boolean).join(' · '),
     meta: ago(event.at),
   })),
 )
+const read = () => {
+  seen.value = events.value[0]?.id ?? seen.value
+}
 
 const button = 'size-9 rounded-xl text-foreground/60 hover:bg-card hover:text-foreground'
 </script>
@@ -96,10 +104,10 @@ const button = 'size-9 rounded-xl text-foreground/60 hover:bg-card hover:text-fo
             <span class="flex items-center gap-2 font-semibold">
               {{ t('shell.notifications') }}
               <Tag v-if="unread" tone="blue">
-                {{ t('shell.unread', { n: notifications.length }) }}
+                {{ t('shell.unread', { n: unread }) }}
               </Tag>
             </span>
-            <Button variant="ghost" size="xs" :disabled="!unread" @click="unread = false">
+            <Button variant="ghost" size="xs" :disabled="!unread" @click="read">
               {{ t('shell.read') }}
             </Button>
           </div>

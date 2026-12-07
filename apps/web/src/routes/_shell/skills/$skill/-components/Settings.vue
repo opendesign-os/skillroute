@@ -10,25 +10,25 @@ import { Input } from '@skillroute/shadcn/components/input'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@skillroute/shadcn/components/item'
 import { Spinner } from '@skillroute/shadcn/components/spinner'
 import { Switch } from '@skillroute/shadcn/components/switch'
-import { useMutation } from '@tanstack/vue-query'
+import { useSetVisibility, useUpdateSkill } from '@skillroute/queries/ingest'
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { Confirm } from '../../../../../components'
-import { isUri, short, store, uriOf } from '../../../../../utils'
+import { isUri, refresh, short, uriOf } from '../../../../../utils'
 import { useSkill } from './skill'
 
 const props = defineProps<{ skill: string }>()
 
 const { t } = useI18n()
-const { path, detail } = useSkill(() => props.skill)
+const { path, key, detail } = useSkill(() => props.skill)
 
 const visibilities = useOptions('visibility', Visibility.shape.visibility.options)
-const visibility = reactive(useMutation({ mutationFn: store.setVisibility }))
+const visibility = reactive(useSetVisibility({ mutation: { onSuccess: refresh } }))
 const publicizing = ref(false)
 
 function apply(value: Visibility['visibility'], message: string) {
-  visibility.mutate({ skill: path.value, data: { visibility: value } }, { onSuccess: () => toast.success(message) })
+  visibility.mutate({ skill: key.value, data: { visibility: value } }, { onSuccess: () => toast.success(message) })
 }
 
 function choose(value: Visibility['visibility']) {
@@ -38,7 +38,7 @@ function choose(value: Visibility['visibility']) {
 }
 
 function publicize() {
-  visibility.mutate({ skill: path.value, data: { visibility: 'public' } }, {
+  visibility.mutate({ skill: key.value, data: { visibility: 'public' } }, {
     onSuccess: () => {
       toast.success(t('skill.settings.submitted'))
       publicizing.value = false
@@ -46,25 +46,25 @@ function publicize() {
   })
 }
 
-const update = reactive(useMutation({ mutationFn: store.updateSkill }))
+const update = reactive(useUpdateSkill({ mutation: { onSuccess: refresh } }))
 const successor = ref(detail.value?.successor ? short(detail.value.successor) : '')
 const deprecating = ref(false)
 const malformed = computed(() => !!successor.value.trim() && !isUri(successor.value))
 
 function list(listed: boolean) {
-  update.mutate({ skill: path.value, data: { listed } }, { onSuccess: () => toast.success(t(listed ? 'skill.settings.shown' : 'skill.settings.hidden')) })
+  update.mutate({ skill: key.value, data: { listed } }, { onSuccess: () => toast.success(t(listed ? 'skill.settings.shown' : 'skill.settings.hidden')) })
 }
 
 function deprecate() {
   const target = successor.value.trim()
-  update.mutate({ skill: path.value, data: { status: 'deprecated', successor: target ? uriOf(target) : undefined } }, {
+  update.mutate({ skill: key.value, data: { status: 'deprecated', successor: target ? uriOf(target) : undefined } }, {
     onSuccess: () => toast.success(t('skill.settings.deprecated')),
     onSettled: () => (deprecating.value = false),
   })
 }
 
 function reactivate() {
-  update.mutate({ skill: path.value, data: { status: 'active', successor: '' } }, { onSuccess: () => toast.success(t('skill.settings.reactivated')) })
+  update.mutate({ skill: key.value, data: { status: 'active', successor: '' } }, { onSuccess: () => toast.success(t('skill.settings.reactivated')) })
 }
 </script>
 

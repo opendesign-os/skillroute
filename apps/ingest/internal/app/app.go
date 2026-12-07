@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"time"
 
@@ -20,18 +19,22 @@ import (
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/repositories"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/services"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/tasks"
+	"github.com/opendesign-os/skillroute/libs/go/access"
+	"github.com/opendesign-os/skillroute/libs/go/content"
+	"github.com/opendesign-os/skillroute/libs/go/encoder"
+	"github.com/opendesign-os/skillroute/libs/go/rest"
 )
 
 type Dependencies struct {
 	Pool     *pgxpool.Pool
-	Storage  *repositories.Storage
-	Encoder  *clients.Encoder
+	Storage  *content.Storage
+	Encoder  *encoder.Client
 	Chat     *clients.Chat
 	Remotes  []domain.Remote
-	Verifier api.Verifier
-	Local    *domain.Caller
+	Verifier *access.Verifier
 	Domains  []string
 	Webhook  string
+	Console  string
 	Grace    time.Duration
 	Log      *slog.Logger
 }
@@ -54,11 +57,11 @@ func New(d Dependencies) (*App, error) {
 	}
 	s := services.New(services.Options{
 		Store: repositories.New(d.Pool, queue), Storage: d.Storage, Encoder: d.Encoder, Chat: d.Chat,
-		Remotes: d.Remotes, Domains: d.Domains, Webhook: d.Webhook, Personal: d.Local != nil,
+		Remotes: d.Remotes, Domains: d.Domains, Webhook: d.Webhook,
 	})
 	tasks.Register(workers, s, d.Grace)
-	server := api.New(api.Options{Services: s, Local: d.Local, Verifier: d.Verifier, Ping: d.Pool.Ping, Log: d.Log})
-	return &App{Handler: server.Handler, Queue: queue, Services: s}, nil
+	server := api.New(api.Options{Services: s, Verifier: d.Verifier, Ping: d.Pool.Ping, Log: d.Log})
+	return &App{Handler: api.Console(d.Console, server.Handler), Queue: queue, Services: s}, nil
 }
 
 func Contract() ([]byte, error) {
@@ -74,39 +77,26 @@ func Open(ctx context.Context, c Config, log *slog.Logger) (*App, error) {
 		}
 		return nil, err
 	}
-	address := c.Database
-	if address == "" {
-		embedded, stop, err := repositories.Embedded(ctx, filepath.Join(c.Data, "postgres"))
-		if err != nil {
-			return nil, err
-		}
-		address, closers = embedded, append(closers, stop)
+	verifier, err := access.NewVerifier(ctx, *c.Identity)
+	if err != nil {
+		return nil, err
 	}
-	pool, err := repositories.Connect(ctx, address)
+	pool, err := repositories.Connect(ctx, c.Database)
 	if err != nil {
 		return fail(err)
 	}
 	closers = append(closers, func() error { pool.Close(); return nil })
-	content, err := repositories.Open(ctx, c.Storage)
+	storage, err := content.Open(ctx, c.Storage)
 	if err != nil {
 		return fail(err)
 	}
-	closers = append(closers, content.Close)
-	d := Dependencies{Pool: pool, Storage: content, Remotes: []domain.Remote{clients.NewFetcher(c.Git)}, Domains: c.Domains, Webhook: c.Webhook, Grace: c.Grace, Log: log}
+	closers = append(closers, storage.Close)
+	d := Dependencies{Pool: pool, Storage: storage, Verifier: verifier, Remotes: []domain.Remote{clients.NewFetcher(c.Git)}, Domains: c.Domains, Webhook: c.Webhook, Console: c.Console, Grace: c.Grace, Log: log}
 	if c.Encoder != "" {
-		d.Encoder = clients.NewEncoder(c.Encoder)
+		d.Encoder = encoder.New(c.Encoder)
 	}
-	if c.Model != "" {
-		d.Chat = clients.NewChat(c.Model, c.Domains)
-	}
-	if c.Identity != nil {
-		verifier, err := clients.NewVerifier(ctx, *c.Identity)
-		if err != nil {
-			return fail(err)
-		}
-		d.Verifier = verifier
-	} else {
-		d.Local = &domain.Caller{User: c.User, Admins: []string{domain.Everything}, Reviewer: true}
+	if c.Annotate.Model != "" {
+		d.Chat = clients.NewChat(c.Annotate, c.Domains)
 	}
 	a, err := New(d)
 	if err != nil {
@@ -121,20 +111,7 @@ func (a *App) Serve(ctx context.Context, listen string) error {
 		return err
 	}
 	defer func() { _ = a.Queue.Stop(context.WithoutCancel(ctx)) }()
-	server := &http.Server{Addr: listen, Handler: a.Handler, ReadHeaderTimeout: 10 * time.Second}
-	failed := make(chan error, 1)
-	go func() { failed <- server.ListenAndServe() }()
-	select {
-	case err := <-failed:
-		return err
-	case <-ctx.Done():
-	}
-	shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer cancel()
-	if err := server.Shutdown(shutdown); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
+	return rest.Serve(ctx, listen, a.Handler)
 }
 
 func (a *App) Close() error {

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/domain"
+	"github.com/opendesign-os/skillroute/libs/go/skill"
 )
 
 type Git struct {
@@ -76,7 +77,7 @@ func (f *Fetcher) Locate(location domain.Location) (domain.Location, error) {
 	}
 	dir := strings.Trim(location["path"], "/")
 	if dir != "" {
-		normalized, err := domain.CheckPath(dir, map[string]struct{}{})
+		normalized, err := skill.CheckPath(dir, map[string]struct{}{})
 		if err != nil {
 			return nil, err
 		}
@@ -91,11 +92,11 @@ func (f *Fetcher) Allow(namespace string, location domain.Location) error {
 	}
 	key := Key(location["repo"])
 	for prefix, repos := range f.Repos {
-		if !domain.Covers(prefix, namespace) {
+		if !skill.Covers(prefix, namespace) {
 			continue
 		}
 		for _, allowed := range repos {
-			if domain.Covers(Key(allowed), key) {
+			if skill.Covers(Key(allowed), key) {
 				return nil
 			}
 		}

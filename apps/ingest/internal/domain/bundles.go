@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/opendesign-os/skillroute/libs/go/skill"
 )
 
 func Discover(entries []Entry, root string) []Bundle {
@@ -34,7 +36,7 @@ func Discover(entries []Entry, root string) []Bundle {
 }
 
 func Rooted(entries []Entry) bool {
-	return slices.ContainsFunc(entries, func(e Entry) bool { return e.Path == SkillFile })
+	return slices.ContainsFunc(entries, func(e Entry) bool { return e.Path == skill.Filename })
 }
 
 func problem(field, message string) Finding {
@@ -50,27 +52,27 @@ func Inspect(b Bundle) (Content, error) {
 	content := Content{Data: map[string][]byte{}}
 	var total int64
 	for _, e := range b.Entries {
-		p, err := CheckPath(e.Path, seen)
+		p, err := skill.CheckPath(e.Path, seen)
 		if err != nil {
 			findings = append(findings, problem("path", err.Error()))
 			continue
 		}
-		if p != SkillFile && Fold(path.Base(p)) == Fold(SkillFile) {
+		if p != skill.Filename && skill.Fold(path.Base(p)) == skill.Fold(skill.Filename) {
 			findings = append(findings, problem("path", fmt.Sprintf("不支持嵌套技能：%s", p)))
 		}
 		total += int64(len(e.Data))
-		content.Files = append(content.Files, File{Path: p, Digest: Digest(e.Data), Size: int64(len(e.Data))})
+		content.Files = append(content.Files, skill.File{Path: p, Digest: skill.Digest(e.Data), Size: int64(len(e.Data))})
 		content.Data[p] = e.Data
 	}
 	if total > SizeLimit {
 		findings = append(findings, problem("files", fmt.Sprintf("技能共 %d 字节，最多 %d 字节（16 MiB）", total, SizeLimit)))
 	}
-	document, ok := content.Data[SkillFile]
+	document, ok := content.Data[skill.Filename]
 	switch {
 	case !ok:
-		findings = append(findings, problem(SkillFile, "缺少 SKILL.md"))
+		findings = append(findings, problem(skill.Filename, "缺少 SKILL.md"))
 	case !utf8.Valid(document):
-		findings = append(findings, problem(SkillFile, "SKILL.md 必须是 UTF-8 编码"))
+		findings = append(findings, problem(skill.Filename, "SKILL.md 必须是 UTF-8 编码"))
 	default:
 		doc, more := Parse(document, b.Dir)
 		findings = append(findings, more...)
@@ -85,8 +87,8 @@ func Inspect(b Bundle) (Content, error) {
 		return Content{}, &Invalid{Findings: findings}
 	}
 	content.Warnings = findings
-	content.Manifest = Canonical(content.Files)
-	content.Version = Digest(content.Manifest)
+	content.Manifest = skill.Canonical(content.Files)
+	content.Version = skill.Digest(content.Manifest)
 	return content, nil
 }
 

@@ -16,6 +16,10 @@ import (
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/models"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/repositories"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/schemas"
+	"github.com/opendesign-os/skillroute/libs/go/access"
+	"github.com/opendesign-os/skillroute/libs/go/content"
+	"github.com/opendesign-os/skillroute/libs/go/postgres"
+	"github.com/opendesign-os/skillroute/libs/go/skill"
 )
 
 type Ingest struct {
@@ -39,54 +43,54 @@ type Submission struct {
 	Origin    domain.Origin
 }
 
-func (s *Ingest) Upload(ctx context.Context, caller domain.Caller, in models.UploadInput) (models.Outcomes, error) {
+func (s *Ingest) Upload(ctx context.Context, caller access.Caller, in models.UploadInput) (models.Results, error) {
 	namespace := cmp.Or(in.Namespace, caller.User)
-	if err := domain.CheckNamespace(namespace); err != nil {
-		return models.Outcomes{}, Invalid(err)
+	if err := skill.CheckNamespace(namespace); err != nil {
+		return models.Results{}, Invalid(err)
 	}
-	if err := domain.CheckChannel(in.Channel); err != nil {
-		return models.Outcomes{}, Invalid(err)
+	if err := skill.CheckChannel(in.Channel); err != nil {
+		return models.Results{}, Invalid(err)
 	}
-	if err := s.require(ctx, caller, namespace, domain.Write); err != nil {
-		return models.Outcomes{}, err
+	if err := s.require(ctx, caller, namespace, access.Write); err != nil {
+		return models.Results{}, err
 	}
 	snapshot, err := s.archive.Read(ctx, domain.Request{Body: in.RawBody})
 	if err != nil {
-		return models.Outcomes{}, Invalid(err)
+		return models.Results{}, Invalid(err)
 	}
-	outcomes := s.Receive(ctx, Delivery{Actor: caller.User, Namespace: namespace, Channel: in.Channel, Snapshot: snapshot})
-	if len(outcomes) == 0 {
-		return models.Outcomes{}, unprocessable("zip 里没有 SKILL.md：技能放在根目录，或者每个技能一个顶层目录")
+	results := s.Receive(ctx, Delivery{Actor: caller.User, Namespace: namespace, Channel: in.Channel, Snapshot: snapshot})
+	if len(results) == 0 {
+		return models.Results{}, unprocessable("zip 里没有 SKILL.md：技能放在根目录，或者每个技能一个顶层目录")
 	}
-	return models.Outcomes{Outcomes: outcomes}, nil
+	return models.Results{Results: results}, nil
 }
 
-func (s *Ingest) Receive(ctx context.Context, d Delivery) []models.Outcome {
+func (s *Ingest) Receive(ctx context.Context, d Delivery) []models.Result {
 	rooted := domain.Rooted(d.Snapshot.Entries)
-	outcomes := []models.Outcome{}
+	results := []models.Result{}
 	for _, b := range domain.Discover(d.Snapshot.Entries, d.Snapshot.Root) {
 		origin := d.Snapshot.Origin
 		origin.Source, origin.Channel = d.Source, d.Channel
 		if !rooted {
 			origin.Path = path.Join(origin.Path, b.Dir)
 		}
-		outcomes = append(outcomes, s.Submit(ctx, Submission{Actor: d.Actor, Namespace: d.Namespace, Bundle: b, Origin: origin}))
+		results = append(results, s.Submit(ctx, Submission{Actor: d.Actor, Namespace: d.Namespace, Bundle: b, Origin: origin}))
 	}
-	return outcomes
+	return results
 }
 
-func (s *Ingest) Submit(ctx context.Context, sub Submission) models.Outcome {
+func (s *Ingest) Submit(ctx context.Context, sub Submission) models.Result {
 	c, err := domain.Inspect(sub.Bundle)
 	if err != nil {
-		out := models.Outcome{URI: domain.Join(sub.Namespace, cmp.Or(sub.Bundle.Dir, "?")), Error: err.Error(), Findings: []domain.Finding{}}
+		out := models.Result{URI: skill.Join(sub.Namespace, cmp.Or(sub.Bundle.Dir, "?")), Error: err.Error(), Findings: []domain.Finding{}}
 		var invalid *domain.Invalid
 		if errors.As(err, &invalid) {
 			out.Findings = invalid.Findings
 		}
 		return out
 	}
-	uri := domain.Join(sub.Namespace, c.Document.Name)
-	out := models.Outcome{URI: uri, Version: c.Version, Findings: append([]domain.Finding{}, c.Warnings...)}
+	uri := skill.Join(sub.Namespace, c.Document.Name)
+	out := models.Result{URI: uri, Version: c.Version, Label: c.Document.Label, Findings: append([]domain.Finding{}, c.Warnings...)}
 	v, created, err := s.write(ctx, uri, c, sub)
 	if err != nil {
 		out.Error = err.Error()
@@ -99,13 +103,13 @@ func (s *Ingest) Submit(ctx context.Context, sub Submission) models.Outcome {
 func (s *Ingest) write(ctx context.Context, uri string, c domain.Content, sub Submission) (schemas.Version, bool, error) {
 	existing, err := s.store.Version(ctx, uri, c.Version)
 	switch {
-	case err == nil && existing.State == domain.Draft:
+	case err == nil && existing.State == skill.Draft:
 		return existing, false, s.store.Tx(ctx, func(tx *repositories.Tx) error {
 			return tx.Enqueue(ctx, domain.Annotate{URI: uri, Version: existing.ID})
 		})
 	case err == nil:
 		return existing, false, s.follow(ctx, sub.Actor, existing, sub.Origin)
-	case !repositories.Missing(err):
+	case !postgres.Missing(err):
 		return schemas.Version{}, false, err
 	}
 	if label := c.Document.Label; label != "" {
@@ -120,7 +124,7 @@ func (s *Ingest) write(ctx context.Context, uri string, c domain.Content, sub Su
 	if err := s.claim(ctx, s.store.Queries, uri, sub.Origin); err != nil {
 		return schemas.Version{}, false, err
 	}
-	owner := domain.Owner(uri)
+	owner := skill.Owner(uri)
 	blobs := map[string][]byte{}
 	for _, f := range c.Files {
 		blobs[f.Digest] = c.Data[f.Path]
@@ -143,11 +147,11 @@ func (s *Ingest) write(ctx context.Context, uri string, c domain.Content, sub Su
 		if !ok {
 			continue
 		}
-		if err := s.storage.Put(ctx, repositories.Blob(owner, digest), data); err != nil {
+		if err := s.storage.Put(ctx, content.Blob(owner, digest), data); err != nil {
 			return schemas.Version{}, false, unavailable("写入内容层失败：%v", err)
 		}
 	}
-	if err := s.storage.Put(ctx, repositories.Manifest(owner, c.Version), c.Manifest); err != nil {
+	if err := s.storage.Put(ctx, content.Manifest(owner, c.Version), c.Manifest); err != nil {
 		return schemas.Version{}, false, unavailable("写入内容层失败：%v", err)
 	}
 	source, _ := json.Marshal(sub.Origin)
@@ -163,11 +167,11 @@ func (s *Ingest) write(ctx context.Context, uri string, c domain.Content, sub Su
 			return err
 		}
 		for _, digest := range digests {
-			if err := s.storage.Ensure(ctx, repositories.Blob(owner, digest), blobs[digest]); err != nil {
+			if err := s.storage.Ensure(ctx, content.Blob(owner, digest), blobs[digest]); err != nil {
 				return unavailable("写入内容层失败：%v", err)
 			}
 		}
-		if err := s.storage.Ensure(ctx, repositories.Manifest(owner, c.Version), c.Manifest); err != nil {
+		if err := s.storage.Ensure(ctx, content.Manifest(owner, c.Version), c.Manifest); err != nil {
 			return unavailable("写入内容层失败：%v", err)
 		}
 		added, err := tx.InsertVersion(ctx, schemas.InsertVersionParams{SkillURI: uri, ID: c.Version, Label: zeronull.Text(c.Document.Label), Source: source, CreatedBy: sub.Actor})
@@ -187,7 +191,7 @@ func (s *Ingest) write(ctx context.Context, uri string, c domain.Content, sub Su
 		created = true
 		return tx.Enqueue(ctx, domain.Annotate{URI: uri, Version: c.Version})
 	})
-	if repositories.Duplicate(err) {
+	if postgres.Duplicate(err) {
 		return schemas.Version{}, false, conflict("metadata.version %q 已被其他版本使用，同一技能内不能重复", c.Document.Label)
 	}
 	if err != nil {
@@ -198,10 +202,10 @@ func (s *Ingest) write(ctx context.Context, uri string, c domain.Content, sub Su
 }
 
 func (s *Ingest) create(ctx context.Context, tx *repositories.Tx, uri string) error {
-	if _, err := tx.Skill(ctx, uri); !repositories.Missing(err) {
+	if _, err := tx.Skill(ctx, uri); !postgres.Missing(err) {
 		return err
 	}
-	if err := tx.Lock(ctx, "skills:"+domain.Owner(uri)); err != nil {
+	if err := tx.Lock(ctx, "skills:"+skill.Owner(uri)); err != nil {
 		return err
 	}
 	nested, err := tx.Nested(ctx, uri)
@@ -227,7 +231,7 @@ func (s *Ingest) claim(ctx context.Context, q *schemas.Queries, uri string, o do
 	if writer.Source == 0 || writer.Source == o.Source {
 		return nil
 	}
-	if _, err := q.Source(ctx, writer.Source); repositories.Missing(err) {
+	if _, err := q.Source(ctx, writer.Source); postgres.Missing(err) {
 		return nil
 	} else if err != nil {
 		return err
@@ -236,7 +240,7 @@ func (s *Ingest) claim(ctx context.Context, q *schemas.Queries, uri string, o do
 }
 
 func (s *Ingest) follow(ctx context.Context, actor string, v schemas.Version, o domain.Origin) error {
-	if v.State != domain.Published {
+	if v.State != skill.Published {
 		return nil
 	}
 	err := s.change(ctx, v.SkillURI, func(tx *repositories.Tx, owner schemas.Skill) error {
@@ -263,15 +267,15 @@ func (s *Ingest) Collect(ctx context.Context, before time.Time) (int, error) {
 			if err != nil {
 				return err
 			}
-			if err := s.storage.Delete(ctx, repositories.Blob(orphan.Owner, orphan.Digest)); err != nil {
+			if err := s.storage.Delete(ctx, content.Blob(orphan.Owner, orphan.Digest)); err != nil {
 				return err
 			}
-			if err := s.storage.Delete(ctx, repositories.Manifest(orphan.Owner, orphan.Digest)); err != nil {
+			if err := s.storage.Delete(ctx, content.Manifest(orphan.Owner, orphan.Digest)); err != nil {
 				return err
 			}
 			return tx.DeleteBlob(ctx, orphan.Owner, orphan.Digest)
 		})
-		if repositories.Missing(err) {
+		if postgres.Missing(err) {
 			return deleted, nil
 		}
 		if err != nil {

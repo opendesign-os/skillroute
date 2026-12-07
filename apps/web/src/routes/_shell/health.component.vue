@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Diagnosis } from '../../utils'
+import type { Diagnosis } from '../../composables'
 import { Copy, Megaphone, Swords, TextCursorInput } from '@lucide/vue'
 import { columnHelper, DataTable, Metric, Page, Panel, Segment } from '@skillroute/components'
 import { useOptions } from '@skillroute/composables'
@@ -9,12 +9,14 @@ import { Link } from '@tanstack/vue-router'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Uri } from '../../components'
-import { useSearchParams } from '../../composables'
-import { diagnoses, namespaceOf, short } from '../../utils'
+import { useCatalog, useEmpty, useSearchParams } from '../../composables'
+import { namespaceOf, short } from '../../utils'
 
 const { search, update } = useSearchParams('/_shell/health')
 
 const { t, n } = useI18n()
+const empty = useEmpty()
+const { skills, stats, diagnoses } = useCatalog()
 
 const tabs = useOptions('health.tabs', Symptom.options)
 const icons = { silent: Megaphone, short: TextCursorInput, rivals: Swords, duplicates: Copy }
@@ -23,11 +25,11 @@ const metrics = computed(() =>
   Symptom.options.map((symptom) => ({
     label: t(`health.tabs.${symptom}`),
     icon: icons[symptom],
-    value: n(diagnoses.filter((item) => item.symptom === symptom).length, 'integer'),
+    value: n(diagnoses.value.filter((item) => item.symptom === symptom).length, 'integer'),
   })),
 )
 
-const rows = computed(() => diagnoses.filter((item) => item.symptom === search.value.tab))
+const rows = computed(() => diagnoses.value.filter((item) => item.symptom === search.value.tab))
 
 function finding(item: Diagnosis) {
   switch (item.symptom) {
@@ -36,7 +38,7 @@ function finding(item: Diagnosis) {
     case 'short':
       return t('health.metrics.short', { n: item.length, trigger: t(item.trigger ? 'health.metrics.trigger' : 'health.metrics.notrigger') })
     case 'rivals':
-      return t('health.metrics.rivals', { uri: short(item.other), n: n(item.together, 'integer'), similarity: n(item.similarity, 'decimal') })
+      return t('health.metrics.rivals', { uri: short(item.other), n: n(item.together, 'integer') })
     case 'duplicates':
       return t('health.metrics.duplicates', { uri: short(item.other), similarity: n(item.similarity, 'decimal') })
   }
@@ -74,7 +76,11 @@ const columns = column.columns([
         <span class="hidden text-xs text-muted-foreground lg:inline">{{ t(`health.rules.${search.tab}`) }}</span>
         <Segment :model-value="search.tab" :options="tabs" :label="t('term.kind')" @update:model-value="(tab) => update({ tab })" />
       </template>
-      <DataTable :columns="columns" :data="rows" />
+      <DataTable :columns="columns" :data="rows">
+        <template #empty>
+          {{ empty(skills, stats) }}
+        </template>
+      </DataTable>
     </Panel>
   </Page>
 </template>

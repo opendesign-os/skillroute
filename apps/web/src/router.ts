@@ -1,4 +1,4 @@
-import type { Area, Screen } from './utils'
+import type { Area, Screen } from './composables'
 import { createRouter } from '@tanstack/vue-router'
 import { routeTree } from './routeTree.gen'
 

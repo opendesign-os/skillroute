@@ -4,20 +4,23 @@ import (
 	"context"
 	"reflect"
 
-	"github.com/opendesign-os/skillroute/apps/ingest/internal/clients"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/domain"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/models"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/repositories"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/schemas"
+	"github.com/opendesign-os/skillroute/libs/go/access"
+	"github.com/opendesign-os/skillroute/libs/go/encoder"
+	"github.com/opendesign-os/skillroute/libs/go/postgres"
+	"github.com/opendesign-os/skillroute/libs/go/skill"
 )
 
 type Derive struct {
 	*base
-	encoder *clients.Encoder
+	encoder *encoder.Client
 }
 
-func (s *Derive) Rebuild(ctx context.Context, caller domain.Caller) (models.Rebuild, error) {
-	if err := s.require(ctx, caller, domain.Everything, domain.Admin); err != nil {
+func (s *Derive) Rebuild(ctx context.Context, caller access.Caller) (models.Rebuild, error) {
+	if err := s.require(ctx, caller, skill.Everything, access.Admin); err != nil {
 		return models.Rebuild{}, err
 	}
 	uris, err := s.store.SkillURIs(ctx)
@@ -45,7 +48,7 @@ func (s *Derive) Reconcile(ctx context.Context, in domain.Derive) error {
 		if err != nil {
 			return err
 		}
-		stable, err := tx.Channel(ctx, uri, domain.Stable)
+		stable, err := tx.Channel(ctx, uri, skill.Stable)
 		if err != nil {
 			return err
 		}
@@ -62,36 +65,53 @@ func (s *Derive) Reconcile(ctx context.Context, in domain.Derive) error {
 		}
 		entry := build(found, v, c)
 		current, err := tx.Entry(ctx, uri)
-		if err != nil && !repositories.Missing(err) {
+		if err != nil && !postgres.Missing(err) {
 			return err
 		}
-		unchanged := err == nil && reflect.DeepEqual(current, entry)
-		if err := tx.SaveEntry(ctx, schemas.SaveEntryParams(entry)); err != nil {
-			return err
-		}
-		switch {
-		case s.encoder == nil:
-			return nil
-		case found.Status != domain.Active:
-			return s.encoder.Delete(ctx, uri)
-		case unchanged:
-			if patched, err := s.encoder.Patch(ctx, uri, found.Visibility); err != nil || patched {
+		changed := err != nil || !reflect.DeepEqual(current, entry)
+		if changed {
+			if err := tx.SaveEntry(ctx, schemas.SaveEntryParams(entry)); err != nil {
 				return err
 			}
 		}
-		doc := c.Document
-		return s.encoder.Put(ctx, uri, clients.Skill{
-			Version: v.ID, Name: doc.Name, Description: doc.Description, Body: doc.Body, Questions: entry.Questions,
-			Visibility: found.Visibility, OS: entry.OS, Commands: entry.Commands,
-		})
+		if err := s.encode(ctx, found, v, c.Document, entry, changed); err != nil || !changed {
+			return err
+		}
+		return tx.Emit(ctx, domain.Event{Actor: domain.System, Action: "derive", URI: uri, Version: v.ID})
+	})
+}
+
+func (s *Derive) encode(ctx context.Context, found schemas.Skill, v schemas.Version, doc domain.Document, entry schemas.Entry, changed bool) error {
+	switch {
+	case s.encoder == nil:
+		return nil
+	case found.Status != skill.Active:
+		return s.encoder.Delete(ctx, found.URI)
+	case !changed:
+		if patched, err := s.encoder.Patch(ctx, found.URI, found.Visibility); err != nil || patched {
+			return err
+		}
+	}
+	return s.encoder.Put(ctx, found.URI, encoder.Skill{
+		Version: v.ID, Name: doc.Name, Description: doc.Description, Body: doc.Body, Questions: entry.Questions,
+		Visibility: found.Visibility, OS: entry.OS, Commands: entry.Commands,
 	})
 }
 
 func (s *Derive) forget(ctx context.Context, tx *repositories.Tx, uri string) error {
-	if err := tx.DeleteEntry(ctx, uri); err != nil || s.encoder == nil {
+	removed, err := tx.DeleteEntry(ctx, uri)
+	if err != nil {
 		return err
 	}
-	return s.encoder.Delete(ctx, uri)
+	if s.encoder != nil {
+		if err := s.encoder.Delete(ctx, uri); err != nil {
+			return err
+		}
+	}
+	if removed == 0 {
+		return nil
+	}
+	return tx.Emit(ctx, domain.Event{Actor: domain.System, Action: "derive", URI: uri})
 }
 
 func build(found schemas.Skill, v schemas.Version, c domain.Content) schemas.Entry {

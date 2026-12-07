@@ -1,0 +1,21 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema: [../ingest/migrations, migrations]
+    queries: queries
+    gen:
+      go:
+        package: schemas
+        out: internal/schemas
+        sql_package: pgx/v5
+        emit_db_tags: true
+        emit_pointers_for_null_types: true
+        query_parameter_limit: 3
+        initialisms: [id, uri, os]
+        overrides:
+          - db_type: jsonb
+            go_type: encoding/json.RawMessage
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: date
+            go_type: time.Time

@@ -4,29 +4,35 @@ import { ArrowLeft, Plus, SearchX } from '@lucide/vue'
 import { columnHelper, DataTable, Page, Panel, Picker, Segment, Tag } from '@skillroute/components'
 import { useOptions } from '@skillroute/composables'
 import { Assignment, Policy } from '@skillroute/models/ingest'
-import { invalid } from '@skillroute/queries'
+import { invalid, invalidate } from '@skillroute/queries'
+import { useGetPolicy, useGrant, useListGrants, useRemoveGrant, useSetPolicy } from '@skillroute/queries/ingest'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@skillroute/shadcn/components/field'
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@skillroute/shadcn/components/input-group'
 import { Spinner } from '@skillroute/shadcn/components/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@skillroute/shadcn/components/tooltip'
-import { useMutation } from '@tanstack/vue-query'
 import { getRouteApi, Link } from '@tanstack/vue-router'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { Confirm, Modal, Notice } from '../../../components'
-import { grantsOf, namespaces, policyOf, skills, store, within } from '../../../utils'
+import { useEmpty, useViewer } from '../../../composables'
+import { within } from '../../../utils'
 
 const params = getRouteApi('/_shell/namespaces/$namespace').useParams()
 
 const { t } = useI18n()
 
+const empty = useEmpty()
+const { owned, ready } = useViewer()
 const prefix = computed(() => params.value.namespace)
-const namespace = computed(() => namespaces.find((item) => item.prefix === prefix.value))
-const grants = computed(() => grantsOf(prefix.value))
-const policy = computed(() => policyOf(prefix.value))
-const count = computed(() => skills.filter((skill) => within(skill.uri, prefix.value)).length)
+const key = computed(() => encodeURIComponent(prefix.value))
+const namespace = computed(() => owned.value.find((item) => item.prefix === prefix.value && item.role === 'admin'))
+const listed = useListGrants(key, { query: { enabled: () => Boolean(namespace.value) } })
+const effective = useGetPolicy(key, { query: { enabled: () => Boolean(namespace.value) } })
+const grants = computed(() => listed.data.value?.grants ?? [])
+const policy = computed(() => effective.data.value ?? { prefix: prefix.value, review: namespace.value?.review ?? 'manual' })
+const changed = invalidate(['namespaces'], ['events'])
 
 const roles = Assignment.shape.role.options.map((value) => ({ value, label: value }))
 const modes = useOptions('mode', Policy.shape.review.options)
@@ -37,9 +43,9 @@ const kinds = computed(() => [
 const scopes = { self: 'blue', ancestor: 'gray', descendant: 'orange' } as const
 const scopeOf = (item: Grant) => (item.prefix === prefix.value ? 'self' : within(prefix.value, item.prefix) ? 'ancestor' : 'descendant')
 
-const grant = reactive(useMutation({ mutationFn: store.grant }))
-const revoke = reactive(useMutation({ mutationFn: store.removeGrant }))
-const configure = reactive(useMutation({ mutationFn: store.setPolicy }))
+const grant = reactive(useGrant({ mutation: { onSuccess: changed } }))
+const revoke = reactive(useRemoveGrant({ mutation: { onSuccess: changed } }))
+const configure = reactive(useSetPolicy({ mutation: { onSuccess: changed } }))
 
 const adding = ref(false)
 const form = ref<{ kind: 'user' | 'team'; name: string; role: Grant['role'] }>({ kind: 'user', name: '', role: 'read' })
@@ -67,7 +73,7 @@ function add() {
   touched.value = true
   if (problem.value) return
   const { role } = form.value
-  grant.mutate({ namespace: prefix.value, principal: principal.value, data: { role } }, {
+  grant.mutate({ namespace: key.value, principal: encodeURIComponent(principal.value), data: { role } }, {
     onSuccess: () => {
       toast.success(t('namespaces.done.grant', { principal: principal.value, role }))
       adding.value = false
@@ -77,7 +83,7 @@ function add() {
 
 function change(item: Grant, role: Grant['role'] | undefined) {
   if (!role || role === item.role) return
-  grant.mutate({ namespace: prefix.value, principal: item.principal, data: { role } }, { onSuccess: () => toast.success(t('namespaces.done.change', { principal: item.principal, role })) })
+  grant.mutate({ namespace: key.value, principal: encodeURIComponent(item.principal), data: { role } }, { onSuccess: () => toast.success(t('namespaces.done.change', { principal: item.principal, role })) })
 }
 
 const revoking = ref<Grant | null>(null)
@@ -85,7 +91,7 @@ const revoking = ref<Grant | null>(null)
 function remove() {
   const item = revoking.value
   if (!item) return
-  revoke.mutate({ namespace: prefix.value, principal: item.principal }, {
+  revoke.mutate({ namespace: key.value, principal: encodeURIComponent(item.principal) }, {
     onSuccess: () => {
       toast.success(t('namespaces.done.revoke', { principal: item.principal }))
       revoking.value = null
@@ -96,15 +102,15 @@ function remove() {
 function choose(review: Policy['review']) {
   const previous = policy.value
   if (previous.prefix === prefix.value && previous.review === review) return
-  configure.mutate({ namespace: prefix.value, data: { prefix: prefix.value, review } }, {
+  configure.mutate({ namespace: key.value, data: { prefix: prefix.value, review } }, {
     onSuccess: () =>
       toast.success(t('namespaces.done.policy', { mode: t(`mode.${review}`) }), {
-        action: previous.prefix === prefix.value ? { label: t('ui.undo'), onClick: () => configure.mutate({ namespace: prefix.value, data: { prefix: prefix.value, review: previous.review } }) } : undefined,
+        action: previous.prefix === prefix.value ? { label: t('ui.undo'), onClick: () => configure.mutate({ namespace: key.value, data: { prefix: prefix.value, review: previous.review } }) } : undefined,
       }),
   })
 }
 
-const changing = (item: Grant) => grant.isPending && grant.variables?.principal === item.principal
+const changing = (item: Grant) => grant.isPending && grant.variables?.principal === encodeURIComponent(item.principal)
 
 const column = columnHelper<Grant>()
 const columns = column.columns([
@@ -145,7 +151,10 @@ const columns = column.columns([
 
 <template>
   <Page v-if="!namespace" :title="prefix">
-    <Notice :icon="SearchX" :title="t('namespaces.missing')" :detail="t('namespaces.missingDetail')">
+    <p v-if="!ready" class="py-10 text-center text-muted-foreground">
+      {{ t('ui.loading') }}
+    </p>
+    <Notice v-else :icon="SearchX" :title="t('namespaces.missing')" :detail="t('namespaces.missingDetail')">
       <Button variant="outline" size="sm" as-child>
         <Link to="/namespaces">
           {{ t('namespaces.back') }}
@@ -153,7 +162,7 @@ const columns = column.columns([
       </Button>
     </Notice>
   </Page>
-  <Page v-else :title="namespace.prefix" :description="t('namespaces.summary', { owner: t(`owner.${namespace.owner}`), skills: count })">
+  <Page v-else :title="namespace.prefix" :description="t('namespaces.summary', { skills: namespace.skills, grants: namespace.grants })">
     <template #actions>
       <Button variant="ghost" size="sm" class="font-normal" as-child>
         <Link to="/namespaces">
@@ -174,13 +183,13 @@ const columns = column.columns([
         </template>
         <DataTable :columns="columns" :data="grants">
           <template #empty>
-            {{ t('namespaces.empty') }}
+            {{ listed.isLoading.value || listed.isError.value ? empty(listed) : t('namespaces.empty') }}
           </template>
         </DataTable>
       </Panel>
       <Panel :title="t('namespaces.policy')">
         <template #actions>
-          <Tag>{{ t('namespaces.effective', { prefix: policy.prefix }) }}</Tag>
+          <Tag>{{ policy.prefix ? t('namespaces.effective', { prefix: policy.prefix }) : t('namespaces.fallback') }}</Tag>
         </template>
         <div class="flex items-center gap-2">
           <Segment :model-value="policy.review" :options="modes" :label="t('namespaces.policy')" @update:model-value="choose" />
@@ -190,7 +199,7 @@ const columns = column.columns([
           {{ t('namespaces.policyNote') }}
         </p>
         <p v-if="policy.prefix !== namespace.prefix" class="text-xs text-muted-foreground">
-          {{ t('namespaces.override', { prefix: policy.prefix }) }}
+          {{ policy.prefix ? t('namespaces.override', { prefix: policy.prefix }) : t('namespaces.defaulted') }}
         </p>
         <p class="text-xs text-muted-foreground">
           {{ t('namespaces.note') }}

@@ -1,38 +1,52 @@
 <script setup lang="ts">
 import type { File } from '@skillroute/models/ingest'
+import type { ApiError } from '@skillroute/queries'
 import { ArrowDownToLine, ArrowLeft, Check, Copy, Ellipsis, Eye, SearchX, ShieldX, Trash2, X } from '@lucide/vue'
 import { columnHelper, DataTable, Menu, Page, Panel, Tag } from '@skillroute/components'
 import { useAccess, useAgo, useCopy } from '@skillroute/composables'
-import { invalid } from '@skillroute/queries'
+import { invalid, reason } from '@skillroute/queries'
+import { useDeleteVersion, useGetSkill, useGetVersion, useReviewVersion, useWithdrawVersion } from '@skillroute/queries/ingest'
+import { readFile } from '@skillroute/queries/router'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@skillroute/shadcn/components/field'
 import { Textarea } from '@skillroute/shadcn/components/textarea'
-import { useMutation } from '@tanstack/vue-query'
+import { useQuery } from '@tanstack/vue-query'
 import { getRouteApi, Link } from '@tanstack/vue-router'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { Confirm, Modal, Notice, Reviews, Uri } from '../../../../../components'
-import { bases, detailOf, detailOfVersion, digest, fields, find, now, persona, short, states, store, versionOf } from '../../../../../utils'
+import { useEmpty, useViewer } from '../../../../../composables'
+import { bases, digest, fields, param, refresh, short, states, versionOf } from '../../../../../utils'
 
 const route = getRouteApi('/_shell/skills/$skill/versions/$version')
 const params = route.useParams()
 const navigate = route.useNavigate()
 
 const { t, n } = useI18n()
-const ago = useAgo(() => now)
+const ago = useAgo()
 const copy = useCopy()
+const empty = useEmpty()
+const { reviewer } = useViewer()
 
 const path = computed(() => short(params.value.skill))
-const detail = computed(() => detailOfVersion(path.value, params.value.version))
-const access = useAccess(() => detailOf(path.value)?.role ?? 'none')
-const reviewer = computed(() => persona.value === 'reviewer' && find(path.value)?.visibility === 'public')
-const visible = computed(() => !!detail.value && (access.can('write') || reviewer.value || detail.value.state === 'published' || detail.value.state === 'yanked'))
-const decider = computed(() => detail.value?.state === 'review' && (access.can('admin') || reviewer.value))
+const key = computed(() => param(path.value))
+const skill = useGetSkill(key)
+const query = useGetVersion(key, () => params.value.version)
+const detail = computed(() => query.data.value)
+const missing = computed(() => (query.error.value as ApiError | null)?.status === 404)
+const access = useAccess(() => skill.data.value?.role ?? 'none')
+const decider = computed(() => {
+  const state = detail.value?.state
+  const found = skill.data.value
+  if (!state || !found) return false
+  if (found.visibility === 'public') return reviewer.value && (state === 'review' || (state === 'published' && !found.certified.includes(params.value.version)))
+  return state === 'review' && access.can('admin')
+})
 
 const deciding = ref<'approved' | 'rejected' | null>(null)
 const comment = ref('')
-const review = reactive(useMutation({ mutationFn: store.reviewVersion }))
+const review = reactive(useReviewVersion({ mutation: { onSuccess: refresh } }))
 
 function start(decision: 'approved' | 'rejected') {
   comment.value = ''
@@ -45,7 +59,7 @@ function decide() {
   const found = detail.value
   if (!decision || !found) return
   review.mutate(
-    { skill: path.value, version: found.id, data: { decision, comment: comment.value.trim() || undefined } },
+    { skill: key.value, version: found.id, data: { decision, comment: comment.value.trim() || undefined } },
     {
       onSuccess: () => {
         toast.success(t(decision === 'approved' ? 'version.done.approve' : 'version.done.reject', { version: versionOf(found) }))
@@ -56,14 +70,14 @@ function decide() {
 }
 
 const confirming = ref<'yank' | 'revoke' | 'remove' | null>(null)
-const withdraw = reactive(useMutation({ mutationFn: store.withdrawVersion }))
-const remove = reactive(useMutation({ mutationFn: store.deleteVersion }))
+const withdraw = reactive(useWithdrawVersion({ mutation: { onSuccess: refresh } }))
+const remove = reactive(useDeleteVersion({ mutation: { onSuccess: refresh } }))
 
 function apply() {
   const kind = confirming.value
   const found = detail.value
   if (!kind || !found) return
-  const target = { skill: path.value, version: found.id }
+  const target = { skill: key.value, version: found.id }
   const done = () => {
     toast.success(t(`version.done.${kind}`, { version: versionOf(found) }))
     confirming.value = null
@@ -98,14 +112,19 @@ const rank = (path: string) => (pinned.includes(path) ? pinned.indexOf(path) : p
 const files = computed(() => [...(detail.value?.manifest ?? [])].sort((a, b) => rank(a.path) - rank(b.path) || a.path.localeCompare(b.path)))
 
 const previewing = ref<File | null>(null)
+const file = computed(() => (previewing.value ? encodeURIComponent(`${path.value}/${previewing.value.path}`) : ''))
+const preview = useQuery({
+  queryKey: ['router', 'files', file, 'text', () => params.value.version],
+  enabled: () => Boolean(previewing.value),
+  staleTime: Infinity,
+  queryFn: async () => {
+    const data: unknown = await readFile(file.value, { version: params.value.version })
+    return data instanceof Blob ? data.text() : JSON.stringify(data, null, 2)
+  },
+})
 const content = computed(() => {
-  const file = previewing.value
-  if (!file || !detail.value) return ''
-  if (file.path !== 'SKILL.md') return t('version.sample.other', { path: file.path })
-  const lines = Object.entries(detail.value.frontmatter).flatMap(([key, value]) =>
-    value && typeof value === 'object' ? [`${key}:`, ...Object.entries(value).map(([inner, item]) => `  ${inner}: ${String(item)}`)] : [`${key}: ${String(value)}`],
-  )
-  return ['---', ...lines, '---', '', `# ${t('version.sample.title')}`, '', t('version.sample.body')].join('\n')
+  if (preview.isError.value) return t('ui.unavailable', { reason: reason(preview.error.value) })
+  return preview.data.value ?? t('ui.loading')
 })
 
 const column = columnHelper<File>()
@@ -123,8 +142,8 @@ const columns = column.columns([
 const values = computed(() =>
   fields.map((field) => ({
     field,
-    generated: field === 'requires' ? [] : ([] as string[]).concat(detail.value?.annotation?.[field] ?? []),
-    effective: ([] as string[]).concat(detail.value?.effective[field] ?? []),
+    generated: field === 'requires' ? [] : ([] as string[]).concat(detail.value?.annotation?.[field] ?? []).filter(Boolean),
+    effective: ([] as string[]).concat(detail.value?.effective[field] ?? []).filter(Boolean),
     conflict: detail.value?.conflicts.includes(field) ?? false,
   })),
 )
@@ -143,8 +162,11 @@ const origin = computed(() => {
 </script>
 
 <template>
-  <Page v-if="!detail || !visible" :title="`${path} · ${params.version}`">
-    <Notice :icon="SearchX" :title="t('version.missing')" :detail="t('skill.missingDetail')">
+  <Page v-if="!detail" :title="`${path} · ${params.version}`">
+    <p v-if="!missing" class="py-10 text-center text-muted-foreground">
+      {{ empty(query) }}
+    </p>
+    <Notice v-else :icon="SearchX" :title="t('version.missing')" :detail="t('skill.missingDetail')">
       <Button variant="outline" size="sm" as-child>
         <Link to="/skills/$skill" :params="{ skill: path }" :search="{ tab: 'versions' }">
           {{ t('version.back') }}
@@ -210,7 +232,7 @@ const origin = computed(() => {
         </Panel>
         <Panel :title="t('version.values')">
           <template #actions>
-            <span class="text-xs text-muted-foreground">{{ t('version.model', { model: detail.annotation?.model ?? '—' }) }}</span>
+            <span class="text-xs text-muted-foreground">{{ t('version.model', { model: detail.annotation?.model || '—' }) }}</span>
           </template>
           <dl class="divide-y">
             <div v-for="row in values" :key="row.field" class="space-y-2 py-3 first:pt-0 last:pb-0">
@@ -228,20 +250,28 @@ const origin = computed(() => {
                     {{ t(`basis.${item.from}`) }}
                   </Tag>
                 </div>
+                <p v-if="!detail.annotation?.requires.length" class="text-[13px] text-muted-foreground">
+                  {{ t('ui.none') }}
+                </p>
               </dd>
               <dd v-else-if="row.field === 'questions'" class="space-y-1 text-[13px]">
                 <p v-for="value in row.effective" :key="value" class="truncate">
                   {{ value }}
+                </p>
+                <p v-if="!row.effective.length" class="text-muted-foreground">
+                  {{ t('ui.none') }}
                 </p>
               </dd>
               <dd v-else class="grid grid-cols-[4.5rem_1fr] gap-x-3 gap-y-1.5 text-[13px]">
                 <span class="text-muted-foreground">{{ t('version.generated') }}</span>
                 <span class="flex flex-wrap gap-1">
                   <Tag v-for="value in row.generated" :key="value">{{ value }}</Tag>
+                  <span v-if="!row.generated.length" class="text-muted-foreground">{{ t('ui.none') }}</span>
                 </span>
                 <span class="text-muted-foreground">{{ t('version.effective') }}</span>
                 <span class="flex flex-wrap gap-1">
                   <Tag v-for="value in row.effective" :key="value" tone="blue">{{ value }}</Tag>
+                  <span v-if="!row.effective.length" class="text-muted-foreground">{{ t('ui.none') }}</span>
                 </span>
               </dd>
             </div>

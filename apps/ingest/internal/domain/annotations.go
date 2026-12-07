@@ -9,6 +9,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/opendesign-os/skillroute/libs/go/skill"
 )
 
 const (
@@ -41,7 +43,7 @@ type Effective struct {
 }
 
 const (
-	tagLimit       = 8
+	tagLimit       = 16
 	questionLimit  = 10
 	requireLimit   = 10
 	overrideLimit  = 20
@@ -79,15 +81,15 @@ func Normalize(a Annotation, domains []string, description string) Annotation {
 		a.Domain = ""
 	}
 	a.Tags = distinct(lower(a.Tags), tagLimit, tagLength)
-	description = Fold(strings.TrimSpace(description))
+	description = skill.Fold(strings.TrimSpace(description))
 	a.Questions = distinct(slices.DeleteFunc(slices.Clone(a.Questions), func(q string) bool {
-		return Fold(strings.TrimSpace(q)) == description
+		return skill.Fold(strings.TrimSpace(q)) == description
 	}), questionLimit, questionLength)
 	requires := []Requirement{}
 	seen := map[string]bool{}
 	for _, r := range a.Requires {
 		r.Ref = strings.Join(strings.Fields(r.Ref), " ")
-		key := Fold(Path(r.Ref))
+		key := skill.Fold(skill.Path(r.Ref))
 		if r.Ref == "" || seen[key] || utf8.RuneCountInString(r.Ref) > 200 || len(requires) == requireLimit {
 			continue
 		}
@@ -184,10 +186,10 @@ func CheckOverride(field string, value json.RawMessage, domains []string) (json.
 		}
 		if field == "requires" {
 			for _, uri := range clean {
-				if !strings.HasPrefix(uri, Scheme) {
+				if !strings.HasPrefix(uri, skill.Scheme) {
 					return nil, fmt.Errorf("requires 只能填技能 URI（skill://…）：%q", uri)
 				}
-				if _, _, err := Split(uri); err != nil {
+				if _, _, err := skill.Split(uri); err != nil {
 					return nil, err
 				}
 			}
@@ -199,23 +201,12 @@ func CheckOverride(field string, value json.RawMessage, domains []string) (json.
 	return json.Marshal(normalized)
 }
 
-func CheckPrincipal(principal string) error {
-	kind, name, _ := strings.Cut(principal, ":")
-	switch {
-	case kind == "user" && CheckOwner(name) == nil:
-		return nil
-	case kind == "team" && strings.Contains(name, "/") && CheckNamespace(name) == nil:
-		return nil
-	}
-	return fmt.Errorf("授权对象 %q 无效：写作 user:<用户名> 或 team:<组织>/<团队>", principal)
-}
-
 func distinct(items []string, limit, length int) []string {
 	out := []string{}
 	seen := map[string]bool{}
 	for _, item := range items {
 		item = strings.Join(strings.Fields(item), " ")
-		key := Fold(item)
+		key := skill.Fold(item)
 		if item == "" || seen[key] || utf8.RuneCountInString(item) > length {
 			continue
 		}

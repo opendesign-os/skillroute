@@ -33,7 +33,7 @@ export const HealthSearch = z.object({
 })
 
 export const EvalsSearch = z.object({
-  run: z.string().default('').catch(''),
+  run: z.number().int().nonnegative().default(0).catch(0),
 })
 
 export const View = z.enum(['clusters', 'graph', 'tree', 'matrix'])

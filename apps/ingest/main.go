@@ -18,6 +18,7 @@ import (
 
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/app"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/models"
+	"github.com/opendesign-os/skillroute/libs/go/rest"
 )
 
 func main() {
@@ -43,8 +44,8 @@ func serve() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer service.Close()
-			log.Info("入库服务已启动", "address", config.Listen, "personal", config.Identity == nil)
+			defer func() { _ = service.Close() }()
+			log.Info("入库服务已启动", "address", config.Listen)
 			return service.Serve(command.Context(), config.Listen)
 		}}
 	command.Flags().StringVar(&path, "config", "ingest.yaml", "配置文件")
@@ -89,7 +90,8 @@ func upload(name, summary string) *cobra.Command {
 			})
 		}}
 	command.Flags().StringVar(&t.server, "server", "http://127.0.0.1:8200", "入库服务地址")
-	command.Flags().StringVar(&t.token, "token", "", "团队模式的 Bearer 令牌")
+	command.Flags().StringVar(&t.token, "token", "", "身份提供方签发的 Bearer 令牌")
+	_ = command.MarkFlagRequired("token")
 	command.Flags().StringVar(&t.namespace, "namespace", "", "目标命名空间，默认是调用方自己的命名空间")
 	command.Flags().StringVar(&t.channel, "channel", "stable", "审核通过后移动的通道")
 	return command
@@ -109,24 +111,22 @@ func (t target) send(ctx context.Context, dir string) error {
 		return err
 	}
 	request.Header.Set("Content-Type", "application/zip")
-	if t.token != "" {
-		request.Header.Set("Authorization", "Bearer "+t.token)
-	}
+	request.Header.Set("Authorization", "Bearer "+t.token)
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
 		return fmt.Errorf("连接入库服务失败：%w", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode >= 300 {
-		var problem models.ErrorModel
+		var problem rest.ErrorModel
 		_ = json.NewDecoder(response.Body).Decode(&problem)
 		return fmt.Errorf("上传失败（%d）：%s", response.StatusCode, problem.Detail)
 	}
-	var out models.Outcomes
+	var out models.Results
 	if err := json.NewDecoder(response.Body).Decode(&out); err != nil {
 		return err
 	}
-	for _, o := range out.Outcomes {
+	for _, o := range out.Results {
 		switch {
 		case o.Error != "":
 			fmt.Printf("失败  %s：%s\n", o.URI, o.Error)

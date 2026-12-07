@@ -4,19 +4,15 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/opendesign-os/skillroute/apps/ingest/internal/domain"
+	"github.com/opendesign-os/skillroute/libs/go/skill"
 )
-
-type Output[T any] struct {
-	Body T
-}
 
 type SkillPath struct {
 	Skill string `path:"skill" doc:"去掉 skill:// 的技能 URI，整体 URL 编码" example:"acme/billing/refunds"`
 }
 
 func (p SkillPath) URI() string {
-	return domain.URI(p.Skill)
+	return skill.URI(p.Skill)
 }
 
 type Skill struct {
@@ -31,9 +27,11 @@ type Skill struct {
 type Listing struct {
 	Skill
 	Stable      string   `json:"stable,omitempty" doc:"stable 通道指向的版本"`
+	Label       string   `json:"label,omitempty" doc:"stable 版本的版本号"`
 	Description string   `json:"description"`
 	Domain      string   `json:"domain"`
 	Tags        []string `json:"tags"`
+	Trigger     bool     `json:"trigger" doc:"stable 版本的 SKILL.md 有触发段（“何时使用”等标题下的内容）"`
 }
 
 type SkillQuery struct {
@@ -59,6 +57,7 @@ type SkillDetail struct {
 	Skill
 	Role      string                     `json:"role" enum:"none,read,write,admin" doc:"调用方在这个技能上的角色"`
 	Channels  []Channel                  `json:"channels"`
+	Certified []string                   `json:"certified" doc:"经平台审核员审核通过的版本；public 技能的通道只能指向这些版本"`
 	Overrides map[string]json.RawMessage `json:"overrides" doc:"人工修正，按字段；换版本后继续生效"`
 }
 
@@ -78,12 +77,14 @@ type Event struct {
 	At      time.Time       `json:"at"`
 	Actor   string          `json:"actor"`
 	Action  string          `json:"action"`
+	URI     string          `json:"uri,omitempty" doc:"技能 URI；授权、审核策略和来源绑定这类命名空间上的变更没有"`
 	Version string          `json:"version,omitempty"`
+	Label   string          `json:"label,omitempty" doc:"版本号；版本已删除或没有版本号时为空"`
 	Detail  json.RawMessage `json:"detail,omitempty"`
 }
 
 type EventQuery struct {
-	After int64 `query:"after" doc:"分页游标：上一页最后一个事件的 id"`
+	After int64 `query:"after" doc:"分页游标：上一页最后一个事件的 id；事件按时间倒序"`
 	Limit int32 `query:"limit" default:"100" minimum:"1" maximum:"500"`
 }
 
@@ -126,6 +127,13 @@ type Rebuild struct {
 }
 
 type Health struct {
-	Mode     string `json:"mode" enum:"team,personal"`
 	Database string `json:"database" doc:"数据库状态"`
+}
+
+type Caller struct {
+	User     string   `json:"user" doc:"用户名，也是用户自己的命名空间"`
+	Orgs     []string `json:"orgs" doc:"所在的组织"`
+	Teams    []string `json:"teams" doc:"所在的团队，写作 组织/团队"`
+	Admins   []string `json:"admins" doc:"身份提供方分组映射来的 admin 前缀；* 表示平台管理员"`
+	Reviewer bool     `json:"reviewer" doc:"是否平台审核员"`
 }

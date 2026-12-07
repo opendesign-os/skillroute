@@ -5,13 +5,14 @@
  * skillroute 入库服务的管理接口：上传和 git 来源、审核与发布、通道、人工修正、可见性与授权。
  *
  * - 路径里的 {skill} 是去掉 skill:// 的技能 URI，整体 URL 编码，如 acme%2Fbilling%2Frefunds；{namespace} 和 {principal} 同样整体编码。
- * - 除 /health 和 /webhooks/git 外都需要身份提供方签发的 Bearer 令牌；个人模式不需要。
+ * - 除 /health 和 /webhooks/git 外都需要身份提供方签发的 Bearer 令牌。
  * OpenAPI spec version: 0.1.0
  */
 import type {
   Approvals,
   Assignment,
   Binding,
+  Caller,
   Clearance,
   Decision,
   ErrorModel,
@@ -19,12 +20,14 @@ import type {
   Grants,
   Health,
   ListEventsParams,
+  ListSkillEventsParams,
   ListSkillsParams,
   ListSourcesParams,
-  Outcomes,
+  Namespaces,
   Override,
   Policy,
   Rebuild,
+  Results,
   Skill,
   SkillChange,
   SkillDetail,
@@ -65,6 +68,7 @@ import type {
   MaybeRefOrGetter
 } from 'vue';
 
+import { request } from '../client/fetch';
 
 // https://stackoverflow.com/questions/49579094/typescript-conditional-types-filter-out-readonly-properties-pick-only-requir/49579497#49579497
 type IfEquals<X, Y, A = X, B = never> = (<T>() => T extends X ? 1 : 2) extends <
@@ -92,6 +96,9 @@ type NonReadonly<T> = [T] extends [UnionToIntersection<T>] ? {
     : T[P];
 } : DistributeReadOnlyOverUnions<T>;
 
+type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+
 const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
   const seen = new Set<string>();
   const layers: [string, string | readonly string[]][][] = [];
@@ -113,6 +120,165 @@ const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string 
 };
 
 
+export const getGetCallerUrl = () => {
+
+
+
+
+  return `/caller`
+}
+
+/**
+ * @summary 当前调用方：用户、组织、团队、admin 前缀和是否平台审核员；控制台据此决定显示哪些入口
+ */
+export const getCaller = async ( options?: Parameters<typeof request>[1]): Promise<Caller> => {
+
+  return request<Caller>(getGetCallerUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCallerQueryKey = () => {
+    return [
+    'caller'
+    ] as const;
+    }
+
+
+export const getGetCallerQueryOptions = <TData = Awaited<ReturnType<typeof getCaller>>, TError = ErrorModel>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCaller>>, TError, TData>>, request?: SecondParameter<typeof request>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  getGetCallerQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCaller>>> = ({ signal }) => getCaller({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCaller>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetCallerQueryResult = NonNullable<Awaited<ReturnType<typeof getCaller>>>
+export type GetCallerQueryError = ErrorModel
+
+
+/** @summary 当前调用方：用户、组织、团队、admin 前缀和是否平台审核员；控制台据此决定显示哪些入口 */
+export function useGetCaller<TData = Awaited<ReturnType<typeof getCaller>>, TError = ErrorModel>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCaller>>, TError, TData>>, request?: SecondParameter<typeof request>}
+ , queryClient?: QueryClient
+ ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetCallerQueryOptions(options)
+
+  const query = useQuery(queryOptions as UseQueryOptions<Awaited<ReturnType<typeof getCaller>>, TError, TData>, queryClient) as UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  query.queryKey = unref(queryOptions).queryKey as DataTag<QueryKey, TData, TError>;
+
+  return query;
+}
+
+
+
+
+
+
+
+export const getListEventsUrl = (params?: ListEventsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/events?${stringifiedParams}` : `/events`
+}
+
+/**
+ * @summary 调用方可见范围内的变更，按时间倒序：技能的变更，以及调用方能看到的命名空间上的授权、审核策略和来源绑定
+ */
+export const listEvents = async (params?: ListEventsParams, options?: Parameters<typeof request>[1]): Promise<Events> => {
+
+  return request<Events>(getListEventsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListEventsQueryKey = (params?: MaybeRefOrGetter<ListEventsParams>,) => {
+    return [
+    'events', ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListEventsQueryOptions = <TData = Awaited<ReturnType<typeof listEvents>>, TError = ErrorModel>(params?: MaybeRefOrGetter<ListEventsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listEvents>>, TError, TData>>, request?: SecondParameter<typeof request>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  getListEventsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listEvents>>> = ({ signal }) => listEvents(toValue(params), { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listEvents>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListEventsQueryResult = NonNullable<Awaited<ReturnType<typeof listEvents>>>
+export type ListEventsQueryError = ErrorModel
+
+
+/** @summary 调用方可见范围内的变更，按时间倒序：技能的变更，以及调用方能看到的命名空间上的授权、审核策略和来源绑定 */
+export function useListEvents<TData = Awaited<ReturnType<typeof listEvents>>, TError = ErrorModel>(
+ params?: MaybeRefOrGetter<ListEventsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listEvents>>, TError, TData>>, request?: SecondParameter<typeof request>}
+ , queryClient?: QueryClient
+ ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListEventsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions as UseQueryOptions<Awaited<ReturnType<typeof listEvents>>, TError, TData>, queryClient) as UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  query.queryKey = unref(queryOptions).queryKey as DataTag<QueryKey, TData, TError>;
+
+  return query;
+}
+
+
+
+
+
+
+
 export const getHealthUrl = () => {
 
 
@@ -122,35 +288,18 @@ export const getHealthUrl = () => {
 }
 
 /**
- * @summary 运行模式和数据库状态
+ * @summary 数据库状态
  */
-export const health = async ( options?: RequestInit): Promise<Health> => {
+export const health = async ( options?: Parameters<typeof request>[1]): Promise<Health> => {
 
-  const res = await fetch(getHealthUrl(),
+  return request<Health>(getHealthUrl(),
   {
     ...options,
     method: 'GET'
 
 
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: Health, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: Health = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
@@ -163,16 +312,16 @@ export const getHealthQueryKey = () => {
     }
 
 
-export const getHealthQueryOptions = <TData = Awaited<ReturnType<typeof health>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof health>>, TError, TData>>, fetch?: RequestInit}
+export const getHealthQueryOptions = <TData = Awaited<ReturnType<typeof health>>, TError = ErrorModel>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof health>>, TError, TData>>, request?: SecondParameter<typeof request>}
 ) => {
 
-const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+const {query: queryOptions, request: requestOptions} = options ?? {};
 
   const queryKey =  getHealthQueryKey();
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof health>>> = ({ signal }) => health({ signal, ...fetchOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof health>>> = ({ signal }) => health({ signal, ...requestOptions });
 
 
 
@@ -182,18 +331,94 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 }
 
 export type HealthQueryResult = NonNullable<Awaited<ReturnType<typeof health>>>
-export type HealthQueryError = globalThis.Error & { info?: ErrorModel; status?: number }
+export type HealthQueryError = ErrorModel
 
 
-/** @summary 运行模式和数据库状态 */
-export function useHealth<TData = Awaited<ReturnType<typeof health>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof health>>, TError, TData>>, fetch?: RequestInit}
+/** @summary 数据库状态 */
+export function useHealth<TData = Awaited<ReturnType<typeof health>>, TError = ErrorModel>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof health>>, TError, TData>>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient
  ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getHealthQueryOptions(options)
 
   const query = useQuery(queryOptions as UseQueryOptions<Awaited<ReturnType<typeof health>>, TError, TData>, queryClient) as UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  query.queryKey = unref(queryOptions).queryKey as DataTag<QueryKey, TData, TError>;
+
+  return query;
+}
+
+
+
+
+
+
+
+export const getListNamespacesUrl = () => {
+
+
+
+
+  return `/namespaces`
+}
+
+/**
+ * @summary 调用方有 write 或 admin 的命名空间，带技能数、授权数和生效的审核策略
+ */
+export const listNamespaces = async ( options?: Parameters<typeof request>[1]): Promise<Namespaces> => {
+
+  return request<Namespaces>(getListNamespacesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListNamespacesQueryKey = () => {
+    return [
+    'namespaces'
+    ] as const;
+    }
+
+
+export const getListNamespacesQueryOptions = <TData = Awaited<ReturnType<typeof listNamespaces>>, TError = ErrorModel>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNamespaces>>, TError, TData>>, request?: SecondParameter<typeof request>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  getListNamespacesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listNamespaces>>> = ({ signal }) => listNamespaces({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listNamespaces>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListNamespacesQueryResult = NonNullable<Awaited<ReturnType<typeof listNamespaces>>>
+export type ListNamespacesQueryError = ErrorModel
+
+
+/** @summary 调用方有 write 或 admin 的命名空间，带技能数、授权数和生效的审核策略 */
+export function useListNamespaces<TData = Awaited<ReturnType<typeof listNamespaces>>, TError = ErrorModel>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNamespaces>>, TError, TData>>, request?: SecondParameter<typeof request>}
+ , queryClient?: QueryClient
+ ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListNamespacesQueryOptions(options)
+
+  const query = useQuery(queryOptions as UseQueryOptions<Awaited<ReturnType<typeof listNamespaces>>, TError, TData>, queryClient) as UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
   query.queryKey = unref(queryOptions).queryKey as DataTag<QueryKey, TData, TError>;
 
@@ -217,33 +442,16 @@ export const getListGrantsUrl = (namespace: string,) => {
 /**
  * @summary 前缀上、上级和下级的授权（admin）
  */
-export const listGrants = async (namespace: string, options?: RequestInit): Promise<Grants> => {
+export const listGrants = async (namespace: string, options?: Parameters<typeof request>[1]): Promise<Grants> => {
 
-  const res = await fetch(getListGrantsUrl(namespace),
+  return request<Grants>(getListGrantsUrl(namespace),
   {
     ...options,
     method: 'GET'
 
 
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: Grants, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: Grants = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
@@ -256,16 +464,16 @@ export const getListGrantsQueryKey = (namespace: MaybeRefOrGetter<string>,) => {
     }
 
 
-export const getListGrantsQueryOptions = <TData = Awaited<ReturnType<typeof listGrants>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(namespace: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listGrants>>, TError, TData>>, fetch?: RequestInit}
+export const getListGrantsQueryOptions = <TData = Awaited<ReturnType<typeof listGrants>>, TError = ErrorModel>(namespace: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listGrants>>, TError, TData>>, request?: SecondParameter<typeof request>}
 ) => {
 
-const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+const {query: queryOptions, request: requestOptions} = options ?? {};
 
   const queryKey =  getListGrantsQueryKey(namespace);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listGrants>>> = ({ signal }) => listGrants(toValue(namespace), { signal, ...fetchOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listGrants>>> = ({ signal }) => listGrants(toValue(namespace), { signal, ...requestOptions });
 
 
 
@@ -275,12 +483,12 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 }
 
 export type ListGrantsQueryResult = NonNullable<Awaited<ReturnType<typeof listGrants>>>
-export type ListGrantsQueryError = globalThis.Error & { info?: ErrorModel; status?: number }
+export type ListGrantsQueryError = ErrorModel
 
 
 /** @summary 前缀上、上级和下级的授权（admin） */
-export function useListGrants<TData = Awaited<ReturnType<typeof listGrants>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(
- namespace: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listGrants>>, TError, TData>>, fetch?: RequestInit}
+export function useListGrants<TData = Awaited<ReturnType<typeof listGrants>>, TError = ErrorModel>(
+ namespace: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listGrants>>, TError, TData>>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient
  ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
@@ -312,33 +520,16 @@ export const getRemoveGrantUrl = (namespace: string,
  * @summary 收回授权（admin）
  */
 export const removeGrant = async (namespace: string,
-    principal: string, options?: RequestInit): Promise<void> => {
+    principal: string, options?: Parameters<typeof request>[1]): Promise<void> => {
 
-  const res = await fetch(getRemoveGrantUrl(namespace,principal),
+  return request<void>(getRemoveGrantUrl(namespace,principal),
   {
     ...options,
     method: 'DELETE'
 
 
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: void, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: void = body ? JSON.parse(body) : undefined
-  return data
-}
+);}
 
 
 
@@ -346,16 +537,16 @@ export const removeGrant = async (namespace: string,
 
 export const getRemoveGrantMutationKey = () => ['removeGrant'] as const;
 
-export const getRemoveGrantMutationOptions = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeGrant>>, TError,RemoveGrantMutationVariables, TContext>, fetch?: RequestInit}
+export const getRemoveGrantMutationOptions = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeGrant>>, TError,RemoveGrantMutationVariables, TContext>, request?: SecondParameter<typeof request>}
 ): UseMutationOptions<Awaited<ReturnType<typeof removeGrant>>, TError,RemoveGrantMutationVariables, TContext> => {
 
 const mutationKey = getRemoveGrantMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
       : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
+      : {mutation: { mutationKey, }, request: undefined};
 
 
 
@@ -363,7 +554,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeGrant>>, RemoveGrantMutationVariables> = (props) => {
           const {namespace,principal} = props ?? {};
 
-          return  removeGrant(namespace,principal,fetchOptions)
+          return  removeGrant(namespace,principal,requestOptions)
         }
 
 
@@ -375,12 +566,12 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type RemoveGrantMutationResult = NonNullable<Awaited<ReturnType<typeof removeGrant>>>
 
-    export type RemoveGrantMutationError = globalThis.Error & { info?: ErrorModel; status?: number }
+    export type RemoveGrantMutationError = ErrorModel
     export type RemoveGrantMutationVariables = {namespace: string;principal: string}
 
     /** @summary 收回授权（admin） */
-export const useRemoveGrant = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeGrant>>, TError,RemoveGrantMutationVariables, TContext>, fetch?: RequestInit}
+export const useRemoveGrant = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeGrant>>, TError,RemoveGrantMutationVariables, TContext>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient): UseMutationReturnType<
         Awaited<ReturnType<typeof removeGrant>>,
         TError,
@@ -404,33 +595,16 @@ export const getGrantUrl = (namespace: string,
  */
 export const grant = async (namespace: string,
     principal: string,
-    assignment: Assignment, options?: RequestInit): Promise<void> => {
+    assignment: Assignment, options?: Parameters<typeof request>[1]): Promise<void> => {
 
-  const res = await fetch(getGrantUrl(namespace,principal),
+  return request<void>(getGrantUrl(namespace,principal),
   {
     ...options,
     method: 'PUT',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(assignment)
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: void, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: void = body ? JSON.parse(body) : undefined
-  return data
-}
+);}
 
 
 
@@ -438,16 +612,16 @@ export const grant = async (namespace: string,
 
 export const getGrantMutationKey = () => ['grant'] as const;
 
-export const getGrantMutationOptions = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof grant>>, TError,GrantMutationVariables, TContext>, fetch?: RequestInit}
+export const getGrantMutationOptions = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof grant>>, TError,GrantMutationVariables, TContext>, request?: SecondParameter<typeof request>}
 ): UseMutationOptions<Awaited<ReturnType<typeof grant>>, TError,GrantMutationVariables, TContext> => {
 
 const mutationKey = getGrantMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
       : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
+      : {mutation: { mutationKey, }, request: undefined};
 
 
 
@@ -455,7 +629,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof grant>>, GrantMutationVariables> = (props) => {
           const {namespace,principal,data} = props ?? {};
 
-          return  grant(namespace,principal,data,fetchOptions)
+          return  grant(namespace,principal,data,requestOptions)
         }
 
 
@@ -467,12 +641,12 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type GrantMutationResult = NonNullable<Awaited<ReturnType<typeof grant>>>
     export type GrantMutationBody = Assignment
-    export type GrantMutationError = globalThis.Error & { info?: ErrorModel; status?: number }
+    export type GrantMutationError = ErrorModel
     export type GrantMutationVariables = {namespace: string;principal: string;data: Assignment}
 
     /** @summary 把前缀授给用户或团队（admin） */
-export const useGrant = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof grant>>, TError,GrantMutationVariables, TContext>, fetch?: RequestInit}
+export const useGrant = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof grant>>, TError,GrantMutationVariables, TContext>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient): UseMutationReturnType<
         Awaited<ReturnType<typeof grant>>,
         TError,
@@ -493,33 +667,16 @@ export const getGetPolicyUrl = (namespace: string,) => {
 /**
  * @summary 前缀生效的审核策略（write）
  */
-export const getPolicy = async (namespace: string, options?: RequestInit): Promise<Policy> => {
+export const getPolicy = async (namespace: string, options?: Parameters<typeof request>[1]): Promise<Policy> => {
 
-  const res = await fetch(getGetPolicyUrl(namespace),
+  return request<Policy>(getGetPolicyUrl(namespace),
   {
     ...options,
     method: 'GET'
 
 
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: Policy, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: Policy = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
@@ -532,16 +689,16 @@ export const getGetPolicyQueryKey = (namespace: MaybeRefOrGetter<string>,) => {
     }
 
 
-export const getGetPolicyQueryOptions = <TData = Awaited<ReturnType<typeof getPolicy>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(namespace: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPolicy>>, TError, TData>>, fetch?: RequestInit}
+export const getGetPolicyQueryOptions = <TData = Awaited<ReturnType<typeof getPolicy>>, TError = ErrorModel>(namespace: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPolicy>>, TError, TData>>, request?: SecondParameter<typeof request>}
 ) => {
 
-const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+const {query: queryOptions, request: requestOptions} = options ?? {};
 
   const queryKey =  getGetPolicyQueryKey(namespace);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPolicy>>> = ({ signal }) => getPolicy(toValue(namespace), { signal, ...fetchOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPolicy>>> = ({ signal }) => getPolicy(toValue(namespace), { signal, ...requestOptions });
 
 
 
@@ -551,12 +708,12 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 }
 
 export type GetPolicyQueryResult = NonNullable<Awaited<ReturnType<typeof getPolicy>>>
-export type GetPolicyQueryError = globalThis.Error & { info?: ErrorModel; status?: number }
+export type GetPolicyQueryError = ErrorModel
 
 
 /** @summary 前缀生效的审核策略（write） */
-export function useGetPolicy<TData = Awaited<ReturnType<typeof getPolicy>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(
- namespace: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPolicy>>, TError, TData>>, fetch?: RequestInit}
+export function useGetPolicy<TData = Awaited<ReturnType<typeof getPolicy>>, TError = ErrorModel>(
+ namespace: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPolicy>>, TError, TData>>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient
  ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
@@ -587,33 +744,16 @@ export const getSetPolicyUrl = (namespace: string,) => {
  * @summary 设置 private、internal 技能的版本是否需要人工审批（admin）
  */
 export const setPolicy = async (namespace: string,
-    policy: NonReadonly<Policy>, options?: RequestInit): Promise<Policy> => {
+    policy: NonReadonly<Policy>, options?: Parameters<typeof request>[1]): Promise<Policy> => {
 
-  const res = await fetch(getSetPolicyUrl(namespace),
+  return request<Policy>(getSetPolicyUrl(namespace),
   {
     ...options,
     method: 'PUT',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(policy)
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: Policy, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: Policy = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
@@ -621,16 +761,16 @@ export const setPolicy = async (namespace: string,
 
 export const getSetPolicyMutationKey = () => ['setPolicy'] as const;
 
-export const getSetPolicyMutationOptions = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setPolicy>>, TError,SetPolicyMutationVariables, TContext>, fetch?: RequestInit}
+export const getSetPolicyMutationOptions = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setPolicy>>, TError,SetPolicyMutationVariables, TContext>, request?: SecondParameter<typeof request>}
 ): UseMutationOptions<Awaited<ReturnType<typeof setPolicy>>, TError,SetPolicyMutationVariables, TContext> => {
 
 const mutationKey = getSetPolicyMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
       : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
+      : {mutation: { mutationKey, }, request: undefined};
 
 
 
@@ -638,7 +778,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof setPolicy>>, SetPolicyMutationVariables> = (props) => {
           const {namespace,data} = props ?? {};
 
-          return  setPolicy(namespace,data,fetchOptions)
+          return  setPolicy(namespace,data,requestOptions)
         }
 
 
@@ -650,12 +790,12 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type SetPolicyMutationResult = NonNullable<Awaited<ReturnType<typeof setPolicy>>>
     export type SetPolicyMutationBody = NonReadonly<Policy>
-    export type SetPolicyMutationError = globalThis.Error & { info?: ErrorModel; status?: number }
+    export type SetPolicyMutationError = ErrorModel
     export type SetPolicyMutationVariables = {namespace: string;data: NonReadonly<Policy>}
 
     /** @summary 设置 private、internal 技能的版本是否需要人工审批（admin） */
-export const useSetPolicy = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setPolicy>>, TError,SetPolicyMutationVariables, TContext>, fetch?: RequestInit}
+export const useSetPolicy = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setPolicy>>, TError,SetPolicyMutationVariables, TContext>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient): UseMutationReturnType<
         Awaited<ReturnType<typeof setPolicy>>,
         TError,
@@ -676,33 +816,16 @@ export const getRebuildUrl = () => {
 /**
  * @summary 按元数据和内容层重建全部派生数据和向量（admin:*）
  */
-export const rebuild = async ( options?: RequestInit): Promise<Rebuild> => {
+export const rebuild = async ( options?: Parameters<typeof request>[1]): Promise<Rebuild> => {
 
-  const res = await fetch(getRebuildUrl(),
+  return request<Rebuild>(getRebuildUrl(),
   {
     ...options,
     method: 'POST'
 
 
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: Rebuild, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: Rebuild = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
@@ -710,16 +833,16 @@ export const rebuild = async ( options?: RequestInit): Promise<Rebuild> => {
 
 export const getRebuildMutationKey = () => ['rebuild'] as const;
 
-export const getRebuildMutationOptions = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rebuild>>, TError,void, TContext>, fetch?: RequestInit}
+export const getRebuildMutationOptions = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rebuild>>, TError,void, TContext>, request?: SecondParameter<typeof request>}
 ): UseMutationOptions<Awaited<ReturnType<typeof rebuild>>, TError,void, TContext> => {
 
 const mutationKey = getRebuildMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
       : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
+      : {mutation: { mutationKey, }, request: undefined};
 
 
 
@@ -727,7 +850,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof rebuild>>, void> = () => {
 
 
-          return  rebuild(fetchOptions)
+          return  rebuild(requestOptions)
         }
 
 
@@ -739,12 +862,12 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type RebuildMutationResult = NonNullable<Awaited<ReturnType<typeof rebuild>>>
 
-    export type RebuildMutationError = globalThis.Error & { info?: ErrorModel; status?: number }
+    export type RebuildMutationError = ErrorModel
 
 
     /** @summary 按元数据和内容层重建全部派生数据和向量（admin:*） */
-export const useRebuild = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rebuild>>, TError,void, TContext>, fetch?: RequestInit}
+export const useRebuild = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rebuild>>, TError,void, TContext>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient): UseMutationReturnType<
         Awaited<ReturnType<typeof rebuild>>,
         TError,
@@ -765,33 +888,16 @@ export const getListReviewsUrl = () => {
 /**
  * @summary 等待调用方审批的版本和 public 请求
  */
-export const listReviews = async ( options?: RequestInit): Promise<Approvals> => {
+export const listReviews = async ( options?: Parameters<typeof request>[1]): Promise<Approvals> => {
 
-  const res = await fetch(getListReviewsUrl(),
+  return request<Approvals>(getListReviewsUrl(),
   {
     ...options,
     method: 'GET'
 
 
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: Approvals, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: Approvals = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
@@ -804,16 +910,16 @@ export const getListReviewsQueryKey = () => {
     }
 
 
-export const getListReviewsQueryOptions = <TData = Awaited<ReturnType<typeof listReviews>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listReviews>>, TError, TData>>, fetch?: RequestInit}
+export const getListReviewsQueryOptions = <TData = Awaited<ReturnType<typeof listReviews>>, TError = ErrorModel>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listReviews>>, TError, TData>>, request?: SecondParameter<typeof request>}
 ) => {
 
-const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+const {query: queryOptions, request: requestOptions} = options ?? {};
 
   const queryKey =  getListReviewsQueryKey();
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listReviews>>> = ({ signal }) => listReviews({ signal, ...fetchOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listReviews>>> = ({ signal }) => listReviews({ signal, ...requestOptions });
 
 
 
@@ -823,12 +929,12 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 }
 
 export type ListReviewsQueryResult = NonNullable<Awaited<ReturnType<typeof listReviews>>>
-export type ListReviewsQueryError = globalThis.Error & { info?: ErrorModel; status?: number }
+export type ListReviewsQueryError = ErrorModel
 
 
 /** @summary 等待调用方审批的版本和 public 请求 */
-export function useListReviews<TData = Awaited<ReturnType<typeof listReviews>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listReviews>>, TError, TData>>, fetch?: RequestInit}
+export function useListReviews<TData = Awaited<ReturnType<typeof listReviews>>, TError = ErrorModel>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listReviews>>, TError, TData>>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient
  ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
@@ -865,33 +971,16 @@ export const getListSkillsUrl = (params?: ListSkillsParams,) => {
 /**
  * @summary 浏览调用方可见的技能
  */
-export const listSkills = async (params?: ListSkillsParams, options?: RequestInit): Promise<Skills> => {
+export const listSkills = async (params?: ListSkillsParams, options?: Parameters<typeof request>[1]): Promise<Skills> => {
 
-  const res = await fetch(getListSkillsUrl(params),
+  return request<Skills>(getListSkillsUrl(params),
   {
     ...options,
     method: 'GET'
 
 
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: Skills, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: Skills = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
@@ -904,16 +993,16 @@ export const getListSkillsQueryKey = (params?: MaybeRefOrGetter<ListSkillsParams
     }
 
 
-export const getListSkillsQueryOptions = <TData = Awaited<ReturnType<typeof listSkills>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(params?: MaybeRefOrGetter<ListSkillsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSkills>>, TError, TData>>, fetch?: RequestInit}
+export const getListSkillsQueryOptions = <TData = Awaited<ReturnType<typeof listSkills>>, TError = ErrorModel>(params?: MaybeRefOrGetter<ListSkillsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSkills>>, TError, TData>>, request?: SecondParameter<typeof request>}
 ) => {
 
-const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+const {query: queryOptions, request: requestOptions} = options ?? {};
 
   const queryKey =  getListSkillsQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSkills>>> = ({ signal }) => listSkills(toValue(params), { signal, ...fetchOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSkills>>> = ({ signal }) => listSkills(toValue(params), { signal, ...requestOptions });
 
 
 
@@ -923,12 +1012,12 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 }
 
 export type ListSkillsQueryResult = NonNullable<Awaited<ReturnType<typeof listSkills>>>
-export type ListSkillsQueryError = globalThis.Error & { info?: ErrorModel; status?: number }
+export type ListSkillsQueryError = ErrorModel
 
 
 /** @summary 浏览调用方可见的技能 */
-export function useListSkills<TData = Awaited<ReturnType<typeof listSkills>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(
- params?: MaybeRefOrGetter<ListSkillsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSkills>>, TError, TData>>, fetch?: RequestInit}
+export function useListSkills<TData = Awaited<ReturnType<typeof listSkills>>, TError = ErrorModel>(
+ params?: MaybeRefOrGetter<ListSkillsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSkills>>, TError, TData>>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient
  ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
@@ -958,33 +1047,16 @@ export const getGetSkillUrl = (skill: string,) => {
 /**
  * @summary 技能详情：通道、人工修正和调用方的角色
  */
-export const getSkill = async (skill: string, options?: RequestInit): Promise<SkillDetail> => {
+export const getSkill = async (skill: string, options?: Parameters<typeof request>[1]): Promise<SkillDetail> => {
 
-  const res = await fetch(getGetSkillUrl(skill),
+  return request<SkillDetail>(getGetSkillUrl(skill),
   {
     ...options,
     method: 'GET'
 
 
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: SkillDetail, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: SkillDetail = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
@@ -997,16 +1069,16 @@ export const getGetSkillQueryKey = (skill: MaybeRefOrGetter<string>,) => {
     }
 
 
-export const getGetSkillQueryOptions = <TData = Awaited<ReturnType<typeof getSkill>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(skill: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSkill>>, TError, TData>>, fetch?: RequestInit}
+export const getGetSkillQueryOptions = <TData = Awaited<ReturnType<typeof getSkill>>, TError = ErrorModel>(skill: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSkill>>, TError, TData>>, request?: SecondParameter<typeof request>}
 ) => {
 
-const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+const {query: queryOptions, request: requestOptions} = options ?? {};
 
   const queryKey =  getGetSkillQueryKey(skill);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSkill>>> = ({ signal }) => getSkill(toValue(skill), { signal, ...fetchOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSkill>>> = ({ signal }) => getSkill(toValue(skill), { signal, ...requestOptions });
 
 
 
@@ -1016,12 +1088,12 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 }
 
 export type GetSkillQueryResult = NonNullable<Awaited<ReturnType<typeof getSkill>>>
-export type GetSkillQueryError = globalThis.Error & { info?: ErrorModel; status?: number }
+export type GetSkillQueryError = ErrorModel
 
 
 /** @summary 技能详情：通道、人工修正和调用方的角色 */
-export function useGetSkill<TData = Awaited<ReturnType<typeof getSkill>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(
- skill: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSkill>>, TError, TData>>, fetch?: RequestInit}
+export function useGetSkill<TData = Awaited<ReturnType<typeof getSkill>>, TError = ErrorModel>(
+ skill: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSkill>>, TError, TData>>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient
  ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
@@ -1052,33 +1124,16 @@ export const getUpdateSkillUrl = (skill: string,) => {
  * @summary 停用、列出和改名指向（admin）
  */
 export const updateSkill = async (skill: string,
-    skillChange: SkillChange, options?: RequestInit): Promise<Skill> => {
+    skillChange: SkillChange, options?: Parameters<typeof request>[1]): Promise<Skill> => {
 
-  const res = await fetch(getUpdateSkillUrl(skill),
+  return request<Skill>(getUpdateSkillUrl(skill),
   {
     ...options,
     method: 'PATCH',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(skillChange)
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: Skill, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: Skill = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
@@ -1086,16 +1141,16 @@ export const updateSkill = async (skill: string,
 
 export const getUpdateSkillMutationKey = () => ['updateSkill'] as const;
 
-export const getUpdateSkillMutationOptions = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSkill>>, TError,UpdateSkillMutationVariables, TContext>, fetch?: RequestInit}
+export const getUpdateSkillMutationOptions = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSkill>>, TError,UpdateSkillMutationVariables, TContext>, request?: SecondParameter<typeof request>}
 ): UseMutationOptions<Awaited<ReturnType<typeof updateSkill>>, TError,UpdateSkillMutationVariables, TContext> => {
 
 const mutationKey = getUpdateSkillMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
       : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
+      : {mutation: { mutationKey, }, request: undefined};
 
 
 
@@ -1103,7 +1158,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateSkill>>, UpdateSkillMutationVariables> = (props) => {
           const {skill,data} = props ?? {};
 
-          return  updateSkill(skill,data,fetchOptions)
+          return  updateSkill(skill,data,requestOptions)
         }
 
 
@@ -1115,12 +1170,12 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type UpdateSkillMutationResult = NonNullable<Awaited<ReturnType<typeof updateSkill>>>
     export type UpdateSkillMutationBody = SkillChange
-    export type UpdateSkillMutationError = globalThis.Error & { info?: ErrorModel; status?: number }
+    export type UpdateSkillMutationError = ErrorModel
     export type UpdateSkillMutationVariables = {skill: string;data: SkillChange}
 
     /** @summary 停用、列出和改名指向（admin） */
-export const useUpdateSkill = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSkill>>, TError,UpdateSkillMutationVariables, TContext>, fetch?: RequestInit}
+export const useUpdateSkill = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSkill>>, TError,UpdateSkillMutationVariables, TContext>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient): UseMutationReturnType<
         Awaited<ReturnType<typeof updateSkill>>,
         TError,
@@ -1143,33 +1198,16 @@ export const getRemoveChannelUrl = (skill: string,
  * @summary 删除通道（write）
  */
 export const removeChannel = async (skill: string,
-    channel: string, options?: RequestInit): Promise<void> => {
+    channel: string, options?: Parameters<typeof request>[1]): Promise<void> => {
 
-  const res = await fetch(getRemoveChannelUrl(skill,channel),
+  return request<void>(getRemoveChannelUrl(skill,channel),
   {
     ...options,
     method: 'DELETE'
 
 
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: void, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: void = body ? JSON.parse(body) : undefined
-  return data
-}
+);}
 
 
 
@@ -1177,16 +1215,16 @@ export const removeChannel = async (skill: string,
 
 export const getRemoveChannelMutationKey = () => ['removeChannel'] as const;
 
-export const getRemoveChannelMutationOptions = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeChannel>>, TError,RemoveChannelMutationVariables, TContext>, fetch?: RequestInit}
+export const getRemoveChannelMutationOptions = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeChannel>>, TError,RemoveChannelMutationVariables, TContext>, request?: SecondParameter<typeof request>}
 ): UseMutationOptions<Awaited<ReturnType<typeof removeChannel>>, TError,RemoveChannelMutationVariables, TContext> => {
 
 const mutationKey = getRemoveChannelMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
       : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
+      : {mutation: { mutationKey, }, request: undefined};
 
 
 
@@ -1194,7 +1232,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeChannel>>, RemoveChannelMutationVariables> = (props) => {
           const {skill,channel} = props ?? {};
 
-          return  removeChannel(skill,channel,fetchOptions)
+          return  removeChannel(skill,channel,requestOptions)
         }
 
 
@@ -1206,12 +1244,12 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type RemoveChannelMutationResult = NonNullable<Awaited<ReturnType<typeof removeChannel>>>
 
-    export type RemoveChannelMutationError = globalThis.Error & { info?: ErrorModel; status?: number }
+    export type RemoveChannelMutationError = ErrorModel
     export type RemoveChannelMutationVariables = {skill: string;channel: string}
 
     /** @summary 删除通道（write） */
-export const useRemoveChannel = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeChannel>>, TError,RemoveChannelMutationVariables, TContext>, fetch?: RequestInit}
+export const useRemoveChannel = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeChannel>>, TError,RemoveChannelMutationVariables, TContext>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient): UseMutationReturnType<
         Awaited<ReturnType<typeof removeChannel>>,
         TError,
@@ -1235,33 +1273,16 @@ export const getMoveChannelUrl = (skill: string,
  */
 export const moveChannel = async (skill: string,
     channel: string,
-    target: Target, options?: RequestInit): Promise<void> => {
+    target: Target, options?: Parameters<typeof request>[1]): Promise<void> => {
 
-  const res = await fetch(getMoveChannelUrl(skill,channel),
+  return request<void>(getMoveChannelUrl(skill,channel),
   {
     ...options,
     method: 'PUT',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(target)
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: void, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: void = body ? JSON.parse(body) : undefined
-  return data
-}
+);}
 
 
 
@@ -1269,16 +1290,16 @@ export const moveChannel = async (skill: string,
 
 export const getMoveChannelMutationKey = () => ['moveChannel'] as const;
 
-export const getMoveChannelMutationOptions = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveChannel>>, TError,MoveChannelMutationVariables, TContext>, fetch?: RequestInit}
+export const getMoveChannelMutationOptions = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveChannel>>, TError,MoveChannelMutationVariables, TContext>, request?: SecondParameter<typeof request>}
 ): UseMutationOptions<Awaited<ReturnType<typeof moveChannel>>, TError,MoveChannelMutationVariables, TContext> => {
 
 const mutationKey = getMoveChannelMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
       : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
+      : {mutation: { mutationKey, }, request: undefined};
 
 
 
@@ -1286,7 +1307,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof moveChannel>>, MoveChannelMutationVariables> = (props) => {
           const {skill,channel,data} = props ?? {};
 
-          return  moveChannel(skill,channel,data,fetchOptions)
+          return  moveChannel(skill,channel,data,requestOptions)
         }
 
 
@@ -1298,12 +1319,12 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type MoveChannelMutationResult = NonNullable<Awaited<ReturnType<typeof moveChannel>>>
     export type MoveChannelMutationBody = Target
-    export type MoveChannelMutationError = globalThis.Error & { info?: ErrorModel; status?: number }
+    export type MoveChannelMutationError = ErrorModel
     export type MoveChannelMutationVariables = {skill: string;channel: string;data: Target}
 
     /** @summary 把通道指向已发布的版本，用于发布和回滚（write） */
-export const useMoveChannel = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveChannel>>, TError,MoveChannelMutationVariables, TContext>, fetch?: RequestInit}
+export const useMoveChannel = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveChannel>>, TError,MoveChannelMutationVariables, TContext>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient): UseMutationReturnType<
         Awaited<ReturnType<typeof moveChannel>>,
         TError,
@@ -1313,8 +1334,8 @@ export const useMoveChannel = <TError = globalThis.Error & { info?: ErrorModel; 
       return useMutation(getMoveChannelMutationOptions(options), queryClient);
     }
 
-export const getListEventsUrl = (skill: string,
-    params?: ListEventsParams,) => {
+export const getListSkillEventsUrl = (skill: string,
+    params?: ListSkillEventsParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -1330,82 +1351,65 @@ export const getListEventsUrl = (skill: string,
 }
 
 /**
- * @summary 技能的变更历史（write）
+ * @summary 技能的变更历史，按时间倒序（write）
  */
-export const listEvents = async (skill: string,
-    params?: ListEventsParams, options?: RequestInit): Promise<Events> => {
+export const listSkillEvents = async (skill: string,
+    params?: ListSkillEventsParams, options?: Parameters<typeof request>[1]): Promise<Events> => {
 
-  const res = await fetch(getListEventsUrl(skill,params),
+  return request<Events>(getListSkillEventsUrl(skill,params),
   {
     ...options,
     method: 'GET'
 
 
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: Events, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: Events = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
 
 
-export const getListEventsQueryKey = (skill: MaybeRefOrGetter<string>,
-    params?: MaybeRefOrGetter<ListEventsParams>,) => {
+export const getListSkillEventsQueryKey = (skill: MaybeRefOrGetter<string>,
+    params?: MaybeRefOrGetter<ListSkillEventsParams>,) => {
     return [
     'skills',skill,'events', ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getListEventsQueryOptions = <TData = Awaited<ReturnType<typeof listEvents>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(skill: MaybeRefOrGetter<string>,
-    params?: MaybeRefOrGetter<ListEventsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listEvents>>, TError, TData>>, fetch?: RequestInit}
+export const getListSkillEventsQueryOptions = <TData = Awaited<ReturnType<typeof listSkillEvents>>, TError = ErrorModel>(skill: MaybeRefOrGetter<string>,
+    params?: MaybeRefOrGetter<ListSkillEventsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSkillEvents>>, TError, TData>>, request?: SecondParameter<typeof request>}
 ) => {
 
-const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  getListEventsQueryKey(skill,params);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listEvents>>> = ({ signal }) => listEvents(toValue(skill),toValue(params), { signal, ...fetchOptions });
+  const queryKey =  getListSkillEventsQueryKey(skill,params);
 
 
 
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSkillEvents>>> = ({ signal }) => listSkillEvents(toValue(skill),toValue(params), { signal, ...requestOptions });
 
 
-   return  { queryKey, queryFn, enabled: computed(() => toValue(skill) !== null && toValue(skill) !== undefined), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listEvents>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+
+
+   return  { queryKey, queryFn, enabled: computed(() => toValue(skill) !== null && toValue(skill) !== undefined), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSkillEvents>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
 }
 
-export type ListEventsQueryResult = NonNullable<Awaited<ReturnType<typeof listEvents>>>
-export type ListEventsQueryError = globalThis.Error & { info?: ErrorModel; status?: number }
+export type ListSkillEventsQueryResult = NonNullable<Awaited<ReturnType<typeof listSkillEvents>>>
+export type ListSkillEventsQueryError = ErrorModel
 
 
-/** @summary 技能的变更历史（write） */
-export function useListEvents<TData = Awaited<ReturnType<typeof listEvents>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(
+/** @summary 技能的变更历史，按时间倒序（write） */
+export function useListSkillEvents<TData = Awaited<ReturnType<typeof listSkillEvents>>, TError = ErrorModel>(
  skill: MaybeRefOrGetter<string>,
-    params?: MaybeRefOrGetter<ListEventsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listEvents>>, TError, TData>>, fetch?: RequestInit}
+    params?: MaybeRefOrGetter<ListSkillEventsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSkillEvents>>, TError, TData>>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient
  ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getListEventsQueryOptions(skill,params,options)
+  const queryOptions = getListSkillEventsQueryOptions(skill,params,options)
 
-  const query = useQuery(queryOptions as UseQueryOptions<Awaited<ReturnType<typeof listEvents>>, TError, TData>, queryClient) as UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions as UseQueryOptions<Awaited<ReturnType<typeof listSkillEvents>>, TError, TData>, queryClient) as UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
   query.queryKey = unref(queryOptions).queryKey as DataTag<QueryKey, TData, TError>;
 
@@ -1431,33 +1435,16 @@ export const getRemoveOverrideUrl = (skill: string,
  * @summary 取消修正，恢复生成的值（write）
  */
 export const removeOverride = async (skill: string,
-    field: 'domain' | 'tags' | 'requires' | 'questions', options?: RequestInit): Promise<void> => {
+    field: 'domain' | 'tags' | 'requires' | 'questions', options?: Parameters<typeof request>[1]): Promise<void> => {
 
-  const res = await fetch(getRemoveOverrideUrl(skill,field),
+  return request<void>(getRemoveOverrideUrl(skill,field),
   {
     ...options,
     method: 'DELETE'
 
 
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: void, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: void = body ? JSON.parse(body) : undefined
-  return data
-}
+);}
 
 
 
@@ -1465,16 +1452,16 @@ export const removeOverride = async (skill: string,
 
 export const getRemoveOverrideMutationKey = () => ['removeOverride'] as const;
 
-export const getRemoveOverrideMutationOptions = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeOverride>>, TError,RemoveOverrideMutationVariables, TContext>, fetch?: RequestInit}
+export const getRemoveOverrideMutationOptions = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeOverride>>, TError,RemoveOverrideMutationVariables, TContext>, request?: SecondParameter<typeof request>}
 ): UseMutationOptions<Awaited<ReturnType<typeof removeOverride>>, TError,RemoveOverrideMutationVariables, TContext> => {
 
 const mutationKey = getRemoveOverrideMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
       : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
+      : {mutation: { mutationKey, }, request: undefined};
 
 
 
@@ -1482,7 +1469,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeOverride>>, RemoveOverrideMutationVariables> = (props) => {
           const {skill,field} = props ?? {};
 
-          return  removeOverride(skill,field,fetchOptions)
+          return  removeOverride(skill,field,requestOptions)
         }
 
 
@@ -1494,12 +1481,12 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type RemoveOverrideMutationResult = NonNullable<Awaited<ReturnType<typeof removeOverride>>>
 
-    export type RemoveOverrideMutationError = globalThis.Error & { info?: ErrorModel; status?: number }
+    export type RemoveOverrideMutationError = ErrorModel
     export type RemoveOverrideMutationVariables = {skill: string;field: 'domain' | 'tags' | 'requires' | 'questions'}
 
     /** @summary 取消修正，恢复生成的值（write） */
-export const useRemoveOverride = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeOverride>>, TError,RemoveOverrideMutationVariables, TContext>, fetch?: RequestInit}
+export const useRemoveOverride = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeOverride>>, TError,RemoveOverrideMutationVariables, TContext>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient): UseMutationReturnType<
         Awaited<ReturnType<typeof removeOverride>>,
         TError,
@@ -1523,33 +1510,16 @@ export const getSetOverrideUrl = (skill: string,
  */
 export const setOverride = async (skill: string,
     field: 'domain' | 'tags' | 'requires' | 'questions',
-    override: NonReadonly<Override>, options?: RequestInit): Promise<Override> => {
+    override: NonReadonly<Override>, options?: Parameters<typeof request>[1]): Promise<Override> => {
 
-  const res = await fetch(getSetOverrideUrl(skill,field),
+  return request<Override>(getSetOverrideUrl(skill,field),
   {
     ...options,
     method: 'PUT',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(override)
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: Override, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: Override = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
@@ -1557,16 +1527,16 @@ export const setOverride = async (skill: string,
 
 export const getSetOverrideMutationKey = () => ['setOverride'] as const;
 
-export const getSetOverrideMutationOptions = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setOverride>>, TError,SetOverrideMutationVariables, TContext>, fetch?: RequestInit}
+export const getSetOverrideMutationOptions = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setOverride>>, TError,SetOverrideMutationVariables, TContext>, request?: SecondParameter<typeof request>}
 ): UseMutationOptions<Awaited<ReturnType<typeof setOverride>>, TError,SetOverrideMutationVariables, TContext> => {
 
 const mutationKey = getSetOverrideMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
       : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
+      : {mutation: { mutationKey, }, request: undefined};
 
 
 
@@ -1574,7 +1544,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof setOverride>>, SetOverrideMutationVariables> = (props) => {
           const {skill,field,data} = props ?? {};
 
-          return  setOverride(skill,field,data,fetchOptions)
+          return  setOverride(skill,field,data,requestOptions)
         }
 
 
@@ -1586,12 +1556,12 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type SetOverrideMutationResult = NonNullable<Awaited<ReturnType<typeof setOverride>>>
     export type SetOverrideMutationBody = NonReadonly<Override>
-    export type SetOverrideMutationError = globalThis.Error & { info?: ErrorModel; status?: number }
+    export type SetOverrideMutationError = ErrorModel
     export type SetOverrideMutationVariables = {skill: string;field: 'domain' | 'tags' | 'requires' | 'questions';data: NonReadonly<Override>}
 
     /** @summary 修正领域、标签、依赖或扩展问法，换版本后继续生效（write） */
-export const useSetOverride = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setOverride>>, TError,SetOverrideMutationVariables, TContext>, fetch?: RequestInit}
+export const useSetOverride = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setOverride>>, TError,SetOverrideMutationVariables, TContext>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient): UseMutationReturnType<
         Awaited<ReturnType<typeof setOverride>>,
         TError,
@@ -1613,33 +1583,16 @@ export const getReviewVisibilityUrl = (skill: string,) => {
  * @summary 审批设为 public 的请求，通过时列出审核过的版本（平台审核员）
  */
 export const reviewVisibility = async (skill: string,
-    clearance: Clearance, options?: RequestInit): Promise<Skill> => {
+    clearance: Clearance, options?: Parameters<typeof request>[1]): Promise<Skill> => {
 
-  const res = await fetch(getReviewVisibilityUrl(skill),
+  return request<Skill>(getReviewVisibilityUrl(skill),
   {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(clearance)
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: Skill, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: Skill = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
@@ -1647,16 +1600,16 @@ export const reviewVisibility = async (skill: string,
 
 export const getReviewVisibilityMutationKey = () => ['reviewVisibility'] as const;
 
-export const getReviewVisibilityMutationOptions = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewVisibility>>, TError,ReviewVisibilityMutationVariables, TContext>, fetch?: RequestInit}
+export const getReviewVisibilityMutationOptions = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewVisibility>>, TError,ReviewVisibilityMutationVariables, TContext>, request?: SecondParameter<typeof request>}
 ): UseMutationOptions<Awaited<ReturnType<typeof reviewVisibility>>, TError,ReviewVisibilityMutationVariables, TContext> => {
 
 const mutationKey = getReviewVisibilityMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
       : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
+      : {mutation: { mutationKey, }, request: undefined};
 
 
 
@@ -1664,7 +1617,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof reviewVisibility>>, ReviewVisibilityMutationVariables> = (props) => {
           const {skill,data} = props ?? {};
 
-          return  reviewVisibility(skill,data,fetchOptions)
+          return  reviewVisibility(skill,data,requestOptions)
         }
 
 
@@ -1676,12 +1629,12 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type ReviewVisibilityMutationResult = NonNullable<Awaited<ReturnType<typeof reviewVisibility>>>
     export type ReviewVisibilityMutationBody = Clearance
-    export type ReviewVisibilityMutationError = globalThis.Error & { info?: ErrorModel; status?: number }
+    export type ReviewVisibilityMutationError = ErrorModel
     export type ReviewVisibilityMutationVariables = {skill: string;data: Clearance}
 
     /** @summary 审批设为 public 的请求，通过时列出审核过的版本（平台审核员） */
-export const useReviewVisibility = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewVisibility>>, TError,ReviewVisibilityMutationVariables, TContext>, fetch?: RequestInit}
+export const useReviewVisibility = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewVisibility>>, TError,ReviewVisibilityMutationVariables, TContext>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient): UseMutationReturnType<
         Awaited<ReturnType<typeof reviewVisibility>>,
         TError,
@@ -1702,33 +1655,16 @@ export const getListVersionsUrl = (skill: string,) => {
 /**
  * @summary 版本列表；未审核、被拒和撤回的版本只对 write 可见
  */
-export const listVersions = async (skill: string, options?: RequestInit): Promise<Versions> => {
+export const listVersions = async (skill: string, options?: Parameters<typeof request>[1]): Promise<Versions> => {
 
-  const res = await fetch(getListVersionsUrl(skill),
+  return request<Versions>(getListVersionsUrl(skill),
   {
     ...options,
     method: 'GET'
 
 
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: Versions, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: Versions = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
@@ -1741,16 +1677,16 @@ export const getListVersionsQueryKey = (skill: MaybeRefOrGetter<string>,) => {
     }
 
 
-export const getListVersionsQueryOptions = <TData = Awaited<ReturnType<typeof listVersions>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(skill: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listVersions>>, TError, TData>>, fetch?: RequestInit}
+export const getListVersionsQueryOptions = <TData = Awaited<ReturnType<typeof listVersions>>, TError = ErrorModel>(skill: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listVersions>>, TError, TData>>, request?: SecondParameter<typeof request>}
 ) => {
 
-const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+const {query: queryOptions, request: requestOptions} = options ?? {};
 
   const queryKey =  getListVersionsQueryKey(skill);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listVersions>>> = ({ signal }) => listVersions(toValue(skill), { signal, ...fetchOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listVersions>>> = ({ signal }) => listVersions(toValue(skill), { signal, ...requestOptions });
 
 
 
@@ -1760,12 +1696,12 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 }
 
 export type ListVersionsQueryResult = NonNullable<Awaited<ReturnType<typeof listVersions>>>
-export type ListVersionsQueryError = globalThis.Error & { info?: ErrorModel; status?: number }
+export type ListVersionsQueryError = ErrorModel
 
 
 /** @summary 版本列表；未审核、被拒和撤回的版本只对 write 可见 */
-export function useListVersions<TData = Awaited<ReturnType<typeof listVersions>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(
- skill: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listVersions>>, TError, TData>>, fetch?: RequestInit}
+export function useListVersions<TData = Awaited<ReturnType<typeof listVersions>>, TError = ErrorModel>(
+ skill: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listVersions>>, TError, TData>>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient
  ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
@@ -1797,33 +1733,16 @@ export const getDeleteVersionUrl = (skill: string,
  * @summary 删除 draft 或 rejected 版本（write）
  */
 export const deleteVersion = async (skill: string,
-    version: string, options?: RequestInit): Promise<void> => {
+    version: string, options?: Parameters<typeof request>[1]): Promise<void> => {
 
-  const res = await fetch(getDeleteVersionUrl(skill,version),
+  return request<void>(getDeleteVersionUrl(skill,version),
   {
     ...options,
     method: 'DELETE'
 
 
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: void, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: void = body ? JSON.parse(body) : undefined
-  return data
-}
+);}
 
 
 
@@ -1831,16 +1750,16 @@ export const deleteVersion = async (skill: string,
 
 export const getDeleteVersionMutationKey = () => ['deleteVersion'] as const;
 
-export const getDeleteVersionMutationOptions = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteVersion>>, TError,DeleteVersionMutationVariables, TContext>, fetch?: RequestInit}
+export const getDeleteVersionMutationOptions = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteVersion>>, TError,DeleteVersionMutationVariables, TContext>, request?: SecondParameter<typeof request>}
 ): UseMutationOptions<Awaited<ReturnType<typeof deleteVersion>>, TError,DeleteVersionMutationVariables, TContext> => {
 
 const mutationKey = getDeleteVersionMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
       : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
+      : {mutation: { mutationKey, }, request: undefined};
 
 
 
@@ -1848,7 +1767,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteVersion>>, DeleteVersionMutationVariables> = (props) => {
           const {skill,version} = props ?? {};
 
-          return  deleteVersion(skill,version,fetchOptions)
+          return  deleteVersion(skill,version,requestOptions)
         }
 
 
@@ -1860,12 +1779,12 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type DeleteVersionMutationResult = NonNullable<Awaited<ReturnType<typeof deleteVersion>>>
 
-    export type DeleteVersionMutationError = globalThis.Error & { info?: ErrorModel; status?: number }
+    export type DeleteVersionMutationError = ErrorModel
     export type DeleteVersionMutationVariables = {skill: string;version: string}
 
     /** @summary 删除 draft 或 rejected 版本（write） */
-export const useDeleteVersion = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteVersion>>, TError,DeleteVersionMutationVariables, TContext>, fetch?: RequestInit}
+export const useDeleteVersion = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteVersion>>, TError,DeleteVersionMutationVariables, TContext>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient): UseMutationReturnType<
         Awaited<ReturnType<typeof deleteVersion>>,
         TError,
@@ -1888,33 +1807,16 @@ export const getGetVersionUrl = (skill: string,
  * @summary 版本详情：frontmatter、文件清单、元数据、生效值和审核记录
  */
 export const getVersion = async (skill: string,
-    version: string, options?: RequestInit): Promise<VersionDetail> => {
+    version: string, options?: Parameters<typeof request>[1]): Promise<VersionDetail> => {
 
-  const res = await fetch(getGetVersionUrl(skill,version),
+  return request<VersionDetail>(getGetVersionUrl(skill,version),
   {
     ...options,
     method: 'GET'
 
 
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: VersionDetail, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: VersionDetail = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
@@ -1928,17 +1830,17 @@ export const getGetVersionQueryKey = (skill: MaybeRefOrGetter<string>,
     }
 
 
-export const getGetVersionQueryOptions = <TData = Awaited<ReturnType<typeof getVersion>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(skill: MaybeRefOrGetter<string>,
-    version: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVersion>>, TError, TData>>, fetch?: RequestInit}
+export const getGetVersionQueryOptions = <TData = Awaited<ReturnType<typeof getVersion>>, TError = ErrorModel>(skill: MaybeRefOrGetter<string>,
+    version: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVersion>>, TError, TData>>, request?: SecondParameter<typeof request>}
 ) => {
 
-const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+const {query: queryOptions, request: requestOptions} = options ?? {};
 
   const queryKey =  getGetVersionQueryKey(skill,version);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVersion>>> = ({ signal }) => getVersion(toValue(skill),toValue(version), { signal, ...fetchOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVersion>>> = ({ signal }) => getVersion(toValue(skill),toValue(version), { signal, ...requestOptions });
 
 
 
@@ -1948,13 +1850,13 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 }
 
 export type GetVersionQueryResult = NonNullable<Awaited<ReturnType<typeof getVersion>>>
-export type GetVersionQueryError = globalThis.Error & { info?: ErrorModel; status?: number }
+export type GetVersionQueryError = ErrorModel
 
 
 /** @summary 版本详情：frontmatter、文件清单、元数据、生效值和审核记录 */
-export function useGetVersion<TData = Awaited<ReturnType<typeof getVersion>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(
+export function useGetVersion<TData = Awaited<ReturnType<typeof getVersion>>, TError = ErrorModel>(
  skill: MaybeRefOrGetter<string>,
-    version: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVersion>>, TError, TData>>, fetch?: RequestInit}
+    version: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVersion>>, TError, TData>>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient
  ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
@@ -1987,33 +1889,16 @@ export const getWithdrawVersionUrl = (skill: string,
  */
 export const withdrawVersion = async (skill: string,
     version: string,
-    withdrawal: Withdrawal, options?: RequestInit): Promise<Version> => {
+    withdrawal: Withdrawal, options?: Parameters<typeof request>[1]): Promise<Version> => {
 
-  const res = await fetch(getWithdrawVersionUrl(skill,version),
+  return request<Version>(getWithdrawVersionUrl(skill,version),
   {
     ...options,
     method: 'PATCH',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(withdrawal)
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: Version, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: Version = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
@@ -2021,16 +1906,16 @@ export const withdrawVersion = async (skill: string,
 
 export const getWithdrawVersionMutationKey = () => ['withdrawVersion'] as const;
 
-export const getWithdrawVersionMutationOptions = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof withdrawVersion>>, TError,WithdrawVersionMutationVariables, TContext>, fetch?: RequestInit}
+export const getWithdrawVersionMutationOptions = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof withdrawVersion>>, TError,WithdrawVersionMutationVariables, TContext>, request?: SecondParameter<typeof request>}
 ): UseMutationOptions<Awaited<ReturnType<typeof withdrawVersion>>, TError,WithdrawVersionMutationVariables, TContext> => {
 
 const mutationKey = getWithdrawVersionMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
       : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
+      : {mutation: { mutationKey, }, request: undefined};
 
 
 
@@ -2038,7 +1923,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof withdrawVersion>>, WithdrawVersionMutationVariables> = (props) => {
           const {skill,version,data} = props ?? {};
 
-          return  withdrawVersion(skill,version,data,fetchOptions)
+          return  withdrawVersion(skill,version,data,requestOptions)
         }
 
 
@@ -2050,12 +1935,12 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type WithdrawVersionMutationResult = NonNullable<Awaited<ReturnType<typeof withdrawVersion>>>
     export type WithdrawVersionMutationBody = Withdrawal
-    export type WithdrawVersionMutationError = globalThis.Error & { info?: ErrorModel; status?: number }
+    export type WithdrawVersionMutationError = ErrorModel
     export type WithdrawVersionMutationVariables = {skill: string;version: string;data: Withdrawal}
 
     /** @summary 下架或撤回版本 */
-export const useWithdrawVersion = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof withdrawVersion>>, TError,WithdrawVersionMutationVariables, TContext>, fetch?: RequestInit}
+export const useWithdrawVersion = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof withdrawVersion>>, TError,WithdrawVersionMutationVariables, TContext>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient): UseMutationReturnType<
         Awaited<ReturnType<typeof withdrawVersion>>,
         TError,
@@ -2079,33 +1964,16 @@ export const getReviewVersionUrl = (skill: string,
  */
 export const reviewVersion = async (skill: string,
     version: string,
-    decision: Decision, options?: RequestInit): Promise<Version> => {
+    decision: Decision, options?: Parameters<typeof request>[1]): Promise<Version> => {
 
-  const res = await fetch(getReviewVersionUrl(skill,version),
+  return request<Version>(getReviewVersionUrl(skill,version),
   {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(decision)
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: Version, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: Version = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
@@ -2113,16 +1981,16 @@ export const reviewVersion = async (skill: string,
 
 export const getReviewVersionMutationKey = () => ['reviewVersion'] as const;
 
-export const getReviewVersionMutationOptions = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewVersion>>, TError,ReviewVersionMutationVariables, TContext>, fetch?: RequestInit}
+export const getReviewVersionMutationOptions = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewVersion>>, TError,ReviewVersionMutationVariables, TContext>, request?: SecondParameter<typeof request>}
 ): UseMutationOptions<Awaited<ReturnType<typeof reviewVersion>>, TError,ReviewVersionMutationVariables, TContext> => {
 
 const mutationKey = getReviewVersionMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
       : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
+      : {mutation: { mutationKey, }, request: undefined};
 
 
 
@@ -2130,7 +1998,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof reviewVersion>>, ReviewVersionMutationVariables> = (props) => {
           const {skill,version,data} = props ?? {};
 
-          return  reviewVersion(skill,version,data,fetchOptions)
+          return  reviewVersion(skill,version,data,requestOptions)
         }
 
 
@@ -2142,12 +2010,12 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type ReviewVersionMutationResult = NonNullable<Awaited<ReturnType<typeof reviewVersion>>>
     export type ReviewVersionMutationBody = Decision
-    export type ReviewVersionMutationError = globalThis.Error & { info?: ErrorModel; status?: number }
+    export type ReviewVersionMutationError = ErrorModel
     export type ReviewVersionMutationVariables = {skill: string;version: string;data: Decision}
 
     /** @summary 审批待审核的版本，或给 public 技能还没经平台审核的已发布版本补做平台审核：public 技能由平台审核员，其他由命名空间 admin */
-export const useReviewVersion = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewVersion>>, TError,ReviewVersionMutationVariables, TContext>, fetch?: RequestInit}
+export const useReviewVersion = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewVersion>>, TError,ReviewVersionMutationVariables, TContext>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient): UseMutationReturnType<
         Awaited<ReturnType<typeof reviewVersion>>,
         TError,
@@ -2169,33 +2037,16 @@ export const getSetVisibilityUrl = (skill: string,) => {
  * @summary 修改可见性；设为 public 由 admin 发起、平台审核员审批（admin）
  */
 export const setVisibility = async (skill: string,
-    visibility: Visibility, options?: RequestInit): Promise<Skill> => {
+    visibility: Visibility, options?: Parameters<typeof request>[1]): Promise<Skill> => {
 
-  const res = await fetch(getSetVisibilityUrl(skill),
+  return request<Skill>(getSetVisibilityUrl(skill),
   {
     ...options,
     method: 'PUT',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(visibility)
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: Skill, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: Skill = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
@@ -2203,16 +2054,16 @@ export const setVisibility = async (skill: string,
 
 export const getSetVisibilityMutationKey = () => ['setVisibility'] as const;
 
-export const getSetVisibilityMutationOptions = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setVisibility>>, TError,SetVisibilityMutationVariables, TContext>, fetch?: RequestInit}
+export const getSetVisibilityMutationOptions = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setVisibility>>, TError,SetVisibilityMutationVariables, TContext>, request?: SecondParameter<typeof request>}
 ): UseMutationOptions<Awaited<ReturnType<typeof setVisibility>>, TError,SetVisibilityMutationVariables, TContext> => {
 
 const mutationKey = getSetVisibilityMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
       : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
+      : {mutation: { mutationKey, }, request: undefined};
 
 
 
@@ -2220,7 +2071,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof setVisibility>>, SetVisibilityMutationVariables> = (props) => {
           const {skill,data} = props ?? {};
 
-          return  setVisibility(skill,data,fetchOptions)
+          return  setVisibility(skill,data,requestOptions)
         }
 
 
@@ -2232,12 +2083,12 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type SetVisibilityMutationResult = NonNullable<Awaited<ReturnType<typeof setVisibility>>>
     export type SetVisibilityMutationBody = Visibility
-    export type SetVisibilityMutationError = globalThis.Error & { info?: ErrorModel; status?: number }
+    export type SetVisibilityMutationError = ErrorModel
     export type SetVisibilityMutationVariables = {skill: string;data: Visibility}
 
     /** @summary 修改可见性；设为 public 由 admin 发起、平台审核员审批（admin） */
-export const useSetVisibility = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setVisibility>>, TError,SetVisibilityMutationVariables, TContext>, fetch?: RequestInit}
+export const useSetVisibility = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setVisibility>>, TError,SetVisibilityMutationVariables, TContext>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient): UseMutationReturnType<
         Awaited<ReturnType<typeof setVisibility>>,
         TError,
@@ -2265,33 +2116,16 @@ export const getListSourcesUrl = (params?: ListSourcesParams,) => {
 /**
  * @summary 调用方有 write 的来源绑定
  */
-export const listSources = async (params?: ListSourcesParams, options?: RequestInit): Promise<Sources> => {
+export const listSources = async (params?: ListSourcesParams, options?: Parameters<typeof request>[1]): Promise<Sources> => {
 
-  const res = await fetch(getListSourcesUrl(params),
+  return request<Sources>(getListSourcesUrl(params),
   {
     ...options,
     method: 'GET'
 
 
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: Sources, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: Sources = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
@@ -2304,16 +2138,16 @@ export const getListSourcesQueryKey = (params?: MaybeRefOrGetter<ListSourcesPara
     }
 
 
-export const getListSourcesQueryOptions = <TData = Awaited<ReturnType<typeof listSources>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(params?: MaybeRefOrGetter<ListSourcesParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSources>>, TError, TData>>, fetch?: RequestInit}
+export const getListSourcesQueryOptions = <TData = Awaited<ReturnType<typeof listSources>>, TError = ErrorModel>(params?: MaybeRefOrGetter<ListSourcesParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSources>>, TError, TData>>, request?: SecondParameter<typeof request>}
 ) => {
 
-const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+const {query: queryOptions, request: requestOptions} = options ?? {};
 
   const queryKey =  getListSourcesQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSources>>> = ({ signal }) => listSources(toValue(params), { signal, ...fetchOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSources>>> = ({ signal }) => listSources(toValue(params), { signal, ...requestOptions });
 
 
 
@@ -2323,12 +2157,12 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 }
 
 export type ListSourcesQueryResult = NonNullable<Awaited<ReturnType<typeof listSources>>>
-export type ListSourcesQueryError = globalThis.Error & { info?: ErrorModel; status?: number }
+export type ListSourcesQueryError = ErrorModel
 
 
 /** @summary 调用方有 write 的来源绑定 */
-export function useListSources<TData = Awaited<ReturnType<typeof listSources>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(
- params?: MaybeRefOrGetter<ListSourcesParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSources>>, TError, TData>>, fetch?: RequestInit}
+export function useListSources<TData = Awaited<ReturnType<typeof listSources>>, TError = ErrorModel>(
+ params?: MaybeRefOrGetter<ListSourcesParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSources>>, TError, TData>>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient
  ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
@@ -2356,35 +2190,18 @@ export const getBindSourceUrl = () => {
 }
 
 /**
- * @summary 把来源绑定到命名空间，目前支持 git 仓库的分支和目录（write）
+ * @summary 把 git 仓库的分支和目录绑定到命名空间（write）
  */
-export const bindSource = async (binding: Binding, options?: RequestInit): Promise<Source> => {
+export const bindSource = async (binding: Binding, options?: Parameters<typeof request>[1]): Promise<Source> => {
 
-  const res = await fetch(getBindSourceUrl(),
+  return request<Source>(getBindSourceUrl(),
   {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(binding)
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: Source, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: Source = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
@@ -2392,16 +2209,16 @@ export const bindSource = async (binding: Binding, options?: RequestInit): Promi
 
 export const getBindSourceMutationKey = () => ['bindSource'] as const;
 
-export const getBindSourceMutationOptions = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bindSource>>, TError,BindSourceMutationVariables, TContext>, fetch?: RequestInit}
+export const getBindSourceMutationOptions = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bindSource>>, TError,BindSourceMutationVariables, TContext>, request?: SecondParameter<typeof request>}
 ): UseMutationOptions<Awaited<ReturnType<typeof bindSource>>, TError,BindSourceMutationVariables, TContext> => {
 
 const mutationKey = getBindSourceMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
       : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
+      : {mutation: { mutationKey, }, request: undefined};
 
 
 
@@ -2409,7 +2226,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof bindSource>>, BindSourceMutationVariables> = (props) => {
           const {data} = props ?? {};
 
-          return  bindSource(data,fetchOptions)
+          return  bindSource(data,requestOptions)
         }
 
 
@@ -2421,12 +2238,12 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type BindSourceMutationResult = NonNullable<Awaited<ReturnType<typeof bindSource>>>
     export type BindSourceMutationBody = Binding
-    export type BindSourceMutationError = globalThis.Error & { info?: ErrorModel; status?: number }
+    export type BindSourceMutationError = ErrorModel
     export type BindSourceMutationVariables = {data: Binding}
 
-    /** @summary 把来源绑定到命名空间，目前支持 git 仓库的分支和目录（write） */
-export const useBindSource = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bindSource>>, TError,BindSourceMutationVariables, TContext>, fetch?: RequestInit}
+    /** @summary 把 git 仓库的分支和目录绑定到命名空间（write） */
+export const useBindSource = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bindSource>>, TError,BindSourceMutationVariables, TContext>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient): UseMutationReturnType<
         Awaited<ReturnType<typeof bindSource>>,
         TError,
@@ -2447,33 +2264,16 @@ export const getUnbindSourceUrl = (id: number,) => {
 /**
  * @summary 解除绑定，已入库的版本保留（write）
  */
-export const unbindSource = async (id: number, options?: RequestInit): Promise<void> => {
+export const unbindSource = async (id: number, options?: Parameters<typeof request>[1]): Promise<void> => {
 
-  const res = await fetch(getUnbindSourceUrl(id),
+  return request<void>(getUnbindSourceUrl(id),
   {
     ...options,
     method: 'DELETE'
 
 
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: void, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: void = body ? JSON.parse(body) : undefined
-  return data
-}
+);}
 
 
 
@@ -2481,16 +2281,16 @@ export const unbindSource = async (id: number, options?: RequestInit): Promise<v
 
 export const getUnbindSourceMutationKey = () => ['unbindSource'] as const;
 
-export const getUnbindSourceMutationOptions = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unbindSource>>, TError,UnbindSourceMutationVariables, TContext>, fetch?: RequestInit}
+export const getUnbindSourceMutationOptions = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unbindSource>>, TError,UnbindSourceMutationVariables, TContext>, request?: SecondParameter<typeof request>}
 ): UseMutationOptions<Awaited<ReturnType<typeof unbindSource>>, TError,UnbindSourceMutationVariables, TContext> => {
 
 const mutationKey = getUnbindSourceMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
       : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
+      : {mutation: { mutationKey, }, request: undefined};
 
 
 
@@ -2498,7 +2298,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof unbindSource>>, UnbindSourceMutationVariables> = (props) => {
           const {id} = props ?? {};
 
-          return  unbindSource(id,fetchOptions)
+          return  unbindSource(id,requestOptions)
         }
 
 
@@ -2510,12 +2310,12 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type UnbindSourceMutationResult = NonNullable<Awaited<ReturnType<typeof unbindSource>>>
 
-    export type UnbindSourceMutationError = globalThis.Error & { info?: ErrorModel; status?: number }
+    export type UnbindSourceMutationError = ErrorModel
     export type UnbindSourceMutationVariables = {id: number}
 
     /** @summary 解除绑定，已入库的版本保留（write） */
-export const useUnbindSource = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unbindSource>>, TError,UnbindSourceMutationVariables, TContext>, fetch?: RequestInit}
+export const useUnbindSource = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unbindSource>>, TError,UnbindSourceMutationVariables, TContext>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient): UseMutationReturnType<
         Awaited<ReturnType<typeof unbindSource>>,
         TError,
@@ -2536,33 +2336,16 @@ export const getSyncSourceUrl = (id: number,) => {
 /**
  * @summary 立即拉取来源的最新内容并入库；来源正在同步时返回 409（write）
  */
-export const syncSource = async (id: number, options?: RequestInit): Promise<Outcomes> => {
+export const syncSource = async (id: number, options?: Parameters<typeof request>[1]): Promise<Results> => {
 
-  const res = await fetch(getSyncSourceUrl(id),
+  return request<Results>(getSyncSourceUrl(id),
   {
     ...options,
     method: 'POST'
 
 
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: Outcomes, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: Outcomes = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
@@ -2570,16 +2353,16 @@ export const syncSource = async (id: number, options?: RequestInit): Promise<Out
 
 export const getSyncSourceMutationKey = () => ['syncSource'] as const;
 
-export const getSyncSourceMutationOptions = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncSource>>, TError,SyncSourceMutationVariables, TContext>, fetch?: RequestInit}
+export const getSyncSourceMutationOptions = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncSource>>, TError,SyncSourceMutationVariables, TContext>, request?: SecondParameter<typeof request>}
 ): UseMutationOptions<Awaited<ReturnType<typeof syncSource>>, TError,SyncSourceMutationVariables, TContext> => {
 
 const mutationKey = getSyncSourceMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
       : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
+      : {mutation: { mutationKey, }, request: undefined};
 
 
 
@@ -2587,7 +2370,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof syncSource>>, SyncSourceMutationVariables> = (props) => {
           const {id} = props ?? {};
 
-          return  syncSource(id,fetchOptions)
+          return  syncSource(id,requestOptions)
         }
 
 
@@ -2599,12 +2382,12 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type SyncSourceMutationResult = NonNullable<Awaited<ReturnType<typeof syncSource>>>
 
-    export type SyncSourceMutationError = globalThis.Error & { info?: ErrorModel; status?: number }
+    export type SyncSourceMutationError = ErrorModel
     export type SyncSourceMutationVariables = {id: number}
 
     /** @summary 立即拉取来源的最新内容并入库；来源正在同步时返回 409（write） */
-export const useSyncSource = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncSource>>, TError,SyncSourceMutationVariables, TContext>, fetch?: RequestInit}
+export const useSyncSource = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncSource>>, TError,SyncSourceMutationVariables, TContext>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient): UseMutationReturnType<
         Awaited<ReturnType<typeof syncSource>>,
         TError,
@@ -2633,33 +2416,16 @@ export const getUploadUrl = (params?: UploadParams,) => {
  * @summary 上传 zip 入库，命名空间需要 write；同样的内容返回已有版本
  */
 export const upload = async (uploadBody: Blob,
-    params?: UploadParams, options?: RequestInit): Promise<Outcomes> => {
+    params?: UploadParams, options?: Parameters<typeof request>[1]): Promise<Results> => {
 
-  const res = await fetch(getUploadUrl(params),
+  return request<Results>(getUploadUrl(params),
   {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/zip' }, options?.headers),
     body: uploadBody
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: Outcomes, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: Outcomes = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
@@ -2667,16 +2433,16 @@ export const upload = async (uploadBody: Blob,
 
 export const getUploadMutationKey = () => ['upload'] as const;
 
-export const getUploadMutationOptions = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof upload>>, TError,UploadMutationVariables, TContext>, fetch?: RequestInit}
+export const getUploadMutationOptions = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof upload>>, TError,UploadMutationVariables, TContext>, request?: SecondParameter<typeof request>}
 ): UseMutationOptions<Awaited<ReturnType<typeof upload>>, TError,UploadMutationVariables, TContext> => {
 
 const mutationKey = getUploadMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
       : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
+      : {mutation: { mutationKey, }, request: undefined};
 
 
 
@@ -2684,7 +2450,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof upload>>, UploadMutationVariables> = (props) => {
           const {data,params} = props ?? {};
 
-          return  upload(data,params,fetchOptions)
+          return  upload(data,params,requestOptions)
         }
 
 
@@ -2696,12 +2462,12 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type UploadMutationResult = NonNullable<Awaited<ReturnType<typeof upload>>>
     export type UploadMutationBody = Blob
-    export type UploadMutationError = globalThis.Error & { info?: ErrorModel; status?: number }
+    export type UploadMutationError = ErrorModel
     export type UploadMutationVariables = {data: Blob;params?: UploadParams}
 
     /** @summary 上传 zip 入库，命名空间需要 write；同样的内容返回已有版本 */
-export const useUpload = <TError = globalThis.Error & { info?: ErrorModel; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof upload>>, TError,UploadMutationVariables, TContext>, fetch?: RequestInit}
+export const useUpload = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof upload>>, TError,UploadMutationVariables, TContext>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient): UseMutationReturnType<
         Awaited<ReturnType<typeof upload>>,
         TError,

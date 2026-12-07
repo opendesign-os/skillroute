@@ -29,6 +29,11 @@ import {
   unref
 } from 'vue';
 
+import { request } from '../client/fetch';
+type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+
+
 export const getHealthUrl = () => {
 
 
@@ -40,33 +45,16 @@ export const getHealthUrl = () => {
 /**
  * @summary 默认模型、有向量的模型和技能数
  */
-export const health = async ( options?: RequestInit): Promise<Health> => {
+export const health = async ( options?: Parameters<typeof request>[1]): Promise<Health> => {
 
-  const res = await fetch(getHealthUrl(),
+  return request<Health>(getHealthUrl(),
   {
     ...options,
     method: 'GET'
 
 
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: Health, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: Health = body ? JSON.parse(body) : {}
-  return data
-}
+);}
 
 
 
@@ -79,16 +67,16 @@ export const getHealthQueryKey = () => {
     }
 
 
-export const getHealthQueryOptions = <TData = Awaited<ReturnType<typeof health>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof health>>, TError, TData>>, fetch?: RequestInit}
+export const getHealthQueryOptions = <TData = Awaited<ReturnType<typeof health>>, TError = ErrorModel>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof health>>, TError, TData>>, request?: SecondParameter<typeof request>}
 ) => {
 
-const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+const {query: queryOptions, request: requestOptions} = options ?? {};
 
   const queryKey =  getHealthQueryKey();
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof health>>> = ({ signal }) => health({ signal, ...fetchOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof health>>> = ({ signal }) => health({ signal, ...requestOptions });
 
 
 
@@ -98,12 +86,12 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 }
 
 export type HealthQueryResult = NonNullable<Awaited<ReturnType<typeof health>>>
-export type HealthQueryError = globalThis.Error & { info?: ErrorModel; status?: number }
+export type HealthQueryError = ErrorModel
 
 
 /** @summary 默认模型、有向量的模型和技能数 */
-export function useHealth<TData = Awaited<ReturnType<typeof health>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof health>>, TError, TData>>, fetch?: RequestInit}
+export function useHealth<TData = Awaited<ReturnType<typeof health>>, TError = ErrorModel>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof health>>, TError, TData>>, request?: SecondParameter<typeof request>}
  , queryClient?: QueryClient
  ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 

@@ -6,16 +6,20 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype/zeronull"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/domain"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/schemas"
 )
 
+type Database interface {
+	schemas.DBTX
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
 type Store struct {
 	*schemas.Queries
-	pool  *pgxpool.Pool
+	db    Database
 	queue *river.Client[pgx.Tx]
 }
 
@@ -26,12 +30,12 @@ type Tx struct {
 	queued map[river.JobArgs]bool
 }
 
-func New(pool *pgxpool.Pool, queue *river.Client[pgx.Tx]) *Store {
-	return &Store{Queries: schemas.New(pool), pool: pool, queue: queue}
+func New(db Database, queue *river.Client[pgx.Tx]) *Store {
+	return &Store{Queries: schemas.New(db), db: db, queue: queue}
 }
 
 func (s *Store) Tx(ctx context.Context, fn func(tx *Tx) error) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		return fn(&Tx{Queries: s.WithTx(tx), tx: tx, queue: s.queue, queued: map[river.JobArgs]bool{}})
 	})
 }

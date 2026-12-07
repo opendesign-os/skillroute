@@ -4,19 +4,21 @@ import (
 	"time"
 
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/domain"
+	"github.com/opendesign-os/skillroute/libs/go/access"
 )
 
-type Outcome struct {
+type Result struct {
 	URI      string           `json:"uri"`
 	Version  string           `json:"version,omitempty"`
+	Label    string           `json:"label,omitempty" doc:"版本号，即 frontmatter 的 metadata.version"`
 	State    string           `json:"state,omitempty"`
 	Created  bool             `json:"created" doc:"false 表示同样的内容已经入库过"`
 	Error    string           `json:"error,omitempty"`
 	Findings []domain.Finding `json:"findings" doc:"校验结果：error 阻止入库，warning 只提示"`
 }
 
-type Outcomes struct {
-	Outcomes []Outcome `json:"outcomes"`
+type Results struct {
+	Results []Result `json:"results"`
 }
 
 type Upload struct {
@@ -92,7 +94,7 @@ type GrantInput struct {
 }
 
 type Grants struct {
-	Grants []domain.Grant `json:"grants"`
+	Grants []access.Grant `json:"grants"`
 }
 
 type Policy struct {
@@ -103,4 +105,17 @@ type Policy struct {
 type PolicyInput struct {
 	NamespacePath
 	Body Policy
+}
+
+type Namespace struct {
+	Prefix    string `json:"prefix" example:"acme/billing"`
+	Role      string `json:"role" enum:"write,admin" doc:"调用方在这个前缀上的角色"`
+	Skills    int64  `json:"skills" doc:"前缀下的技能数"`
+	Grants    int64  `json:"grants" doc:"前缀及其下级前缀上的授权数"`
+	Review    string `json:"review" enum:"manual,auto" doc:"生效的审核策略"`
+	Inherited bool   `json:"inherited" doc:"审核策略继承自上级前缀或默认规则"`
+}
+
+type Namespaces struct {
+	Namespaces []Namespace `json:"namespaces"`
 }

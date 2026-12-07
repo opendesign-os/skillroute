@@ -1,0 +1,7 @@
+name: codex
+title: Codex
+detect: codex
+file:
+  path: ~/.codex/config.toml
+  format: toml
+  key: mcp_servers

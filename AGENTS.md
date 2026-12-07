@@ -170,4 +170,4 @@ web 用 TanStack Router 的文件路由（`@tanstack/router-plugin`，`target: '
 
 ## 工作区
 
-- Go 服务登记在根目录的 `go.work`；Python 服务是根目录 `pyproject.toml` 里 uv 工作区的成员，ruff 的配置也写在这里。
+- Go 服务和 `libs/go` 登记在根目录的 `go.work`；服务的 `go.mod` 用 `replace` 指向 `libs/go`，离开工作区单独构建时同样可用。Python 服务是根目录 `pyproject.toml` 里 uv 工作区的成员，ruff 的配置也写在这里。

@@ -8,11 +8,14 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype/zeronull"
 
-	"github.com/opendesign-os/skillroute/apps/ingest/internal/clients"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/domain"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/models"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/repositories"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/schemas"
+	"github.com/opendesign-os/skillroute/libs/go/access"
+	"github.com/opendesign-os/skillroute/libs/go/encoder"
+	"github.com/opendesign-os/skillroute/libs/go/postgres"
+	"github.com/opendesign-os/skillroute/libs/go/skill"
 )
 
 const (
@@ -25,8 +28,7 @@ type Review struct {
 	metadata   *Metadata
 	namespaces *Namespaces
 	release    *Release
-	encoder    *clients.Encoder
-	personal   bool
+	encoder    *encoder.Client
 }
 
 type ruling struct {
@@ -39,14 +41,14 @@ type ruling struct {
 func (s *Review) Annotate(ctx context.Context, in domain.Annotate) error {
 	uri, id := in.URI, in.Version
 	owner, err := s.store.Skill(ctx, uri)
-	if repositories.Missing(err) {
+	if postgres.Missing(err) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
 	v, err := s.store.Version(ctx, uri, id)
-	if repositories.Missing(err) || err == nil && v.State != domain.Draft {
+	if postgres.Missing(err) || err == nil && v.State != skill.Draft {
 		return nil
 	}
 	if err != nil {
@@ -64,17 +66,17 @@ func (s *Review) Annotate(ctx context.Context, in domain.Annotate) error {
 	if err != nil {
 		return err
 	}
-	similar := clients.Duplicates{Duplicates: []clients.Duplicate{}}
+	similar := encoder.Duplicates{Duplicates: []encoder.Duplicate{}}
 	if s.encoder != nil {
 		doc := c.Document
-		similar, err = s.encoder.Duplicates(ctx, clients.Draft{URI: uri, Name: doc.Name, Description: doc.Description, Body: doc.Body})
+		similar, err = s.encoder.Duplicates(ctx, encoder.Draft{URI: uri, Name: doc.Name, Description: doc.Description, Body: doc.Body})
 		if err != nil {
 			return fmt.Errorf("查近似重复失败：%w", err)
 		}
 	}
 	findings = append(domain.Scan(c), findings...)
 	return s.change(ctx, uri, func(tx *repositories.Tx, current schemas.Skill) error {
-		moved, err := tx.SetState(ctx, schemas.SetStateParams{State: domain.Review, SkillURI: uri, ID: id, States: []string{domain.Draft}})
+		moved, err := tx.SetState(ctx, schemas.SetStateParams{State: skill.Review, SkillURI: uri, ID: id, States: []string{skill.Draft}})
 		if err != nil || moved == 0 {
 			return err
 		}
@@ -102,8 +104,8 @@ func (s *Review) Annotate(ctx context.Context, in domain.Annotate) error {
 		if err != nil || !automatic {
 			return err
 		}
-		v.State = domain.Review
-		return s.apply(ctx, tx, current, v, ruling{actor: domain.System, platform: s.personal, approve: true, comment: "按审核策略自动通过"})
+		v.State = skill.Review
+		return s.apply(ctx, tx, current, v, ruling{actor: domain.System, approve: true, comment: "按审核策略自动通过"})
 	})
 }
 
@@ -130,10 +132,7 @@ func empty[T any](items []T) []T {
 }
 
 func (s *Review) automatic(ctx context.Context, owner schemas.Skill, findings []domain.Finding) (bool, error) {
-	if s.personal {
-		return true, nil
-	}
-	if owner.Visibility == domain.Public || domain.Severe(findings) {
+	if owner.Visibility == skill.Public || domain.Severe(findings) {
 		return false, nil
 	}
 	policy, err := s.namespaces.policy(ctx, owner.URI)
@@ -141,15 +140,15 @@ func (s *Review) automatic(ctx context.Context, owner schemas.Skill, findings []
 }
 
 func (s *Review) apply(ctx context.Context, tx *repositories.Tx, owner schemas.Skill, v schemas.Version, r ruling) error {
-	state, verdict, action := domain.Rejected, rejected, "reject"
+	state, verdict, action := skill.Rejected, rejected, "reject"
 	if r.approve {
-		state, verdict, action = domain.Published, approved, "approve"
+		state, verdict, action = skill.Published, approved, "approve"
 	}
 	kind := "decision"
 	if r.platform {
 		kind = "platform"
 	}
-	moved, err := tx.SetState(ctx, schemas.SetStateParams{State: state, SkillURI: owner.URI, ID: v.ID, States: []string{domain.Review}})
+	moved, err := tx.SetState(ctx, schemas.SetStateParams{State: state, SkillURI: owner.URI, ID: v.ID, States: []string{skill.Review}})
 	if err != nil {
 		return err
 	}
@@ -219,13 +218,13 @@ func (s *Review) publicize(ctx context.Context, tx *repositories.Tx, actor strin
 	covered := slices.Compact(slices.Sorted(slices.Values(versions)))
 	for _, id := range covered {
 		v, err := tx.Version(ctx, owner.URI, id)
-		if repositories.Missing(err) {
+		if postgres.Missing(err) {
 			return nil, unprocessable("技能 %s 没有版本 %s", owner.URI, id)
 		}
 		if err != nil {
 			return nil, err
 		}
-		if v.State != domain.Published {
+		if v.State != skill.Published {
 			return nil, conflict("版本 %s 是 %s，只有已发布的版本能随 public 请求审核", id, v.State)
 		}
 		reviewed, err := tx.PlatformApproved(ctx, owner.URI, id)
@@ -241,38 +240,38 @@ func (s *Review) publicize(ctx context.Context, tx *repositories.Tx, actor strin
 		}
 	}
 	next := owner
-	next.Visibility, next.Requested = domain.Public, ""
+	next.Visibility, next.Requested = skill.Public, ""
 	if err := save(ctx, tx, next); err != nil {
 		return nil, err
 	}
-	return empty(covered), tx.Emit(ctx, domain.Event{Actor: actor, Action: "visibility", URI: owner.URI, Detail: map[string]string{"visibility": domain.Public, "previous": owner.Visibility}})
+	return empty(covered), tx.Emit(ctx, domain.Event{Actor: actor, Action: "visibility", URI: owner.URI, Detail: map[string]string{"visibility": skill.Public, "previous": owner.Visibility}})
 }
 
-func (s *Review) Queue(ctx context.Context, caller domain.Caller) (models.Approvals, error) {
-	prefixes, err := s.prefixes(ctx, caller, domain.Admin)
+func (s *Review) Queue(ctx context.Context, caller access.Caller) (models.Approvals, error) {
+	prefixes, err := s.prefixes(ctx, caller, access.Admin)
 	if err != nil {
 		return models.Approvals{}, err
 	}
-	everything, paths := coverage(prefixes)
+	everything, paths := access.Coverage(prefixes)
 	rows, err := s.store.Pending(ctx, schemas.PendingParams{Caller: caller.User, Everything: everything, Paths: paths, Reviewer: caller.Reviewer})
 	if err != nil {
 		return models.Approvals{}, err
 	}
 	queue := models.Approvals{Approvals: []models.Approval{}}
 	for _, r := range rows {
-		queue.Approvals = append(queue.Approvals, models.Approval{URI: r.SkillURI, Version: r.ID, Visibility: r.Visibility, CreatedAt: r.CreatedAt})
+		queue.Approvals = append(queue.Approvals, models.Approval{URI: r.SkillURI, Version: r.ID, Label: r.Label, Visibility: r.Visibility, Scan: r.Scan, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt})
 	}
 	if !caller.Reviewer {
 		return queue, nil
 	}
 	requested, err := s.store.Requested(ctx)
 	for _, r := range requested {
-		queue.Approvals = append(queue.Approvals, models.Approval{URI: r.URI, Visibility: string(r.Requested)})
+		queue.Approvals = append(queue.Approvals, models.Approval{URI: r.URI, Visibility: r.Requested, CreatedBy: r.Actor, CreatedAt: r.At})
 	}
 	return queue, err
 }
 
-func (s *Review) Decide(ctx context.Context, caller domain.Caller, in models.DecideVersionInput) (models.Version, error) {
+func (s *Review) Decide(ctx context.Context, caller access.Caller, in models.DecideVersionInput) (models.Version, error) {
 	uri := in.URI()
 	_, role, err := s.visible(ctx, caller, uri)
 	if err != nil {
@@ -286,20 +285,20 @@ func (s *Review) Decide(ctx context.Context, caller domain.Caller, in models.Dec
 			return err
 		}
 		switch {
-		case owner.Visibility == domain.Public:
+		case owner.Visibility == skill.Public:
 			if !caller.Reviewer {
 				return forbidden("public 技能的每个版本都要平台审核员审批")
 			}
-		case role < domain.Admin:
-			return forbidden("审批需要 %s 的 admin 权限", domain.Path(uri))
+		case role < access.Admin:
+			return forbidden("审批需要 %s 的 admin 权限", skill.Path(uri))
 		}
 		decided = v
-		if v.State == domain.Published && owner.Visibility == domain.Public {
+		if v.State == skill.Published && owner.Visibility == skill.Public {
 			return s.certify(ctx, tx, owner, v, r)
 		}
-		decided.State = domain.Rejected
+		decided.State = skill.Rejected
 		if r.approve {
-			decided.State = domain.Published
+			decided.State = skill.Published
 		}
 		return s.apply(ctx, tx, owner, v, r)
 	})
@@ -309,12 +308,12 @@ func (s *Review) Decide(ctx context.Context, caller domain.Caller, in models.Dec
 	return versionOf(decided), nil
 }
 
-func (s *Review) SetVisibility(ctx context.Context, caller domain.Caller, in models.VisibilityInput) (models.Skill, error) {
+func (s *Review) SetVisibility(ctx context.Context, caller access.Caller, in models.VisibilityInput) (models.Skill, error) {
 	uri, target := in.URI(), in.Body.Visibility
-	if err := domain.CheckVisibility(target); err != nil {
+	if err := skill.CheckVisibility(target); err != nil {
 		return models.Skill{}, Invalid(err)
 	}
-	if _, err := s.permit(ctx, caller, uri, domain.Admin); err != nil {
+	if _, err := s.permit(ctx, caller, uri, access.Admin); err != nil {
 		return models.Skill{}, err
 	}
 	err := s.change(ctx, uri, func(tx *repositories.Tx, owner schemas.Skill) error {
@@ -324,14 +323,14 @@ func (s *Review) SetVisibility(ctx context.Context, caller domain.Caller, in mod
 			if err := save(ctx, tx, next); err != nil {
 				return err
 			}
-			return tx.Emit(ctx, domain.Event{Actor: caller.User, Action: "request", URI: uri, Detail: map[string]string{"visibility": domain.Public, "verdict": verdict}})
+			return tx.Emit(ctx, domain.Event{Actor: caller.User, Action: "request", URI: uri, Detail: map[string]string{"visibility": skill.Public, "verdict": verdict}})
 		}
 		switch {
 		case target == owner.Visibility && owner.Requested == "":
 			return nil
 		case target == owner.Visibility:
 			return request("", "withdrawn")
-		case target != domain.Public:
+		case target != skill.Public:
 			next := owner
 			next.Visibility, next.Requested = target, ""
 			if err := save(ctx, tx, next); err != nil {
@@ -339,7 +338,7 @@ func (s *Review) SetVisibility(ctx context.Context, caller domain.Caller, in mod
 			}
 			return tx.Emit(ctx, domain.Event{Actor: caller.User, Action: "visibility", URI: uri, Detail: map[string]string{"visibility": target, "previous": owner.Visibility}})
 		}
-		return request(domain.Public, "requested")
+		return request(skill.Public, "requested")
 	})
 	if err != nil {
 		return models.Skill{}, err
@@ -348,7 +347,7 @@ func (s *Review) SetVisibility(ctx context.Context, caller domain.Caller, in mod
 	return skillOf(updated), err
 }
 
-func (s *Review) DecideVisibility(ctx context.Context, caller domain.Caller, in models.DecideSkillInput) (models.Skill, error) {
+func (s *Review) DecideVisibility(ctx context.Context, caller access.Caller, in models.DecideSkillInput) (models.Skill, error) {
 	uri, clearance := in.URI(), in.Body
 	if !caller.Reviewer {
 		return models.Skill{}, forbidden("只有平台审核员能审批 public 请求")

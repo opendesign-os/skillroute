@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import type { Symptom } from '@skillroute/models'
-import type { Listing, Version } from '@skillroute/models/ingest'
+import type { Listing } from '@skillroute/models/ingest'
 import {
   Boxes,
   Building2,
   ChevronRight,
   CircleCheck,
-  CircleDot,
   CircleX,
   ClipboardCheck,
   Copy,
   Eye,
+  GitBranch,
   GitCommitHorizontal,
   Globe,
   HeartPulse,
@@ -21,27 +21,35 @@ import {
 } from '@lucide/vue'
 import { Metric, Page, Panel, Tag } from '@skillroute/components'
 import { useAgo } from '@skillroute/composables'
+import { useListReviews } from '@skillroute/queries/ingest'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@skillroute/shadcn/components/item'
 import { Link, linkOptions } from '@tanstack/vue-router'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Activity } from '../../components'
-import { allowed, diagnoses, events, labelOf, now, pending, proposals, reviewable, short, skills, verdicts, versions } from '../../utils'
+import { useCatalog, useFeed, useRecent, useViewer } from '../../composables'
+import { short, verdicts, versionOf } from '../../utils'
 
 const { t, n } = useI18n()
-const ago = useAgo(() => now)
+const ago = useAgo()
+const { allowed } = useViewer()
+const { skills, find, diagnoses } = useCatalog()
+const recent = useRecent()
+const week = useFeed(7)
 
-const week = 7 * 86400000
 const reviewer = computed(() => allowed('reviews'))
 const maintainer = computed(() => allowed('health'))
-const waiting = computed(() => (reviewer.value ? pending().filter((item) => reviewable(item.visibility)) : []))
-const asking = computed(() => (reviewer.value ? proposals() : []))
-const issues = computed(() => (maintainer.value ? diagnoses : []))
-const fresh = computed(() => Object.values(versions).flat().filter((version) => now.getTime() - new Date(version.created_at).getTime() < week))
+const reviews = useListReviews({ query: { enabled: reviewer } })
+const approvals = computed(() => (reviewer.value ? (reviews.data.value?.approvals ?? []) : []))
+const waiting = computed(() => approvals.value.filter((item) => item.version))
+const asking = computed(() => approvals.value.filter((item) => !item.version))
+const issues = computed(() => (maintainer.value ? diagnoses.value : []))
+const listings = computed(() => skills.data.value ?? [])
+const latest = computed(() => recent.data.value?.events.slice(0, 6) ?? [])
+const happened = (action: string) => (week.data.value ?? []).filter((event) => event.action === action).length
 
-const visible = (visibility: Listing['visibility']) => n(skills.filter((skill) => skill.visibility === visibility).length, 'integer')
-const created = (state: Version['state']) => n(fresh.value.filter((version) => version.state === state).length, 'integer')
+const visible = (visibility: Listing['visibility']) => n(listings.value.filter((skill) => skill.visibility === visibility).length, 'integer')
 const diagnosed = (symptom: Symptom) => issues.value.filter((item) => item.symptom === symptom).length
 
 const metrics = computed(() => [
@@ -49,7 +57,7 @@ const metrics = computed(() => [
     link: linkOptions({ to: '/skills' }),
     label: t('overview.metrics.skills'),
     icon: Boxes,
-    value: n(skills.length, 'integer'),
+    value: n(listings.value.length, 'integer'),
     rows: [
       { label: t('visibility.public'), value: visible('public'), icon: Globe },
       { label: t('visibility.internal'), value: visible('internal'), icon: Building2 },
@@ -60,18 +68,18 @@ const metrics = computed(() => [
     link: undefined,
     label: t('overview.metrics.versions'),
     icon: GitCommitHorizontal,
-    value: n(fresh.value.length, 'integer'),
+    value: n(happened('ingest'), 'integer'),
     rows: [
-      { label: t('state.review'), value: created('review'), icon: CircleDot },
-      { label: t('state.published'), value: created('published'), icon: CircleCheck },
-      { label: t('state.rejected'), value: created('rejected'), icon: CircleX },
+      { label: t('action.approve'), value: n(happened('approve'), 'integer'), icon: CircleCheck },
+      { label: t('action.reject'), value: n(happened('reject'), 'integer'), icon: CircleX },
+      { label: t('action.channel'), value: n(happened('channel'), 'integer'), icon: GitBranch },
     ],
   },
   {
     link: reviewer.value ? linkOptions({ to: '/reviews' }) : undefined,
     label: t('overview.metrics.pending'),
     icon: ClipboardCheck,
-    value: n(waiting.value.length + asking.value.length, 'integer'),
+    value: n(approvals.value.length, 'integer'),
     rows: [
       { label: t('reviews.tabs.versions'), value: n(waiting.value.length, 'integer'), icon: ClipboardCheck },
       { label: t('reviews.tabs.visibility'), value: n(asking.value.length, 'integer'), icon: Eye },
@@ -96,17 +104,17 @@ const queue = computed(() =>
     ...waiting.value.map((item) => ({
       key: `${item.uri}@${item.version}`,
       uri: item.uri,
-      title: labelOf(item.uri, item.version),
-      tag: { tone: verdicts[item.scan], text: `${t('term.scan')} ${t(`verdict.${item.scan}`)}` },
-      meta: `${item.author} · ${ago(item.created_at)}`,
-      link: linkOptions({ to: '/skills/$skill/versions/$version', params: { skill: short(item.uri), version: item.version } }),
+      title: versionOf({ id: item.version!, label: item.label }),
+      tag: item.scan ? { tone: verdicts[item.scan], text: `${t('term.scan')} ${t(`verdict.${item.scan}`)}` } : { tone: 'orange' as const, text: t('state.review') },
+      meta: `${item.created_by} · ${ago(item.created_at)}`,
+      link: linkOptions({ to: '/skills/$skill/versions/$version', params: { skill: short(item.uri), version: item.version! } }),
     })),
     ...asking.value.map((item) => ({
-      key: `${item.uri}:${item.to}`,
+      key: `${item.uri}:${item.visibility}`,
       uri: item.uri,
-      title: t('reviews.change', { from: item.from, to: item.to }),
+      title: t('reviews.change', { from: find(item.uri)?.visibility ?? '', to: item.visibility }),
       tag: { tone: 'blue' as const, text: t('kind.visibility') },
-      meta: `${item.requester} · ${ago(item.created_at)}`,
+      meta: `${item.created_by} · ${ago(item.created_at)}`,
       link: linkOptions({ to: '/reviews', search: { tab: 'visibility' } }),
     })),
   ].slice(0, 5),
@@ -161,7 +169,7 @@ const symptoms = computed(() => (['silent', 'rivals', 'duplicates', 'short'] as 
         </p>
       </Panel>
       <Panel :title="t('overview.recent')">
-        <Activity :events="events.slice(0, 6)" class="-mx-2" />
+        <Activity :events="latest" class="-mx-2" />
       </Panel>
     </div>
 

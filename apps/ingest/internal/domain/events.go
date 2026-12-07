@@ -1,5 +1,7 @@
 package domain
 
+const System = "system"
+
 type Event struct {
 	Actor   string
 	Action  string

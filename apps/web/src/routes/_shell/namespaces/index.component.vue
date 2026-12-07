@@ -1,34 +1,17 @@
 <script setup lang="ts">
-import type { Policy } from '@skillroute/models/ingest'
-import type { Namespace } from '../../../utils'
+import type { Namespace } from '@skillroute/models/ingest'
 import { Building2, KeyRound, ShieldCheck } from '@lucide/vue'
 import { columnHelper, DataTable, Metric, Page, Panel, Tag } from '@skillroute/components'
 import { Link } from '@tanstack/vue-router'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { grantsOf, modes, namespaces, policyOf, skills, within } from '../../../utils'
+import { useViewer } from '../../../composables'
+import { modes } from '../../../utils'
 
 const { t, n } = useI18n()
+const { owned, ready } = useViewer()
 
-interface Row extends Namespace {
-  skills: number
-  grants: number
-  review: Policy['review']
-  inherited: boolean
-}
-
-const rows = computed<Row[]>(() =>
-  namespaces.map((namespace) => {
-    const policy = policyOf(namespace.prefix)
-    return {
-      ...namespace,
-      skills: skills.filter((skill) => within(skill.uri, namespace.prefix)).length,
-      grants: grantsOf(namespace.prefix).filter((grant) => within(grant.prefix, namespace.prefix)).length,
-      review: policy.review,
-      inherited: policy.prefix !== namespace.prefix,
-    }
-  }),
-)
+const rows = computed(() => owned.value.filter((item) => item.role === 'admin'))
 
 const metrics = computed(() => [
   { label: t('namespaces.metrics.total'), icon: Building2, value: n(rows.value.length, 'integer') },
@@ -36,13 +19,12 @@ const metrics = computed(() => [
   { label: t('namespaces.metrics.manual'), icon: ShieldCheck, value: n(rows.value.filter((item) => item.review === 'manual').length, 'integer') },
 ])
 
-const column = columnHelper<Row>()
+const column = columnHelper<Namespace>()
 const columns = column.columns([
   column.accessor('prefix', {
     header: () => t('term.prefix'),
     cell: ({ getValue }) => h(Link, { to: '/namespaces/$namespace', params: { namespace: getValue() }, class: 'font-medium hover:underline' }, () => getValue()),
   }),
-  column.accessor('owner', { header: () => t('term.owner'), cell: ({ getValue }) => h(Tag, { tone: getValue() === 'user' ? 'gray' : 'blue' }, () => t(`owner.${getValue()}`)) }),
   column.accessor('skills', { header: () => t('term.skills'), meta: { align: 'end' } }),
   column.accessor('grants', { header: () => t('term.grants'), meta: { align: 'end' } }),
   column.accessor('review', {
@@ -66,7 +48,11 @@ const columns = column.columns([
       <template #actions>
         <span class="hidden text-xs text-muted-foreground lg:inline">{{ t('namespaces.note') }}</span>
       </template>
-      <DataTable :columns="columns" :data="rows" />
+      <DataTable :columns="columns" :data="rows">
+        <template #empty>
+          {{ ready ? t('ui.empty') : t('ui.loading') }}
+        </template>
+      </DataTable>
     </Panel>
   </Page>
 </template>

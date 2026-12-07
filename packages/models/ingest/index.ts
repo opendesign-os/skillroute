@@ -5,18 +5,21 @@
  * skillroute 入库服务的管理接口：上传和 git 来源、审核与发布、通道、人工修正、可见性与授权。
  *
  * - 路径里的 {skill} 是去掉 skill:// 的技能 URI，整体 URL 编码，如 acme%2Fbilling%2Frefunds；{namespace} 和 {principal} 同样整体编码。
- * - 除 /health 和 /webhooks/git 外都需要身份提供方签发的 Bearer 令牌；个人模式不需要。
+ * - 除 /health 和 /webhooks/git 外都需要身份提供方签发的 Bearer 令牌。
  * OpenAPI spec version: 0.1.0
  */
 import * as zod from 'zod';
 
-export const Health = zod.object({
-  "database": zod.string().describe('数据库状态'),
-  "mode": zod.enum(['team', 'personal'])
+export const Caller = zod.object({
+  "admins": zod.array(zod.string()).describe('身份提供方分组映射来的 admin 前缀；* 表示平台管理员'),
+  "orgs": zod.array(zod.string()).describe('所在的组织'),
+  "reviewer": zod.boolean().describe('是否平台审核员'),
+  "teams": zod.array(zod.string()).describe('所在的团队，写作 组织/团队'),
+  "user": zod.string().describe('用户名，也是用户自己的命名空间')
 })
 
-export type Health = zod.input<typeof Health>;
-export type HealthOutput = zod.output<typeof Health>;
+export type Caller = zod.input<typeof Caller>;
+export type CallerOutput = zod.output<typeof Caller>;
 
 export const ErrorDetail = zod.object({
   "location": zod.string().optional().describe('出问题的字段，如 body.filter.os、query.limit、path.skill'),
@@ -43,6 +46,70 @@ export const ErrorModel = zod.object({
 
 export type ErrorModel = zod.input<typeof ErrorModel>;
 export type ErrorModelOutput = zod.output<typeof ErrorModel>;
+
+export const Event = zod.object({
+  "action": zod.string(),
+  "actor": zod.string(),
+  "at": zod.iso.datetime({"offset":true}),
+  "detail": zod.unknown().optional(),
+  "id": zod.int(),
+  "label": zod.string().optional().describe('版本号；版本已删除或没有版本号时为空'),
+  "uri": zod.string().optional().describe('技能 URI；授权、审核策略和来源绑定这类命名空间上的变更没有'),
+  "version": zod.string().optional()
+})
+
+export type Event = zod.input<typeof Event>;
+export type EventOutput = zod.output<typeof Event>;
+
+export const Events = zod.object({
+  "events": zod.array(zod.object({
+  "action": zod.string(),
+  "actor": zod.string(),
+  "at": zod.iso.datetime({"offset":true}),
+  "detail": zod.unknown().optional(),
+  "id": zod.int(),
+  "label": zod.string().optional().describe('版本号；版本已删除或没有版本号时为空'),
+  "uri": zod.string().optional().describe('技能 URI；授权、审核策略和来源绑定这类命名空间上的变更没有'),
+  "version": zod.string().optional()
+})),
+  "next": zod.int().optional().describe('下一页的游标，作为 after 传入；为空表示没有下一页')
+})
+
+export type Events = zod.input<typeof Events>;
+export type EventsOutput = zod.output<typeof Events>;
+
+export const Health = zod.object({
+  "database": zod.string().describe('数据库状态')
+})
+
+export type Health = zod.input<typeof Health>;
+export type HealthOutput = zod.output<typeof Health>;
+
+export const Namespace = zod.object({
+  "grants": zod.int().describe('前缀及其下级前缀上的授权数'),
+  "inherited": zod.boolean().describe('审核策略继承自上级前缀或默认规则'),
+  "prefix": zod.string(),
+  "review": zod.enum(['manual', 'auto']).describe('生效的审核策略'),
+  "role": zod.enum(['write', 'admin']).describe('调用方在这个前缀上的角色'),
+  "skills": zod.int().describe('前缀下的技能数')
+})
+
+export type Namespace = zod.input<typeof Namespace>;
+export type NamespaceOutput = zod.output<typeof Namespace>;
+
+export const Namespaces = zod.object({
+  "namespaces": zod.array(zod.object({
+  "grants": zod.int().describe('前缀及其下级前缀上的授权数'),
+  "inherited": zod.boolean().describe('审核策略继承自上级前缀或默认规则'),
+  "prefix": zod.string(),
+  "review": zod.enum(['manual', 'auto']).describe('生效的审核策略'),
+  "role": zod.enum(['write', 'admin']).describe('调用方在这个前缀上的角色'),
+  "skills": zod.int().describe('前缀下的技能数')
+}))
+})
+
+export type Namespaces = zod.input<typeof Namespaces>;
+export type NamespacesOutput = zod.output<typeof Namespaces>;
 
 export const Grant = zod.object({
   "prefix": zod.string().describe('命名空间前缀，按整段匹配'),
@@ -87,10 +154,13 @@ export type Rebuild = zod.input<typeof Rebuild>;
 export type RebuildOutput = zod.output<typeof Rebuild>;
 
 export const Approval = zod.object({
-  "created_at": zod.iso.datetime({"offset":true}).optional(),
+  "created_at": zod.iso.datetime({"offset":true}).describe('提交时间'),
+  "created_by": zod.string().describe('提交版本或请求的人'),
+  "label": zod.string().optional().describe('待审核版本的版本号'),
+  "scan": zod.enum(['pass', 'warn', 'fail']).optional().describe('待审核版本的扫描结论'),
   "uri": zod.string(),
   "version": zod.string().optional().describe('待审核的版本；为空表示把技能设为 public 的请求'),
-  "visibility": zod.string().describe('版本所属技能的可见性，或请求的可见性')
+  "visibility": zod.enum(['public', 'internal', 'private']).describe('版本所属技能的可见性，或请求的可见性')
 })
 
 export type Approval = zod.input<typeof Approval>;
@@ -98,10 +168,13 @@ export type ApprovalOutput = zod.output<typeof Approval>;
 
 export const Approvals = zod.object({
   "approvals": zod.array(zod.object({
-  "created_at": zod.iso.datetime({"offset":true}).optional(),
+  "created_at": zod.iso.datetime({"offset":true}).describe('提交时间'),
+  "created_by": zod.string().describe('提交版本或请求的人'),
+  "label": zod.string().optional().describe('待审核版本的版本号'),
+  "scan": zod.enum(['pass', 'warn', 'fail']).optional().describe('待审核版本的扫描结论'),
   "uri": zod.string(),
   "version": zod.string().optional().describe('待审核的版本；为空表示把技能设为 public 的请求'),
-  "visibility": zod.string().describe('版本所属技能的可见性，或请求的可见性')
+  "visibility": zod.enum(['public', 'internal', 'private']).describe('版本所属技能的可见性，或请求的可见性')
 }))
 })
 
@@ -111,12 +184,14 @@ export type ApprovalsOutput = zod.output<typeof Approvals>;
 export const Listing = zod.object({
   "description": zod.string(),
   "domain": zod.string(),
+  "label": zod.string().optional().describe('stable 版本的版本号'),
   "listed": zod.boolean().describe('是否出现在 skills/list 的部分列表里'),
   "requested": zod.string().optional().describe('等待平台审核的可见性请求'),
   "stable": zod.string().optional().describe('stable 通道指向的版本'),
   "status": zod.enum(['active', 'deprecated']).describe('deprecated 停用：仍可读取，不参与自动推荐'),
   "successor": zod.string().optional().describe('改名或转移后的新 URI'),
   "tags": zod.array(zod.string()),
+  "trigger": zod.boolean().describe('stable 版本的 SKILL.md 有触发段（“何时使用”等标题下的内容）'),
   "uri": zod.string(),
   "visibility": zod.enum(['public', 'internal', 'private'])
 })
@@ -129,12 +204,14 @@ export const Skills = zod.object({
   "skills": zod.array(zod.object({
   "description": zod.string(),
   "domain": zod.string(),
+  "label": zod.string().optional().describe('stable 版本的版本号'),
   "listed": zod.boolean().describe('是否出现在 skills/list 的部分列表里'),
   "requested": zod.string().optional().describe('等待平台审核的可见性请求'),
   "stable": zod.string().optional().describe('stable 通道指向的版本'),
   "status": zod.enum(['active', 'deprecated']).describe('deprecated 停用：仍可读取，不参与自动推荐'),
   "successor": zod.string().optional().describe('改名或转移后的新 URI'),
   "tags": zod.array(zod.string()),
+  "trigger": zod.boolean().describe('stable 版本的 SKILL.md 有触发段（“何时使用”等标题下的内容）'),
   "uri": zod.string(),
   "visibility": zod.enum(['public', 'internal', 'private'])
 }))
@@ -152,6 +229,7 @@ export type Channel = zod.input<typeof Channel>;
 export type ChannelOutput = zod.output<typeof Channel>;
 
 export const SkillDetail = zod.object({
+  "certified": zod.array(zod.string()).describe('经平台审核员审核通过的版本；public 技能的通道只能指向这些版本'),
   "channels": zod.array(zod.object({
   "name": zod.string(),
   "version": zod.string()
@@ -196,33 +274,6 @@ export const Target = zod.object({
 
 export type Target = zod.input<typeof Target>;
 export type TargetOutput = zod.output<typeof Target>;
-
-export const Event = zod.object({
-  "action": zod.string(),
-  "actor": zod.string(),
-  "at": zod.iso.datetime({"offset":true}),
-  "detail": zod.unknown().optional(),
-  "id": zod.int(),
-  "version": zod.string().optional()
-})
-
-export type Event = zod.input<typeof Event>;
-export type EventOutput = zod.output<typeof Event>;
-
-export const Events = zod.object({
-  "events": zod.array(zod.object({
-  "action": zod.string(),
-  "actor": zod.string(),
-  "at": zod.iso.datetime({"offset":true}),
-  "detail": zod.unknown().optional(),
-  "id": zod.int(),
-  "version": zod.string().optional()
-})),
-  "next": zod.int().optional().describe('下一页的游标，作为 after 传入；为空表示没有下一页')
-})
-
-export type Events = zod.input<typeof Events>;
-export type EventsOutput = zod.output<typeof Events>;
 
 export const Override = zod.object({
   "field": zod.string().optional(),
@@ -478,7 +529,7 @@ export const Finding = zod.object({
 export type Finding = zod.input<typeof Finding>;
 export type FindingOutput = zod.output<typeof Finding>;
 
-export const Outcome = zod.object({
+export const Result = zod.object({
   "created": zod.boolean().describe('false 表示同样的内容已经入库过'),
   "error": zod.string().optional(),
   "findings": zod.array(zod.object({
@@ -486,16 +537,17 @@ export const Outcome = zod.object({
   "message": zod.string(),
   "severity": zod.enum(['error', 'warning']).describe('error 阻止入库，warning 只提示')
 })).describe('校验结果：error 阻止入库，warning 只提示'),
+  "label": zod.string().optional().describe('版本号，即 frontmatter 的 metadata.version'),
   "state": zod.string().optional(),
   "uri": zod.string(),
   "version": zod.string().optional()
 })
 
-export type Outcome = zod.input<typeof Outcome>;
-export type OutcomeOutput = zod.output<typeof Outcome>;
+export type Result = zod.input<typeof Result>;
+export type ResultOutput = zod.output<typeof Result>;
 
-export const Outcomes = zod.object({
-  "outcomes": zod.array(zod.object({
+export const Results = zod.object({
+  "results": zod.array(zod.object({
   "created": zod.boolean().describe('false 表示同样的内容已经入库过'),
   "error": zod.string().optional(),
   "findings": zod.array(zod.object({
@@ -503,14 +555,28 @@ export const Outcomes = zod.object({
   "message": zod.string(),
   "severity": zod.enum(['error', 'warning']).describe('error 阻止入库，warning 只提示')
 })).describe('校验结果：error 阻止入库，warning 只提示'),
+  "label": zod.string().optional().describe('版本号，即 frontmatter 的 metadata.version'),
   "state": zod.string().optional(),
   "uri": zod.string(),
   "version": zod.string().optional()
 }))
 })
 
-export type Outcomes = zod.input<typeof Outcomes>;
-export type OutcomesOutput = zod.output<typeof Outcomes>;
+export type Results = zod.input<typeof Results>;
+export type ResultsOutput = zod.output<typeof Results>;
+export const listEventsParamsLimitDefault = 100;
+export const listEventsParamsLimitMin = 1;
+export const listEventsParamsLimitMax = 500;
+
+
+export const ListEventsParams = zod.object({
+  "after": zod.int().optional().describe('分页游标：上一页最后一个事件的 id；事件按时间倒序'),
+  "limit": zod.int().min(listEventsParamsLimitMin).max(listEventsParamsLimitMax).default(listEventsParamsLimitDefault)
+})
+
+export type ListEventsParams = zod.input<typeof ListEventsParams>;
+export type ListEventsParamsOutput = zod.output<typeof ListEventsParams>;
+
 export const GrantBody = zod.object({
   "role": zod.enum(['read', 'write', 'admin'])
 })
@@ -559,18 +625,18 @@ export const MoveChannelBody = zod.object({
 export type MoveChannelBody = zod.input<typeof MoveChannelBody>;
 export type MoveChannelBodyOutput = zod.output<typeof MoveChannelBody>;
 
-export const listEventsParamsLimitDefault = 100;
-export const listEventsParamsLimitMin = 1;
-export const listEventsParamsLimitMax = 500;
+export const listSkillEventsParamsLimitDefault = 100;
+export const listSkillEventsParamsLimitMin = 1;
+export const listSkillEventsParamsLimitMax = 500;
 
 
-export const ListEventsParams = zod.object({
-  "after": zod.int().optional().describe('分页游标：上一页最后一个事件的 id'),
-  "limit": zod.int().min(listEventsParamsLimitMin).max(listEventsParamsLimitMax).default(listEventsParamsLimitDefault)
+export const ListSkillEventsParams = zod.object({
+  "after": zod.int().optional().describe('分页游标：上一页最后一个事件的 id；事件按时间倒序'),
+  "limit": zod.int().min(listSkillEventsParamsLimitMin).max(listSkillEventsParamsLimitMax).default(listSkillEventsParamsLimitDefault)
 })
 
-export type ListEventsParams = zod.input<typeof ListEventsParams>;
-export type ListEventsParamsOutput = zod.output<typeof ListEventsParams>;
+export type ListSkillEventsParams = zod.input<typeof ListSkillEventsParams>;
+export type ListSkillEventsParamsOutput = zod.output<typeof ListSkillEventsParams>;
 
 export const SetOverrideBody = zod.object({
   "field": zod.string().optional(),

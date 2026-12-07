@@ -722,7 +722,8 @@
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "授权的命名空间前缀；含 * 时不按可见性过滤"
           },
           "os": {
             "type": "string"

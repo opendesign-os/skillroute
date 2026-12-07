@@ -1,37 +1,45 @@
 <script setup lang="ts">
-import { Binary, Boxes, Database, RotateCcw, Server, Waypoints } from '@lucide/vue'
+import { Binary, Boxes, RotateCcw, Server, Waypoints } from '@lucide/vue'
 import { Metric, Page } from '@skillroute/components'
 import { Button } from '@skillroute/shadcn/components/button'
+import * as encoder from '@skillroute/queries/encoder'
+import * as ingest from '@skillroute/queries/ingest'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@skillroute/shadcn/components/item'
-import { useMutation } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { Confirm } from '../../components'
-import { health, skills, store } from '../../utils'
+import { useSkills } from '../../composables'
 
 const { t, n } = useI18n()
+const store = ingest.useHealth({ query: { staleTime: 10_000 } })
+const index = encoder.useHealth({ query: { staleTime: 10_000 } })
+const catalog = useSkills()
+
+const status = (query: typeof store | typeof index, value: () => string) => {
+  if (query.isError.value) return t('ops.down')
+  return query.data.value ? value() : '…'
+}
 
 const metrics = computed(() => [
   {
-    label: `${t('ops.ingest')} · ${t('ops.mode')}`,
+    label: `${t('ops.ingest')} · ${t('ops.database')}`,
     icon: Server,
-    value: t(`ops.${health.ingest.mode}`),
-    rows: [{ label: t('ops.database'), value: health.ingest.database === 'ok' ? t('ops.ok') : health.ingest.database, icon: Database }],
+    value: status(store, () => (store.data.value?.database === 'ok' ? t('ops.ok') : (store.data.value?.database ?? ''))),
   },
   {
     label: `${t('ops.encoder')} · ${t('ops.model')}`,
     icon: Binary,
-    value: health.encoder.model,
+    value: status(index, () => index.data.value?.model ?? ''),
     rows: [
-      { label: t('ops.models'), value: health.encoder.models.join(', '), icon: Waypoints },
-      { label: t('ops.skills'), value: `${n(health.encoder.skills, 'integer')}/${n(skills.length, 'integer')}`, icon: Boxes },
+      { label: t('ops.models'), value: index.data.value?.models.join(', ') || '—', icon: Waypoints },
+      { label: t('ops.skills'), value: `${n(index.data.value?.skills ?? 0, 'integer')}/${n(catalog.data.value?.length ?? 0, 'integer')}`, icon: Boxes },
     ],
   },
 ])
 
 const confirming = ref(false)
-const rebuild = reactive(useMutation({ mutationFn: store.rebuild }))
+const rebuild = reactive(ingest.useRebuild())
 
 function start() {
   rebuild.mutate(undefined, {

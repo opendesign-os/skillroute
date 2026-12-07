@@ -1,5 +1,4 @@
 export * from './atlas'
+export * from './auth'
+export * from './cache'
 export * from './display'
-export * from './samples'
-export * from './store'
-export * from './viewer'

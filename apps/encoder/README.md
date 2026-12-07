@@ -1,13 +1,13 @@
 # 编码服务
 
-skillroute 里负责向量相关一切的服务：编码技能和扩展问法、保存向量、在调用方可见的范围内检索、残差相似度、近似重复、换模型。入库服务写入，Hub 检索。设计见 [检索与模型层.md](../../docs/layers/检索与模型层.md#编码服务)。
+skillroute 里负责向量相关一切的服务：编码技能和扩展问法、保存向量、在调用方可见的范围内检索、残差相似度、近似重复、换模型。入库服务写入，路由服务检索。设计见 [检索与模型层.md](../../docs/layers/检索与模型层.md#编码服务)。
 
 ## 依赖
 
 | 依赖 | 用途 |
 |---|---|
-| 召回模型 | 云端 embedding API，兼容 OpenAI 的 `/v1/embeddings`，如百炼、硅基流动、OpenAI；用 openai SDK 调用 |
-| Qdrant | 保存向量和过滤字段。中心部署连 Qdrant 服务，个人模式用 qdrant-client 的本地模式 |
+| 召回模型 | 云端 embedding API，OpenAI 格式的 `/v1/embeddings`，如百炼、硅基流动、OpenAI；用 openai SDK 调用 |
+| Qdrant | 保存向量和过滤字段，连 Qdrant 服务 |
 
 主要的库：FastAPI、pydantic、PyYAML、Typer、openai、qdrant-client、numpy。
 
@@ -50,7 +50,7 @@ qdrant:
 |---|---|---|
 | `models` | 无，必填 | 召回模型列表，字段见下表 |
 | `model` | 列表里第一个 | 默认模型 |
-| `qdrant` | `{path: qdrant}` | 传给 `AsyncQdrantClient` 的参数。连服务用 `host`、`prefer_grpc`、`api_key`，本地模式用 `path` |
+| `qdrant` | `{}`，即本机的 `localhost:6333` | 传给 `AsyncQdrantClient` 的参数，如 `host`、`port`、`prefer_grpc`、`api_key` |
 | `collection` | 见[部署与并发](#部署与并发) | 新建集合的参数，字段同 Qdrant 的 `create_collection`，启动时校验；设置后整体替换默认值 |
 | `duplicate` | `0.95` | 近似重复的相似度阈值 |
 | `cache` | `10000` | 查询向量缓存条数 |
@@ -84,7 +84,6 @@ uv run encoder serve --host 0.0.0.0 --port 8100 --workers 4
 ## 部署与并发
 
 - 编码服务无状态（见[多实例与并发](../../docs/layers/检索与模型层.md#多实例与并发)），可以开多个实例放在负载均衡后面，连同一个 Qdrant 服务；单机用 `--workers` 开多个进程，通常等于 CPU 核数。
-- 本地模式（`qdrant` 用 `path`）同一时间只允许一个进程打开数据目录，只用于个人模式。
 - 连 Qdrant 用 gRPC（`prefer_grpc: true`）：高并发下比 REST 快，也更稳定。REST 默认最多 100 个连接，用 REST 时要调大 `pool_size`。
 - Windows 开发机用 REST：2026-11 在 Windows 上压测时，gRPC 异步客户端在高并发写入下出现过卡住。
 - `collection` 的默认值针对读多写少的检索负载，在新建集合时生效：

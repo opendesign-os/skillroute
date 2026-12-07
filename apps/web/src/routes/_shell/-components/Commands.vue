@@ -5,7 +5,8 @@ import { Kbd } from '@skillroute/shadcn/components/kbd'
 import { useNavigate } from '@tanstack/vue-router'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { isUri, short, skills } from '../../../utils'
+import { useSkills } from '../../../composables'
+import { isUri, short } from '../../../utils'
 import { useActions, useAreas } from './menu'
 
 const emit = defineEmits<{ done: [] }>()
@@ -15,6 +16,8 @@ const navigate = useNavigate()
 const { filterState } = useCommand()
 const areas = useAreas()
 const actions = useActions()
+const catalog = useSkills()
+const skills = computed(() => catalog.data.value ?? [])
 
 const target = computed(() => (isUri(filterState.search) && !filterState.filtered.count ? short(filterState.search.trim()) : ''))
 

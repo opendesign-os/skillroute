@@ -5,7 +5,7 @@ from typing import Any
 import numpy as np
 from qdrant_client import AsyncQdrantClient, models
 
-from encoder.domain import Hit, Scope, Skill, owner, paths
+from encoder.domain import EVERYTHING, Hit, Scope, Skill, owner, paths
 
 KEYWORDS = ("uri", "visibility", "paths", "os", "commands")
 RECORD = [item.name for item in fields(Skill)]
@@ -22,17 +22,23 @@ def match(key: str, value: str | int) -> models.FieldCondition:
 SKILL = match("position", 0)
 
 
-def visible(scope: Scope) -> models.Filter:
-    allowed: list[models.Condition] = [match("visibility", "public")]
+def allowed(scope: Scope) -> list[models.Condition]:
+    conditions: list[models.Condition] = [match("visibility", "public")]
     if scope.user:
-        allowed.append(match("paths", scope.user))
+        conditions.append(match("paths", scope.user))
     if scope.orgs:
         orgs = models.FieldCondition(key="paths", match=models.MatchAny(any=scope.orgs))
-        allowed.append(models.Filter(must=[match("visibility", "internal"), orgs]))
+        conditions.append(models.Filter(must=[match("visibility", "internal"), orgs]))
     if scope.prefixes:
         prefixes = [prefix.strip("/") for prefix in scope.prefixes]
-        allowed.append(models.FieldCondition(key="paths", match=models.MatchAny(any=prefixes)))
-    must: list[models.Condition] = [models.Filter(should=allowed)]
+        conditions.append(models.FieldCondition(key="paths", match=models.MatchAny(any=prefixes)))
+    return conditions
+
+
+def visible(scope: Scope) -> models.Filter:
+    must: list[models.Condition] = []
+    if EVERYTHING not in scope.prefixes:
+        must.append(models.Filter(should=allowed(scope)))
     if scope.os:
         anywhere = models.IsEmptyCondition(is_empty=models.PayloadField(key="os"))
         must.append(models.Filter(should=[anywhere, match("os", scope.os)]))

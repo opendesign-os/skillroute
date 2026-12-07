@@ -14,6 +14,10 @@ import (
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/models"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/repositories"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/schemas"
+	"github.com/opendesign-os/skillroute/libs/go/access"
+	"github.com/opendesign-os/skillroute/libs/go/postgres"
+	"github.com/opendesign-os/skillroute/libs/go/rest"
+	"github.com/opendesign-os/skillroute/libs/go/skill"
 )
 
 type Metadata struct {
@@ -28,8 +32,7 @@ func (s *Metadata) Generate(ctx context.Context, owner schemas.Skill, c domain.C
 	var generated domain.Annotation
 	if s.chat != nil {
 		var err error
-		draft := clients.Draft{URI: owner.URI, Name: doc.Name, Description: doc.Description, Body: doc.Body}
-		if generated, err = s.chat.Annotate(ctx, draft, declared); err != nil {
+		if generated, err = s.chat.Annotate(ctx, owner.URI, doc, declared); err != nil {
 			return domain.Annotation{}, nil, fmt.Errorf("生成元数据失败：%w", err)
 		}
 	}
@@ -60,7 +63,7 @@ func (s *Metadata) resolve(ctx context.Context, owner schemas.Skill, requires []
 			switch {
 			case c.URI == owner.URI:
 				itself = true
-			case c.Owner == owner.Owner || c.Visibility == domain.Public:
+			case c.Owner == owner.Owner || c.Visibility == skill.Public:
 				matches = append(matches, c.URI)
 			}
 		}
@@ -81,26 +84,26 @@ func (s *Metadata) resolve(ctx context.Context, owner schemas.Skill, requires []
 }
 
 func (s *Metadata) candidates(ctx context.Context, ref string) ([]schemas.Skill, error) {
-	path := domain.Path(strings.TrimSpace(ref))
+	path := skill.Path(strings.TrimSpace(ref))
 	if !strings.Contains(path, "/") {
 		return s.store.SkillsNamed(ctx, path)
 	}
 	parts := strings.Split(path, "/")
 	for n := len(parts); n >= 2; n-- {
-		found, err := s.store.Skill(ctx, domain.Scheme+strings.Join(parts[:n], "/"))
+		found, err := s.store.Skill(ctx, skill.Scheme+strings.Join(parts[:n], "/"))
 		if err == nil {
 			return []schemas.Skill{found}, nil
 		}
-		if !repositories.Missing(err) {
+		if !postgres.Missing(err) {
 			return nil, err
 		}
 	}
 	return nil, nil
 }
 
-func (s *Metadata) SetOverride(ctx context.Context, caller domain.Caller, in models.OverrideInput) (models.Override, error) {
+func (s *Metadata) SetOverride(ctx context.Context, caller access.Caller, in models.OverrideInput) (models.Override, error) {
 	uri, field := in.URI(), in.Field
-	if _, err := s.permit(ctx, caller, uri, domain.Write); err != nil {
+	if _, err := s.permit(ctx, caller, uri, access.Write); err != nil {
 		return models.Override{}, err
 	}
 	value, err := domain.CheckOverride(field, in.Body.Value, s.domains)
@@ -121,7 +124,7 @@ func (s *Metadata) SetOverride(ctx context.Context, caller domain.Caller, in mod
 	return models.Override{Field: field, Value: value}, err
 }
 
-func (s *Metadata) targets(ctx context.Context, caller domain.Caller, uri string, value json.RawMessage) error {
+func (s *Metadata) targets(ctx context.Context, caller access.Caller, uri string, value json.RawMessage) error {
 	var targets []string
 	_ = json.Unmarshal(value, &targets)
 	for _, target := range targets {
@@ -129,23 +132,23 @@ func (s *Metadata) targets(ctx context.Context, caller domain.Caller, uri string
 			return unprocessable("requires 不能指向自己")
 		}
 		found, _, err := s.visible(ctx, caller, target)
-		var problem *models.ErrorModel
+		var problem *rest.ErrorModel
 		if errors.As(err, &problem) && problem.Status == http.StatusNotFound {
 			return unprocessable("requires 指向不存在的技能 %s", target)
 		}
 		if err != nil {
 			return err
 		}
-		if found.Owner != domain.Owner(uri) && found.Visibility != domain.Public {
+		if found.Owner != skill.Owner(uri) && found.Visibility != skill.Public {
 			return unprocessable("requires 只能指向同一所有者的技能或 public 技能：%s", target)
 		}
 	}
 	return nil
 }
 
-func (s *Metadata) ClearOverride(ctx context.Context, caller domain.Caller, in models.FieldPath) error {
+func (s *Metadata) ClearOverride(ctx context.Context, caller access.Caller, in models.FieldPath) error {
 	uri, field := in.URI(), in.Field
-	if _, err := s.permit(ctx, caller, uri, domain.Write); err != nil {
+	if _, err := s.permit(ctx, caller, uri, access.Write); err != nil {
 		return err
 	}
 	return s.change(ctx, uri, func(tx *repositories.Tx, _ schemas.Skill) error {

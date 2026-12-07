@@ -1,36 +1,41 @@
 <script setup lang="ts">
-import type { Pending, Proposal } from '../../utils'
+import type { Approval } from '@skillroute/models/ingest'
 import { ClipboardCheck, Eye, Hourglass, ShieldAlert } from '@lucide/vue'
 import { columnHelper, DataTable, Metric, Page, Panel, Person, Segment, Tag } from '@skillroute/components'
 import { useAgo, useOptions } from '@skillroute/composables'
 import { ReviewTab } from '@skillroute/models'
 import { invalid } from '@skillroute/queries'
+import { useGetSkill, useGetVersion, useListReviews, useListVersions, useReviewVersion, useReviewVisibility } from '@skillroute/queries/ingest'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@skillroute/shadcn/components/field'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@skillroute/shadcn/components/sheet'
 import { Spinner } from '@skillroute/shadcn/components/spinner'
 import { Textarea } from '@skillroute/shadcn/components/textarea'
-import { useMutation } from '@tanstack/vue-query'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { Reviews, Uri } from '../../components'
-import { useSearchParams } from '../../composables'
-import { detailOf, detailOfVersion, digest, labelOf, now, pending as queue, proposals as requests, reviewable, short, store, verdicts, visibilities } from '../../utils'
+import { useEmpty, useSearchParams, useSkills } from '../../composables'
+import { digest, param, refresh, short, verdicts, versionOf, visibilities } from '../../utils'
 
 const { search, update } = useSearchParams('/_shell/reviews')
 
 const { t, n } = useI18n()
-const ago = useAgo(() => now)
+const ago = useAgo()
+const empty = useEmpty()
+const catalog = useSkills()
 
 const tabs = useOptions('reviews.tabs', ReviewTab.options)
 
-const pending = computed(() => queue().filter((item) => reviewable(item.visibility)))
-const proposals = computed(() => requests())
+const queue = useListReviews()
+const approvals = computed(() => queue.data.value?.approvals ?? [])
+const pending = computed(() => approvals.value.filter((item) => item.version))
+const proposals = computed(() => approvals.value.filter((item) => !item.version))
+const current = (uri: string) => catalog.data.value?.find((skill) => skill.uri === uri)?.visibility
 
 const waited = computed(() => {
-  const times = [...pending.value, ...proposals.value].map((item) => new Date(item.created_at).getTime())
-  return times.length ? Math.max(0, Math.floor((now.getTime() - Math.min(...times)) / 86400000)) : 0
+  const times = approvals.value.map((item) => new Date(item.created_at).getTime())
+  return times.length ? Math.max(0, Math.floor((Date.now() - Math.min(...times)) / 86400000)) : 0
 })
 
 const metrics = computed(() => [
@@ -40,84 +45,79 @@ const metrics = computed(() => [
   { label: t('reviews.metrics.oldest'), icon: Hourglass, value: n(waited.value, 'integer'), suffix: t('reviews.days') },
 ])
 
-interface Selection {
-  uri: string
-  version?: string
-  title: string
-  author: string
-  at: string
-}
+const selected = ref<Approval | null>(null)
+const key = computed(() => (selected.value ? param(selected.value.uri) : ''))
+const asking = computed(() => Boolean(selected.value && !selected.value.version))
+const version = useGetVersion(key, () => selected.value?.version ?? '', { query: { enabled: () => Boolean(selected.value?.version) } })
+const skill = useGetSkill(key, { query: { enabled: asking } })
+const versions = useListVersions(key, { query: { enabled: asking } })
+const detail = computed(() => (selected.value?.version ? version.data.value : undefined))
+const certifying = computed(() =>
+  asking.value
+    ? (skill.data.value?.channels ?? []).map((channel) => {
+        const found = versions.data.value?.versions.find((item) => item.id === channel.version)
+        return { ...channel, label: found ? versionOf(found) : digest(channel.version) }
+      })
+    : [],
+)
+const title = (item: Approval) => (item.version ? versionOf({ id: item.version, label: item.label }) : t('reviews.change', { from: current(item.uri) ?? '', to: item.visibility }))
 
-const selected = ref<Selection | null>(null)
-const detail = computed(() => (selected.value?.version ? detailOfVersion(selected.value.uri, selected.value.version) : undefined))
-const certifying = computed(() => (selected.value && !selected.value.version ? (detailOf(selected.value.uri)?.channels ?? []) : []))
 const comment = ref('')
-const version = reactive(useMutation({ mutationFn: store.reviewVersion }))
-const visibility = reactive(useMutation({ mutationFn: store.reviewVisibility }))
-const busy = computed(() => version.isPending || visibility.isPending)
-const error = computed(() => invalid(version.error ?? visibility.error)['body.comment'])
+const deciding = reactive(useReviewVersion({ mutation: { onSuccess: refresh } }))
+const clearing = reactive(useReviewVisibility({ mutation: { onSuccess: refresh } }))
+const busy = computed(() => deciding.isPending || clearing.isPending)
+const error = computed(() => invalid(deciding.error ?? clearing.error)['body.comment'])
 
-function inspect(selection: Selection) {
+function inspect(item: Approval) {
   comment.value = ''
-  version.reset()
-  visibility.reset()
-  selected.value = selection
+  deciding.reset()
+  clearing.reset()
+  selected.value = item
 }
 
 function decide(decision: 'approved' | 'rejected') {
   const item = selected.value
   if (!item) return
-  const skill = short(item.uri)
   const data = { decision, comment: comment.value.trim() || undefined }
   const options = {
     onSuccess: () => {
-      toast.success(t(decision === 'approved' ? 'reviews.done.approve' : 'reviews.done.reject', { uri: skill }))
+      toast.success(t(decision === 'approved' ? 'reviews.done.approve' : 'reviews.done.reject', { uri: short(item.uri) }))
       selected.value = null
     },
   }
-  if (item.version) version.mutate({ skill, version: item.version, data }, options)
-  else visibility.mutate({ skill, data: { ...data, versions: certifying.value.map((channel) => channel.version) } }, options)
+  if (item.version) deciding.mutate({ skill: key.value, version: item.version, data }, options)
+  else clearing.mutate({ skill: key.value, data: { ...data, versions: decision === 'approved' ? certifying.value.map((channel) => channel.version) : undefined } }, options)
 }
 
-const review = (selection: Selection) => h(Button, { variant: 'outline', size: 'xs', onClick: () => inspect(selection) }, () => t('reviews.review'))
+const review = (item: Approval) => h(Button, { variant: 'outline', size: 'xs', onClick: () => inspect(item) }, () => t('reviews.review'))
 
-const versionColumn = columnHelper<Pending>()
-const versionColumns = versionColumn.columns([
-  versionColumn.accessor('uri', { header: () => t('term.skill'), cell: ({ getValue }) => h(Uri, { uri: getValue() }) }),
-  versionColumn.accessor('version', { header: () => t('term.version'), cell: ({ row }) => labelOf(row.original.uri, row.original.version), meta: { mono: true } }),
-  versionColumn.accessor('visibility', { header: () => t('term.visibility'), cell: ({ getValue }) => h(Tag, { tone: visibilities[getValue()] }, () => getValue()) }),
-  versionColumn.accessor('author', { header: () => t('term.author'), cell: ({ getValue }) => h(Person, { name: getValue() }) }),
-  versionColumn.accessor('created_at', { header: () => t('term.submitted'), cell: ({ getValue }) => ago(getValue()), meta: { muted: true } }),
-  versionColumn.accessor('scan', { header: () => t('term.scan'), cell: ({ getValue }) => h(Tag, { tone: verdicts[getValue()], dot: true }, () => t(`verdict.${getValue()}`)) }),
-  versionColumn.display({
-    id: 'review',
-    cell: ({ row }) => review({ uri: row.original.uri, version: row.original.version, title: labelOf(row.original.uri, row.original.version), author: row.original.author, at: row.original.created_at }),
-  }),
+const column = columnHelper<Approval>()
+const versionColumns = column.columns([
+  column.accessor('uri', { header: () => t('term.skill'), cell: ({ getValue }) => h(Uri, { uri: getValue() }) }),
+  column.accessor('version', { header: () => t('term.version'), cell: ({ row }) => h('span', { title: row.original.version }, title(row.original)), meta: { mono: true } }),
+  column.accessor('visibility', { header: () => t('term.visibility'), cell: ({ getValue }) => h(Tag, { tone: visibilities[getValue()] }, () => getValue()) }),
+  column.accessor('created_by', { header: () => t('term.author'), cell: ({ getValue }) => h(Person, { name: getValue() }) }),
+  column.accessor('created_at', { header: () => t('term.submitted'), cell: ({ getValue }) => ago(getValue()), meta: { muted: true } }),
+  column.accessor('scan', { header: () => t('term.scan'), cell: ({ getValue }) => (getValue() ? h(Tag, { tone: verdicts[getValue()!], dot: true }, () => t(`verdict.${getValue()}`)) : '—') }),
+  column.display({ id: 'review', cell: ({ row }) => review(row.original) }),
 ])
 
-const proposalColumn = columnHelper<Proposal>()
-const proposalColumns = proposalColumn.columns([
-  proposalColumn.accessor('uri', { header: () => t('term.skill'), cell: ({ getValue }) => h(Uri, { uri: getValue() }) }),
-  proposalColumn.accessor('to', {
+const proposalColumns = column.columns([
+  column.accessor('uri', { header: () => t('term.skill'), cell: ({ getValue }) => h(Uri, { uri: getValue() }) }),
+  column.accessor('visibility', {
     header: () => t('term.visibility'),
-    cell: ({ row }) =>
-      h('span', { class: 'flex items-center gap-1.5' }, [
-        h(Tag, { tone: visibilities[row.original.from] }, () => row.original.from),
+    cell: ({ row }) => {
+      const from = current(row.original.uri)
+      return h('span', { class: 'flex items-center gap-1.5' }, [
+        from ? h(Tag, { tone: visibilities[from] }, () => from) : null,
         h('span', { class: 'text-muted-foreground' }, '→'),
-        h(Tag, { tone: visibilities[row.original.to as keyof typeof visibilities] }, () => row.original.to),
-      ]),
+        h(Tag, { tone: visibilities[row.original.visibility] }, () => row.original.visibility),
+      ])
+    },
   }),
-  proposalColumn.accessor('requester', { header: () => t('term.requester'), cell: ({ getValue }) => h(Person, { name: getValue() }) }),
-  proposalColumn.accessor('created_at', { header: () => t('term.submitted'), cell: ({ getValue }) => ago(getValue()), meta: { muted: true } }),
-  proposalColumn.display({
-    id: 'channels',
-    header: () => t('term.channels'),
-    cell: ({ row }) => h('span', { class: 'flex gap-1' }, (detailOf(row.original.uri)?.channels ?? []).map((channel) => h(Tag, { tone: 'blue' }, () => `${channel.name} ${labelOf(row.original.uri, channel.version)}`))),
-  }),
-  proposalColumn.display({
-    id: 'review',
-    cell: ({ row }) => review({ uri: row.original.uri, title: t('reviews.change', { from: row.original.from, to: row.original.to }), author: row.original.requester, at: row.original.created_at }),
-  }),
+  column.accessor('created_by', { header: () => t('term.requester'), cell: ({ getValue }) => h(Person, { name: getValue() }) }),
+  column.accessor('created_at', { header: () => t('term.submitted'), cell: ({ getValue }) => ago(getValue()), meta: { muted: true } }),
+  column.display({ id: 'review', cell: ({ row }) => review(row.original) }),
 ])
 </script>
 
@@ -134,12 +134,12 @@ const proposalColumns = proposalColumn.columns([
       </template>
       <DataTable v-if="search.tab === 'versions'" :columns="versionColumns" :data="pending">
         <template #empty>
-          {{ t('reviews.empty') }}
+          {{ queue.isLoading.value || queue.isError.value ? empty(queue) : t('reviews.empty') }}
         </template>
       </DataTable>
       <DataTable v-else :columns="proposalColumns" :data="proposals">
         <template #empty>
-          {{ t('reviews.empty') }}
+          {{ queue.isLoading.value || queue.isError.value ? empty(queue) : t('reviews.empty') }}
         </template>
       </DataTable>
     </Panel>
@@ -147,39 +147,47 @@ const proposalColumns = proposalColumn.columns([
     <Sheet :open="selected !== null" @update:open="(open) => !open && !busy && (selected = null)">
       <SheetContent class="w-full gap-0 sm:max-w-xl">
         <SheetHeader class="border-b">
-          <SheetTitle>{{ selected ? t('reviews.sheet', { uri: short(selected.uri), version: selected.title }) : '' }}</SheetTitle>
-          <SheetDescription>{{ selected ? t('reviews.sheetDetail', { author: selected.author, time: ago(selected.at) }) : '' }}</SheetDescription>
+          <SheetTitle>{{ selected ? t('reviews.sheet', { uri: short(selected.uri), version: title(selected) }) : '' }}</SheetTitle>
+          <SheetDescription>{{ selected ? t('reviews.sheetDetail', { author: selected.created_by, time: ago(selected.created_at) }) : '' }}</SheetDescription>
         </SheetHeader>
         <div v-if="selected" class="flex-1 space-y-6 overflow-y-auto p-4">
-          <template v-if="detail">
-            <section class="space-y-3">
-              <h3 class="text-[13px] font-semibold">
-                {{ t('version.reviews') }}
-              </h3>
-              <Reviews :reviews="detail.reviews" />
-            </section>
-            <section class="space-y-3">
-              <h3 class="text-[13px] font-semibold">
-                {{ t('version.files') }}
-              </h3>
-              <ul class="divide-y rounded-lg border">
-                <li v-for="file in detail.manifest" :key="file.path" class="flex items-center gap-3 px-3 py-2">
-                  <span class="min-w-0 flex-1 truncate font-mono text-xs">{{ file.path }}</span>
-                  <span class="font-mono text-xs text-muted-foreground" :title="file.digest">{{ digest(file.digest) }}</span>
-                </li>
-              </ul>
-            </section>
+          <template v-if="selected.version">
+            <p v-if="!detail" class="py-6 text-center text-muted-foreground">
+              {{ empty(version) }}
+            </p>
+            <template v-else>
+              <section class="space-y-3">
+                <h3 class="text-[13px] font-semibold">
+                  {{ t('version.reviews') }}
+                </h3>
+                <Reviews :reviews="detail.reviews" />
+              </section>
+              <section class="space-y-3">
+                <h3 class="text-[13px] font-semibold">
+                  {{ t('version.files') }}
+                </h3>
+                <ul class="divide-y rounded-lg border">
+                  <li v-for="file in detail.manifest" :key="file.path" class="flex items-center gap-3 px-3 py-2">
+                    <span class="min-w-0 flex-1 truncate font-mono text-xs">{{ file.path }}</span>
+                    <span class="font-mono text-xs text-muted-foreground" :title="file.digest">{{ digest(file.digest) }}</span>
+                  </li>
+                </ul>
+              </section>
+            </template>
           </template>
           <section v-else class="space-y-3">
             <h3 class="text-[13px] font-semibold">
               {{ t('reviews.versions') }}
             </h3>
-            <ul v-if="certifying.length" class="divide-y rounded-lg border">
+            <p v-if="!skill.data.value" class="text-muted-foreground">
+              {{ empty(skill) }}
+            </p>
+            <ul v-else-if="certifying.length" class="divide-y rounded-lg border">
               <li v-for="channel in certifying" :key="channel.name" class="flex items-center gap-3 px-3 py-2">
                 <Tag tone="blue">
                   {{ channel.name }}
                 </Tag>
-                <span class="min-w-0 flex-1 truncate font-mono text-xs">{{ labelOf(selected.uri, channel.version) }}</span>
+                <span class="min-w-0 flex-1 truncate font-mono text-xs">{{ channel.label }}</span>
                 <span class="font-mono text-xs text-muted-foreground" :title="channel.version">{{ digest(channel.version) }}</span>
               </li>
             </ul>

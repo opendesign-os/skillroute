@@ -3,11 +3,12 @@ package domain
 import (
 	"cmp"
 	"fmt"
-	"maps"
 	"path"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/opendesign-os/skillroute/libs/go/skill"
 )
 
 type rule struct {
@@ -41,7 +42,6 @@ var scriptRules = []rule{
 var (
 	scriptExtensions = []string{".py", ".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts", ".ps1", ".rb", ".pl", ".php", ".lua"}
 	textExtensions   = []string{".md", ".markdown", ".txt"}
-	manifests        = []string{"requirements.txt", "package.json", "pyproject.toml", "Pipfile", "Gemfile", "go.mod", "Cargo.toml"}
 )
 
 func Scan(c Content) []Finding {
@@ -50,11 +50,10 @@ func Scan(c Content) []Finding {
 	for _, script := range c.Scripts {
 		declared[normalize(script.Path)] = true
 	}
-	_, hasScripts := c.Data[ScriptsFile]
 	for _, f := range c.Files {
 		text := string(c.Data[f.Path])
 		ext := strings.ToLower(path.Ext(f.Path))
-		if slices.Contains(textExtensions, ext) || f.Path == SkillFile {
+		if slices.Contains(textExtensions, ext) || f.Path == skill.Filename {
 			findings = append(findings, match(f.Path, text, injectionRules)...)
 			findings = append(findings, hidden(f.Path, text)...)
 		}
@@ -62,14 +61,7 @@ func Scan(c Content) []Finding {
 			continue
 		}
 		findings = append(findings, match(f.Path, text, scriptRules)...)
-		switch {
-		case !hasScripts:
-			findings = append(findings, Finding{Severity: Warning, Field: f.Path, Message: "没有 scripts.yaml，脚本按 placement: [remote] 处理"})
-		case !declared[f.Path]:
-			findings = append(findings, Finding{Severity: Warning, Field: f.Path, Message: "脚本没有在 scripts.yaml 中声明，按 placement: [remote] 处理"})
-		}
 	}
-	findings = append(findings, dependencies(c)...)
 	slices.SortStableFunc(findings, func(a, b Finding) int {
 		return cmp.Or(cmp.Compare(a.Severity, b.Severity), cmp.Compare(a.Field, b.Field))
 	})
@@ -106,43 +98,9 @@ func hidden(file, text string) []Finding {
 	return nil
 }
 
-func dependencies(c Content) []Finding {
-	var findings []Finding
-	locks := map[string]bool{}
-	for _, script := range c.Scripts {
-		if script.Lock != "" {
-			locks[normalize(script.Lock)] = true
-		}
-	}
-	for _, f := range c.Files {
-		if slices.Contains(manifests, path.Base(f.Path)) && len(locks) == 0 {
-			findings = append(findings, Finding{Severity: Warning, Field: f.Path, Message: "依赖没有锁定：在 scripts.yaml 的 lock 中声明锁文件"})
-		}
-	}
-	for _, lock := range slices.Sorted(maps.Keys(locks)) {
-		if (strings.HasSuffix(lock, ".txt") || strings.HasSuffix(lock, ".lock")) && unpinned(string(c.Data[lock])) {
-			findings = append(findings, Finding{Severity: Warning, Field: lock, Message: "锁文件里有没固定版本的依赖（缺少 == 或 @）"})
-		}
-	}
-	return findings
-}
-
 func normalize(file string) string {
-	if clean, err := CheckPath(file, map[string]struct{}{}); err == nil {
+	if clean, err := skill.CheckPath(file, map[string]struct{}{}); err == nil {
 		return clean
 	}
 	return file
-}
-
-func unpinned(text string) bool {
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "-") {
-			continue
-		}
-		if !strings.Contains(line, "==") && !strings.Contains(line, "@") {
-			return true
-		}
-	}
-	return false
 }

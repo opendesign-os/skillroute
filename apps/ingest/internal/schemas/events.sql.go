@@ -13,26 +13,106 @@ import (
 )
 
 const events = `-- name: Events :many
-SELECT id, at, actor, action, skill_uri, version_id, detail FROM events WHERE skill_uri = $1::text AND id > $2 ORDER BY id LIMIT $3::bigint
+SELECT e.id, e.at, e.actor, e.action, e.skill_uri, e.version_id, e.detail, coalesce(v.label, '')::text AS label
+FROM events e
+LEFT JOIN versions v ON v.skill_uri = e.skill_uri AND v.id = e.version_id
+WHERE e.skill_uri = $1::text AND ($2::bigint = 0 OR e.id < $2::bigint)
+ORDER BY e.id DESC
+LIMIT $3::bigint
 `
 
-func (q *Queries) Events(ctx context.Context, column1 string, iD int64, column3 int64) ([]Event, error) {
-	rows, err := q.db.Query(ctx, events, column1, iD, column3)
+type EventsRow struct {
+	Event Event  `db:"event"`
+	Label string `db:"label"`
+}
+
+func (q *Queries) Events(ctx context.Context, uRI string, after int64, count int64) ([]EventsRow, error) {
+	rows, err := q.db.Query(ctx, events, uRI, after, count)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Event
+	var items []EventsRow
 	for rows.Next() {
-		var i Event
+		var i EventsRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.At,
-			&i.Actor,
-			&i.Action,
-			&i.SkillURI,
-			&i.VersionID,
-			&i.Detail,
+			&i.Event.ID,
+			&i.Event.At,
+			&i.Event.Actor,
+			&i.Event.Action,
+			&i.Event.SkillURI,
+			&i.Event.VersionID,
+			&i.Event.Detail,
+			&i.Label,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const feed = `-- name: Feed :many
+SELECT e.id, e.at, e.actor, e.action, e.skill_uri, e.version_id, e.detail, coalesce(v.label, '')::text AS label
+FROM events e
+LEFT JOIN skills s ON s.uri = e.skill_uri
+LEFT JOIN versions v ON v.skill_uri = e.skill_uri AND v.id = e.version_id
+WHERE ($1::bigint = 0 OR e.id < $1::bigint)
+  AND ($2::bool
+    OR (e.skill_uri IS NULL AND (
+      split_part(coalesce(e.detail->>'prefix', e.detail->>'namespace', ''), '/', 1) = $3::text
+      OR EXISTS (SELECT 1 FROM unnest($4::text[]) AS p(path) WHERE starts_with('skill://' || coalesce(e.detail->>'prefix', e.detail->>'namespace', '') || '/', p.path))))
+    OR (e.skill_uri IS NOT NULL AND (
+      s.visibility = 'public'
+      OR s.owner = $3::text
+      OR (s.visibility = 'internal' AND s.owner = ANY($5::text[]))
+      OR EXISTS (SELECT 1 FROM unnest($4::text[]) AS p(path) WHERE starts_with(s.uri || '/', p.path)))))
+ORDER BY e.id DESC
+LIMIT $6::bigint
+`
+
+type FeedParams struct {
+	After      int64    `db:"after"`
+	Everything bool     `db:"everything"`
+	Caller     string   `db:"caller"`
+	Paths      []string `db:"paths"`
+	Orgs       []string `db:"orgs"`
+	Count      int64    `db:"count"`
+}
+
+type FeedRow struct {
+	Event Event  `db:"event"`
+	Label string `db:"label"`
+}
+
+func (q *Queries) Feed(ctx context.Context, arg FeedParams) ([]FeedRow, error) {
+	rows, err := q.db.Query(ctx, feed,
+		arg.After,
+		arg.Everything,
+		arg.Caller,
+		arg.Paths,
+		arg.Orgs,
+		arg.Count,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FeedRow
+	for rows.Next() {
+		var i FeedRow
+		if err := rows.Scan(
+			&i.Event.ID,
+			&i.Event.At,
+			&i.Event.Actor,
+			&i.Event.Action,
+			&i.Event.SkillURI,
+			&i.Event.VersionID,
+			&i.Event.Detail,
+			&i.Label,
 		); err != nil {
 			return nil, err
 		}

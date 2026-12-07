@@ -1,6 +1,6 @@
 import type { Tone } from '@skillroute/components'
 import type { Choice } from '@skillroute/models'
-import type { Finding, Listing, Policy, Requirement, Review, Version } from '@skillroute/models/ingest'
+import type { Event, Finding, Listing, Policy, Requirement, Review, Version } from '@skillroute/models/ingest'
 import type { SetOverrideMutationVariables } from '@skillroute/queries/ingest'
 
 export type Field = SetOverrideMutationVariables['field']
@@ -49,9 +49,18 @@ export const short = (uri: string) => uri.replace(/^skill:\/\//, '')
 
 export const uriOf = (path: string) => `skill://${short(path)}`
 
+export const param = (uri: string) => encodeURIComponent(short(uri))
+
+export const subject = (event: Pick<Event, 'uri' | 'detail'>) => {
+  const detail = (event.detail ?? {}) as { prefix?: string; namespace?: string }
+  return event.uri ? short(event.uri) : (detail.prefix ?? detail.namespace ?? '')
+}
+
 export const isUri = (value: string) => /^(skill:\/\/)?[\w.-]+(\/[\w.-]+)+$/.test(value.trim())
 
 export const namespaceOf = (uri: string) => short(uri).split('/').slice(0, -1).join('/')
+
+export const within = (path: string, prefix: string) => short(path) === prefix || short(path).startsWith(`${prefix}/`)
 
 export const digest = (id: string) => id.replace(/^sha256:/, '').slice(0, 12)
 

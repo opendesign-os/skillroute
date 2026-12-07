@@ -11,7 +11,10 @@ SELECT * FROM versions WHERE skill_uri = $1 ORDER BY created_at DESC, id;
 SELECT id FROM versions WHERE skill_uri = $1 AND label = $2::text;
 
 -- name: Pending :many
-SELECT v.skill_uri, v.id, s.visibility, v.created_at
+SELECT v.skill_uri, v.id, coalesce(v.label, '')::text AS label, s.visibility, v.created_by, v.created_at,
+  coalesce((SELECT r.verdict FROM reviews r
+    WHERE r.skill_uri = v.skill_uri AND r.version_id = v.id AND r.kind = 'scan'
+    ORDER BY r.id DESC LIMIT 1), '')::text AS scan
 FROM versions v
 JOIN skills s ON s.uri = v.skill_uri
 WHERE v.state = 'review'

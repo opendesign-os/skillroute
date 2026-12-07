@@ -15,6 +15,9 @@ import (
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/models"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/repositories"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/schemas"
+	"github.com/opendesign-os/skillroute/libs/go/access"
+	"github.com/opendesign-os/skillroute/libs/go/postgres"
+	"github.com/opendesign-os/skillroute/libs/go/skill"
 )
 
 type Sources struct {
@@ -45,7 +48,7 @@ func (s *Sources) Timeout() time.Duration {
 	return longest + time.Minute
 }
 
-func (s *Sources) Bind(ctx context.Context, caller domain.Caller, in models.BindInput) (models.Source, error) {
+func (s *Sources) Bind(ctx context.Context, caller access.Caller, in models.BindInput) (models.Source, error) {
 	b := in.Body
 	remote, ok := s.remotes[b.Kind]
 	if !ok {
@@ -55,13 +58,13 @@ func (s *Sources) Bind(ctx context.Context, caller domain.Caller, in models.Bind
 	if err != nil {
 		return models.Source{}, Invalid(err)
 	}
-	if err := domain.CheckNamespace(b.Namespace); err != nil {
+	if err := skill.CheckNamespace(b.Namespace); err != nil {
 		return models.Source{}, Invalid(err)
 	}
-	if err := domain.CheckChannel(b.Channel); err != nil {
+	if err := skill.CheckChannel(b.Channel); err != nil {
 		return models.Source{}, Invalid(err)
 	}
-	if err := s.require(ctx, caller, b.Namespace, domain.Write); err != nil {
+	if err := s.require(ctx, caller, b.Namespace, access.Write); err != nil {
 		return models.Source{}, err
 	}
 	if err := remote.Allow(b.Namespace, location); err != nil {
@@ -75,7 +78,7 @@ func (s *Sources) Bind(ctx context.Context, caller domain.Caller, in models.Bind
 	err = s.store.Tx(ctx, func(tx *repositories.Tx) error {
 		var err error
 		bound, err = tx.InsertSource(ctx, schemas.InsertSourceParams{Kind: b.Kind, Location: encoded, Namespace: b.Namespace, Channel: b.Channel})
-		if repositories.Duplicate(err) {
+		if postgres.Duplicate(err) {
 			return conflict("%s 来源 %s 已经绑定", b.Kind, encoded)
 		}
 		if err != nil {
@@ -86,39 +89,39 @@ func (s *Sources) Bind(ctx context.Context, caller domain.Caller, in models.Bind
 	return sourceOf(bound), err
 }
 
-func (s *Sources) List(ctx context.Context, caller domain.Caller, in models.SourceQuery) (models.Sources, error) {
+func (s *Sources) List(ctx context.Context, caller access.Caller, in models.SourceQuery) (models.Sources, error) {
 	rows, err := s.store.Sources(ctx)
 	if err != nil {
 		return models.Sources{}, err
 	}
 	list := models.Sources{Sources: []models.Source{}}
 	for _, row := range rows {
-		if in.Namespace != "" && !domain.Covers(in.Namespace, row.Namespace) {
+		if in.Namespace != "" && !skill.Covers(in.Namespace, row.Namespace) {
 			continue
 		}
 		role, err := s.role(ctx, caller, row.Namespace)
 		if err != nil {
 			return models.Sources{}, err
 		}
-		if role >= domain.Write {
+		if role >= access.Write {
 			list.Sources = append(list.Sources, sourceOf(row))
 		}
 	}
 	return list, nil
 }
 
-func (s *Sources) find(ctx context.Context, caller domain.Caller, id int64) (schemas.Source, error) {
+func (s *Sources) find(ctx context.Context, caller access.Caller, id int64) (schemas.Source, error) {
 	found, err := s.store.Source(ctx, id)
-	if repositories.Missing(err) {
+	if postgres.Missing(err) {
 		return found, missing("来源 %d 不存在", id)
 	}
 	if err != nil {
 		return found, err
 	}
-	return found, s.require(ctx, caller, found.Namespace, domain.Write)
+	return found, s.require(ctx, caller, found.Namespace, access.Write)
 }
 
-func (s *Sources) Unbind(ctx context.Context, caller domain.Caller, in models.SourcePath) error {
+func (s *Sources) Unbind(ctx context.Context, caller access.Caller, in models.SourcePath) error {
 	found, err := s.find(ctx, caller, in.ID)
 	if err != nil {
 		return err
@@ -131,9 +134,9 @@ func (s *Sources) Unbind(ctx context.Context, caller domain.Caller, in models.So
 	})
 }
 
-func (s *Sources) SyncNow(ctx context.Context, caller domain.Caller, in models.SourcePath) (models.Outcomes, error) {
+func (s *Sources) SyncNow(ctx context.Context, caller access.Caller, in models.SourcePath) (models.Results, error) {
 	if _, err := s.find(ctx, caller, in.ID); err != nil {
-		return models.Outcomes{}, err
+		return models.Results{}, err
 	}
 	var started schemas.Source
 	err := s.store.Tx(ctx, func(tx *repositories.Tx) error {
@@ -142,20 +145,20 @@ func (s *Sources) SyncNow(ctx context.Context, caller domain.Caller, in models.S
 		}
 		var err error
 		started, err = tx.StartSync(ctx, in.ID, s.Timeout().Seconds())
-		if repositories.Missing(err) {
+		if postgres.Missing(err) {
 			return ErrBusy
 		}
 		return err
 	})
 	if err != nil {
-		return models.Outcomes{}, err
+		return models.Results{}, err
 	}
 	return s.run(ctx, started)
 }
 
 func (s *Sources) Sync(ctx context.Context, in domain.Sync) error {
 	started, err := s.store.StartSync(ctx, in.Source, s.Timeout().Seconds())
-	if repositories.Missing(err) {
+	if postgres.Missing(err) {
 		return s.blocked(ctx, in.Source)
 	}
 	if err != nil {
@@ -165,20 +168,20 @@ func (s *Sources) Sync(ctx context.Context, in domain.Sync) error {
 	return err
 }
 
-func (s *Sources) run(ctx context.Context, started schemas.Source) (models.Outcomes, error) {
-	outcomes, revision, problem := s.fetch(ctx, started)
-	started.Revision, started.Error = zeronull.Text(revision), zeronull.Text(failures(outcomes))
+func (s *Sources) run(ctx context.Context, started schemas.Source) (models.Results, error) {
+	results, revision, problem := s.fetch(ctx, started)
+	started.Revision, started.Error = zeronull.Text(revision), zeronull.Text(failures(results))
 	if problem != nil {
 		started.Error = zeronull.Text(problem.Error())
 	}
 	finished := schemas.FinishSyncParams{ID: started.ID, Revision: started.Revision, Error: started.Error, StartedAt: started.StartedAt}
-	return models.Outcomes{Outcomes: append([]models.Outcome{}, outcomes...)}, errors.Join(problem, s.store.FinishSync(ctx, finished))
+	return models.Results{Results: append([]models.Result{}, results...)}, errors.Join(problem, s.store.FinishSync(ctx, finished))
 }
 
 func (s *Sources) blocked(ctx context.Context, id int64) error {
 	current, err := s.store.Source(ctx, id)
 	switch {
-	case repositories.Missing(err):
+	case postgres.Missing(err):
 		return nil
 	case err != nil:
 		return err
@@ -192,7 +195,7 @@ func pending(s schemas.Source) bool {
 	return time.Time(s.SyncedAt).Before(time.Time(s.RequestedAt))
 }
 
-func (s *Sources) fetch(ctx context.Context, found schemas.Source) ([]models.Outcome, string, error) {
+func (s *Sources) fetch(ctx context.Context, found schemas.Source) ([]models.Result, string, error) {
 	revision := string(found.Revision)
 	remote, ok := s.remotes[found.Kind]
 	if !ok {
@@ -206,18 +209,18 @@ func (s *Sources) fetch(ctx context.Context, found schemas.Source) ([]models.Out
 	if err != nil {
 		return nil, revision, unavailable("%v", err)
 	}
-	outcomes := s.ingest.Receive(ctx, Delivery{Actor: fmt.Sprintf("source:%d", found.ID), Namespace: found.Namespace, Channel: found.Channel, Source: found.ID, Snapshot: snapshot})
-	return outcomes, snapshot.Origin.Revision, nil
+	results := s.ingest.Receive(ctx, Delivery{Actor: fmt.Sprintf("source:%d", found.ID), Namespace: found.Namespace, Channel: found.Channel, Source: found.ID, Snapshot: snapshot})
+	return results, snapshot.Origin.Revision, nil
 }
 
-func failures(outcomes []models.Outcome) string {
-	if len(outcomes) == 0 {
+func failures(results []models.Result) string {
+	if len(results) == 0 {
 		return "目录下没有 SKILL.md"
 	}
 	var lines []string
-	for _, outcome := range outcomes {
-		if outcome.Error != "" {
-			lines = append(lines, outcome.URI+"："+outcome.Error)
+	for _, result := range results {
+		if result.Error != "" {
+			lines = append(lines, result.URI+"："+result.Error)
 		}
 	}
 	return strings.Join(lines, "\n")

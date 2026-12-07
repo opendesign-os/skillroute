@@ -5,13 +5,13 @@ import { useAgo } from '@skillroute/composables'
 import { Link } from '@tanstack/vue-router'
 import { h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { now, states, versionOf } from '../../../../../utils'
+import { states, versionOf } from '../../../../../utils'
 import { useSkill } from './skill'
 
 const props = defineProps<{ skill: string }>()
 
 const { t } = useI18n()
-const ago = useAgo(() => now)
+const ago = useAgo()
 const { path, versions, pointers } = useSkill(() => props.skill)
 
 const column = columnHelper<Version>()

@@ -1,85 +1,52 @@
 package app
 
 import (
-	"bytes"
 	"errors"
-	"fmt"
-	"io"
-	"io/fs"
-	"net/url"
-	"os"
-	"path/filepath"
-	"strings"
 	"time"
 
-	"go.yaml.in/yaml/v3"
-
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/clients"
-	"github.com/opendesign-os/skillroute/apps/ingest/internal/domain"
+	"github.com/opendesign-os/skillroute/libs/go/access"
+	"github.com/opendesign-os/skillroute/libs/go/config"
 )
 
 type Config struct {
-	Listen   string            `yaml:"listen"`
-	User     string            `yaml:"user"`
-	Data     string            `yaml:"data"`
-	Database string            `yaml:"database"`
-	Storage  string            `yaml:"storage"`
-	Encoder  string            `yaml:"encoder"`
-	Model    string            `yaml:"model"`
-	Domains  []string          `yaml:"domains"`
-	Identity *clients.Identity `yaml:"identity"`
-	Webhook  string            `yaml:"webhook"`
-	Git      clients.Git       `yaml:"git"`
-	Grace    time.Duration     `yaml:"grace"`
+	Listen   string           `yaml:"listen"`
+	Database string           `yaml:"database"`
+	Storage  string           `yaml:"storage"`
+	Encoder  string           `yaml:"encoder"`
+	Annotate clients.Endpoint `yaml:"annotate"`
+	Domains  []string         `yaml:"domains"`
+	Identity *access.Identity `yaml:"identity"`
+	Webhook  string           `yaml:"webhook"`
+	Console  string           `yaml:"console"`
+	Git      clients.Git      `yaml:"git"`
+	Grace    time.Duration    `yaml:"grace"`
 }
 
 var domains = []string{"development", "data", "documents", "devops", "security", "design", "product", "business", "finance", "research", "education", "productivity", "other"}
 
 func Load(path string) (Config, error) {
-	var c Config
-	raw, err := os.ReadFile(path)
-	switch {
-	case errors.Is(err, fs.ErrNotExist) && path == "ingest.yaml":
-	case err != nil:
+	c := Config{Listen: "127.0.0.1:8200", Domains: domains, Grace: 7 * 24 * time.Hour}
+	if err := config.Load(path, &c); err != nil {
 		return c, err
-	default:
-		decoder := yaml.NewDecoder(bytes.NewReader(raw))
-		decoder.KnownFields(true)
-		if err := decoder.Decode(&c); err != nil && !errors.Is(err, io.EOF) {
-			return c, fmt.Errorf("%s 格式错误：%w", path, err)
-		}
 	}
-	return c, c.complete()
+	return c, c.check()
 }
 
-func (c *Config) complete() error {
-	if c.Listen == "" {
-		c.Listen = "127.0.0.1:8200"
-	}
-	if c.User == "" {
-		c.User = "local"
-	}
-	if c.Data == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return err
-		}
-		c.Data = filepath.Join(home, ".skillroute", "ingest")
-	}
-	if c.Storage == "" {
-		folder := "/" + strings.TrimPrefix(filepath.ToSlash(filepath.Join(c.Data, "content")), "/")
-		c.Storage = (&url.URL{Scheme: "file", Path: folder, RawQuery: "create_dir=true&no_tmp_dir=true&metadata=skip"}).String()
-	}
-	if len(c.Domains) == 0 {
-		c.Domains = domains
-	}
-	if c.Grace <= 0 {
-		c.Grace = 7 * 24 * time.Hour
-	}
-	if c.Identity == nil {
-		if err := domain.CheckOwner(c.User); err != nil {
-			return fmt.Errorf("user：%w", err)
-		}
+func (c *Config) check() error {
+	switch {
+	case c.Database == "":
+		return errors.New("database 必填：元数据层、派生层和后台任务都在 Postgres")
+	case c.Storage == "":
+		return errors.New("storage 必填：技能文件写入内容层")
+	case c.Identity == nil:
+		return errors.New("identity 必填：接口用身份提供方签发的令牌认证，本地开发用测试身份提供方")
+	case c.Annotate.Model != "" && c.Annotate.URL == "":
+		return errors.New("annotate.url 必填：生成元数据的模型的接口地址（OpenAI 兼容），如 https://api.openai.com/v1")
+	case len(c.Domains) == 0:
+		return errors.New("domains 不能为空")
+	case c.Grace <= 0:
+		return errors.New("grace 必须大于 0")
 	}
 	return nil
 }

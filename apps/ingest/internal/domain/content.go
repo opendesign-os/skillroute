@@ -3,10 +3,11 @@ package domain
 import (
 	"slices"
 	"strings"
+
+	"github.com/opendesign-os/skillroute/libs/go/skill"
 )
 
 const (
-	SkillFile      = "SKILL.md"
 	ScriptsFile    = "scripts.yaml"
 	FileLimit      = 512
 	SizeLimit      = 16 << 20
@@ -40,7 +41,6 @@ func (d Document) Metadata(key string) string {
 
 type Script struct {
 	Path     string   `yaml:"path"`
-	Lock     string   `yaml:"lock"`
 	OS       []string `yaml:"os"`
 	Commands []string `yaml:"commands"`
 }
@@ -66,7 +66,7 @@ func (s Scripts) Environment() ([]string, []string) {
 type Content struct {
 	Document Document
 	Scripts  Scripts
-	Files    []File
+	Files    []skill.File
 	Data     map[string][]byte
 	Manifest []byte
 	Version  string

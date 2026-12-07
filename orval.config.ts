@@ -11,11 +11,12 @@ const service = (name: string, filters: InputFiltersOptions, baseUrl?: string): 
     baseUrl,
     packageJson: 'packages/queries/package.json',
     clean: true,
-    override: { fetch: { includeHttpResponseReturnType: false, forceSuccessResponse: true } },
+    override: { mutator: { path: 'packages/queries/client/fetch.ts', name: 'request' }, fetch: { includeHttpResponseReturnType: false, forceSuccessResponse: true } },
   },
 })
 
 export default defineConfig({
   ingest: service('ingest', { mode: 'exclude', operationIds: ['push'] }),
   encoder: service('encoder', { mode: 'include', operationIds: ['health'] }, '/encoder'),
+  router: service('router', { mode: 'include', operationIds: ['create-trace', 'get-stats', 'list-evals', 'get-eval', 'read-file'] }, '/router'),
 })

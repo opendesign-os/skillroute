@@ -74,7 +74,10 @@ func (q *Queries) Labeled(ctx context.Context, skillURI string, column2 string) 
 }
 
 const pending = `-- name: Pending :many
-SELECT v.skill_uri, v.id, s.visibility, v.created_at
+SELECT v.skill_uri, v.id, coalesce(v.label, '')::text AS label, s.visibility, v.created_by, v.created_at,
+  coalesce((SELECT r.verdict FROM reviews r
+    WHERE r.skill_uri = v.skill_uri AND r.version_id = v.id AND r.kind = 'scan'
+    ORDER BY r.id DESC LIMIT 1), '')::text AS scan
 FROM versions v
 JOIN skills s ON s.uri = v.skill_uri
 WHERE v.state = 'review'
@@ -97,8 +100,11 @@ type PendingParams struct {
 type PendingRow struct {
 	SkillURI   string    `db:"skill_uri"`
 	ID         string    `db:"id"`
+	Label      string    `db:"label"`
 	Visibility string    `db:"visibility"`
+	CreatedBy  string    `db:"created_by"`
 	CreatedAt  time.Time `db:"created_at"`
+	Scan       string    `db:"scan"`
 }
 
 func (q *Queries) Pending(ctx context.Context, arg PendingParams) ([]PendingRow, error) {
@@ -118,8 +124,11 @@ func (q *Queries) Pending(ctx context.Context, arg PendingParams) ([]PendingRow,
 		if err := rows.Scan(
 			&i.SkillURI,
 			&i.ID,
+			&i.Label,
 			&i.Visibility,
+			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.Scan,
 		); err != nil {
 			return nil, err
 		}

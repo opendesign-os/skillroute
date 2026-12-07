@@ -8,6 +8,7 @@ package schemas
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype/zeronull"
 )
@@ -36,11 +37,14 @@ func (q *Queries) InsertSkill(ctx context.Context, uri string) error {
 const listSkills = `-- name: ListSkills :many
 SELECT s.uri, s.owner, s.visibility, s.requested, s.status, s.listed, s.successor, s.overrides,
   coalesce(c.version_id, '')::text AS stable,
+  coalesce(v.label, '')::text AS label,
   coalesce(e.description, '')::text AS description,
   coalesce(e.domain, '')::text AS domain,
-  coalesce(e.tags, '{}')::text[] AS tags
+  coalesce(e.tags, '{}')::text[] AS tags,
+  (coalesce(e.triggers, '') <> '')::boolean AS trigger
 FROM skills s
 LEFT JOIN channels c ON c.skill_uri = s.uri AND c.name = 'stable'
+LEFT JOIN versions v ON v.skill_uri = c.skill_uri AND v.id = c.version_id
 LEFT JOIN entries e ON e.skill_uri = s.uri
 WHERE s.uri > $1::text
   AND (s.visibility = 'public'
@@ -72,9 +76,11 @@ type ListSkillsParams struct {
 type ListSkillsRow struct {
 	Skill       Skill    `db:"skill"`
 	Stable      string   `db:"stable"`
+	Label       string   `db:"label"`
 	Description string   `db:"description"`
 	Domain      string   `db:"domain"`
 	Tags        []string `db:"tags"`
+	Trigger     bool     `db:"trigger"`
 }
 
 func (q *Queries) ListSkills(ctx context.Context, arg ListSkillsParams) ([]ListSkillsRow, error) {
@@ -107,9 +113,11 @@ func (q *Queries) ListSkills(ctx context.Context, arg ListSkillsParams) ([]ListS
 			&i.Skill.Successor,
 			&i.Skill.Overrides,
 			&i.Stable,
+			&i.Label,
 			&i.Description,
 			&i.Domain,
 			&i.Tags,
+			&i.Trigger,
 		); err != nil {
 			return nil, err
 		}
@@ -159,27 +167,39 @@ func (q *Queries) Nested(ctx context.Context, uri string) (string, error) {
 }
 
 const requested = `-- name: Requested :many
-SELECT uri, owner, visibility, requested, status, listed, successor, overrides FROM skills WHERE requested IS NOT NULL ORDER BY uri
+SELECT s.uri, s.requested::text AS requested, e.actor, e.at
+FROM skills s
+JOIN LATERAL (
+  SELECT actor, at FROM events
+  WHERE skill_uri = s.uri AND action = 'request'
+  ORDER BY id DESC
+  LIMIT 1
+) e ON true
+WHERE s.requested IS NOT NULL
+ORDER BY e.at, s.uri
 `
 
-func (q *Queries) Requested(ctx context.Context) ([]Skill, error) {
+type RequestedRow struct {
+	URI       string    `db:"uri"`
+	Requested string    `db:"requested"`
+	Actor     string    `db:"actor"`
+	At        time.Time `db:"at"`
+}
+
+func (q *Queries) Requested(ctx context.Context) ([]RequestedRow, error) {
 	rows, err := q.db.Query(ctx, requested)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Skill
+	var items []RequestedRow
 	for rows.Next() {
-		var i Skill
+		var i RequestedRow
 		if err := rows.Scan(
 			&i.URI,
-			&i.Owner,
-			&i.Visibility,
 			&i.Requested,
-			&i.Status,
-			&i.Listed,
-			&i.Successor,
-			&i.Overrides,
+			&i.Actor,
+			&i.At,
 		); err != nil {
 			return nil, err
 		}

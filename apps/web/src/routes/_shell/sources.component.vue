@@ -3,7 +3,8 @@ import type { Source } from '@skillroute/models/ingest'
 import { CircleAlert, CircleCheck, Copy, FolderTree, GitBranch, GitCommitHorizontal, Plus, RefreshCw, Webhook } from '@lucide/vue'
 import { columnHelper, DataTable, Metric, Page, Panel, Picker, Tag } from '@skillroute/components'
 import { useAgo, useCopy } from '@skillroute/composables'
-import { invalid } from '@skillroute/queries'
+import { invalid, invalidate } from '@skillroute/queries'
+import { syncSource, useBindSource, useListSources, useUnbindSource } from '@skillroute/queries/ingest'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@skillroute/shadcn/components/field'
 import { Input } from '@skillroute/shadcn/components/input'
@@ -13,22 +14,27 @@ import { computed, h, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { Confirm, Modal } from '../../components'
-import { useSearchParams } from '../../composables'
-import { channelOptions, namespaces as owned, now, sources, store } from '../../utils'
+import { useEmpty, useSearchParams, useViewer } from '../../composables'
+import { channelOptions } from '../../utils'
 
 const { search, update } = useSearchParams('/_shell/sources')
 
 const { t, n } = useI18n()
-const ago = useAgo(() => now)
+const ago = useAgo()
 const copy = useCopy()
+const empty = useEmpty()
+const { owned } = useViewer()
+const list = useListSources()
+const sources = computed(() => list.data.value?.sources ?? [])
+const changed = invalidate(['sources'], ['events'])
 
 const namespaces = computed(() => [
   { value: 'all', label: t('namespaces.all') },
-  ...[...new Set(sources.map((source) => source.namespace))].sort().map((value) => ({ value, label: value })),
+  ...[...new Set(sources.value.map((source) => source.namespace))].sort().map((value) => ({ value, label: value })),
 ])
-const prefixes = computed(() => owned.map((item) => ({ value: item.prefix, label: item.prefix })))
+const prefixes = computed(() => owned.value.map((item) => ({ value: item.prefix, label: item.prefix })))
 
-const rows = computed(() => sources.filter((source) => search.value.namespace === 'all' || source.namespace === search.value.namespace))
+const rows = computed(() => sources.value.filter((source) => search.value.namespace === 'all' || source.namespace === search.value.namespace))
 
 const metrics = computed(() => [
   { label: t('sources.metrics.total'), icon: GitBranch, value: n(rows.value.length, 'integer') },
@@ -39,7 +45,7 @@ const metrics = computed(() => [
 const binding = ref(false)
 const form = ref({ namespace: '', repo: '', ref: '', path: '', channel: '' })
 const touched = ref(false)
-const bind = reactive(useMutation({ mutationFn: store.bindSource }))
+const bind = reactive(useBindSource({ mutation: { onSuccess: changed } }))
 
 watch(() => form.value.repo, () => bind.error && bind.reset())
 
@@ -50,7 +56,7 @@ const problems = computed(() => ({
 }))
 
 function start() {
-  form.value = { namespace: search.value.namespace === 'all' ? 'acme/billing' : search.value.namespace, repo: '', ref: 'main', path: '', channel: 'stable' }
+  form.value = { namespace: search.value.namespace === 'all' ? (owned.value[0]?.prefix ?? '') : search.value.namespace, repo: '', ref: 'main', path: '', channel: 'stable' }
   touched.value = false
   bind.reset()
   binding.value = true
@@ -74,13 +80,15 @@ function submit() {
 
 const sync = reactive(useMutation({
   mutationKey: ['sources', 'sync'],
-  mutationFn: (source: Source) => store.syncSource({ id: source.id }),
+  mutationFn: (source: Source) => syncSource(source.id),
   onSuccess: (_result, source) => toast.success(t('sources.done.sync', { repo: source.location.repo })),
+  onSettled: (_result, _error, _source, _context, { client }) =>
+    Promise.all([['sources'], ['skills'], ['events'], ['reviews']].map((queryKey) => client.invalidateQueries({ queryKey }))),
 }))
 const syncing = useMutationState({ filters: { mutationKey: ['sources', 'sync'], status: 'pending' }, select: (mutation) => (mutation.state.variables as Source).id })
 
 const unbinding = ref<Source | null>(null)
-const unbind = reactive(useMutation({ mutationFn: store.unbindSource }))
+const unbind = reactive(useUnbindSource({ mutation: { onSuccess: changed } }))
 
 function remove() {
   const source = unbinding.value
@@ -152,7 +160,8 @@ const webhook = `${window.location.origin}/webhooks/git`
     <Panel :title="t('sources.list')" flush>
       <DataTable :columns="columns" :data="rows">
         <template #empty>
-          <span class="flex flex-col items-center gap-3">
+          <span v-if="list.isLoading.value || list.isError.value">{{ empty(list) }}</span>
+          <span v-else class="flex flex-col items-center gap-3">
             {{ t('sources.empty') }}
             <Button variant="outline" size="sm" @click="start">
               <Plus />

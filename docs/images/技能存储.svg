@@ -36,8 +36,8 @@
   <text x="170" y="314" text-anchor="middle" class="s">拒绝软链接 · 路径穿越 · 压缩炸弹</text>
   <rect x="40" y="352" width="260" height="86" rx="8" class="box"/>
   <text x="170" y="378" text-anchor="middle" class="t">本地目录</text>
-  <text x="170" y="400" text-anchor="middle" class="s">个人模式：import 生成快照</text>
-  <text x="170" y="420" text-anchor="middle" class="s">watch 到变化就生成新版本</text>
+  <text x="170" y="400" text-anchor="middle" class="s">import 先做快照再上传</text>
+  <text x="170" y="420" text-anchor="middle" class="s">watch 到变化就上传新快照</text>
   <path d="M300,183 H320 M300,289 H320 M300,395 H320 M320,395 V169" class="bus"/>
   <line x1="320" y1="169" x2="338" y2="169" class="flow" marker-end="url(#arrow)"/>
 
@@ -81,7 +81,7 @@
   <text x="960" y="196" class="s">每个文件一个对象，原始字节</text>
   <text x="760" y="222" class="ct">manifests/sha256/7c/7c02…</text>
   <text x="990" y="222" class="s">版本清单：路径 · 大小 · digest</text>
-  <text x="760" y="252" class="s">后端：本地磁盘（个人）/ S3 兼容对象存储（团队）</text>
+  <text x="760" y="252" class="s">后端：本地磁盘 / S3 协议对象存储</text>
   <text x="760" y="276" class="s">按所有者分前缀 · 不跨所有者去重 · 永久缓存（immutable）</text>
   <text x="760" y="298" class="s">同一所有者内同一字节只存一份，跨版本复用</text>
 
@@ -107,41 +107,39 @@
   <rect x="760" y="428" width="96" height="24" rx="12" class="chip"/>
   <text x="808" y="445" text-anchor="middle" class="ct">reviews</text>
   <rect x="868" y="428" width="96" height="24" rx="12" class="chip"/>
-  <text x="916" y="445" text-anchor="middle" class="ct">signatures</text>
-  <rect x="976" y="428" width="96" height="24" rx="12" class="chip"/>
-  <text x="1024" y="445" text-anchor="middle" class="ct">events</text>
-  <text x="760" y="504" class="s">Postgres（个人模式用内嵌的）· 发布与回滚只改 channels</text>
+  <text x="916" y="445" text-anchor="middle" class="ct">events</text>
+  <text x="760" y="504" class="s">Postgres · 发布与回滚只改 channels</text>
 
   <!-- 派生层 -->
   <rect x="740" y="540" width="460" height="114" rx="10" fill="#fff7ed" stroke="#fdba74"/>
   <text x="760" y="566" font-size="15" font-weight="700" fill="#9a3412">派生层 Derived · 可重建</text>
   <text x="760" y="596" class="s">正文副本 · 摘录</text>
-  <text x="760" y="620" class="s">键：版本号；丢失时从内容层整体重建</text>
+  <text x="760" y="620" class="s">每个技能一行（stable 所指版本）；丢失时整体重建</text>
   <text x="760" y="642" class="s">从不作为事实来源</text>
 
-  <text x="760" y="676" font-size="12" fill="#64748b">运行记录（traces · outcomes · runs）也属于数据层，见 数据层.md</text>
+  <text x="760" y="676" font-size="12" fill="#64748b">运行记录（traces · trace_candidates · outcomes · evals）也属于数据层，见 数据层.md</text>
 
   <!-- 读取方 -->
   <path d="M1200,225 H1220 M1200,425 H1220 M1200,597 H1220 M1220,186 V613" class="bus"/>
   <rect x="1240" y="140" width="320" height="92" rx="8" class="box"/>
   <text x="1400" y="166" text-anchor="middle" class="t">MCP 服务</text>
   <text x="1400" y="188" text-anchor="middle" class="s">skills/list · skills/get · resources/read</text>
-  <text x="1400" y="210" text-anchor="middle" class="s">兼容工具 load / read（可固定版本）</text>
+  <text x="1400" y="210" text-anchor="middle" class="s">工具 load / read（可固定版本）</text>
   <rect x="1240" y="248" width="320" height="92" rx="8" class="box"/>
   <text x="1400" y="274" text-anchor="middle" class="t">Edge 缓存</text>
-  <text x="1400" y="296" text-anchor="middle" class="s">同样的内容寻址布局，只镜像用到的 blob</text>
+  <text x="1400" y="296" text-anchor="middle" class="s">按服务器 / 技能 / 版本 / 路径存放，按需取</text>
   <text x="1400" y="318" text-anchor="middle" class="s">每次读取重算 sha256</text>
   <rect x="1240" y="356" width="320" height="92" rx="8" class="box"/>
-  <text x="1400" y="382" text-anchor="middle" class="t">执行层</text>
-  <text x="1400" y="404" text-anchor="middle" class="s">从内容层物化脚本到只读目录</text>
-  <text x="1400" y="426" text-anchor="middle" class="s">按 scripts.yaml 启动</text>
+  <text x="1400" y="382" text-anchor="middle" class="t">宿主执行脚本</text>
+  <text x="1400" y="404" text-anchor="middle" class="s">经 Edge 缓存拿到脚本的本地路径</text>
+  <text x="1400" y="426" text-anchor="middle" class="s">批准与沙箱由宿主负责</text>
   <rect x="1240" y="464" width="320" height="92" rx="8" class="box"/>
-  <text x="1400" y="490" text-anchor="middle" class="t">Hub 检索</text>
+  <text x="1400" y="490" text-anchor="middle" class="t">路由服务检索</text>
   <text x="1400" y="512" text-anchor="middle" class="s">读派生数据，本机建关键词索引</text>
   <text x="1400" y="534" text-anchor="middle" class="s">只看已发布版本</text>
   <rect x="1240" y="572" width="320" height="82" rx="8" class="box"/>
   <text x="1400" y="598" text-anchor="middle" class="t">事件流</text>
-  <text x="1400" y="620" text-anchor="middle" class="s">发布 · 撤回 → Hub 更新索引，Edge 清理缓存</text>
+  <text x="1400" y="620" text-anchor="middle" class="s">发布 · 撤回 → 路由服务更新索引，Edge 清理缓存</text>
   <line x1="1220" y1="186" x2="1238" y2="186" class="flow" marker-end="url(#arrow)"/>
   <line x1="1220" y1="294" x2="1238" y2="294" class="flow" marker-end="url(#arrow)"/>
   <line x1="1220" y1="402" x2="1238" y2="402" class="flow" marker-end="url(#arrow)"/>
@@ -193,7 +191,7 @@
   <line x1="1282" y1="780" x2="1318" y2="800" class="flow" marker-end="url(#arrow)"/>
   <line x1="1050" y1="796" x2="1050" y2="810" class="flow" marker-end="url(#arrow)"/>
   <text x="840" y="880" class="s">yanked：不再进入通道和路由；按版本号仍可读取，保证可复现</text>
-  <text x="840" y="904" class="s">revoked：安全撤回，任何读取都拒绝；Edge 收到事件后清理缓存和批准</text>
+  <text x="840" y="904" class="s">revoked：安全撤回，任何读取都拒绝；Edge 收到事件后清理缓存</text>
   <text x="840" y="928" class="s">deprecated（技能级标记）：仍可读取，不参与自动推荐；改名时用 successor 指向新技能</text>
 
   <text x="40" y="982" font-size="13" fill="#475569">git 是创作来源，不是分发存储：git 的对象哈希带 "blob &lt;size&gt;\0" 头，不等于 SEP-2640 要求的原始字节 sha256</text>

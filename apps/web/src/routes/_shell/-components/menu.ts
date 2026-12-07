@@ -1,6 +1,6 @@
 import type { Tone } from '@skillroute/components'
 import type { Component } from 'vue'
-import type { Area, Screen } from '../../../utils'
+import type { Area, Screen } from '../../../composables'
 import {
   Boxes,
   Building2,
@@ -20,10 +20,11 @@ import {
   Upload,
   UserRound,
 } from '@lucide/vue'
+import { useListReviews } from '@skillroute/queries/ingest'
 import { linkOptions, useMatches } from '@tanstack/vue-router'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { allowed, diagnoses, namespaces, pending, proposals, reviewable, skills, sources, user, within } from '../../../utils'
+import { useViewer } from '../../../composables'
 
 const loose = { includeSearch: false }
 
@@ -74,21 +75,21 @@ const actions = [
 
 export function useAreas() {
   const { t } = useI18n()
+  const { allowed, owned, profile } = useViewer()
+  const reviews = useListReviews({ query: { enabled: () => allowed('reviews'), staleTime: 60_000 } })
   return computed(() => {
+    const queue = reviews.data.value?.approvals ?? []
     const badges: Record<string, { count: number; tone: Tone }> = {
-      skills: { count: skills.length, tone: 'blue' },
-      sources: { count: sources.length, tone: 'blue' },
-      versions: { count: pending().filter((item) => reviewable(item.visibility)).length, tone: 'red' },
-      visibility: { count: proposals().length, tone: 'red' },
-      health: { count: diagnoses.length, tone: 'red' },
-      namespaces: { count: namespaces.length, tone: 'blue' },
+      versions: { count: queue.filter((item) => item.version).length, tone: 'red' },
+      visibility: { count: queue.filter((item) => !item.version).length, tone: 'red' },
+      namespaces: { count: owned.value.length, tone: 'blue' },
     }
-    const pinned = user.pinned.map((prefix) => ({
-      key: prefix,
-      label: prefix,
-      icon: namespaces.find((item) => item.prefix === prefix)?.owner === 'user' ? UserRound : FolderTree,
-      link: linkOptions({ to: '/skills', search: { namespace: prefix } }),
-      badge: { count: skills.filter((skill) => within(skill.uri, prefix)).length, tone: 'blue' as Tone },
+    const pinned = owned.value.map((item) => ({
+      key: item.prefix,
+      label: item.prefix,
+      icon: item.prefix === profile.value.user ? UserRound : FolderTree,
+      link: linkOptions({ to: '/skills', search: { namespace: item.prefix } }),
+      badge: { count: item.skills, tone: 'blue' as Tone },
     }))
     return areas
       .map((area) => {
@@ -105,6 +106,7 @@ export function useAreas() {
 
 export function useActions() {
   const { t } = useI18n()
+  const { allowed } = useViewer()
   return computed(() => actions.filter((action) => allowed(action.page)).map((action) => ({ key: action.key, label: t(`shell.actions.${action.key}`), icon: action.icon, link: action.link })))
 }
 

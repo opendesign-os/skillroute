@@ -4,28 +4,30 @@ import (
 	"context"
 
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/models"
+	"github.com/opendesign-os/skillroute/libs/go/access"
+	"github.com/opendesign-os/skillroute/libs/go/rest"
 )
 
-func (h *handlers) ListVersions(ctx context.Context, in *models.SkillPath) (*models.Output[models.Versions], error) {
-	return respond(h.services.Catalog.Versions(ctx, Caller(ctx), *in))
+func (h *handlers) ListVersions(ctx context.Context, in *models.SkillPath) (*rest.Output[models.Versions], error) {
+	return rest.Respond(h.services.Catalog.Versions(ctx, access.FromContext(ctx), *in))
 }
 
-func (h *handlers) GetVersion(ctx context.Context, in *models.VersionPath) (*models.Output[models.VersionDetail], error) {
-	return respond(h.services.Catalog.Version(ctx, Caller(ctx), *in))
+func (h *handlers) GetVersion(ctx context.Context, in *models.VersionPath) (*rest.Output[models.VersionDetail], error) {
+	return rest.Respond(h.services.Catalog.Version(ctx, access.FromContext(ctx), *in))
 }
 
-func (h *handlers) WithdrawVersion(ctx context.Context, in *models.WithdrawInput) (*models.Output[models.Version], error) {
-	return respond(h.services.Release.Withdraw(ctx, Caller(ctx), *in))
+func (h *handlers) WithdrawVersion(ctx context.Context, in *models.WithdrawInput) (*rest.Output[models.Version], error) {
+	return rest.Respond(h.services.Release.Withdraw(ctx, access.FromContext(ctx), *in))
 }
 
 func (h *handlers) DeleteVersion(ctx context.Context, in *models.VersionPath) (*struct{}, error) {
-	return done(h.services.Release.Delete(ctx, Caller(ctx), *in))
+	return rest.Done(h.services.Release.Delete(ctx, access.FromContext(ctx), *in))
 }
 
-func (h *handlers) ReviewVersion(ctx context.Context, in *models.DecideVersionInput) (*models.Output[models.Version], error) {
-	return respond(h.services.Review.Decide(ctx, Caller(ctx), *in))
+func (h *handlers) ReviewVersion(ctx context.Context, in *models.DecideVersionInput) (*rest.Output[models.Version], error) {
+	return rest.Respond(h.services.Review.Decide(ctx, access.FromContext(ctx), *in))
 }
 
-func (h *handlers) ListReviews(ctx context.Context, _ *struct{}) (*models.Output[models.Approvals], error) {
-	return respond(h.services.Review.Queue(ctx, Caller(ctx)))
+func (h *handlers) ListReviews(ctx context.Context, _ *struct{}) (*rest.Output[models.Approvals], error) {
+	return rest.Respond(h.services.Review.Queue(ctx, access.FromContext(ctx)))
 }

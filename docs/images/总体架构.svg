@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1182" viewBox="0 0 1600 1182" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC','Segoe UI',sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1056" viewBox="0 0 1600 1056" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC','Segoe UI',sans-serif">
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
@@ -17,16 +17,15 @@
       .sr{fill:#f97316}
       .sk{fill:#3b82f6}
       .sep{fill:#10b981}
-      .srt{fill:#8b5cf6}
       .new{fill:#94a3b8}
       .flow{stroke:#64748b;stroke-width:1.5;fill:none}
       .gap{fill:#94a3b8}
     </style>
   </defs>
 
-  <rect width="1600" height="1182" fill="#ffffff"/>
+  <rect width="1600" height="1056" fill="#ffffff"/>
   <text x="40" y="58" font-size="28" font-weight="700" fill="#0f172a">总体架构 · 技能路由与交付</text>
-  <text x="40" y="88" font-size="14" fill="#64748b">召回 + 重排：SkillRouter　　工程骨架：jestatsio/skillroute　　交付与执行规范：MCP Skills 扩展（SEP-2640）　　本地沙箱：sandbox-runtime</text>
+  <text x="40" y="88" font-size="14" fill="#64748b">召回 + 重排：SkillRouter　　工程骨架：jestatsio/skillroute　　交付规范：MCP Skills 扩展（SEP-2640）</text>
 
   <!-- 宿主层 -->
   <rect x="40" y="110" width="1250" height="84" rx="10" fill="#f1f5f9"/>
@@ -44,7 +43,7 @@
   <text x="745" y="168" text-anchor="middle" class="s">IDE</text>
   <rect x="866" y="124" width="202" height="56" rx="8" class="box"/>
   <text x="967" y="148" text-anchor="middle" class="t">Web Agent</text>
-  <text x="967" y="168" text-anchor="middle" class="s">无本地环境 · 仅远端执行</text>
+  <text x="967" y="168" text-anchor="middle" class="s">无本地环境 · 直连路由服务</text>
   <rect x="1088" y="124" width="202" height="56" rx="8" class="box"/>
   <text x="1189" y="148" text-anchor="middle" class="t">Hook 推送</text>
   <text x="1189" y="168" text-anchor="middle" class="s">提交 prompt 时注入路由</text>
@@ -58,7 +57,7 @@
   <text x="113" y="274" text-anchor="middle" class="lt">协议层</text>
   <text x="113" y="292" text-anchor="middle" class="ls">MCP</text>
   <rect x="200" y="226" width="430" height="100" rx="8" class="box"/>
-  <text x="415" y="250" text-anchor="middle" class="t">兼容工具 · 主流宿主可用</text>
+  <text x="415" y="250" text-anchor="middle" class="t">工具 · 所有宿主可用</text>
   <circle cx="618" cy="238" r="5" class="sk"/>
   <circle cx="604" cy="238" r="5" class="new"/>
   <rect x="305" y="262" width="72" height="26" rx="13" class="chip"/>
@@ -67,10 +66,8 @@
   <text x="419" y="280" text-anchor="middle" class="ct">load</text>
   <rect x="461" y="262" width="64" height="26" rx="13" class="chip"/>
   <text x="493" y="280" text-anchor="middle" class="ct">read</text>
-  <rect x="336" y="294" width="56" height="26" rx="13" class="chip"/>
-  <text x="364" y="312" text-anchor="middle" class="ct">run</text>
-  <rect x="402" y="294" width="92" height="26" rx="13" class="chip"/>
-  <text x="448" y="312" text-anchor="middle" class="ct">feedback</text>
+  <rect x="369" y="294" width="92" height="26" rx="13" class="chip"/>
+  <text x="415" y="312" text-anchor="middle" class="ct">feedback</text>
   <rect x="650" y="226" width="430" height="100" rx="8" class="box"/>
   <text x="865" y="250" text-anchor="middle" class="t">标准 Skills 扩展 · SEP-2640</text>
   <circle cx="1068" cy="238" r="5" class="sep"/>
@@ -85,7 +82,7 @@
   <rect x="1100" y="226" width="190" height="100" rx="8" class="box"/>
   <text x="1195" y="250" text-anchor="middle" class="t">传输</text>
   <text x="1195" y="284" text-anchor="middle" class="s">stdio · Edge 本地</text>
-  <text x="1195" y="310" text-anchor="middle" class="s">HTTP + OAuth · Hub</text>
+  <text x="1195" y="310" text-anchor="middle" class="s">HTTP + OAuth · 路由服务</text>
 
   <path d="M737,341 L753,341 L745,353 z" class="gap"/>
 
@@ -96,19 +93,19 @@
   <text x="113" y="420" text-anchor="middle" class="ls">Edge · 本地 · 可选</text>
   <rect x="200" y="370" width="202" height="68" rx="8" class="box"/>
   <text x="301" y="398" text-anchor="middle" class="t">只读缓存</text>
-  <text x="301" y="420" text-anchor="middle" class="s">digest 寻址 · 每次校验</text>
+  <text x="301" y="420" text-anchor="middle" class="s">按需取 · 每次校验</text>
   <circle cx="390" cy="382" r="5" class="sep"/>
   <rect x="422" y="370" width="202" height="68" rx="8" class="box"/>
   <text x="523" y="398" text-anchor="middle" class="t">上下文信号</text>
-  <text x="523" y="420" text-anchor="middle" class="s">语言 · OS · 可用命令</text>
+  <text x="523" y="420" text-anchor="middle" class="s">OS · 可用命令 · 项目规则</text>
   <circle cx="612" cy="382" r="5" class="sk"/>
   <rect x="644" y="370" width="202" height="68" rx="8" class="box"/>
-  <text x="745" y="398" text-anchor="middle" class="t">批准存储</text>
-  <text x="745" y="420" text-anchor="middle" class="s">绑定版本与执行位置</text>
+  <text x="745" y="398" text-anchor="middle" class="t">脚本交给宿主</text>
+  <text x="745" y="420" text-anchor="middle" class="s">给出缓存路径 · 宿主确认后执行</text>
   <circle cx="834" cy="382" r="5" class="sep"/>
   <rect x="866" y="370" width="202" height="68" rx="8" class="box"/>
-  <text x="967" y="398" text-anchor="middle" class="t">Hub 代理</text>
-  <text x="967" y="420" text-anchor="middle" class="s">MCP Client · 结果校验</text>
+  <text x="967" y="398" text-anchor="middle" class="t">路由服务代理</text>
+  <text x="967" y="420" text-anchor="middle" class="s">HTTP 接口 · 结果校验</text>
   <circle cx="1056" cy="382" r="5" class="new"/>
   <rect x="1088" y="370" width="202" height="68" rx="8" class="box"/>
   <text x="1189" y="398" text-anchor="middle" class="t">离线降级</text>
@@ -121,7 +118,7 @@
   <rect x="40" y="472" width="1250" height="104" rx="10" fill="#fff7ed"/>
   <rect x="40" y="472" width="146" height="104" rx="10" fill="#9a3412"/>
   <text x="113" y="522" text-anchor="middle" class="lt">路由层</text>
-  <text x="113" y="540" text-anchor="middle" class="ls">Router · Hub</text>
+  <text x="113" y="540" text-anchor="middle" class="ls">Router · 路由服务</text>
   <rect x="200" y="482" width="195" height="84" rx="8" class="box"/>
   <text x="297.5" y="508" text-anchor="middle" class="t">L0 显式与规则</text>
   <text x="297.5" y="530" text-anchor="middle" class="s">点名 · URI</text>
@@ -129,7 +126,7 @@
   <circle cx="383" cy="494" r="5" class="new"/>
   <rect x="423" y="482" width="195" height="84" rx="8" class="box"/>
   <text x="520.5" y="508" text-anchor="middle" class="t">预过滤</text>
-  <text x="520.5" y="530" text-anchor="middle" class="s">权限 · 信任等级</text>
+  <text x="520.5" y="530" text-anchor="middle" class="s">可见范围 · 只用已审核</text>
   <text x="520.5" y="550" text-anchor="middle" class="s">OS · 可用命令</text>
   <circle cx="606" cy="494" r="5" class="new"/>
   <rect x="646" y="482" width="195" height="84" rx="8" class="box"/>
@@ -159,10 +156,10 @@
   <rect x="40" y="598" width="1250" height="104" rx="10" fill="#fffbeb"/>
   <rect x="40" y="598" width="146" height="104" rx="10" fill="#c2410c"/>
   <text x="113" y="648" text-anchor="middle" class="lt">检索与模型层</text>
-  <text x="113" y="666" text-anchor="middle" class="ls">Hub + 编码服务</text>
+  <text x="113" y="666" text-anchor="middle" class="ls">路由服务 + 编码服务</text>
   <rect x="200" y="608" width="202" height="84" rx="8" class="box"/>
   <text x="301" y="634" text-anchor="middle" class="t">lexicon</text>
-  <text x="301" y="656" text-anchor="middle" class="s">FTS5 · jieba 预分词</text>
+  <text x="301" y="656" text-anchor="middle" class="s">FTS5 · gse 预分词</text>
   <text x="301" y="676" text-anchor="middle" class="s">BM25 字段加权</text>
   <circle cx="390" cy="620" r="5" class="sk"/>
   <circle cx="376" cy="620" r="5" class="new"/>
@@ -174,7 +171,7 @@
   <rect x="644" y="608" width="202" height="84" rx="8" class="box"/>
   <text x="745" y="634" text-anchor="middle" class="t">编码服务</text>
   <text x="745" y="656" text-anchor="middle" class="s">编码 · 存储 · 检索 · 相似度</text>
-  <text x="745" y="676" text-anchor="middle" class="s">入库服务与 Hub 共用</text>
+  <text x="745" y="676" text-anchor="middle" class="s">入库服务与路由服务共用</text>
   <circle cx="834" cy="620" r="5" class="sr"/>
   <circle cx="820" cy="620" r="5" class="new"/>
   <rect x="866" y="608" width="202" height="84" rx="8" class="box"/>
@@ -188,105 +185,74 @@
   <text x="1189" y="676" text-anchor="middle" class="s">或 qwen3-rerank</text>
   <circle cx="1278" cy="620" r="5" class="sr"/>
 
-  <!-- 执行层 -->
-  <rect x="40" y="724" width="1250" height="104" rx="10" fill="#f5f3ff"/>
-  <rect x="40" y="724" width="146" height="104" rx="10" fill="#6d28d9"/>
-  <text x="113" y="774" text-anchor="middle" class="lt">执行层</text>
-  <text x="113" y="792" text-anchor="middle" class="ls">Runner · Edge + Hub</text>
-  <rect x="200" y="734" width="202" height="84" rx="8" class="box"/>
-  <text x="301" y="760" text-anchor="middle" class="t">位置决策</text>
-  <text x="301" y="782" text-anchor="middle" class="s">由 run 调用</text>
-  <text x="301" y="802" text-anchor="middle" class="s">local · remote · host</text>
-  <circle cx="390" cy="746" r="5" class="new"/>
-  <rect x="422" y="734" width="202" height="84" rx="8" class="box"/>
-  <text x="523" y="760" text-anchor="middle" class="t">本地沙箱 · Edge</text>
-  <text x="523" y="782" text-anchor="middle" class="s">sandbox-runtime</text>
-  <text x="523" y="802" text-anchor="middle" class="s">工作区按声明挂载</text>
-  <circle cx="612" cy="746" r="5" class="srt"/>
-  <rect x="644" y="734" width="202" height="84" rx="8" class="box"/>
-  <text x="745" y="760" text-anchor="middle" class="t">远端沙箱 · Hub</text>
-  <text x="745" y="782" text-anchor="middle" class="s">microVM / gVisor</text>
-  <text x="745" y="802" text-anchor="middle" class="s">一次性 · 默认禁网</text>
-  <circle cx="834" cy="746" r="5" class="new"/>
-  <rect x="866" y="734" width="202" height="84" rx="8" class="box"/>
-  <text x="967" y="760" text-anchor="middle" class="t">宿主 shell · 兜底</text>
-  <text x="967" y="782" text-anchor="middle" class="s">仅已发布、无需密钥的脚本</text>
-  <text x="967" y="802" text-anchor="middle" class="s">宿主权限确认</text>
-  <circle cx="1056" cy="746" r="5" class="new"/>
-  <rect x="1088" y="734" width="202" height="84" rx="8" class="box"/>
-  <text x="1189" y="760" text-anchor="middle" class="t">密钥注入</text>
-  <text x="1189" y="782" text-anchor="middle" class="s">调用外部服务的脚本</text>
-  <text x="1189" y="802" text-anchor="middle" class="s">密钥不进模型上下文</text>
-  <circle cx="1278" cy="746" r="5" class="new"/>
-
-  <path d="M737,833 L753,833 L745,845 z" class="gap"/>
+  <path d="M737,707 L753,707 L745,719 z" class="gap"/>
 
   <!-- 数据层 -->
-  <rect x="40" y="850" width="1250" height="104" rx="10" fill="#eff6ff"/>
-  <rect x="40" y="850" width="146" height="104" rx="10" fill="#1d4ed8"/>
-  <text x="113" y="900" text-anchor="middle" class="lt">数据层</text>
-  <text x="113" y="918" text-anchor="middle" class="ls">Storage · 共享</text>
-  <rect x="200" y="860" width="257" height="84" rx="8" class="box"/>
-  <text x="328.5" y="886" text-anchor="middle" class="t">内容层 · 不可变</text>
-  <text x="328.5" y="908" text-anchor="middle" class="s">blobs · manifests，按 sha256</text>
-  <text x="328.5" y="928" text-anchor="middle" class="s">本地磁盘 / S3 兼容对象存储</text>
-  <circle cx="445" cy="872" r="5" class="sep"/>
-  <circle cx="431" cy="872" r="5" class="new"/>
-  <rect x="477" y="860" width="257" height="84" rx="8" class="box"/>
-  <text x="605.5" y="886" text-anchor="middle" class="t">元数据层 · 事实来源</text>
-  <text x="605.5" y="908" text-anchor="middle" class="s">skills · versions · files · channels</text>
-  <text x="605.5" y="928" text-anchor="middle" class="s">Postgres</text>
-  <circle cx="722" cy="872" r="5" class="sk"/>
-  <circle cx="708" cy="872" r="5" class="new"/>
-  <rect x="754" y="860" width="257" height="84" rx="8" class="box"/>
-  <text x="882.5" y="886" text-anchor="middle" class="t">派生层 · 可重建</text>
-  <text x="882.5" y="908" text-anchor="middle" class="s">正文副本 · 摘录</text>
-  <text x="882.5" y="928" text-anchor="middle" class="s">生效的元数据，每个技能一行</text>
-  <circle cx="999" cy="872" r="5" class="sr"/>
-  <circle cx="985" cy="872" r="5" class="new"/>
-  <rect x="1031" y="860" width="257" height="84" rx="8" class="box"/>
-  <text x="1159.5" y="886" text-anchor="middle" class="t">运行记录</text>
-  <text x="1159.5" y="908" text-anchor="middle" class="s">traces · outcomes · runs</text>
-  <text x="1159.5" y="928" text-anchor="middle" class="s">批准存在 Edge 本地</text>
-  <circle cx="1276" cy="872" r="5" class="sk"/>
+  <rect x="40" y="724" width="1250" height="104" rx="10" fill="#eff6ff"/>
+  <rect x="40" y="724" width="146" height="104" rx="10" fill="#1d4ed8"/>
+  <text x="113" y="774" text-anchor="middle" class="lt">数据层</text>
+  <text x="113" y="792" text-anchor="middle" class="ls">Storage · 共享</text>
+  <rect x="200" y="734" width="257" height="84" rx="8" class="box"/>
+  <text x="328.5" y="760" text-anchor="middle" class="t">内容层 · 不可变</text>
+  <text x="328.5" y="782" text-anchor="middle" class="s">blobs · manifests，按 sha256</text>
+  <text x="328.5" y="802" text-anchor="middle" class="s">本地磁盘 / S3 协议对象存储</text>
+  <circle cx="445" cy="746" r="5" class="sep"/>
+  <circle cx="431" cy="746" r="5" class="new"/>
+  <rect x="477" y="734" width="257" height="84" rx="8" class="box"/>
+  <text x="605.5" y="760" text-anchor="middle" class="t">元数据层 · 事实来源</text>
+  <text x="605.5" y="782" text-anchor="middle" class="s">skills · versions · files · channels</text>
+  <text x="605.5" y="802" text-anchor="middle" class="s">Postgres</text>
+  <circle cx="722" cy="746" r="5" class="sk"/>
+  <circle cx="708" cy="746" r="5" class="new"/>
+  <rect x="754" y="734" width="257" height="84" rx="8" class="box"/>
+  <text x="882.5" y="760" text-anchor="middle" class="t">派生层 · 可重建</text>
+  <text x="882.5" y="782" text-anchor="middle" class="s">正文副本 · 摘录</text>
+  <text x="882.5" y="802" text-anchor="middle" class="s">生效的元数据，每个技能一行</text>
+  <circle cx="999" cy="746" r="5" class="sr"/>
+  <circle cx="985" cy="746" r="5" class="new"/>
+  <rect x="1031" y="734" width="257" height="84" rx="8" class="box"/>
+  <text x="1159.5" y="760" text-anchor="middle" class="t">运行记录</text>
+  <text x="1159.5" y="782" text-anchor="middle" class="s">traces · 候选明细 · outcomes · evals</text>
+  <text x="1159.5" y="802" text-anchor="middle" class="s">路由服务写入</text>
+  <circle cx="1276" cy="746" r="5" class="sk"/>
 
-  <path d="M737,971 L753,971 L745,959 z" class="gap"/>
+  <path d="M737,845 L753,845 L745,833 z" class="gap"/>
 
   <!-- 入库层 -->
-  <rect x="40" y="976" width="1250" height="104" rx="10" fill="#f8fafc"/>
-  <rect x="40" y="976" width="146" height="104" rx="10" fill="#334155"/>
-  <text x="113" y="1026" text-anchor="middle" class="lt">入库层</text>
-  <text x="113" y="1044" text-anchor="middle" class="ls">Ingestion · 独立服务</text>
-  <rect x="200" y="986" width="195" height="84" rx="8" class="box"/>
-  <text x="297.5" y="1012" text-anchor="middle" class="t">技能源</text>
-  <text x="297.5" y="1034" text-anchor="middle" class="s">git · 上传 zip</text>
-  <text x="297.5" y="1054" text-anchor="middle" class="s">本地目录快照</text>
-  <rect x="423" y="986" width="195" height="84" rx="8" class="box"/>
-  <text x="520.5" y="1012" text-anchor="middle" class="t">检查与校验</text>
-  <text x="520.5" y="1034" text-anchor="middle" class="s">路径 · 数量 · 大小 · 规范</text>
-  <text x="520.5" y="1054" text-anchor="middle" class="s">逐文件 sha256</text>
-  <circle cx="606" cy="998" r="5" class="sk"/>
-  <circle cx="592" cy="998" r="5" class="sep"/>
-  <rect x="646" y="986" width="195" height="84" rx="8" class="box"/>
-  <text x="743.5" y="1012" text-anchor="middle" class="t">写入</text>
-  <text x="743.5" y="1034" text-anchor="middle" class="s">缺失 blob → 内容层</text>
-  <text x="743.5" y="1054" text-anchor="middle" class="s">版本与文件 → 元数据层</text>
-  <circle cx="829" cy="998" r="5" class="new"/>
-  <rect x="869" y="986" width="195" height="84" rx="8" class="box"/>
-  <text x="966.5" y="1012" text-anchor="middle" class="t">审核与发布</text>
-  <text x="966.5" y="1034" text-anchor="middle" class="s">生成元数据 · 扫描 · 审核</text>
-  <text x="966.5" y="1054" text-anchor="middle" class="s">通过后移动通道指针</text>
-  <circle cx="1052" cy="998" r="5" class="new"/>
-  <rect x="1092" y="986" width="195" height="84" rx="8" class="box"/>
-  <text x="1189.5" y="1012" text-anchor="middle" class="t">生成派生数据</text>
-  <text x="1189.5" y="1034" text-anchor="middle" class="s">摘录 · 向量交编码服务</text>
-  <text x="1189.5" y="1054" text-anchor="middle" class="s">按当前元数据对账</text>
-  <circle cx="1275" cy="998" r="5" class="sr"/>
-  <circle cx="1261" cy="998" r="5" class="new"/>
-  <line x1="398" y1="1028" x2="420" y2="1028" class="flow" marker-end="url(#arrow)"/>
-  <line x1="621" y1="1028" x2="643" y2="1028" class="flow" marker-end="url(#arrow)"/>
-  <line x1="844" y1="1028" x2="866" y2="1028" class="flow" marker-end="url(#arrow)"/>
-  <line x1="1067" y1="1028" x2="1089" y2="1028" class="flow" marker-end="url(#arrow)"/>
+  <rect x="40" y="850" width="1250" height="104" rx="10" fill="#f8fafc"/>
+  <rect x="40" y="850" width="146" height="104" rx="10" fill="#334155"/>
+  <text x="113" y="900" text-anchor="middle" class="lt">入库层</text>
+  <text x="113" y="918" text-anchor="middle" class="ls">Ingestion · 独立服务</text>
+  <rect x="200" y="860" width="195" height="84" rx="8" class="box"/>
+  <text x="297.5" y="886" text-anchor="middle" class="t">技能源</text>
+  <text x="297.5" y="908" text-anchor="middle" class="s">git · 上传 zip</text>
+  <text x="297.5" y="928" text-anchor="middle" class="s">本地目录快照</text>
+  <rect x="423" y="860" width="195" height="84" rx="8" class="box"/>
+  <text x="520.5" y="886" text-anchor="middle" class="t">检查与校验</text>
+  <text x="520.5" y="908" text-anchor="middle" class="s">路径 · 数量 · 大小 · 规范</text>
+  <text x="520.5" y="928" text-anchor="middle" class="s">逐文件 sha256</text>
+  <circle cx="606" cy="872" r="5" class="sk"/>
+  <circle cx="592" cy="872" r="5" class="sep"/>
+  <rect x="646" y="860" width="195" height="84" rx="8" class="box"/>
+  <text x="743.5" y="886" text-anchor="middle" class="t">写入</text>
+  <text x="743.5" y="908" text-anchor="middle" class="s">缺失 blob → 内容层</text>
+  <text x="743.5" y="928" text-anchor="middle" class="s">版本与文件 → 元数据层</text>
+  <circle cx="829" cy="872" r="5" class="new"/>
+  <rect x="869" y="860" width="195" height="84" rx="8" class="box"/>
+  <text x="966.5" y="886" text-anchor="middle" class="t">审核与发布</text>
+  <text x="966.5" y="908" text-anchor="middle" class="s">生成元数据 · 扫描 · 审核</text>
+  <text x="966.5" y="928" text-anchor="middle" class="s">通过后移动通道指针</text>
+  <circle cx="1052" cy="872" r="5" class="new"/>
+  <rect x="1092" y="860" width="195" height="84" rx="8" class="box"/>
+  <text x="1189.5" y="886" text-anchor="middle" class="t">生成派生数据</text>
+  <text x="1189.5" y="908" text-anchor="middle" class="s">摘录 · 向量交编码服务</text>
+  <text x="1189.5" y="928" text-anchor="middle" class="s">按当前元数据对账</text>
+  <circle cx="1275" cy="872" r="5" class="sr"/>
+  <circle cx="1261" cy="872" r="5" class="new"/>
+  <line x1="398" y1="902" x2="420" y2="902" class="flow" marker-end="url(#arrow)"/>
+  <line x1="621" y1="902" x2="643" y2="902" class="flow" marker-end="url(#arrow)"/>
+  <line x1="844" y1="902" x2="866" y2="902" class="flow" marker-end="url(#arrow)"/>
+  <line x1="1067" y1="902" x2="1089" y2="902" class="flow" marker-end="url(#arrow)"/>
 
   <!-- 治理与可观测 -->
   <rect x="1306" y="110" width="254" height="466" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
@@ -326,7 +292,7 @@
   <text x="1336" y="548" class="is">15 个宿主 TOML 清单</text>
 
   <!-- 安全 -->
-  <rect x="1306" y="598" width="254" height="482" rx="10" fill="#fff1f2" stroke="#fecdd3"/>
+  <rect x="1306" y="598" width="254" height="356" rx="10" fill="#fff1f2" stroke="#fecdd3"/>
   <rect x="1306" y="598" width="254" height="36" rx="10" fill="#9f1239"/>
   <rect x="1306" y="624" width="254" height="10" fill="#9f1239"/>
   <text x="1433" y="622" text-anchor="middle" class="ph">安全</text>
@@ -335,48 +301,34 @@
   <text x="1336" y="683" class="is">模型可见技能来自哪个服务器</text>
   <line x1="1320" y1="692" x2="1546" y2="692" stroke="#fecdd3"/>
   <circle cx="1324" cy="706" r="5" class="sep"/>
-  <text x="1336" y="711" class="it">内容绑定批准</text>
-  <text x="1336" y="729" class="is">URI + digest 变化即失效</text>
+  <text x="1336" y="711" class="it">脚本由宿主执行</text>
+  <text x="1336" y="729" class="is">批准与沙箱按 SEP-2640 由宿主负责</text>
   <line x1="1320" y1="738" x2="1546" y2="738" stroke="#fecdd3"/>
   <circle cx="1324" cy="752" r="5" class="sep"/>
-  <text x="1336" y="757" class="it">禁止隐式本地执行</text>
-  <text x="1336" y="775" class="is">执行脚本须逐技能批准</text>
+  <text x="1336" y="757" class="it">缓存校验与隔离</text>
+  <text x="1336" y="775" class="is">每次读取重算 sha256</text>
   <line x1="1320" y1="784" x2="1546" y2="784" stroke="#fecdd3"/>
   <circle cx="1324" cy="798" r="5" class="sep"/>
-  <text x="1336" y="803" class="it">allowed-tools 默认无效</text>
-  <text x="1336" y="821" class="is">MCP 来源须单独批准</text>
+  <text x="1336" y="803" class="it">读取限定在技能目录</text>
+  <text x="1336" y="821" class="is">防跨服务器越权读取</text>
   <line x1="1320" y1="830" x2="1546" y2="830" stroke="#fecdd3"/>
-  <circle cx="1324" cy="844" r="5" class="sep"/>
-  <text x="1336" y="849" class="it">缓存校验与隔离</text>
-  <text x="1336" y="867" class="is">每次读取重算 sha256</text>
+  <circle cx="1324" cy="844" r="5" class="new"/>
+  <text x="1336" y="849" class="it">访问控制</text>
+  <text x="1336" y="867" class="is">所有者 + 可见性 + 授权</text>
   <line x1="1320" y1="876" x2="1546" y2="876" stroke="#fecdd3"/>
-  <circle cx="1324" cy="890" r="5" class="sep"/>
-  <text x="1336" y="895" class="it">读取限定在技能目录</text>
-  <text x="1336" y="913" class="is">防跨服务器越权读取</text>
-  <line x1="1320" y1="922" x2="1546" y2="922" stroke="#fecdd3"/>
-  <circle cx="1324" cy="936" r="5" class="new"/>
-  <text x="1336" y="941" class="it">访问控制</text>
-  <text x="1336" y="959" class="is">所有者 + 可见性 + 授权</text>
-  <line x1="1320" y1="968" x2="1546" y2="968" stroke="#fecdd3"/>
-  <circle cx="1324" cy="982" r="5" class="new"/>
-  <text x="1336" y="987" class="it">签名与审核</text>
-  <text x="1336" y="1005" class="is">digest 本身不是安全边界</text>
-  <line x1="1320" y1="1014" x2="1546" y2="1014" stroke="#fecdd3"/>
-  <circle cx="1324" cy="1028" r="5" class="new"/>
-  <text x="1336" y="1033" class="it">依赖锁定</text>
-  <text x="1336" y="1051" class="is">lock 文件 · 私有镜像</text>
+  <circle cx="1324" cy="890" r="5" class="new"/>
+  <text x="1336" y="895" class="it">审核与不可变版本</text>
+  <text x="1336" y="913" class="is">digest 只防损坏，可信靠审核</text>
 
   <!-- 图例与路径 -->
-  <text x="40" y="1115" font-size="13" font-weight="700" fill="#334155">思想来源</text>
-  <circle cx="122" cy="1110" r="6" class="sr"/>
-  <text x="134" y="1115" font-size="13" fill="#334155">SkillRouter</text>
-  <circle cx="248" cy="1110" r="6" class="sk"/>
-  <text x="260" y="1115" font-size="13" fill="#334155">jestatsio/skillroute</text>
-  <circle cx="414" cy="1110" r="6" class="sep"/>
-  <text x="426" y="1115" font-size="13" fill="#334155">MCP Skills 扩展（SEP-2640）</text>
-  <circle cx="634" cy="1110" r="6" class="srt"/>
-  <text x="646" y="1115" font-size="13" fill="#334155">sandbox-runtime</text>
-  <circle cx="780" cy="1110" r="6" class="new"/>
-  <text x="792" y="1115" font-size="13" fill="#334155">本项目</text>
-  <text x="40" y="1148" font-size="13" fill="#475569">请求路径：宿主 → MCP → Edge → Hub 路由 → 检索 → 数据　　执行路径：run → 位置决策 → 本地沙箱 / 远端沙箱 / 宿主 shell　　个人模式：Hub 各层、入库服务和编码服务都在 Edge 本机运行</text>
+  <text x="40" y="989" font-size="13" font-weight="700" fill="#334155">思想来源</text>
+  <circle cx="122" cy="984" r="6" class="sr"/>
+  <text x="134" y="989" font-size="13" fill="#334155">SkillRouter</text>
+  <circle cx="248" cy="984" r="6" class="sk"/>
+  <text x="260" y="989" font-size="13" fill="#334155">jestatsio/skillroute</text>
+  <circle cx="414" cy="984" r="6" class="sep"/>
+  <text x="426" y="989" font-size="13" fill="#334155">MCP Skills 扩展（SEP-2640）</text>
+  <circle cx="634" cy="984" r="6" class="new"/>
+  <text x="646" y="989" font-size="13" fill="#334155">本项目</text>
+  <text x="40" y="1022" font-size="13" fill="#475569">请求路径：宿主 → MCP → Edge → 路由服务 → 检索 → 数据　　脚本：交给宿主执行，批准和沙箱由宿主负责</text>
 </svg>

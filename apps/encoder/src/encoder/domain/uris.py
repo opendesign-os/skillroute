@@ -1,4 +1,5 @@
 SCHEME = "skill://"
+EVERYTHING = "*"
 
 
 def owner(uri: str) -> str:

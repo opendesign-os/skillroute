@@ -6,11 +6,11 @@ import (
 	"net/http"
 
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/domain"
-	"github.com/opendesign-os/skillroute/apps/ingest/internal/models"
+	"github.com/opendesign-os/skillroute/libs/go/rest"
 )
 
-func fail(status int, format string, args ...any) *models.ErrorModel {
-	return &models.ErrorModel{Title: http.StatusText(status), Status: status, Detail: fmt.Sprintf(format, args...)}
+func fail(status int, format string, args ...any) *rest.ErrorModel {
+	return rest.Fail(status, fmt.Sprintf(format, args...))
 }
 
 func Invalid(err error) error {
@@ -20,7 +20,7 @@ func Invalid(err error) error {
 	}
 	problem := fail(http.StatusUnprocessableEntity, "%s", invalid.Error())
 	for _, f := range invalid.Findings {
-		problem.Errors = append(problem.Errors, models.ErrorDetail{Message: f.Message, Location: f.Field, Value: f.Severity})
+		problem.Errors = append(problem.Errors, rest.ErrorDetail{Message: f.Message, Location: f.Field, Value: f.Severity})
 	}
 	return problem
 }
@@ -54,6 +54,6 @@ func disabled(format string, args ...any) error {
 }
 
 func Expected(err error) bool {
-	var e *models.ErrorModel
+	var e *rest.ErrorModel
 	return errors.As(err, &e)
 }

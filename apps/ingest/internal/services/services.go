@@ -10,17 +10,21 @@ import (
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/models"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/repositories"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/schemas"
+	"github.com/opendesign-os/skillroute/libs/go/access"
+	"github.com/opendesign-os/skillroute/libs/go/content"
+	"github.com/opendesign-os/skillroute/libs/go/encoder"
+	"github.com/opendesign-os/skillroute/libs/go/postgres"
+	"github.com/opendesign-os/skillroute/libs/go/skill"
 )
 
 type Options struct {
-	Store    *repositories.Store
-	Storage  *repositories.Storage
-	Encoder  *clients.Encoder
-	Chat     *clients.Chat
-	Remotes  []domain.Remote
-	Domains  []string
-	Webhook  string
-	Personal bool
+	Store   *repositories.Store
+	Storage *content.Storage
+	Encoder *encoder.Client
+	Chat    *clients.Chat
+	Remotes []domain.Remote
+	Domains []string
+	Webhook string
 }
 
 type Services struct {
@@ -36,7 +40,7 @@ type Services struct {
 
 type base struct {
 	store   *repositories.Store
-	storage *repositories.Storage
+	storage *content.Storage
 }
 
 func New(o Options) *Services {
@@ -48,7 +52,7 @@ func New(o Options) *Services {
 		Release:    &Release{base: b},
 		Derive:     &Derive{base: b, encoder: o.Encoder},
 	}
-	s.Review = &Review{base: b, metadata: s.Metadata, namespaces: s.Namespaces, release: s.Release, encoder: o.Encoder, personal: o.Personal}
+	s.Review = &Review{base: b, metadata: s.Metadata, namespaces: s.Namespaces, release: s.Release, encoder: o.Encoder}
 	s.Ingest = &Ingest{base: b, release: s.Release, archive: domain.Archive{}}
 	remotes := map[string]domain.Remote{}
 	for _, remote := range o.Remotes {
@@ -58,50 +62,49 @@ func New(o Options) *Services {
 	return s
 }
 
-func (b *base) role(ctx context.Context, caller domain.Caller, path string) (domain.Role, error) {
+func (b *base) grants(ctx context.Context, caller access.Caller) ([]access.Grant, error) {
 	rows, err := b.store.GrantsFor(ctx, caller.Principals())
-	if err != nil {
-		return domain.None, err
-	}
-	grants := make([]domain.Grant, len(rows))
+	grants := make([]access.Grant, len(rows))
 	for i, g := range rows {
-		grants[i] = domain.Grant(g)
+		grants[i] = access.Grant(g)
 	}
-	return caller.RoleOf(domain.Path(path), grants), nil
+	return grants, err
 }
 
-func (b *base) require(ctx context.Context, caller domain.Caller, path string, need domain.Role) error {
+func (b *base) role(ctx context.Context, caller access.Caller, path string) (access.Role, error) {
+	grants, err := b.grants(ctx, caller)
+	if err != nil {
+		return access.None, err
+	}
+	return caller.RoleOf(skill.Path(path), grants), nil
+}
+
+func (b *base) require(ctx context.Context, caller access.Caller, path string, need access.Role) error {
 	role, err := b.role(ctx, caller, path)
 	if err != nil {
 		return err
 	}
 	if role < need {
-		return forbidden("需要 %s 的 %s 权限", domain.Path(path), need)
+		return forbidden("需要 %s 的 %s 权限", skill.Path(path), need)
 	}
 	return nil
 }
 
-func (b *base) prefixes(ctx context.Context, caller domain.Caller, need domain.Role) ([]string, error) {
-	rows, err := b.store.GrantsFor(ctx, caller.Principals())
+func (b *base) prefixes(ctx context.Context, caller access.Caller, need access.Role) ([]string, error) {
+	grants, err := b.grants(ctx, caller)
 	if err != nil {
 		return nil, err
 	}
-	prefixes := append([]string{}, caller.Admins...)
-	for _, g := range rows {
-		if role, ok := domain.ParseRole(g.Role); ok && role >= need {
-			prefixes = append(prefixes, g.Prefix)
-		}
-	}
-	return prefixes, nil
+	return caller.Prefixes(grants, need), nil
 }
 
-func (b *base) visible(ctx context.Context, caller domain.Caller, uri string) (schemas.Skill, domain.Role, error) {
+func (b *base) visible(ctx context.Context, caller access.Caller, uri string) (schemas.Skill, access.Role, error) {
 	found, err := b.store.Skill(ctx, uri)
-	if repositories.Missing(err) {
-		return found, domain.None, missing("技能 %s 不存在", uri)
+	if postgres.Missing(err) {
+		return found, access.None, missing("技能 %s 不存在", uri)
 	}
 	if err != nil {
-		return found, domain.None, err
+		return found, access.None, err
 	}
 	role, err := b.role(ctx, caller, uri)
 	if err != nil {
@@ -113,17 +116,17 @@ func (b *base) visible(ctx context.Context, caller domain.Caller, uri string) (s
 	return found, role, nil
 }
 
-func (b *base) permit(ctx context.Context, caller domain.Caller, uri string, need domain.Role) (schemas.Skill, error) {
+func (b *base) permit(ctx context.Context, caller access.Caller, uri string, need access.Role) (schemas.Skill, error) {
 	found, role, err := b.visible(ctx, caller, uri)
 	if err == nil && role < need {
-		err = forbidden("需要 %s 的 %s 权限", domain.Path(uri), need)
+		err = forbidden("需要 %s 的 %s 权限", skill.Path(uri), need)
 	}
 	return found, err
 }
 
 func (b *base) change(ctx context.Context, uri string, fn func(tx *repositories.Tx, skill schemas.Skill) error) error {
 	err := b.store.Change(ctx, uri, fn)
-	if repositories.Missing(err) {
+	if postgres.Missing(err) {
 		return missing("技能 %s 不存在", uri)
 	}
 	return err
@@ -131,25 +134,25 @@ func (b *base) change(ctx context.Context, uri string, fn func(tx *repositories.
 
 func (b *base) version(ctx context.Context, q *schemas.Queries, uri, id string) (schemas.Version, error) {
 	v, err := q.Version(ctx, uri, id)
-	if repositories.Missing(err) {
+	if postgres.Missing(err) {
 		return v, missing("技能 %s 没有版本 %s", uri, id)
 	}
 	return v, err
 }
 
-func (b *base) load(ctx context.Context, uri string, files []domain.File) (domain.Content, error) {
-	c, err := b.storage.Load(ctx, uri, files)
-	if err != nil && !errors.Is(err, repositories.ErrBroken) {
+func (b *base) load(ctx context.Context, uri string, files []skill.File) (domain.Content, error) {
+	c, err := repositories.Load(ctx, b.storage, uri, files)
+	if err != nil && !errors.Is(err, content.ErrBroken) {
 		return c, unavailable("%v", err)
 	}
 	return c, err
 }
 
-func (b *base) files(ctx context.Context, uri, version string) ([]domain.File, error) {
+func (b *base) files(ctx context.Context, uri, version string) ([]skill.File, error) {
 	rows, err := b.store.Files(ctx, uri, version)
-	files := make([]domain.File, len(rows))
+	files := make([]skill.File, len(rows))
 	for i, row := range rows {
-		files[i] = domain.File(row)
+		files[i] = skill.File(row)
 	}
 	return files, err
 }
@@ -159,9 +162,9 @@ func (b *base) spec(ctx context.Context, uri, version string) (domain.Content, e
 	if err != nil {
 		return domain.Content{}, err
 	}
-	var spec []domain.File
+	var spec []skill.File
 	for _, f := range files {
-		if f.Path == domain.SkillFile || f.Path == domain.ScriptsFile {
+		if f.Path == skill.Filename || f.Path == domain.ScriptsFile {
 			spec = append(spec, f)
 		}
 	}
@@ -169,7 +172,7 @@ func (b *base) spec(ctx context.Context, uri, version string) (domain.Content, e
 }
 
 func origin(v schemas.Version) domain.Origin {
-	o := domain.Origin{Channel: domain.Stable}
+	o := domain.Origin{Channel: skill.Stable}
 	_ = json.Unmarshal(v.Source, &o)
 	return o
 }
@@ -193,17 +196,6 @@ func overrides(s schemas.Skill) map[string]json.RawMessage {
 
 func skillOf(s schemas.Skill) models.Skill {
 	return models.Skill{URI: s.URI, Visibility: s.Visibility, Requested: string(s.Requested), Status: s.Status, Listed: s.Listed, Successor: string(s.Successor)}
-}
-
-func coverage(prefixes []string) (bool, []string) {
-	paths := make([]string, 0, len(prefixes))
-	for _, prefix := range prefixes {
-		if prefix == domain.Everything {
-			return true, nil
-		}
-		paths = append(paths, domain.Scheme+prefix+"/")
-	}
-	return false, paths
 }
 
 func save(ctx context.Context, tx *repositories.Tx, s schemas.Skill) error {

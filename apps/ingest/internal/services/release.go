@@ -8,6 +8,9 @@ import (
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/models"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/repositories"
 	"github.com/opendesign-os/skillroute/apps/ingest/internal/schemas"
+	"github.com/opendesign-os/skillroute/libs/go/access"
+	"github.com/opendesign-os/skillroute/libs/go/postgres"
+	"github.com/opendesign-os/skillroute/libs/go/skill"
 )
 
 var ErrUnreviewed = conflict("public 技能的通道只能指向经平台审核的版本")
@@ -16,19 +19,19 @@ type Release struct {
 	*base
 }
 
-func (s *Release) Move(ctx context.Context, tx *repositories.Tx, actor string, skill schemas.Skill, target schemas.Channel) error {
-	v, err := tx.ShareVersion(ctx, skill.URI, target.VersionID)
-	if repositories.Missing(err) {
-		return missing("技能 %s 没有版本 %s", skill.URI, target.VersionID)
+func (s *Release) Move(ctx context.Context, tx *repositories.Tx, actor string, owner schemas.Skill, target schemas.Channel) error {
+	v, err := tx.ShareVersion(ctx, owner.URI, target.VersionID)
+	if postgres.Missing(err) {
+		return missing("技能 %s 没有版本 %s", owner.URI, target.VersionID)
 	}
 	if err != nil {
 		return err
 	}
-	if v.State != domain.Published {
+	if v.State != skill.Published {
 		return conflict("只有已发布的版本能进入通道，版本 %s 是 %s", v.ID, v.State)
 	}
-	if skill.Visibility == domain.Public {
-		reviewed, err := tx.PlatformApproved(ctx, skill.URI, v.ID)
+	if owner.Visibility == skill.Public {
+		reviewed, err := tx.PlatformApproved(ctx, owner.URI, v.ID)
 		if err != nil {
 			return err
 		}
@@ -36,32 +39,32 @@ func (s *Release) Move(ctx context.Context, tx *repositories.Tx, actor string, s
 			return ErrUnreviewed
 		}
 	}
-	previous, err := tx.Channel(ctx, skill.URI, target.Name)
+	previous, err := tx.Channel(ctx, owner.URI, target.Name)
 	if err != nil || previous == v.ID {
 		return err
 	}
-	if err := tx.SetChannel(ctx, skill.URI, target.Name, v.ID); err != nil {
+	if err := tx.SetChannel(ctx, owner.URI, target.Name, v.ID); err != nil {
 		return err
 	}
-	return tx.Emit(ctx, domain.Event{Actor: actor, Action: "channel", URI: skill.URI, Version: v.ID, Detail: map[string]string{"channel": target.Name, "previous": previous}})
+	return tx.Emit(ctx, domain.Event{Actor: actor, Action: "channel", URI: owner.URI, Version: v.ID, Detail: map[string]string{"channel": target.Name, "previous": previous}})
 }
 
-func (s *Release) MoveChannel(ctx context.Context, caller domain.Caller, in models.ChannelInput) error {
+func (s *Release) MoveChannel(ctx context.Context, caller access.Caller, in models.ChannelInput) error {
 	uri := in.URI()
-	if err := domain.CheckChannel(in.Channel); err != nil {
+	if err := skill.CheckChannel(in.Channel); err != nil {
 		return Invalid(err)
 	}
-	if _, err := s.permit(ctx, caller, uri, domain.Write); err != nil {
+	if _, err := s.permit(ctx, caller, uri, access.Write); err != nil {
 		return err
 	}
-	return s.change(ctx, uri, func(tx *repositories.Tx, skill schemas.Skill) error {
-		return s.Move(ctx, tx, caller.User, skill, schemas.Channel{Name: in.Channel, VersionID: in.Body.Version})
+	return s.change(ctx, uri, func(tx *repositories.Tx, owner schemas.Skill) error {
+		return s.Move(ctx, tx, caller.User, owner, schemas.Channel{Name: in.Channel, VersionID: in.Body.Version})
 	})
 }
 
-func (s *Release) RemoveChannel(ctx context.Context, caller domain.Caller, in models.ChannelPath) error {
+func (s *Release) RemoveChannel(ctx context.Context, caller access.Caller, in models.ChannelPath) error {
 	uri := in.URI()
-	if _, err := s.permit(ctx, caller, uri, domain.Write); err != nil {
+	if _, err := s.permit(ctx, caller, uri, access.Write); err != nil {
 		return err
 	}
 	return s.change(ctx, uri, func(tx *repositories.Tx, _ schemas.Skill) error {
@@ -79,11 +82,11 @@ func (s *Release) RemoveChannel(ctx context.Context, caller domain.Caller, in mo
 	})
 }
 
-func (s *Release) Withdraw(ctx context.Context, caller domain.Caller, in models.WithdrawInput) (models.Version, error) {
+func (s *Release) Withdraw(ctx context.Context, caller access.Caller, in models.WithdrawInput) (models.Version, error) {
 	uri, state := in.URI(), in.Body.State
-	need, from, action := domain.Write, []string{domain.Published}, "yank"
-	if state == domain.Revoked {
-		need, from, action = domain.Admin, []string{domain.Published, domain.Yanked}, "revoke"
+	need, from, action := access.Write, []string{skill.Published}, "yank"
+	if state == skill.Revoked {
+		need, from, action = access.Admin, []string{skill.Published, skill.Yanked}, "revoke"
 	}
 	if _, err := s.permit(ctx, caller, uri, need); err != nil {
 		return models.Version{}, err
@@ -123,9 +126,9 @@ func (s *Release) Withdraw(ctx context.Context, caller domain.Caller, in models.
 	return versionOf(v), nil
 }
 
-func (s *Release) Delete(ctx context.Context, caller domain.Caller, in models.VersionPath) error {
+func (s *Release) Delete(ctx context.Context, caller access.Caller, in models.VersionPath) error {
 	uri := in.URI()
-	if _, err := s.permit(ctx, caller, uri, domain.Write); err != nil {
+	if _, err := s.permit(ctx, caller, uri, access.Write); err != nil {
 		return err
 	}
 	return s.change(ctx, uri, func(tx *repositories.Tx, _ schemas.Skill) error {
@@ -133,7 +136,7 @@ func (s *Release) Delete(ctx context.Context, caller domain.Caller, in models.Ve
 		if err != nil {
 			return err
 		}
-		if !slices.Contains([]string{domain.Draft, domain.Rejected}, v.State) {
+		if !slices.Contains([]string{skill.Draft, skill.Rejected}, v.State) {
 			return conflict("只能删除 draft 和 rejected 的版本，版本 %s 是 %s；已发布的版本请下架或撤回", v.ID, v.State)
 		}
 		if err := tx.DeleteVersion(ctx, uri, v.ID); err != nil {

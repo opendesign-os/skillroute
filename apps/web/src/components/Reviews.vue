@@ -4,13 +4,13 @@ import { Tag } from '@skillroute/components'
 import { useAgo } from '@skillroute/composables'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { now, severities, verdicts } from '../utils'
+import { severities, verdicts } from '../utils'
 import Uri from './Uri.vue'
 
 const props = defineProps<{ reviews: Review[] }>()
 
 const { t, n } = useI18n()
-const ago = useAgo(() => now)
+const ago = useAgo()
 
 const weight: Record<Review['verdict'], number> = { fail: 0, rejected: 1, warn: 2, pass: 3, approved: 4 }
 

@@ -1,23 +1,31 @@
 <script setup lang="ts">
-import type { Outcome } from '@skillroute/models/ingest'
+import type { Result } from '@skillroute/models/ingest'
 import { FileArchive, FileUp, Upload, X } from '@lucide/vue'
 import { columnHelper, DataTable, Page, Panel, Picker, Tag } from '@skillroute/components'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@skillroute/shadcn/components/field'
+import { useUpload } from '@skillroute/queries/ingest'
 import { Spinner } from '@skillroute/shadcn/components/spinner'
-import { useMutation } from '@tanstack/vue-query'
 import { useDropZone, useFileDialog } from '@vueuse/core'
-import { computed, h, reactive, ref, useTemplateRef } from 'vue'
+import { computed, h, reactive, ref, useTemplateRef, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { Uri } from '../../components'
-import { channelOptions, labelOf, namespaces, outcomes, severities, states, store } from '../../utils'
+import { useViewer } from '../../composables'
+import { channelOptions, refresh, severities, states, versionOf } from '../../utils'
 
 const { t, n } = useI18n()
 
 const limit = 64 * 1024 * 1024
-const prefixes = computed(() => namespaces.map((item) => ({ value: item.prefix, label: item.prefix })))
-const namespace = ref('acme/billing')
+const { owned, profile } = useViewer()
+const prefixes = computed(() => owned.value.map((item) => ({ value: item.prefix, label: item.prefix })))
+const namespace = ref('')
+const results = ref<Result[]>([])
+
+watchEffect(() => {
+  if (namespace.value || !owned.value.length) return
+  namespace.value = owned.value.find((item) => item.prefix === profile.value.user)?.prefix ?? owned.value[0]!.prefix
+})
 const channel = ref('stable')
 const file = ref<File | null>(null)
 
@@ -33,18 +41,19 @@ const problem = computed(() => {
   return ''
 })
 
-const upload = reactive(useMutation({ mutationFn: store.upload }))
+const upload = reactive(useUpload({ mutation: { onSuccess: refresh } }))
 
 function submit() {
   const archive = file.value
   if (!archive || problem.value) return
   upload.mutate({ data: archive, params: { namespace: namespace.value, channel: channel.value } }, {
-    onSuccess: (result) => {
+    onSuccess: (response) => {
       file.value = null
+      results.value = response.results
       const summary = {
-        created: result.outcomes.filter((item) => item.created).length,
-        existing: result.outcomes.filter((item) => !item.created && !item.error).length,
-        failed: result.outcomes.filter((item) => item.error).length,
+        created: response.results.filter((item) => item.created).length,
+        existing: response.results.filter((item) => !item.created && !item.error).length,
+        failed: response.results.filter((item) => item.error).length,
       }
       const message = t('upload.done', summary)
       if (summary.failed) toast.warning(message)
@@ -57,12 +66,12 @@ const size = (bytes: number) => `${n(bytes / 1024 / 1024, 'decimal')} MiB`
 
 const rules = computed(() => (['files', 'paths', 'links', 'nested', 'name'] as const).map((key) => t(`upload.rules.${key}`)))
 
-const column = columnHelper<Outcome>()
+const column = columnHelper<Result>()
 const columns = column.columns([
   column.accessor('uri', { header: () => t('term.skill'), cell: ({ row }) => h(Uri, { uri: row.original.uri, link: !row.original.error }) }),
-  column.accessor('version', { header: () => t('term.version'), cell: ({ row }) => (row.original.version ? labelOf(row.original.uri, row.original.version) : '—'), meta: { mono: true } }),
+  column.accessor('version', { header: () => t('term.version'), cell: ({ row }) => (row.original.version ? versionOf({ id: row.original.version, label: row.original.label }) : '—'), meta: { mono: true } }),
   column.accessor('created', {
-    header: () => t('upload.outcome'),
+    header: () => t('upload.status'),
     cell: ({ row }) => {
       if (row.original.error) return h(Tag, { tone: 'red', dot: true }, () => t('upload.failed'))
       return row.original.created ? h(Tag, { tone: 'green', dot: true }, () => t('upload.created')) : h(Tag, { dot: true }, () => t('upload.existing'))
@@ -146,7 +155,7 @@ const columns = column.columns([
           </Field>
           <div class="flex items-center justify-end gap-3">
             <span v-if="upload.isPending" class="text-xs text-muted-foreground">{{ t('upload.working') }}</span>
-            <Button size="sm" :disabled="!file || !!problem || upload.isPending" @click="submit">
+            <Button size="sm" :disabled="!file || !!problem || !namespace || upload.isPending" @click="submit">
               <Spinner v-if="upload.isPending" />
               <Upload v-else />
               {{ t('upload.submit') }}
@@ -168,7 +177,7 @@ const columns = column.columns([
       <template #actions>
         <span class="text-xs text-muted-foreground">{{ t('upload.resultNote') }}</span>
       </template>
-      <DataTable :columns="columns" :data="outcomes" />
+      <DataTable :columns="columns" :data="results" />
     </Panel>
   </Page>
 </template>

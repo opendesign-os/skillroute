@@ -20,19 +20,19 @@
 
   <rect width="1600" height="1180" fill="#ffffff"/>
   <text x="40" y="56" font-size="28" font-weight="700" fill="#0f172a">路由层数据流</text>
-  <text x="40" y="86" font-size="14" fill="#64748b">一次 route 调用从输入到决策的全过程；右侧为缓存、降级与记录；底部为延迟预算（设计值）</text>
+  <text x="40" y="86" font-size="14" fill="#64748b">一次 POST /traces 从输入到决策的全过程；右侧为缓存、降级与记录；底部为延迟预算（设计值）</text>
 
   <!-- 输入 -->
   <rect x="40" y="110" width="1060" height="72" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>
-  <text x="60" y="140" font-size="16" font-weight="700" fill="#0f172a">输入 request + Context</text>
-  <text x="60" y="166" class="s">request · languages · os · commands · harness · active（已加载技能）· interactive（能否反问）· local（有无 Edge）· user · groups</text>
+  <text x="60" y="140" font-size="16" font-weight="700" fill="#0f172a">输入 Task + 令牌</text>
+  <text x="60" y="166" class="s">request · active（已加载技能）· explicit（项目规则命中）· os · commands · harness · interactive（能否反问）· 令牌里的 user · groups</text>
   <line x1="565" y1="184" x2="565" y2="203" class="flow" marker-end="url(#arrow)"/>
 
   <!-- 规范化 / L0 / 直接 route -->
   <rect x="40" y="205" width="330" height="84" rx="8" class="box"/>
   <text x="205" y="231" text-anchor="middle" class="t">规范化</text>
   <text x="205" y="253" text-anchor="middle" class="s">截断 2000 字 · 提取 /技能 和 skill://</text>
-  <text x="205" y="273" text-anchor="middle" class="s">语言识别 · 中英文分词</text>
+  <text x="205" y="273" text-anchor="middle" class="s">gse 分词，结果供后续阶段复用</text>
   <line x1="372" y1="247" x2="398" y2="247" class="flow" marker-end="url(#arrow)"/>
   <rect x="400" y="205" width="330" height="84" rx="8" class="box"/>
   <text x="565" y="231" text-anchor="middle" class="t">L0 显式与规则</text>
@@ -51,7 +51,7 @@
   <!-- 预过滤 -->
   <rect x="40" y="310" width="1060" height="60" rx="8" class="box"/>
   <text x="60" y="335" class="t">预过滤 · 生成可用技能掩码</text>
-  <text x="60" y="358" class="s">可见范围 · 未审核技能只能显式点名 · OS 与命令兼容 · 排除停用的技能、下架和撤回的版本　→　掩码同时作用于三路召回</text>
+  <text x="60" y="358" class="s">可见范围 · 未审核技能只能显式点名 · OS 与命令满足脚本要求 · 排除停用的技能、下架和撤回的版本　→　掩码同时作用于三路召回</text>
   <line x1="565" y1="372" x2="565" y2="396" class="flow" marker-end="url(#arrow)"/>
 
   <!-- L1 -->
@@ -59,7 +59,7 @@
   <text x="60" y="424" font-size="15" font-weight="700" fill="#9a3412">L1 混合召回 · 三路并行</text>
   <rect x="60" y="438" width="600" height="50" rx="8" class="box"/>
   <text x="76" y="459" class="it">lexicon · BM25</text>
-  <text x="76" y="478" class="s">jieba 分词，词间 OR · 字段权重 名称 2.5 / 描述 2.0 / 触发 1.5 / 标题 1.2 / 首段 1.0</text>
+  <text x="76" y="478" class="s">gse 分词，词间 OR · 字段权重 名称 2.5 / 描述 2.0 / 触发 1.5 / 标题 1.2 / 首段 1.0</text>
   <rect x="60" y="496" width="600" height="50" rx="8" class="box"/>
   <text x="76" y="517" class="it">grams · trigram</text>
   <text x="76" y="536" class="s">连续 ≥3 个汉字的片段做子串匹配，分词不一致时兜底</text>
@@ -95,7 +95,7 @@
   <line x1="294" y1="711" x2="320" y2="711" class="flow" marker-end="url(#arrow)"/>
   <line x1="556" y1="711" x2="582" y2="711" class="flow" marker-end="url(#arrow)"/>
   <line x1="818" y1="711" x2="844" y2="711" class="flow" marker-end="url(#arrow)"/>
-  <text x="60" y="770" font-size="12.5" fill="#7c2d12">输入：name | description[:500] | 正文片段[:2000] + 任务指令　　正文片段默认取开头，可选按请求挑章节（需 A/B）</text>
+  <text x="60" y="770" font-size="12.5" fill="#7c2d12">输入：name | description[:500] | 正文片段[:2000] + 任务指令　　正文片段取开头，和模型训练时的输入一致</text>
   <line x1="565" y1="790" x2="565" y2="814" class="flow" marker-end="url(#arrow)"/>
 
   <!-- L3 -->
@@ -116,7 +116,7 @@
   <rect x="846" y="856" width="232" height="88" rx="8" class="box"/>
   <text x="962" y="882" text-anchor="middle" class="t">排序与解释</text>
   <text x="962" y="905" text-anchor="middle" class="s">按 requires 拓扑排序</text>
-  <text x="962" y="926" text-anchor="middle" class="s">理由 · 依据 · 反问问题</text>
+  <text x="962" y="926" text-anchor="middle" class="s">理由 · 依据</text>
   <line x1="294" y1="900" x2="320" y2="900" class="flow" marker-end="url(#arrow)"/>
   <line x1="556" y1="900" x2="582" y2="900" class="flow" marker-end="url(#arrow)"/>
   <line x1="818" y1="900" x2="844" y2="900" class="flow" marker-end="url(#arrow)"/>
@@ -124,8 +124,8 @@
 
   <!-- 输出 -->
   <rect x="40" y="986" width="1060" height="62" rx="8" fill="#ecfdf5" stroke="#6ee7b7"/>
-  <text x="60" y="1011" font-size="16" font-weight="700" fill="#0f172a">输出 Result</text>
-  <text x="60" y="1035" class="s">decision · skills[uri, version, p, reasons, evidence] · questions · trace · timings · fallback</text>
+  <text x="60" y="1011" font-size="16" font-weight="700" fill="#0f172a">输出 Trace</text>
+  <text x="60" y="1035" class="s">decision · skills（按依赖排序）· candidates（理由 · 三路排名 · 融合分 · 重排分 · p · 依据）· timings · fallback · id · config · catalog</text>
 
   <!-- 延迟预算 -->
   <text x="40" y="1084" font-size="13" font-weight="700" fill="#334155">延迟预算（P95 目标 800ms · 设计值）</text>
@@ -162,11 +162,10 @@
   <text x="1150" y="192" class="is">编码服务按模型名 + 原文缓存，每个进程一份</text>
   <line x1="1146" y1="205" x2="1544" y2="205" class="div"/>
   <text x="1150" y="228" class="it">重排分</text>
-  <text x="1150" y="246" class="is">键：请求哈希 + 技能版本</text>
+  <text x="1150" y="246" class="is">键：请求哈希 + 技能 URI + 技能版本</text>
   <line x1="1146" y1="259" x2="1544" y2="259" class="div"/>
   <text x="1150" y="282" class="it">路由结果</text>
-  <text x="1150" y="300" class="is">键：请求 + 上下文哈希 + 库版本 + 授权版本 + 配置版本</text>
-  <text x="1150" y="326" font-size="12" fill="#64748b">技能库、授权或配置版本一变，相关缓存自动失效</text>
+  <text x="1150" y="300" class="is">不缓存；重复路由主要省在重排分上</text>
 
   <!-- 降级 -->
   <rect x="1130" y="360" width="430" height="290" rx="10" fill="#fff7ed" stroke="#fed7aa"/>
@@ -176,13 +175,13 @@
   <text x="1150" y="422" class="it">编码服务超时或不可用</text>
   <text x="1150" y="440" class="is">只用关键词与子串两路召回</text>
   <line x1="1146" y1="451" x2="1544" y2="451" stroke="#fed7aa"/>
-  <text x="1150" y="470" class="it">重排超时</text>
-  <text x="1150" y="488" class="is">用 RRF 排名，换更严格的阈值</text>
+  <text x="1150" y="470" class="it">重排不可用或超时</text>
+  <text x="1150" y="488" class="is">按召回排名：两路都第一才推荐</text>
   <line x1="1146" y1="499" x2="1544" y2="499" stroke="#fed7aa"/>
   <text x="1150" y="518" class="it">第二批超时</text>
   <text x="1150" y="536" class="is">只用第一批 top-5 的分数</text>
   <line x1="1146" y1="547" x2="1544" y2="547" stroke="#fed7aa"/>
-  <text x="1150" y="566" class="it">Hub 不可用</text>
+  <text x="1150" y="566" class="it">路由服务不可用</text>
   <text x="1150" y="584" class="is">Edge 本地关键词路由（仅已缓存技能）</text>
   <line x1="1146" y1="595" x2="1544" y2="595" stroke="#fed7aa"/>
   <text x="1150" y="614" class="it">相似度不可用</text>
@@ -200,14 +199,14 @@
   <text x="1150" y="808" class="is">决策 · 降级原因 · 各阶段耗时</text>
   <line x1="1146" y1="821" x2="1544" y2="821" stroke="#bfdbfe"/>
   <text x="1150" y="844" class="it">配置版本</text>
-  <text x="1150" y="864" class="is">router.yaml：k · 权重 · 代价 · 校准参数</text>
+  <text x="1150" y="864" class="is">router.yaml 路由参数的哈希，不含密钥</text>
   <line x1="1146" y1="877" x2="1544" y2="877" stroke="#bfdbfe"/>
   <text x="1150" y="900" class="it">技能库版本</text>
-  <text x="1150" y="920" class="is">全部技能版本号再取一次哈希</text>
+  <text x="1150" y="920" class="is">本地索引已应用的最大事件 id，授权变化也写事件</text>
   <line x1="1146" y1="933" x2="1544" y2="933" stroke="#bfdbfe"/>
   <text x="1150" y="956" class="it">回放门禁</text>
   <text x="1150" y="976" class="is">新配置重跑历史请求，对比决策差异</text>
   <line x1="1146" y1="989" x2="1544" y2="989" stroke="#bfdbfe"/>
   <text x="1150" y="1012" class="it">反馈</text>
-  <text x="1150" y="1032" class="is">feedback 工具 + route→load→run 链路</text>
+  <text x="1150" y="1032" class="is">feedback 工具 + 带 trace 的 load（route→load 链路）</text>
 </svg>

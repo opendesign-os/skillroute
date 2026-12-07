@@ -9,13 +9,16 @@ import (
 	"context"
 )
 
-const deleteEntry = `-- name: DeleteEntry :exec
+const deleteEntry = `-- name: DeleteEntry :execrows
 DELETE FROM entries WHERE skill_uri = $1
 `
 
-func (q *Queries) DeleteEntry(ctx context.Context, skillUri string) error {
-	_, err := q.db.Exec(ctx, deleteEntry, skillUri)
-	return err
+func (q *Queries) DeleteEntry(ctx context.Context, skillUri string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteEntry, skillUri)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const entry = `-- name: Entry :one

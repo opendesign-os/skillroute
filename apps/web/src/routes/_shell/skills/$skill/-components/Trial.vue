@@ -7,7 +7,7 @@ import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from '@skillrout
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Modal } from '../../../../../components'
-import { now, states, uriOf, versionOf } from '../../../../../utils'
+import { states, uriOf, versionOf } from '../../../../../utils'
 import { useSkill } from './skill'
 
 const props = defineProps<{ skill: string }>()
@@ -15,7 +15,7 @@ const props = defineProps<{ skill: string }>()
 const open = defineModel<boolean>('open', { required: true })
 
 const { t } = useI18n()
-const ago = useAgo(() => now)
+const ago = useAgo()
 const copy = useCopy()
 const { path, versions } = useSkill(() => props.skill)
 

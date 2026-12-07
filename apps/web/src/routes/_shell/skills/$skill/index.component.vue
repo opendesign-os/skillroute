@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowRight, ArrowRightLeft, CircleOff, ClipboardCheck, Copy, Ellipsis, FlaskConical, SearchX, ShieldX, Undo2 } from '@lucide/vue'
 import { Menu, Page, Tag } from '@skillroute/components'
+import type { ApiError } from '@skillroute/queries'
 import { useCopy, useOptions } from '@skillroute/composables'
 import { SkillTab } from '@skillroute/models'
 import { Alert, AlertDescription, AlertTitle } from '@skillroute/shadcn/components/alert'
@@ -10,7 +11,7 @@ import { getRouteApi, Link } from '@tanstack/vue-router'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notice } from '../../../../components'
-import { useSearchParams } from '../../../../composables'
+import { useEmpty, useSearchParams } from '../../../../composables'
 import { short, statuses, uriOf, visibilities } from '../../../../utils'
 import { Events, Move, Overrides, Overview, Revoke, Settings, Trial, Versions, useSkill } from './-components'
 
@@ -19,7 +20,9 @@ const { search, update } = useSearchParams('/_shell/skills/$skill/')
 
 const { t } = useI18n()
 const copy = useCopy()
-const { path, listing, detail, access, versions, pointers } = useSkill(() => params.value.skill)
+const empty = useEmpty()
+const { path, query, listing, detail, access, versions, pointers } = useSkill(() => params.value.skill)
+const missing = computed(() => (query.error.value as ApiError | null)?.status === 404)
 
 const options = useOptions('skill.tabs', SkillTab.options)
 const tabs = computed(() =>
@@ -49,8 +52,11 @@ const menu = computed(() => [
 </script>
 
 <template>
-  <Page v-if="!listing || !detail" :title="path">
-    <Notice :icon="SearchX" :title="t('skill.missing')" :detail="t('skill.missingDetail')">
+  <Page v-if="!detail" :title="path">
+    <p v-if="!missing" class="py-10 text-center text-muted-foreground">
+      {{ empty(query) }}
+    </p>
+    <Notice v-else :icon="SearchX" :title="t('skill.missing')" :detail="t('skill.missingDetail')">
       <Button variant="outline" size="sm" as-child>
         <Link to="/skills">
           {{ t('skill.back') }}
@@ -58,7 +64,7 @@ const menu = computed(() => [
       </Button>
     </Notice>
   </Page>
-  <Page v-else :title="path" :description="listing.description">
+  <Page v-else :title="path" :description="listing?.description">
     <template #actions>
       <Tag :tone="visibilities[detail.visibility]">
         {{ t(`visibility.${detail.visibility}`) }}

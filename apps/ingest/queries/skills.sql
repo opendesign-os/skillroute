@@ -22,16 +22,28 @@ SELECT coalesce((
 SELECT uri FROM skills ORDER BY uri;
 
 -- name: Requested :many
-SELECT * FROM skills WHERE requested IS NOT NULL ORDER BY uri;
+SELECT s.uri, s.requested::text AS requested, e.actor, e.at
+FROM skills s
+JOIN LATERAL (
+  SELECT actor, at FROM events
+  WHERE skill_uri = s.uri AND action = 'request'
+  ORDER BY id DESC
+  LIMIT 1
+) e ON true
+WHERE s.requested IS NOT NULL
+ORDER BY e.at, s.uri;
 
 -- name: ListSkills :many
 SELECT sqlc.embed(s),
   coalesce(c.version_id, '')::text AS stable,
+  coalesce(v.label, '')::text AS label,
   coalesce(e.description, '')::text AS description,
   coalesce(e.domain, '')::text AS domain,
-  coalesce(e.tags, '{}')::text[] AS tags
+  coalesce(e.tags, '{}')::text[] AS tags,
+  (coalesce(e.triggers, '') <> '')::boolean AS trigger
 FROM skills s
 LEFT JOIN channels c ON c.skill_uri = s.uri AND c.name = 'stable'
+LEFT JOIN versions v ON v.skill_uri = c.skill_uri AND v.id = c.version_id
 LEFT JOIN entries e ON e.skill_uri = s.uri
 WHERE s.uri > @after::text
   AND (s.visibility = 'public'

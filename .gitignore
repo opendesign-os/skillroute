@@ -1,11 +1,14 @@
 .venv/
 __pycache__/
 .ruff_cache/
-qdrant/
 apps/ingest/ingest
 apps/ingest/ingest.exe
 apps/ingest/ingest.yaml
 apps/encoder/encoder.yaml
+apps/router/router
+apps/router/router.exe
+apps/router/router.yaml
+apps/web/.env.local
 node_modules/
 dist/
 *.tsbuildinfo

@@ -20,7 +20,7 @@ import {
 import { Link } from '@tanstack/vue-router'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { allowed, diagnoses, skills } from '../../../utils'
+import { useCatalog, useViewer } from '../../../composables'
 import { useActions, useArea } from './menu'
 
 const emit = defineEmits<{ command: [] }>()
@@ -30,7 +30,9 @@ const { open, setOpen } = useSidebar()
 const area = useArea()
 const actions = useActions()
 
-const routed = computed(() => skills.length - diagnoses.filter((item) => item.symptom === 'silent').length)
+const { allowed } = useViewer()
+const { skills, diagnoses, covered } = useCatalog()
+const total = computed(() => skills.data.value?.length ?? 0)
 
 const row = 'h-8 gap-2.5 rounded-md px-2 text-[13px] text-foreground/80 [&>svg]:text-foreground/60'
 const heading = 'h-6 px-2 text-[11px] font-medium tracking-wider text-muted-foreground uppercase'
@@ -113,7 +115,7 @@ const heading = 'h-6 px-2 text-[11px] font-medium tracking-wider text-muted-fore
           <span class="rounded-md border bg-card px-1.5 py-px text-[11px] font-medium tabular-nums">{{ t('shell.fitness.issues', { n: n(diagnoses.length, 'integer') }) }}</span>
         </div>
         <div class="flex items-center justify-between gap-2 text-xs">
-          <span class="truncate text-muted-foreground">{{ t('shell.fitness.covered', { n: routed, total: skills.length }) }}</span>
+          <span class="truncate text-muted-foreground">{{ t('shell.fitness.covered', { n: covered, total }) }}</span>
           <Link to="/health" class="shrink-0 font-medium text-primary hover:underline">
             {{ t('shell.fitness.go') }}
           </Link>

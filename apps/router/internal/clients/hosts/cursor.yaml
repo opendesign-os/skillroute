@@ -1,0 +1,7 @@
+name: cursor
+title: Cursor
+detect: ~/.cursor
+file:
+  path: ~/.cursor/mcp.json
+  format: json
+  key: mcpServers

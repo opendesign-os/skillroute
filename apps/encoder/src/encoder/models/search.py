@@ -27,7 +27,7 @@ class Duplicates(Base):
 class Filter(Base):
     user: str = ""
     orgs: list[str] = []
-    prefixes: list[str] = []
+    prefixes: list[str] = Field([], description="授权的命名空间前缀；含 * 时不按可见性过滤")
     os: str = ""
     commands: list[str] | None = Field(None, description="调用方能用的命令；null 表示不按命令过滤")
 

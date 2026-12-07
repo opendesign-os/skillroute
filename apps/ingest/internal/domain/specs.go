@@ -1,8 +1,7 @@
 package domain
 
 import (
-	"bytes"
-	"encoding/json"
+	"errors"
 	"fmt"
 	"path"
 	"regexp"
@@ -10,7 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"go.yaml.in/yaml/v3"
+	"github.com/opendesign-os/skillroute/libs/go/skill"
 )
 
 const (
@@ -23,29 +22,20 @@ const (
 )
 
 var (
-	bom                = []byte{0xEF, 0xBB, 0xBF}
-	frontmatterPattern = regexp.MustCompile(`(?s)\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\z)`)
-	linkPattern        = regexp.MustCompile(`\[[^\]]+\]\(([^)]+)\)`)
-	specNamePattern    = regexp.MustCompile(`^[a-z0-9-]+$`)
+	linkPattern     = regexp.MustCompile(`\[[^\]]+\]\(([^)]+)\)`)
+	specNamePattern = regexp.MustCompile(`^[a-z0-9-]+$`)
 )
 
 func Parse(data []byte, dir string) (Document, []Finding) {
-	text := string(bytes.TrimPrefix(data, bom))
-	var doc Document
 	var findings []Finding
-	match := frontmatterPattern.FindStringSubmatchIndex(text)
-	if match == nil {
+	meta, body, err := skill.Frontmatter(data)
+	switch {
+	case errors.Is(err, skill.ErrFrontmatter):
 		findings = append(findings, Finding{Severity: Error, Field: "frontmatter", Message: "SKILL.md 必须以 YAML frontmatter（--- … ---）开头，至少声明 name 和 description"})
-		doc.Body = text
-	} else {
-		doc.Body = text[match[1]:]
-		meta, err := frontmatter(text[match[2]:match[3]])
-		if err != nil {
-			findings = append(findings, Finding{Severity: Error, Field: "frontmatter", Message: err.Error()})
-		}
-		doc.Frontmatter = meta
+	case err != nil:
+		findings = append(findings, Finding{Severity: Error, Field: "frontmatter", Message: err.Error()})
 	}
-	meta := doc.Frontmatter
+	doc := Document{Frontmatter: meta, Body: body}
 	doc.Name, findings = checkName(meta["name"], dir, findings)
 	doc.Description, findings = checkDescription(meta["description"], findings)
 	findings = checkCompatibility(meta["compatibility"], findings)
@@ -53,20 +43,6 @@ func Parse(data []byte, dir string) (Document, []Finding) {
 	findings = checkAllowedTools(meta["allowed-tools"], findings)
 	findings = checkBody(doc.Body, findings)
 	return doc, findings
-}
-
-func frontmatter(raw string) (map[string]any, error) {
-	var meta map[string]any
-	if err := yaml.Unmarshal([]byte(raw), &meta); err != nil {
-		return nil, fmt.Errorf("frontmatter 不是合法的 YAML 映射：%w", err)
-	}
-	if meta == nil {
-		meta = map[string]any{}
-	}
-	if _, err := json.Marshal(meta); err != nil {
-		return nil, fmt.Errorf("frontmatter 只能包含字符串键和 JSON 能表示的值：%w", err)
-	}
-	return meta, nil
 }
 
 func checkName(value any, dir string, findings []Finding) (string, []Finding) {

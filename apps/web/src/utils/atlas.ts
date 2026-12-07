@@ -1,7 +1,7 @@
 import type { Relation } from '@skillroute/models'
 import type { Listing } from '@skillroute/models/ingest'
+import type { Pair } from '@skillroute/models/router'
 import { short } from './display'
-import { diagnoses, effectiveOf, find, skills, usageOf } from './samples'
 
 export interface Dot {
   id: string
@@ -51,30 +51,23 @@ export const hues: Record<Relation, string> = {
 
 export const other = '*'
 
-export function relations(): Line[] {
-  const known = (uri: string) => !!find(uri)
-  return [
-    ...skills.flatMap((skill) =>
-      effectiveOf(skill.uri)
-        .requires.filter(known)
-        .map((target) => ({ source: short(skill.uri), target: short(target), kind: 'requires' as const, color: hues.requires })),
-    ),
-    ...skills.flatMap((skill) => (skill.successor && known(skill.successor) ? [{ source: short(skill.uri), target: short(skill.successor), kind: 'successor' as const, color: hues.successor }] : [])),
-    ...diagnoses.flatMap((item) =>
-      (item.symptom === 'duplicates' || item.symptom === 'rivals') && known(item.uri) && known(item.other)
-        ? [{ source: short(item.uri), target: short(item.other), kind: item.symptom, color: hues[item.symptom] }]
-        : [],
-    ),
-  ]
+const kinds: Record<Pair['kind'], Relation> = { requires: 'requires', successor: 'successor', duplicate: 'duplicates', rival: 'rivals' }
+
+export function relations(pairs: Pair[], known: Set<string>): Line[] {
+  return pairs.flatMap((pair) => {
+    const source = short(pair.source)
+    const target = short(pair.target)
+    if (!known.has(source) || !known.has(target)) return []
+    const kind = kinds[pair.kind]
+    return [{ source, target, kind, color: hues[kind] }]
+  })
 }
 
-export function ranking() {
+export function ranking(skills: Listing[]) {
   const counts = new Map<string, number>()
   for (const skill of skills) for (const tag of skill.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1)
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
 }
-
-export const heat = (skill: Listing) => usageOf(skill.uri).routed
 
 export interface Point {
   x: number

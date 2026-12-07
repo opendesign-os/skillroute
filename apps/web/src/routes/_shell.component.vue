@@ -7,14 +7,15 @@ import { useTitle } from '@vueuse/core'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notice } from '../components'
-import { allowed } from '../utils'
+import { useViewer } from '../composables'
 import { Navigation, Palette, Rail, Topbar, usePage } from './_shell/-components'
 
 const { t } = useI18n()
 const page = usePage()
 const palette = ref(false)
 
-const permitted = computed(() => !page.value || allowed(page.value))
+const { allowed, ready } = useViewer()
+const permitted = computed(() => !page.value || !ready.value || allowed(page.value))
 
 useTitle(computed(() => (page.value ? `${t(`shell.pages.${page.value}`)} · ${t('app.name')}` : t('app.name'))))
 </script>

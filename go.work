@@ -1,3 +1,7 @@
 go 1.26.10
 
-use ./apps/ingest
+use (
+	./apps/ingest
+	./apps/router
+	./libs/go
+)

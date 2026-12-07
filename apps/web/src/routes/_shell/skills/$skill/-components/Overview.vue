@@ -2,13 +2,14 @@
 import { ArrowRight, ArrowRightLeft } from '@lucide/vue'
 import { Panel, Tag } from '@skillroute/components'
 import { useAgo } from '@skillroute/composables'
+import { useGetVersion, useListSkillEvents } from '@skillroute/queries/ingest'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Item, ItemActions, ItemContent, ItemGroup } from '@skillroute/shadcn/components/item'
 import { Link } from '@tanstack/vue-router'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Uri } from '../../../../../components'
-import { actions, detailOfVersion, digest, effectiveOf, eventsOf, fields, now, versionOf } from '../../../../../utils'
+import { actions, digest, fields, versionOf } from '../../../../../utils'
 import { list, useSkill } from './skill'
 
 const props = defineProps<{ skill: string }>()
@@ -16,28 +17,26 @@ const props = defineProps<{ skill: string }>()
 const emit = defineEmits<{ move: [] }>()
 
 const { t } = useI18n()
-const ago = useAgo(() => now)
-const { path, detail, access, pointers, label } = useSkill(() => props.skill)
+const ago = useAgo()
+const { path, key, detail, access, stable, pointers } = useSkill(() => props.skill)
 
-const current = computed(() => {
-  const stable = detail.value?.channels.find((channel) => channel.name === 'stable')?.version
-  return stable ? detailOfVersion(path.value, stable) : undefined
-})
+const version = useGetVersion(key, () => stable.value ?? '', { query: { enabled: () => Boolean(stable.value) } })
+const events = useListSkillEvents(key, { limit: 5 }, { query: { enabled: () => access.can('write') } })
+const current = computed(() => (stable.value ? version.data.value : undefined))
 
-const effective = computed(() => {
-  const values = effectiveOf(path.value)
-  return fields.map((field) => ({ field, values: list(values[field]), overridden: detail.value?.overrides[field] !== undefined }))
-})
+const effective = computed(() =>
+  fields.map((field) => ({ field, values: list(current.value?.effective[field]), overridden: detail.value?.overrides[field] !== undefined })),
+)
 
 const frontmatter = computed(() =>
-  Object.entries(current.value?.frontmatter ?? {}).flatMap(([key, value]) =>
+  Object.entries(current.value?.frontmatter ?? {}).flatMap(([name, value]) =>
     value && typeof value === 'object'
-      ? Object.entries(value as Record<string, unknown>).map(([inner, item]) => ({ key: `${key}.${inner}`, value: String(item) }))
-      : [{ key, value: String(value) }],
+      ? Object.entries(value as Record<string, unknown>).map(([inner, item]) => ({ key: `${name}.${inner}`, value: String(item) }))
+      : [{ key: name, value: String(value) }],
   ),
 )
 
-const history = computed(() => eventsOf(path.value).slice(0, 5))
+const history = computed(() => events.data.value?.events ?? [])
 </script>
 
 <template>
@@ -116,14 +115,14 @@ const history = computed(() => eventsOf(path.value).slice(0, 5))
           {{ t('skill.unpointed') }}
         </p>
       </Panel>
-      <Panel :title="t('skill.history')">
+      <Panel v-if="access.can('write')" :title="t('skill.history')">
         <ul class="space-y-3">
           <li v-for="event in history" :key="event.id" class="flex items-start gap-3">
             <Tag :tone="actions[event.action] ?? 'gray'">
               {{ t(`action.${event.action}`) }}
             </Tag>
             <span class="min-w-0 flex-1">
-              <span class="block truncate font-mono text-xs">{{ event.version ? label(event.version) : '—' }}</span>
+              <span class="block truncate font-mono text-xs" :title="event.version">{{ event.version ? versionOf({ id: event.version, label: event.label }) : '—' }}</span>
               <span class="block truncate text-xs text-muted-foreground">{{ event.actor }} · {{ ago(event.at) }}</span>
             </span>
           </li>

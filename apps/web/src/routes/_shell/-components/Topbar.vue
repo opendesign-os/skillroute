@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Languages, LogOut, Moon, PanelLeftOpen, Search, ShieldCheck, UserCog, Zap } from '@lucide/vue'
+import { Languages, LogOut, Moon, PanelLeftOpen, Search, ShieldCheck, Zap } from '@lucide/vue'
 import { useLanguage } from '@skillroute/composables'
 import { Avatar, AvatarFallback } from '@skillroute/shadcn/components/avatar'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@skillroute/shadcn/components/breadcrumb'
@@ -17,8 +17,10 @@ import {
 import { Kbd } from '@skillroute/shadcn/components/kbd'
 import { useSidebar } from '@skillroute/shadcn/components/sidebar'
 import { Link } from '@tanstack/vue-router'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { persona, personas, user } from '../../../utils'
+import { useViewer } from '../../../composables'
+import { signout } from '../../../utils'
 import { useActions, useArea, usePage } from './menu'
 
 const emit = defineEmits<{ search: [] }>()
@@ -29,6 +31,13 @@ const area = useArea()
 const page = usePage()
 const actions = useActions()
 const { language, languages } = useLanguage()
+const { profile, platform, reviewer, owned } = useViewer()
+const persona = computed(() => {
+  if (platform.value) return 'platform'
+  if (reviewer.value) return 'reviewer'
+  if (owned.value.some((item) => item.role === 'admin' && item.prefix !== profile.value.user)) return 'admin'
+  return owned.value.some((item) => item.prefix !== profile.value.user) ? 'write' : 'read'
+})
 </script>
 
 <template>
@@ -87,15 +96,15 @@ const { language, languages } = useLanguage()
           <button type="button" class="rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50" :aria-label="t('shell.account')">
             <Avatar class="size-8 border">
               <AvatarFallback class="bg-[#eaf0ff] text-xs font-semibold text-[#1d4ed8]">
-                {{ [...user.name][0] }}
+                {{ [...profile.name][0] ?? '?' }}
               </AvatarFallback>
             </Avatar>
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="w-64">
           <DropdownMenuLabel class="font-normal">
-            <span class="block font-semibold">{{ user.name }}</span>
-            <span class="block text-xs text-muted-foreground">{{ user.email }}</span>
+            <span class="block font-semibold">{{ profile.name }}</span>
+            <span class="block text-xs text-muted-foreground">{{ profile.email || profile.user }}</span>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuLabel class="flex items-center gap-2 text-xs font-normal text-muted-foreground">
@@ -103,24 +112,10 @@ const { language, languages } = useLanguage()
             {{ t(`persona.${persona}`) }}
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
-          <DropdownMenuLabel class="flex items-center gap-2 text-xs font-normal text-muted-foreground">
-            <UserCog class="size-3.5" />
-            {{ t('shell.persona') }}
-          </DropdownMenuLabel>
-          <DropdownMenuRadioGroup v-model="persona">
-            <DropdownMenuRadioItem v-for="item in personas" :key="item" :value="item">
-              {{ t(`persona.${item}`) }}
-            </DropdownMenuRadioItem>
-          </DropdownMenuRadioGroup>
-          <template v-if="persona !== 'personal'">
-            <DropdownMenuSeparator />
-            <DropdownMenuItem as-child>
-              <Link to="/login">
-                <LogOut />
-                {{ t('shell.logout') }}
-              </Link>
-            </DropdownMenuItem>
-          </template>
+          <DropdownMenuItem @select="signout()">
+            <LogOut />
+            {{ t('shell.logout') }}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <Button variant="ghost" size="icon-sm" :aria-label="t('shell.theme')">
