@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1964" height="1200" viewBox="0 0 1964 1200" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC','Segoe UI',sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1964" height="1220" viewBox="0 0 1964 1220" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC','Segoe UI',sans-serif">
   <defs>
     <marker id="kind" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="11" markerHeight="11" orient="auto">
       <path d="M1,1 L11,6 L1,11 z" fill="#ffffff" stroke="#64748b" stroke-width="1.2"/>
@@ -18,16 +18,16 @@
       .lg{font-size:12.5px;fill:#475569}
     </style>
   </defs>
-  <rect width="1964" height="1200" fill="#ffffff"/>
+  <rect width="1964" height="1220" fill="#ffffff"/>
   <text x="30" y="52" font-size="26" font-weight="700" fill="#0f172a">组织与权限模型</text>
   <text x="30" y="82" font-size="14" fill="#64748b">节点和授权各只有一种：资源层级是一棵节点树，各产品只是叫法不同；授权 = 主体 × 角色（功能权限）× 范围（数据权限），可见性和使用授权也是授权</text>
     <rect x="18" y="118" width="264" height="574" rx="12" fill="#f5f3ff" stroke="#8b5cf6" stroke-opacity=".35"/>
   <text x="22" y="108" class="rt" fill="#8b5cf6">身份</text>
-  <rect x="285" y="118" width="270" height="1054" rx="12" fill="#eff6ff" stroke="#3b82f6" stroke-opacity=".35"/>
+  <rect x="285" y="118" width="270" height="1076" rx="12" fill="#eff6ff" stroke="#3b82f6" stroke-opacity=".35"/>
   <text x="289" y="108" class="rt" fill="#3b82f6">主体</text>
   <rect x="572" y="118" width="834" height="650" rx="12" fill="#fff7ed" stroke="#f97316" stroke-opacity=".35"/>
   <text x="576" y="108" class="rt" fill="#f97316">授权</text>
-  <rect x="572" y="820" width="834" height="196" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-opacity=".35"/>
+  <rect x="572" y="820" width="834" height="218" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-opacity=".35"/>
   <text x="576" y="810" class="rt" fill="#64748b">审计</text>
   <rect x="1420" y="118" width="532" height="506" rx="12" fill="#f0fdfa" stroke="#10b981" stroke-opacity=".35"/>
   <text x="1424" y="108" class="rt" fill="#10b981">层级与资源</text>
@@ -49,7 +49,7 @@
   <text x="42" y="370" class="ht" fill="#ffffff">身份绑定 identity</text>
   <text x="42" y="403" class="fn">id</text>
   <text x="126" y="403" class="fd"></text>
-  <text x="42" y="425" class="fn">account</text>
+  <text x="42" y="425" class="fn">account_id</text>
   <text x="126" y="425" class="fk">→ 账号</text>
   <text x="42" y="447" class="fn">issuer</text>
   <text x="126" y="447" class="fd">身份提供方的签发方</text>
@@ -60,7 +60,7 @@
   <text x="42" y="540" class="ht" fill="#ffffff">身份源 provider</text>
   <text x="42" y="573" class="fn">id</text>
   <text x="126" y="573" class="fd"></text>
-  <text x="42" y="595" class="fn">node</text>
+  <text x="42" y="595" class="fn">node_id</text>
   <text x="126" y="595" class="fk">→ 节点，租户</text>
   <text x="42" y="617" class="fn">type</text>
   <text x="126" y="617" class="fd">oidc、scim</text>
@@ -73,9 +73,9 @@
   <text x="307" y="180" class="ht" fill="#ffffff">成员 member</text>
   <text x="307" y="213" class="fn">id</text>
   <text x="391" y="213" class="fd"></text>
-  <text x="307" y="235" class="fn">account</text>
+  <text x="307" y="235" class="fn">account_id</text>
   <text x="391" y="235" class="fk">→ 账号</text>
-  <text x="307" y="257" class="fn">node</text>
+  <text x="307" y="257" class="fn">node_id</text>
   <text x="391" y="257" class="fk">→ 节点，所在节点；</text>
   <text x="391" y="273" class="fd">租户 = 未分配</text>
   <text x="307" y="295" class="fn">path</text>
@@ -91,9 +91,9 @@
   <rect x="295" y="440" width="250" height="108" rx="8" class="box"/>
   <path d="M295,470 V448 a8,8 0 0 1 8,-8 H537 a8,8 0 0 1 8,8 V470 Z" fill="#3b82f6"/>
   <text x="307" y="460" class="ht" fill="#ffffff">组成员 membership</text>
-  <text x="307" y="493" class="fn">group</text>
+  <text x="307" y="493" class="fn">group_id</text>
   <text x="391" y="493" class="fk">→ 用户组</text>
-  <text x="307" y="515" class="fn">member</text>
+  <text x="307" y="515" class="fn">member_id</text>
   <text x="391" y="515" class="fk">→ 成员</text>
   <text x="307" y="537" class="fn">source</text>
   <text x="391" y="537" class="fd">manual、api、scim、oidc</text>
@@ -102,7 +102,7 @@
   <text x="307" y="610" class="ht" fill="#ffffff">用户组 group</text>
   <text x="307" y="643" class="fn">id</text>
   <text x="391" y="643" class="fd"></text>
-  <text x="307" y="665" class="fn">node</text>
+  <text x="307" y="665" class="fn">node_id</text>
   <text x="391" y="665" class="fk">→ 节点，租户</text>
   <text x="307" y="687" class="fn">slug</text>
   <text x="391" y="687" class="fd"></text>
@@ -115,7 +115,7 @@
   <text x="307" y="800" class="ht" fill="#ffffff">服务 service</text>
   <text x="307" y="833" class="fn">id</text>
   <text x="391" y="833" class="fd"></text>
-  <text x="307" y="855" class="fn">node</text>
+  <text x="307" y="855" class="fn">node_id</text>
   <text x="391" y="855" class="fk">→ 节点，租户或平台</text>
   <text x="307" y="877" class="fn">slug</text>
   <text x="391" y="877" class="fd">如 zorvex-prod</text>
@@ -123,22 +123,24 @@
   <text x="391" y="899" class="fd"></text>
   <text x="307" y="921" class="fn">status</text>
   <text x="391" y="921" class="fd">active、inactive</text>
-  <rect x="295" y="970" width="250" height="190" rx="8" class="box"/>
+  <rect x="295" y="970" width="250" height="212" rx="8" class="box"/>
   <path d="M295,1000 V978 a8,8 0 0 1 8,-8 H537 a8,8 0 0 1 8,8 V1000 Z" fill="#3b82f6"/>
   <text x="307" y="990" class="ht" fill="#ffffff">密钥 key</text>
   <text x="307" y="1023" class="fn">id</text>
-  <text x="391" y="1023" class="fd"></text>
-  <text x="307" y="1045" class="fn">node</text>
-  <text x="391" y="1045" class="fk">→ 节点，租户或平台</text>
-  <text x="307" y="1067" class="fn">principal</text>
-  <text x="391" y="1067" class="fk">→ 主体：服务或成员；</text>
-  <text x="391" y="1083" class="fd">空 = 代表密钥自己</text>
-  <text x="307" y="1105" class="fn">path</text>
-  <text x="391" y="1105" class="fd">签发链：最先的密钥到自己</text>
-  <text x="307" y="1127" class="fn">expires_at</text>
-  <text x="391" y="1127" class="fd"></text>
-  <text x="307" y="1149" class="fn">revoked_at</text>
-  <text x="391" y="1149" class="fd"></text>
+  <text x="412" y="1023" class="fd"></text>
+  <text x="307" y="1045" class="fn">node_id</text>
+  <text x="412" y="1045" class="fk">→ 节点，租户或平台</text>
+  <text x="307" y="1067" class="fn">principal_type</text>
+  <text x="412" y="1067" class="fd">service、member</text>
+  <text x="307" y="1089" class="fn">principal_id</text>
+  <text x="412" y="1089" class="fk">→ 服务或成员；</text>
+  <text x="412" y="1105" class="fd">都为空 = 代表密钥自己</text>
+  <text x="307" y="1127" class="fn">path</text>
+  <text x="412" y="1127" class="fd">签发链：最先的到自己</text>
+  <text x="307" y="1149" class="fn">expires_at</text>
+  <text x="412" y="1149" class="fd"></text>
+  <text x="307" y="1171" class="fn">revoked_at</text>
+  <text x="412" y="1171" class="fd"></text>
   <rect x="584" y="236" width="240" height="108" rx="8" class="box" stroke-dasharray="6 4"/>
   <path d="M584,266 V244 a8,8 0 0 1 8,-8 H816 a8,8 0 0 1 8,8 V266 Z" fill="#f97316" fill-opacity=".18"/>
   <text x="596" y="256" class="ht" fill="#f97316">权限 permission<tspan class="hv" dx="6">注册表</tspan></text>
@@ -162,64 +164,74 @@
   <text x="596" y="581" class="fn">node:&lt;ID&gt;</text>
   <text x="688" y="581" class="fk">→ 节点：其下全体成员</text>
   <text x="688" y="597" class="fd">* 表示全部账号</text>
-  <rect x="864" y="190" width="250" height="152" rx="8" class="box"/>
-  <path d="M864,220 V198 a8,8 0 0 1 8,-8 H1106 a8,8 0 0 1 8,8 V220 Z" fill="#f97316"/>
-  <text x="876" y="210" class="ht" fill="#ffffff">角色 role</text>
-  <text x="876" y="243" class="fn">id</text>
+  <rect x="844" y="190" width="270" height="152" rx="8" class="box"/>
+  <path d="M844,220 V198 a8,8 0 0 1 8,-8 H1106 a8,8 0 0 1 8,8 V220 Z" fill="#f97316"/>
+  <text x="856" y="210" class="ht" fill="#ffffff">角色 role</text>
+  <text x="856" y="243" class="fn">id</text>
   <text x="960" y="243" class="fd"></text>
-  <text x="876" y="265" class="fn">node</text>
+  <text x="856" y="265" class="fn">node_id</text>
   <text x="960" y="265" class="fk">→ 节点，租户</text>
-  <text x="876" y="287" class="fn">slug</text>
+  <text x="856" y="287" class="fn">slug</text>
   <text x="960" y="287" class="fd"></text>
-  <text x="876" y="309" class="fn">name</text>
+  <text x="856" y="309" class="fn">name</text>
   <text x="960" y="309" class="fd"></text>
-  <text x="876" y="331" class="fn">permissions</text>
+  <text x="856" y="331" class="fn">permissions</text>
   <text x="960" y="331" class="fd">权限列表</text>
-  <rect x="864" y="400" width="250" height="174" rx="8" class="box"/>
-  <path d="M864,430 V408 a8,8 0 0 1 8,-8 H1106 a8,8 0 0 1 8,8 V430 Z" fill="#f97316"/>
-  <text x="876" y="420" class="ht" fill="#ffffff">授权 binding</text>
-  <text x="876" y="453" class="fn">id</text>
+  <rect x="844" y="400" width="270" height="240" rx="8" class="box"/>
+  <path d="M844,430 V408 a8,8 0 0 1 8,-8 H1106 a8,8 0 0 1 8,8 V430 Z" fill="#f97316"/>
+  <text x="856" y="420" class="ht" fill="#ffffff">授权 binding</text>
+  <text x="856" y="453" class="fn">id</text>
   <text x="960" y="453" class="fd"></text>
-  <text x="876" y="475" class="fn">node</text>
+  <text x="856" y="475" class="fn">node_id</text>
   <text x="960" y="475" class="fk">→ 节点，范围所在的节点</text>
-  <text x="876" y="497" class="fn">principal</text>
-  <text x="960" y="497" class="fk">→ 主体：&lt;类型&gt;:&lt;ID&gt;</text>
-  <text x="876" y="519" class="fn">role</text>
-  <text x="960" y="519" class="fk">→ 角色，功能权限</text>
-  <text x="876" y="541" class="fn">scope</text>
-  <text x="960" y="541" class="fk">→ 范围，数据权限</text>
-  <text x="876" y="563" class="fn">source</text>
-  <text x="960" y="563" class="fd">manual、api、scim、oidc</text>
+  <text x="856" y="497" class="fn">principal_type</text>
+  <text x="960" y="497" class="fd">主体的类型</text>
+  <text x="856" y="519" class="fn">principal_id</text>
+  <text x="960" y="519" class="fk">→ 主体</text>
+  <text x="856" y="541" class="fn">role_type</text>
+  <text x="960" y="541" class="fd">preset、role</text>
+  <text x="856" y="563" class="fn">role_id</text>
+  <text x="960" y="563" class="fk">→ 角色，功能权限</text>
+  <text x="856" y="585" class="fn">scope_type</text>
+  <text x="960" y="585" class="fd">范围的类型</text>
+  <text x="856" y="607" class="fn">scope_id</text>
+  <text x="960" y="607" class="fk">→ 范围，数据权限</text>
+  <text x="856" y="629" class="fn">source</text>
+  <text x="960" y="629" class="fd">manual、api、scim、oidc</text>
   <rect x="1164" y="440" width="230" height="152" rx="8" class="box" stroke-dasharray="6 4"/>
   <path d="M1164,470 V448 a8,8 0 0 1 8,-8 H1386 a8,8 0 0 1 8,8 V470 Z" fill="#f97316" fill-opacity=".18"/>
   <text x="1176" y="460" class="ht" fill="#f97316">范围 scope<tspan class="hv" dx="6">不存表</tspan></text>
   <text x="1176" y="493" class="fn">node:&lt;ID&gt;</text>
-  <text x="1268" y="493" class="fk">→ 节点，含子树</text>
+  <text x="1290" y="493" class="fk">→ 节点，含子树</text>
   <text x="1176" y="515" class="fn">&lt;类型&gt;:&lt;ID&gt;</text>
-  <text x="1268" y="515" class="fk">→ 资源，单个</text>
-  <text x="1176" y="537" class="fn">self</text>
-  <text x="1268" y="537" class="fd">相对：本人</text>
-  <text x="1176" y="559" class="fn">node</text>
-  <text x="1268" y="559" class="fd">相对：所在节点及下级</text>
-  <text x="1176" y="581" class="fn">member</text>
-  <text x="1268" y="581" class="fd">相对：自己及全部下级</text>
-  <rect x="584" y="860" width="810" height="130" rx="8" class="box"/>
+  <text x="1290" y="515" class="fk">→ 资源，单个</text>
+  <text x="1176" y="537" class="fn">relative:self</text>
+  <text x="1290" y="537" class="fd">本人</text>
+  <text x="1176" y="559" class="fn">relative:node</text>
+  <text x="1290" y="559" class="fd">所在节点及下级</text>
+  <text x="1176" y="581" class="fn">relative:member</text>
+  <text x="1290" y="581" class="fd">自己及全部下级</text>
+  <rect x="584" y="860" width="810" height="152" rx="8" class="box"/>
   <path d="M584,890 V868 a8,8 0 0 1 8,-8 H1386 a8,8 0 0 1 8,8 V890 Z" fill="#64748b"/>
   <text x="596" y="880" class="ht" fill="#ffffff">审计 audit</text>
   <text x="596" y="913" class="fn">created_at</text>
-  <text x="680" y="913" class="fd"></text>
-  <text x="596" y="935" class="fn">node</text>
-  <text x="680" y="935" class="fk">→ 节点，租户或平台</text>
-  <text x="596" y="957" class="fn">member</text>
-  <text x="680" y="957" class="fk">→ 成员：以谁的身份，机器操作为空</text>
-  <text x="596" y="979" class="fn">principal</text>
-  <text x="680" y="979" class="fk">→ 主体：发起的成员或密钥，或 admin、system</text>
+  <text x="704" y="913" class="fd"></text>
+  <text x="596" y="935" class="fn">node_id</text>
+  <text x="704" y="935" class="fk">→ 节点，租户或平台</text>
+  <text x="596" y="957" class="fn">member_id</text>
+  <text x="704" y="957" class="fk">→ 成员：以谁的身份，机器操作为空</text>
+  <text x="596" y="979" class="fn">principal_type</text>
+  <text x="704" y="979" class="fd">member、key、admin、system</text>
+  <text x="596" y="1001" class="fn">principal_id</text>
+  <text x="704" y="1001" class="fk">→ 发起的成员或密钥；admin、system 为空</text>
   <text x="984" y="913" class="fn">action</text>
   <text x="1068" y="913" class="fd">&lt;域&gt;.&lt;资源&gt;.&lt;动作&gt;</text>
-  <text x="984" y="935" class="fn">object</text>
-  <text x="1068" y="935" class="fd">&lt;类型&gt;:&lt;ID&gt;</text>
-  <text x="984" y="957" class="fn">details</text>
-  <text x="1068" y="957" class="fd">改了什么，不含密钥</text>
+  <text x="984" y="935" class="fn">object_type</text>
+  <text x="1068" y="935" class="fd">对象的类型</text>
+  <text x="984" y="957" class="fn">object_id</text>
+  <text x="1068" y="957" class="fk">→ 操作的对象</text>
+  <text x="984" y="979" class="fn">details</text>
+  <text x="1068" y="979" class="fd">改了什么，不含密钥</text>
   <rect x="1432" y="160" width="250" height="190" rx="8" class="box"/>
   <path d="M1432,190 V168 a8,8 0 0 1 8,-8 H1674 a8,8 0 0 1 8,8 V190 Z" fill="#10b981"/>
   <text x="1444" y="180" class="ht" fill="#ffffff">节点 node</text>
@@ -243,7 +255,7 @@
   <text x="1528" y="493" class="fd"></text>
   <text x="1444" y="515" class="fn">type</text>
   <text x="1528" y="515" class="fd">技能、模型路由、用量…</text>
-  <text x="1444" y="537" class="fn">node</text>
+  <text x="1444" y="537" class="fn">node_id</text>
   <text x="1528" y="537" class="fk">→ 节点</text>
   <text x="1444" y="559" class="fn">name</text>
   <text x="1528" y="559" class="fd"></text>
@@ -252,7 +264,7 @@
   <text x="1742" y="180" class="ht" fill="#ffffff">别名 alias</text>
   <text x="1742" y="213" class="fn">id</text>
   <text x="1826" y="213" class="fd"></text>
-  <text x="1742" y="235" class="fn">node</text>
+  <text x="1742" y="235" class="fn">node_id</text>
   <text x="1826" y="235" class="fk">→ 节点</text>
   <text x="1742" y="257" class="fn">name</text>
   <text x="1826" y="257" class="fd">改名、移动前的路径</text>
@@ -261,7 +273,7 @@
   <text x="1742" y="304" class="ht" fill="#ffffff">开关 setting</text>
   <text x="1742" y="337" class="fn">id</text>
   <text x="1826" y="337" class="fd"></text>
-  <text x="1742" y="359" class="fn">node</text>
+  <text x="1742" y="359" class="fn">node_id</text>
   <text x="1826" y="359" class="fk">→ 节点</text>
   <text x="1742" y="381" class="fn">name</text>
   <text x="1826" y="381" class="fd">注册表里的名字</text>
@@ -272,7 +284,7 @@
   <text x="1742" y="490" class="ht" fill="#ffffff">归属规则 rule</text>
   <text x="1742" y="523" class="fn">id</text>
   <text x="1826" y="523" class="fd"></text>
-  <text x="1742" y="545" class="fn">node</text>
+  <text x="1742" y="545" class="fn">node_id</text>
   <text x="1826" y="545" class="fk">→ 节点</text>
   <text x="1742" y="567" class="fn">priority</text>
   <text x="1826" y="567" class="fd"></text>
@@ -287,7 +299,7 @@
   <path d="M495,160 V136 H1557 V160" class="ln"/>
   <text x="501" y="154" class="cd" text-anchor="start">N</text>
   <text x="1563" y="154" class="cd" text-anchor="start">1</text>
-  <text x="960" y="131" class="rn" text-anchor="middle">node：成员所在的节点</text>
+  <text x="960" y="131" class="rn" text-anchor="middle">node_id：成员所在的节点</text>
   <path d="M420,440 V394" class="ln"/>
   <text x="426" y="434" class="cd" text-anchor="start">N</text>
   <text x="426" y="408" class="cd" text-anchor="start">1</text>
@@ -300,15 +312,15 @@
   <path d="M545,1004 H563" class="ln"/>
   <path d="M563,332 V1004" class="ln"/>
   <path d="M563,484 H584" class="ln" marker-end="url(#kind)"/>
-  <path d="M824,462 H864" class="ln"/>
+  <path d="M824,462 H844" class="ln"/>
   <text x="830" y="456" class="cd" text-anchor="start">1</text>
-  <text x="858" y="478" class="cd" text-anchor="end">N</text>
+  <text x="842" y="478" class="cd" text-anchor="end">N</text>
   <path d="M989,400 V342" class="ln"/>
   <text x="995" y="394" class="cd" text-anchor="start">N</text>
   <text x="995" y="356" class="cd" text-anchor="start">1</text>
   <text x="981" y="374" class="rn" text-anchor="end">功能权限</text>
-  <path d="M864,286 H824" class="ln"/>
-  <text x="858" y="280" class="cd" text-anchor="end">N</text>
+  <path d="M844,286 H824" class="ln"/>
+  <text x="842" y="280" class="cd" text-anchor="end">N</text>
   <text x="830" y="302" class="cd" text-anchor="start">N</text>
   <path d="M1114,480 H1164" class="ln"/>
   <text x="1120" y="474" class="cd" text-anchor="start">N</text>
@@ -342,13 +354,14 @@
   <text x="30" y="886" class="lg" text-anchor="start">审计的连线也省略。</text>
   <text x="30" y="906" class="lg" text-anchor="start"></text>
   <text x="30" y="926" class="lg" text-anchor="start">命名只描述结构，不用业务叫法：</text>
-  <text x="30" y="946" class="lg" text-anchor="start">引用字段用被引用实体或总称的</text>
-  <text x="30" y="966" class="lg" text-anchor="start">名字，如 account、node、principal；</text>
-  <text x="30" y="986" class="lg" text-anchor="start">多种对象存 &lt;类型&gt;:&lt;ID&gt;；上下级</text>
-  <text x="30" y="1006" class="lg" text-anchor="start">不设字段，用 path 存从最上级到</text>
-  <text x="30" y="1026" class="lg" text-anchor="start">自己的 ID。</text>
-  <text x="30" y="1046" class="lg" text-anchor="start"></text>
-  <text x="30" y="1066" class="lg" text-anchor="start">节点只有一种：平台、组织、个人</text>
-  <text x="30" y="1086" class="lg" text-anchor="start">空间、部门、项目、命名空间都是</text>
-  <text x="30" y="1106" class="lg" text-anchor="start">节点，各产品叫法不同。</text>
+  <text x="30" y="946" class="lg" text-anchor="start">引用一条记录用 &lt;实体&gt;_id，如</text>
+  <text x="30" y="966" class="lg" text-anchor="start">account_id、node_id；能引用多</text>
+  <text x="30" y="986" class="lg" text-anchor="start">种对象时拆成 &lt;总称&gt;_type 和</text>
+  <text x="30" y="1006" class="lg" text-anchor="start">&lt;总称&gt;_id，如 principal_type、</text>
+  <text x="30" y="1026" class="lg" text-anchor="start">principal_id；上下级不设字段，</text>
+  <text x="30" y="1046" class="lg" text-anchor="start">用 path 存从最上级到自己的 ID。</text>
+  <text x="30" y="1066" class="lg" text-anchor="start"></text>
+  <text x="30" y="1086" class="lg" text-anchor="start">节点只有一种：平台、组织、个人</text>
+  <text x="30" y="1106" class="lg" text-anchor="start">空间、部门、项目、命名空间都是</text>
+  <text x="30" y="1126" class="lg" text-anchor="start">节点，各产品叫法不同。</text>
 </svg>
