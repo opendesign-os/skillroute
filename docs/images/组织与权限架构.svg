@@ -1,0 +1,218 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1256" viewBox="0 0 1800 1256" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC','Segoe UI',sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+    <style>
+      .box{fill:#ffffff;stroke:#cbd5e1;stroke-width:1}
+      .ct{font-size:14px;font-weight:700;fill:#ffffff}
+      .cb{font-size:12.5px;fill:#334155}
+      .rt{font-size:15px;font-weight:700}
+      .rn{font-size:12.5px;font-weight:400;fill:#64748b}
+      .pt{font-size:16px;font-weight:700;fill:#0f172a}
+      .nt{font-size:12.5px;fill:#64748b}
+      .lg{font-size:13px;fill:#334155}
+      .ln{stroke:#475569;stroke-width:1.4;fill:none}
+      .sc{fill:#ffffff;stroke:#0f172a;stroke-width:1.4}
+      .sn{font-size:12px;font-weight:700;fill:#0f172a}
+    </style>
+  </defs>
+  <rect width="1800" height="1256" fill="#ffffff"/>
+  <text x="30" y="46" font-size="26" font-weight="700" fill="#0f172a">组织与权限架构</text>
+  <text x="30" y="76" font-size="14" fill="#64748b">组织与权限是一个共享模块：接入时由统一登录服务集中签发令牌、维护目录，各应用同步副本，在本地校验和判断；独立部署时应用内嵌同一个模块</text>
+    <text x="30" y="116" class="pt" text-anchor="start">接入统一登录服务：多个应用共用一套账号、组织和授权</text>
+  <rect x="640" y="130" width="220" height="62" rx="8" class="box"/>
+  <path d="M640,158 V138 a8,8 0 0 1 8,-8 H852 a8,8 0 0 1 8,8 V158 Z" fill="#8b5cf6"/>
+  <text x="652" y="149" class="ct">租户的身份提供方</text>
+  <text x="652" y="180" class="cb">Entra ID、Okta、飞书、钉钉…</text>
+  <rect x="870" y="130" width="170" height="62" rx="8" class="box"/>
+  <path d="M870,158 V138 a8,8 0 0 1 8,-8 H1032 a8,8 0 0 1 8,8 V158 Z" fill="#8b5cf6"/>
+  <text x="882" y="149" class="ct">平台默认的身份提供方</text>
+  <text x="882" y="180" class="cb">域名没匹配时使用</text>
+  <rect x="30" y="226" width="290" height="508" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-opacity=".45"/>
+  <text x="46" y="250" class="rt" fill="#64748b">客户端<tspan class="rn" dx="10"></tspan></text>
+  <rect x="45" y="266" width="260" height="62" rx="8" class="box"/>
+  <path d="M45,294 V274 a8,8 0 0 1 8,-8 H297 a8,8 0 0 1 8,8 V294 Z" fill="#64748b"/>
+  <text x="57" y="285" class="ct">浏览器：各应用的控制台</text>
+  <text x="57" y="316" class="cb">授权码 + PKCE</text>
+  <rect x="45" y="344" width="260" height="62" rx="8" class="box"/>
+  <path d="M45,372 V352 a8,8 0 0 1 8,-8 H297 a8,8 0 0 1 8,8 V372 Z" fill="#64748b"/>
+  <text x="57" y="363" class="ct">命令行：Edge、插件</text>
+  <text x="57" y="394" class="cb">回环地址回调，无浏览器时设备授权</text>
+  <rect x="45" y="422" width="260" height="62" rx="8" class="box"/>
+  <path d="M45,450 V430 a8,8 0 0 1 8,-8 H297 a8,8 0 0 1 8,8 V450 Z" fill="#64748b"/>
+  <text x="57" y="441" class="ct">MCP 宿主</text>
+  <text x="57" y="472" class="cb">客户端 ID 元数据文档登记</text>
+  <rect x="45" y="500" width="260" height="62" rx="8" class="box"/>
+  <path d="M45,528 V508 a8,8 0 0 1 8,-8 H297 a8,8 0 0 1 8,8 V528 Z" fill="#64748b"/>
+  <text x="57" y="519" class="ct">外部应用和服务</text>
+  <text x="57" y="550" class="cb">API key，代表用户时取交集</text>
+  <rect x="370" y="226" width="670" height="508" rx="12" fill="#eff6ff" stroke="#3b82f6" stroke-opacity=".45"/>
+  <text x="386" y="250" class="rt" fill="#3b82f6">统一登录服务<tspan class="rn" dx="10">无状态，水平扩展</tspan></text>
+  <rect x="390" y="266" width="300" height="102" rx="8" class="box"/>
+  <path d="M390,294 V274 a8,8 0 0 1 8,-8 H682 a8,8 0 0 1 8,8 V294 Z" fill="#3b82f6"/>
+  <text x="402" y="285" class="ct">授权服务器（OAuth 2.1 / OIDC）</text>
+  <text x="402" y="316" class="cb">授权码 + PKCE、设备授权</text>
+  <text x="402" y="336" class="cb">JWT（ES256，10 分钟）</text>
+  <text x="402" y="356" class="cb">refresh token 每次使用都轮换</text>
+  <rect x="710" y="266" width="300" height="102" rx="8" class="box"/>
+  <path d="M710,294 V274 a8,8 0 0 1 8,-8 H1002 a8,8 0 0 1 8,8 V294 Z" fill="#3b82f6"/>
+  <text x="722" y="285" class="ct">登录与联合</text>
+  <text x="722" y="316" class="cb">先问邮箱，按 domains 选身份源</text>
+  <text x="722" y="336" class="cb">域内邮箱自动关联已有账号</text>
+  <text x="722" y="356" class="cb">系统管理员用密码登录</text>
+  <rect x="390" y="388" width="200" height="102" rx="8" class="box"/>
+  <path d="M390,416 V396 a8,8 0 0 1 8,-8 H582 a8,8 0 0 1 8,8 V416 Z" fill="#3b82f6"/>
+  <text x="402" y="407" class="ct">目录与管理接口</text>
+  <text x="402" y="438" class="cb">节点、账号、成员、用户组</text>
+  <text x="402" y="458" class="cb">服务、密钥、角色</text>
+  <text x="402" y="478" class="cb">授权、开关、身份源</text>
+  <rect x="600" y="388" width="200" height="102" rx="8" class="box"/>
+  <path d="M600,416 V396 a8,8 0 0 1 8,-8 H792 a8,8 0 0 1 8,8 V416 Z" fill="#3b82f6"/>
+  <text x="612" y="407" class="ct">SCIM、外部应用接口</text>
+  <text x="612" y="438" class="cb">身份提供方推送成员和组</text>
+  <text x="612" y="458" class="cb">外部应用按外部 ID 注册</text>
+  <text x="612" y="478" class="cb">按租户限流</text>
+  <rect x="810" y="388" width="200" height="102" rx="8" class="box"/>
+  <path d="M810,416 V396 a8,8 0 0 1 8,-8 H1002 a8,8 0 0 1 8,8 V416 Z" fill="#3b82f6"/>
+  <text x="822" y="407" class="ct">注册表</text>
+  <text x="822" y="438" class="cb">各应用上报权限、角色</text>
+  <text x="822" y="458" class="cb">资源类型、开关、客户端</text>
+  <text x="822" y="478" class="cb">控制台据此授权</text>
+  <rect x="390" y="510" width="300" height="102" rx="8" class="box"/>
+  <path d="M390,538 V518 a8,8 0 0 1 8,-8 H682 a8,8 0 0 1 8,8 V538 Z" fill="#3b82f6"/>
+  <text x="402" y="529" class="ct">审计</text>
+  <text x="402" y="560" class="cb">和变更在同一个事务里写入</text>
+  <text x="402" y="580" class="cb">按月分区，保留 2 年</text>
+  <text x="402" y="600" class="cb">按节点、成员、主体查询</text>
+  <rect x="710" y="510" width="300" height="102" rx="8" class="box"/>
+  <path d="M710,538 V518 a8,8 0 0 1 8,-8 H1002 a8,8 0 0 1 8,8 V538 Z" fill="#3b82f6"/>
+  <text x="722" y="529" class="ct">事件流</text>
+  <text x="722" y="560" class="cb">写目录和写事件在同一个事务</text>
+  <text x="722" y="580" class="cb">编号就是提交顺序</text>
+  <text x="722" y="600" class="cb">游标 + 长轮询；落后太多先拉快照</text>
+  <rect x="390" y="632" width="300" height="82" rx="8" class="box"/>
+  <path d="M390,660 V640 a8,8 0 0 1 8,-8 H682 a8,8 0 0 1 8,8 V660 Z" fill="#f97316"/>
+  <text x="402" y="651" class="ct">Postgres 主库（写）</text>
+  <text x="402" y="682" class="cb">目录、会话、refresh token、审计</text>
+  <text x="402" y="702" class="cb">授权码等短期状态用 UNLOGGED 表</text>
+  <rect x="710" y="632" width="300" height="82" rx="8" class="box"/>
+  <path d="M710,660 V640 a8,8 0 0 1 8,-8 H1002 a8,8 0 0 1 8,8 V660 Z" fill="#f97316"/>
+  <text x="722" y="651" class="ct">Postgres 只读副本（读）</text>
+  <text x="722" y="682" class="cb">由主库流复制</text>
+  <text x="722" y="702" class="cb">管理列表、审计查询、事件流和快照</text>
+  <rect x="1090" y="226" width="680" height="508" rx="12" fill="#f0fdfa" stroke="#10b981" stroke-opacity=".45"/>
+  <text x="1106" y="250" class="rt" fill="#10b981">接入的应用<tspan class="rn" dx="10">每个应用多实例，请求路径上没有远程调用</tspan></text>
+  <rect x="1105" y="266" width="650" height="82" rx="8" class="box"/>
+  <path d="M1105,294 V274 a8,8 0 0 1 8,-8 H1747 a8,8 0 0 1 8,8 V294 Z" fill="#10b981"/>
+  <text x="1117" y="285" class="ct">tandem、avrix 等其他应用</text>
+  <text x="1117" y="316" class="cb">结构和 skillroute 相同：同步任务、应用库、应用实例 ×N</text>
+  <text x="1117" y="336" class="cb">目录在统一登录服务的控制台管理，应用里的管理页面只读</text>
+  <rect x="1105" y="362" width="650" height="274" rx="8" class="box"/>
+  <path d="M1105,390 V370 a8,8 0 0 1 8,-8 H1747 a8,8 0 0 1 8,8 V390 Z" fill="#10b981"/>
+  <text x="1117" y="381" class="ct" text-anchor="start">skillroute</text>
+  <rect x="1120" y="402" width="300" height="102" rx="8" class="box"/>
+  <path d="M1120,430 V410 a8,8 0 0 1 8,-8 H1412 a8,8 0 0 1 8,8 V430 Z" fill="#10b981"/>
+  <text x="1132" y="421" class="ct">同步任务（单实例）</text>
+  <text x="1132" y="452" class="cb">advisory lock 选出一个实例</text>
+  <text x="1132" y="472" class="cb">按顺序幂等写入，NOTIFY 刷新缓存</text>
+  <text x="1132" y="492" class="cb">启动时上报注册表</text>
+  <rect x="1440" y="402" width="300" height="102" rx="8" class="box"/>
+  <path d="M1440,430 V410 a8,8 0 0 1 8,-8 H1732 a8,8 0 0 1 8,8 V430 Z" fill="#f97316"/>
+  <text x="1452" y="421" class="ct">应用库（Postgres）</text>
+  <text x="1452" y="452" class="cb">目录副本和签名公钥（只读）</text>
+  <text x="1452" y="472" class="cb">资源和资源上的授权</text>
+  <text x="1452" y="492" class="cb">应用自己的数据</text>
+  <rect x="1120" y="540" width="620" height="82" rx="8" class="box"/>
+  <path d="M1120,568 V548 a8,8 0 0 1 8,-8 H1732 a8,8 0 0 1 8,8 V568 Z" fill="#10b981"/>
+  <text x="1132" y="559" class="ct">应用实例 ×N</text>
+  <text x="1132" y="590" class="cb">令牌：本地公钥验签；API key：查本地副本</text>
+  <text x="1132" y="610" class="cb">can / scope：进程内缓存，收到 NOTIFY 失效；scope 变成 SQL 条件</text>
+  <path d="M1420,453 H1440" class="ln" marker-end="url(#arrow)"/>
+  <path d="M1590,504 V540" class="ln" marker-end="url(#arrow)"/>
+  <path d="M305,297 H340" class="ln"/>
+  <path d="M305,375 H340" class="ln"/>
+  <path d="M305,453 H340" class="ln"/>
+  <path d="M340,297 V453" class="ln"/>
+  <path d="M340,317 H390" class="ln" marker-end="url(#arrow)"/>
+  <circle cx="365" cy="317" r="10" class="sc"/>
+  <text x="365" y="321" class="sn" text-anchor="middle">1</text>
+  <path d="M780,266 V192" class="ln" marker-end="url(#arrow)"/>
+  <path d="M950,266 V192" class="ln" marker-end="url(#arrow)"/>
+  <circle cx="780" cy="209" r="10" class="sc"/>
+  <text x="780" y="213" class="sn" text-anchor="middle">2</text>
+  <path d="M700,192 V388" class="ln" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+  <circle cx="700" cy="209" r="10" class="sc"/>
+  <text x="700" y="213" class="sn" text-anchor="middle">6</text>
+  <path d="M45,297 H38" class="ln"/>
+  <path d="M45,375 H38" class="ln"/>
+  <path d="M45,453 H38" class="ln"/>
+  <path d="M45,531 H38" class="ln"/>
+  <path d="M38,297 V752 H1430 V622" class="ln" marker-end="url(#arrow)"/>
+  <circle cx="700" cy="752" r="10" class="sc"/>
+  <text x="700" y="756" class="sn" text-anchor="middle">3</text>
+  <path d="M1010,561 H1062 V453 H1120" class="ln" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+  <circle cx="1062" cy="500" r="10" class="sc"/>
+  <text x="1062" y="504" class="sn" text-anchor="middle">4</text>
+  <path d="M1120,422 H1052 V440 H1010" class="ln" marker-end="url(#arrow)"/>
+  <circle cx="1052" cy="431" r="10" class="sc"/>
+  <text x="1052" y="435" class="sn" text-anchor="middle">5</text>
+  <text x="30" y="806" class="pt" text-anchor="start">独立部署：skillroute 内嵌同一个模块，不依赖统一登录服务</text>
+  <rect x="30" y="820" width="1740" height="240" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-opacity=".6"/>
+  <rect x="50" y="850" width="240" height="82" rx="8" class="box"/>
+  <path d="M50,878 V858 a8,8 0 0 1 8,-8 H282 a8,8 0 0 1 8,8 V878 Z" fill="#64748b"/>
+  <text x="62" y="869" class="ct">客户端</text>
+  <text x="62" y="900" class="cb">控制台、Edge、MCP 宿主</text>
+  <text x="62" y="920" class="cb">API key 调用方</text>
+  <rect x="390" y="850" width="620" height="82" rx="8" class="box"/>
+  <path d="M390,878 V858 a8,8 0 0 1 8,-8 H1002 a8,8 0 0 1 8,8 V878 Z" fill="#3b82f6"/>
+  <text x="402" y="869" class="ct">入库服务（内嵌组织与权限模块）</text>
+  <text x="402" y="900" class="cb">授权服务器、登录与联合、目录与管理接口、SCIM、审计、事件流</text>
+  <text x="402" y="920" class="cb">技能入库、审核和管理接口</text>
+  <rect x="1110" y="850" width="300" height="82" rx="8" class="box"/>
+  <path d="M1110,878 V858 a8,8 0 0 1 8,-8 H1402 a8,8 0 0 1 8,8 V878 Z" fill="#f97316"/>
+  <text x="1122" y="869" class="ct">共享 Postgres</text>
+  <text x="1122" y="900" class="cb">目录、令牌、会话、审计、事件</text>
+  <text x="1122" y="920" class="cb">签名公钥、技能数据</text>
+  <rect x="1450" y="850" width="300" height="102" rx="8" class="box"/>
+  <path d="M1450,878 V858 a8,8 0 0 1 8,-8 H1742 a8,8 0 0 1 8,8 V878 Z" fill="#10b981"/>
+  <text x="1462" y="869" class="ct">路由服务 ×N</text>
+  <text x="1462" y="900" class="cb">令牌：库里的公钥验签</text>
+  <text x="1462" y="920" class="cb">can / scope：进程内缓存</text>
+  <text x="1462" y="940" class="cb">按事件刷新，不调用入库服务</text>
+  <path d="M290,891 H390" class="ln" marker-end="url(#arrow)"/>
+  <circle cx="340" cy="891" r="10" class="sc"/>
+  <text x="340" y="895" class="sn" text-anchor="middle">1</text>
+  <path d="M1010,891 H1110" class="ln" marker-end="url(#arrow)"/>
+  <text x="1060" y="882" class="nt" text-anchor="middle">写</text>
+  <path d="M1450,891 H1410" class="ln" marker-end="url(#arrow)"/>
+  <text x="1430" y="882" class="nt" text-anchor="middle">读</text>
+  <text x="390" y="990" class="nt" text-anchor="start">同一份模块代码：入库服务自己签发令牌、维护目录；路由服务从共享库读目录和签名公钥，按事件刷新缓存；改为接入统一登录服务只改部署配置。</text>
+  <path d="M170,932 V1030 H1600 V952" class="ln" marker-end="url(#arrow)"/>
+  <circle cx="900" cy="1030" r="10" class="sc"/>
+  <text x="900" y="1034" class="sn" text-anchor="middle">3</text>
+  <rect x="30" y="1080" width="1740" height="160" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="50" y="1106" class="pt" text-anchor="start">流程</text>
+  <circle cx="60" cy="1136" r="10" class="sc"/>
+  <text x="60" y="1140" class="sn" text-anchor="middle">1</text>
+  <text x="78" y="1140" class="lg" text-anchor="start">登录：控制台、命令行和 MCP 宿主从应用的资源元数据找到授权服务器，授权码 + PKCE 或设备授权，拿到 JWT 和 refresh token</text>
+  <circle cx="60" cy="1166" r="10" class="sc"/>
+  <text x="60" y="1170" class="sn" text-anchor="middle">2</text>
+  <text x="78" y="1170" class="lg" text-anchor="start">联合：授权服务器按邮箱域名转到租户的身份源（OIDC），没匹配时用平台默认的身份提供方</text>
+  <circle cx="60" cy="1196" r="10" class="sc"/>
+  <text x="60" y="1200" class="sn" text-anchor="middle">3</text>
+  <text x="78" y="1200" class="lg" text-anchor="start">调用：带 JWT（resource 指明应用）或 API key 调用应用，应用在本地验签，用 can 和 scope 判断</text>
+  <circle cx="940" cy="1136" r="10" class="sc"/>
+  <text x="940" y="1140" class="sn" text-anchor="middle">4</text>
+  <text x="958" y="1140" class="lg" text-anchor="start">同步：同步任务按游标长轮询，增量拉取目录事件和签名公钥，目标几秒内到达各应用</text>
+  <circle cx="940" cy="1166" r="10" class="sc"/>
+  <text x="940" y="1170" class="sn" text-anchor="middle">5</text>
+  <text x="958" y="1170" class="lg" text-anchor="start">注册：同步任务用服务密钥上报应用的权限、角色、资源类型、开关和客户端</text>
+  <circle cx="940" cy="1196" r="10" class="sc"/>
+  <text x="940" y="1200" class="sn" text-anchor="middle">6</text>
+  <text x="958" y="1200" class="lg" text-anchor="start">推送：身份提供方用 SCIM 推送成员和用户组</text>
+  <path d="M1500,1102 H1540" class="ln" marker-end="url(#arrow)"/>
+  <text x="1548" y="1106" class="lg" text-anchor="start">请求调用</text>
+  <path d="M1630,1102 H1670" class="ln" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+  <text x="1678" y="1106" class="lg" text-anchor="start">事件和推送</text>
+</svg>
