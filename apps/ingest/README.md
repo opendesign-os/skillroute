@@ -117,7 +117,7 @@ git:
 | `domains` | 见说明 | 平台维护的领域列表，默认为 `development`、`data`、`documents`、`devops`、`security`、`design`、`product`、`business`、`finance`、`research`、`education`、`productivity`、`other` |
 | `identity` | 无，必填 | 身份提供方：`issuer` 必填；`user`、`groups` 是用户名和分组所在的 claim，默认 `preferred_username`、`groups`；`roles` 把分组映射成 `org:<组织>`、`team:<组织>/<团队>`、`admin:<命名空间前缀>`（`admin:*` 管理全部）或 `reviewer` |
 | `webhook` | 空 | git webhook 密钥；为空时 webhook 返回 503 |
-| `console` | 空 | 管理控制台构建产物的目录（`apps/web/dist`）；为空时不托管。页面和管理接口路径相同时按 `Accept` 区分，规则见[展示层.md](../../docs/layers/展示层.md#职责和技术) |
+| `console` | 空 | 管理控制台构建产物的目录（`apps/web/dist`）；为空时不托管。页面和管理接口路径相同时按 `Accept` 区分，规则见[展示层.md](../../docs/layers/展示层.md#技术与部署) |
 | `git` | 见说明 | `protocols` 允许的传输协议，默认 `https`、`ssh`；`timeout` 单次拉取超时，默认 `5m`；`limit` 单次拉取的数据上限，单位字节，默认 268435456（256 MiB）；`repos` 命名空间前缀（`*` 表示全部）到可绑定仓库前缀的映射，为空时不能绑定任何仓库 |
 | `grace` | `168h` | 垃圾回收的宽限期，删除条件见[数据层.md](../../docs/layers/数据层.md#生命周期与运维) |
 

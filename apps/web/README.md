@@ -83,4 +83,4 @@ pnpm generate     # 从各服务的契约重新生成 models、queries
 
 ## 部署
 
-`pnpm build` 的产物 `apps/web/dist` 交给入库服务托管：入库服务配置的 `console` 指向这个目录，页面和管理接口按 `Accept` 区分，规则见[展示层.md](../../docs/layers/展示层.md#职责和技术)。路由服务和编码服务的接口由网关挂在同一个源的 `/router`、`/encoder` 下并去掉前缀，浏览器调用各服务都不跨域。
+`pnpm build` 的产物 `apps/web/dist` 交给入库服务托管：入库服务配置的 `console` 指向这个目录，页面和管理接口按 `Accept` 区分，规则见[展示层.md](../../docs/layers/展示层.md#技术与部署)。路由服务和编码服务的接口由网关挂在同一个源的 `/router`、`/encoder` 下并去掉前缀，浏览器调用各服务都不跨域。

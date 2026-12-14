@@ -28,7 +28,7 @@
   <!-- 来源 -->
   <rect x="40" y="140" width="260" height="86" rx="8" class="box"/>
   <text x="170" y="166" text-anchor="middle" class="t">git 仓库</text>
-  <text x="170" y="188" text-anchor="middle" class="s">webhook → 按来源绑定拉取 commit</text>
+  <text x="170" y="188" text-anchor="middle" class="s">按绑定定期拉取，webhook 让拉取提前</text>
   <text x="170" y="208" text-anchor="middle" class="s">记录 repo · commit · 路径</text>
   <rect x="40" y="246" width="260" height="86" rx="8" class="box"/>
   <text x="170" y="272" text-anchor="middle" class="t">上传 zip</text>
@@ -44,10 +44,10 @@
   <!-- 入库流水线 -->
   <rect x="340" y="140" width="360" height="58" rx="8" class="box"/>
   <text x="520" y="164" text-anchor="middle" class="t">① 规范化与检查</text>
-  <text x="520" y="186" text-anchor="middle" class="s">路径 NFC · 大小写冲突 · 512 文件 / 16 MiB</text>
+  <text x="520" y="186" text-anchor="middle" class="s">路径 NFC · 大小写冲突 · Windows 保留名 · .git</text>
   <rect x="340" y="216" width="360" height="58" rx="8" class="box"/>
   <text x="520" y="240" text-anchor="middle" class="t">② 逐文件 sha256 · 规范校验</text>
-  <text x="520" y="262" text-anchor="middle" class="s">name = 目录名 = URI 最后一段</text>
+  <text x="520" y="262" text-anchor="middle" class="s">name = 目录名 = URI 最后一段 · ≤ 512 文件 / 16 MiB</text>
   <rect x="340" y="292" width="360" height="58" rx="8" class="box"/>
   <text x="520" y="316" text-anchor="middle" class="t">③ 写内容层</text>
   <text x="520" y="338" text-anchor="middle" class="s">只上传缺失的 blob · 上传时校验</text>
@@ -55,11 +55,11 @@
   <text x="520" y="392" text-anchor="middle" class="t">④ 写元数据（单个事务）</text>
   <text x="520" y="414" text-anchor="middle" class="s">versions(draft) + files + 事件</text>
   <rect x="340" y="444" width="360" height="58" rx="8" class="box"/>
-  <text x="520" y="468" text-anchor="middle" class="t">⑤ 生成元数据与审核</text>
-  <text x="520" y="490" text-anchor="middle" class="s">领域 · 标签 · 依赖 · 问法；扫描查重；public 加平台审核</text>
+  <text x="520" y="468" text-anchor="middle" class="t">⑤ 生成元数据</text>
+  <text x="520" y="490" text-anchor="middle" class="s">领域 · 标签 · 依赖 · 问法；作者、规则、模型三者合并</text>
   <rect x="340" y="520" width="360" height="58" rx="8" class="box"/>
-  <text x="520" y="544" text-anchor="middle" class="t">⑥ 发布</text>
-  <text x="520" y="566" text-anchor="middle" class="s">移动 stable / beta 通道指针</text>
+  <text x="520" y="544" text-anchor="middle" class="t">⑥ 审核与发布</text>
+  <text x="520" y="566" text-anchor="middle" class="s">查重 · 扫描（含密钥）· public 加平台审核 · 移动通道</text>
   <rect x="340" y="596" width="360" height="58" rx="8" class="box"/>
   <text x="520" y="620" text-anchor="middle" class="t">⑦ 生成派生数据</text>
   <text x="520" y="642" text-anchor="middle" class="s">摘录写派生层 · 向量交编码服务</text>
@@ -101,13 +101,11 @@
   <rect x="868" y="398" width="96" height="24" rx="12" class="chip"/>
   <text x="916" y="415" text-anchor="middle" class="ct">sources</text>
   <rect x="976" y="398" width="96" height="24" rx="12" class="chip"/>
-  <text x="1024" y="415" text-anchor="middle" class="ct">grants</text>
+  <text x="1024" y="415" text-anchor="middle" class="ct">bindings</text>
   <rect x="1084" y="398" width="96" height="24" rx="12" class="chip"/>
-  <text x="1132" y="415" text-anchor="middle" class="ct">policies</text>
+  <text x="1132" y="415" text-anchor="middle" class="ct">reviews</text>
   <rect x="760" y="428" width="96" height="24" rx="12" class="chip"/>
-  <text x="808" y="445" text-anchor="middle" class="ct">reviews</text>
-  <rect x="868" y="428" width="96" height="24" rx="12" class="chip"/>
-  <text x="916" y="445" text-anchor="middle" class="ct">events</text>
+  <text x="808" y="445" text-anchor="middle" class="ct">events</text>
   <text x="760" y="504" class="s">Postgres · 发布与回滚只改 channels</text>
 
   <!-- 派生层 -->
@@ -128,7 +126,7 @@
   <rect x="1240" y="248" width="320" height="92" rx="8" class="box"/>
   <text x="1400" y="274" text-anchor="middle" class="t">Edge 缓存</text>
   <text x="1400" y="296" text-anchor="middle" class="s">按服务器 / 技能 / 版本 / 路径存放，按需取</text>
-  <text x="1400" y="318" text-anchor="middle" class="s">每次读取重算 sha256</text>
+  <text x="1400" y="318" text-anchor="middle" class="s">只读 · 原子写入 · 读取和交出路径前重算 sha256</text>
   <rect x="1240" y="356" width="320" height="92" rx="8" class="box"/>
   <text x="1400" y="382" text-anchor="middle" class="t">宿主执行脚本</text>
   <text x="1400" y="404" text-anchor="middle" class="s">经 Edge 缓存拿到脚本的本地路径</text>
@@ -190,9 +188,14 @@
   <line x1="1282" y1="766" x2="1318" y2="752" class="flow" marker-end="url(#arrow)"/>
   <line x1="1282" y1="780" x2="1318" y2="800" class="flow" marker-end="url(#arrow)"/>
   <line x1="1050" y1="796" x2="1050" y2="810" class="flow" marker-end="url(#arrow)"/>
-  <text x="840" y="880" class="s">yanked：不再进入通道和路由；按版本号仍可读取，保证可复现</text>
-  <text x="840" y="904" class="s">revoked：安全撤回，任何读取都拒绝；Edge 收到事件后清理缓存</text>
-  <text x="840" y="928" class="s">deprecated（技能级标记）：仍可读取，不参与自动推荐；改名时用 successor 指向新技能</text>
+  <path d="M1352,728 V714 H1226 V748" class="flow" marker-end="url(#arrow)"/>
+  <text x="1289" y="708" text-anchor="middle" class="s">撤销</text>
+  <path d="M1442,750 H1458 V802 H1444" class="flow" marker-end="url(#arrow)"/>
+  <text x="1380" y="839" text-anchor="middle" class="s">终态</text>
+  <text x="840" y="870" class="s">yanked：不再进入通道和路由，按版本号仍可读取，保证可复现；可以撤销，但通道不会自动指回</text>
+  <text x="840" y="892" class="s">revoked：终态，任何读取都拒绝，已下架的版本也可以撤回；Edge 收到事件后清理缓存</text>
+  <text x="840" y="914" class="s">依法删除：按 digest 先撤回引用它的版本，再删对象，这个 digest 不再接受入库</text>
+  <text x="840" y="936" class="s">deprecated（技能级标记）：仍可读取，不参与自动推荐；改名时用 successor 指向新技能</text>
 
   <text x="40" y="982" font-size="13" fill="#475569">git 是创作来源，不是分发存储：git 的对象哈希带 "blob &lt;size&gt;\0" 头，不等于 SEP-2640 要求的原始字节 sha256</text>
 </svg>

@@ -25,7 +25,7 @@
   <!-- 输入 -->
   <rect x="40" y="110" width="1060" height="72" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>
   <text x="60" y="140" font-size="16" font-weight="700" fill="#0f172a">输入 Task + 令牌</text>
-  <text x="60" y="166" class="s">request · active（已加载技能）· explicit（项目规则命中）· os · commands · harness · interactive（能否反问）· 令牌里的 user · groups</text>
+  <text x="60" y="166" class="s">request · active（已加载技能）· explicit（项目规则命中）· os · commands · harness · interactive（能否反问）· 令牌和目录给出的 user · groups</text>
   <line x1="565" y1="184" x2="565" y2="203" class="flow" marker-end="url(#arrow)"/>
 
   <!-- 规范化 / L0 / 直接 route -->
@@ -104,7 +104,7 @@
   <rect x="60" y="856" width="232" height="88" rx="8" class="box"/>
   <text x="176" y="882" text-anchor="middle" class="t">校准</text>
   <text x="176" y="905" text-anchor="middle" class="ct">p = σ(a·score + b)</text>
-  <text x="176" y="926" text-anchor="middle" class="s">按重排模型分别拟合</text>
+  <text x="176" y="926" text-anchor="middle" class="s">在调参集上按重排模型拟合</text>
   <rect x="322" y="856" width="232" height="88" rx="8" class="box"/>
   <text x="438" y="882" text-anchor="middle" class="t">代价决策</text>
   <text x="438" y="905" text-anchor="middle" class="ct">min{(1−p)·C错, p·C漏, C问}</text>
@@ -187,11 +187,11 @@
   <text x="1150" y="614" class="it">相似度不可用</text>
   <text x="1150" y="632" class="is">多技能判断只推荐第一名</text>
 
-  <!-- 记录、配置与回放 -->
-  <rect x="1130" y="670" width="430" height="378" rx="10" fill="#eff6ff" stroke="#bfdbfe"/>
+  <!-- 记录、配置与评测 -->
+  <rect x="1130" y="670" width="430" height="396" rx="10" fill="#eff6ff" stroke="#bfdbfe"/>
   <rect x="1130" y="670" width="430" height="34" rx="10" fill="#1d4ed8"/>
   <rect x="1130" y="694" width="430" height="10" fill="#1d4ed8"/>
-  <text x="1345" y="693" text-anchor="middle" class="ph">记录、配置与回放</text>
+  <text x="1345" y="693" text-anchor="middle" class="ph">记录、配置与评测</text>
   <text x="1150" y="732" class="it">候选明细</text>
   <text x="1150" y="752" class="is">三路排名 · 融合分 · 重排分 · p</text>
   <line x1="1146" y1="765" x2="1544" y2="765" stroke="#bfdbfe"/>
@@ -204,9 +204,10 @@
   <text x="1150" y="900" class="it">技能库版本</text>
   <text x="1150" y="920" class="is">本地索引已应用的最大事件 id，授权变化也写事件</text>
   <line x1="1146" y1="933" x2="1544" y2="933" stroke="#bfdbfe"/>
-  <text x="1150" y="956" class="it">回放门禁</text>
-  <text x="1150" y="976" class="is">新配置重跑历史请求，对比决策差异</text>
-  <line x1="1146" y1="989" x2="1544" y2="989" stroke="#bfdbfe"/>
-  <text x="1150" y="1012" class="it">反馈</text>
-  <text x="1150" y="1032" class="is">feedback 工具 + 带 trace 的 load（route→load 链路）</text>
+  <text x="1150" y="956" class="it">评测与门禁</text>
+  <text x="1150" y="976" class="is">调参集上拟合和调参，验收集上跑门禁、回放历史请求</text>
+  <text x="1150" y="994" class="is">逐条对比基线找回归；向量召回按真实过滤范围对照精确检索</text>
+  <line x1="1146" y1="1007" x2="1544" y2="1007" stroke="#bfdbfe"/>
+  <text x="1150" y="1030" class="it">反馈</text>
+  <text x="1150" y="1050" class="is">feedback 工具 + 带 trace 的 load（关联到这次路由）</text>
 </svg>
