@@ -26,7 +26,7 @@ const chips = [
         <slot name="actions" />
       </div>
     </header>
-    <div class="flex flex-col gap-4 p-6 pt-5">
+    <div class="flex flex-1 flex-col gap-4 p-6 pt-5">
       <div v-if="$slots.filters" class="flex flex-wrap items-center gap-2" :class="chips">
         <slot name="filters" />
       </div>

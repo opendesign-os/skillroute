@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+
+	"github.com/cli/browser"
 )
 
 const rules = ".skills/rules.yaml"
@@ -16,6 +18,10 @@ func Platform() string {
 		return "macos"
 	}
 	return runtime.GOOS
+}
+
+func Browse(url string) error {
+	return browser.OpenURL(url)
 }
 
 func Available(commands []string) []string {
@@ -28,17 +34,17 @@ func Available(commands []string) []string {
 	return found
 }
 
-func Rules(dir string) ([]byte, error) {
-	for dir != "" {
-		data, err := os.ReadFile(filepath.Join(dir, rules))
+func Rules(directory string) ([]byte, error) {
+	for directory != "" {
+		data, err := os.ReadFile(filepath.Join(directory, rules))
 		if !errors.Is(err, fs.ErrNotExist) {
 			return data, err
 		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
+		parent := filepath.Dir(directory)
+		if parent == directory {
 			break
 		}
-		dir = parent
+		directory = parent
 	}
 	return nil, nil
 }

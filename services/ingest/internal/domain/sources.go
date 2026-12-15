@@ -3,12 +3,12 @@ package domain
 type Location map[string]string
 
 type Origin struct {
-	Kind     string   `json:"kind" enum:"zip,git" doc:"来源类型"`
-	Source   int64    `json:"source,omitempty" doc:"来源绑定的 ID；直接上传时为空"`
-	Location Location `json:"location,omitempty" doc:"来源的位置，字段随类型而定：git 是 repo、ref、path"`
-	Revision string   `json:"revision,omitempty" doc:"来源的修订号：git 是 commit"`
-	Path     string   `json:"path,omitempty" doc:"技能目录在来源里的路径"`
-	Channel  string   `json:"channel" doc:"审核通过后移动的通道"`
+	Kind     string   `json:"kind" enum:"zip,git" doc:"Source kind"`
+	Source   int64    `json:"source,omitzero" doc:"ID of the source binding; empty for direct uploads"`
+	Location Location `json:"location,omitempty" doc:"Location in the source; fields depend on the kind: repo, ref and path for git"`
+	Revision string   `json:"revision,omitempty" doc:"Revision in the source: the commit for git"`
+	Path     string   `json:"path,omitempty" doc:"Path of the skill directory in the source"`
+	Channel  string   `json:"channel" doc:"Channel moved after approval"`
 }
 
 type Snapshot struct {

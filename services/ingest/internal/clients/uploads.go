@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"github.com/fsnotify/fsnotify"
@@ -14,12 +13,8 @@ import (
 	"github.com/opendesign-os/skillroute/services/ingest/internal/domain"
 )
 
-const sizeLimit = 256 << 20
-
-var skipped = []string{".git", ".DS_Store", "Thumbs.db", "desktop.ini"}
-
-func Pack(dir string) ([]byte, error) {
-	root, err := filepath.Abs(dir)
+func Pack(directory string) ([]byte, error) {
+	root, err := filepath.Abs(directory)
 	if err != nil {
 		return nil, err
 	}
@@ -32,83 +27,90 @@ func Pack(dir string) ([]byte, error) {
 			entries[i].Path = filepath.Base(root) + "/" + entries[i].Path
 		}
 	}
-	return domain.Zip(entries)
+	archive, err := domain.Zip(entries)
+	if err != nil {
+		return nil, err
+	}
+	if len(archive) > domain.ArchiveLimit {
+		return nil, fmt.Errorf("the zip of the directory exceeds %d MiB", domain.ArchiveLimit>>20)
+	}
+	return archive, nil
 }
 
-func read(dir string) ([]domain.Entry, error) {
-	root, err := os.OpenRoot(dir)
+func read(directory string) ([]domain.Entry, error) {
+	root, err := os.OpenRoot(directory)
 	if err != nil {
 		return nil, err
 	}
 	defer root.Close()
 	var entries []domain.Entry
 	var total int64
-	err = fs.WalkDir(root.FS(), ".", func(rel string, d fs.DirEntry, err error) error {
-		if err != nil || rel == "." {
+	err = fs.WalkDir(root.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || path == "." {
 			return err
 		}
-		if slices.Contains(skipped, d.Name()) {
-			if d.IsDir() {
+		if domain.Ignored(path) {
+			if entry.IsDir() {
 				return fs.SkipDir
 			}
 			return nil
 		}
-		info, err := root.Lstat(rel)
+		metadata, err := root.Lstat(path)
 		if err != nil {
 			return err
 		}
-		mode := info.Mode()
+		mode := metadata.Mode()
 		switch {
 		case mode&fs.ModeSymlink != 0:
-			return fmt.Errorf("不支持软链接：%s", rel)
+			return fmt.Errorf("symbolic links are not supported: %s", path)
 		case mode.IsDir():
 			return nil
 		case !mode.IsRegular():
-			return fmt.Errorf("不支持特殊文件：%s", rel)
+			return fmt.Errorf("special files are not supported: %s", path)
 		}
-		shared, err := linked(filepath.Join(dir, rel), info)
+		shared, err := linked(filepath.Join(directory, path), metadata)
 		if err != nil {
 			return err
 		}
 		if shared {
-			return fmt.Errorf("不支持硬链接：%s", rel)
+			return fmt.Errorf("hard links are not supported: %s", path)
 		}
-		if len(entries) == entryLimit {
-			return fmt.Errorf("目录下超过 %d 个文件", entryLimit)
+		if len(entries) == domain.ArchiveEntries {
+			return fmt.Errorf("the directory has more than %d files", domain.ArchiveEntries)
 		}
-		data, err := root.ReadFile(rel)
+		data, err := root.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		if total += int64(len(data)); total > sizeLimit {
-			return fmt.Errorf("目录下的文件超过 %d MiB", sizeLimit>>20)
+		if total += int64(len(data)); total > domain.ArchiveLimit {
+			return fmt.Errorf("files under the directory exceed %d MiB", domain.ArchiveLimit>>20)
 		}
-		entries = append(entries, domain.Entry{Path: rel, Data: data})
+		entries = append(entries, domain.Entry{Path: path, Data: data})
 		return nil
 	})
 	return entries, err
 }
 
-func Watch(ctx context.Context, dir string, quiet time.Duration, change func()) error {
+func Watch(ctx context.Context, directory string, quiet time.Duration, change func()) error {
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
 		return err
 	}
 	defer watcher.Close()
 	add := func(root string) error {
-		return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		return filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 			switch {
 			case err != nil:
 				return err
-			case !d.IsDir():
+			case !entry.IsDir():
 				return nil
-			case path != root && slices.Contains(skipped, d.Name()):
+			case path != root && domain.Ignored(entry.Name()):
 				return filepath.SkipDir
 			}
 			return watcher.Add(path)
 		})
 	}
-	if err := add(dir); err != nil {
+	if err := add(directory); err != nil {
 		return err
 	}
 	settled := time.NewTimer(quiet)
@@ -121,7 +123,7 @@ func Watch(ctx context.Context, dir string, quiet time.Duration, change func()) 
 			if !ok {
 				return nil
 			}
-			if info, err := os.Stat(event.Name); err == nil && info.IsDir() && event.Has(fsnotify.Create) {
+			if metadata, err := os.Stat(event.Name); err == nil && metadata.IsDir() && event.Has(fsnotify.Create) {
 				_ = add(event.Name)
 			}
 			settled.Reset(quiet)

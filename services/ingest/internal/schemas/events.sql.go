@@ -21,13 +21,19 @@ ORDER BY e.id DESC
 LIMIT $3::bigint
 `
 
+type EventsParams struct {
+	URI   string `db:"uri"`
+	After int64  `db:"after"`
+	Count int64  `db:"count"`
+}
+
 type EventsRow struct {
 	Event Event  `db:"event"`
 	Label string `db:"label"`
 }
 
-func (q *Queries) Events(ctx context.Context, uRI string, after int64, count int64) ([]EventsRow, error) {
-	rows, err := q.db.Query(ctx, events, uRI, after, count)
+func (q *Queries) Events(ctx context.Context, arg EventsParams) ([]EventsRow, error) {
+	rows, err := q.db.Query(ctx, events, arg.URI, arg.After, arg.Count)
 	if err != nil {
 		return nil, err
 	}
@@ -65,11 +71,7 @@ WHERE ($1::bigint = 0 OR e.id < $1::bigint)
     OR (e.skill_uri IS NULL AND (
       split_part(coalesce(e.detail->>'prefix', e.detail->>'namespace', ''), '/', 1) = $3::text
       OR EXISTS (SELECT 1 FROM unnest($4::text[]) AS p(path) WHERE starts_with('skill://' || coalesce(e.detail->>'prefix', e.detail->>'namespace', '') || '/', p.path))))
-    OR (e.skill_uri IS NOT NULL AND (
-      s.visibility = 'public'
-      OR s.owner = $3::text
-      OR (s.visibility = 'internal' AND s.owner = ANY($5::text[]))
-      OR EXISTS (SELECT 1 FROM unnest($4::text[]) AS p(path) WHERE starts_with(s.uri || '/', p.path)))))
+    OR (e.skill_uri IS NOT NULL AND visible(s, $3::text, $5::text[], $2::bool, $4::text[])))
 ORDER BY e.id DESC
 LIMIT $6::bigint
 `

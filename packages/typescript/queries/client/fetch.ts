@@ -1,19 +1,18 @@
 import type { ApiError } from './error'
 
-type Provider = () => Promise<string | undefined> | string | undefined
+type Provider = () => Promise<HeadersInit> | HeadersInit
 
-let provider: Provider = () => undefined
+let provider: Provider = () => ({})
 
-export function authorize(next: Provider) {
+export function headers(next: Provider) {
   provider = next
 }
 
 export async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers)
-  const token = await provider()
-  if (token) headers.set('Authorization', `Bearer ${token}`)
-  if (!headers.has('Accept')) headers.set('Accept', 'application/json')
-  const response = await fetch(url, { ...init, headers })
+  const merged = new Headers(await provider())
+  new Headers(init.headers).forEach((value, key) => merged.set(key, value))
+  if (!merged.has('Accept')) merged.set('Accept', 'application/json')
+  const response = await fetch(url, { ...init, headers: merged })
   if (!response.ok) {
     const error: ApiError = new Error(response.statusText || String(response.status))
     error.status = response.status

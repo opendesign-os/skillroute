@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type * as router from '@skillroute/models/router'
 import { Play } from '@lucide/vue'
-import { columnHelper, DataTable, Page, Panel, Picker } from '@skillroute/components'
+import { columnHelper, DataTable, Enum, Page, Panel, Picker, useDataTable } from '@skillroute/components'
+import { useOptions } from '@skillroute/composables'
 import { Badge } from '@skillroute/shadcn/components/badge'
 import { Field, FieldContent, FieldGroup, FieldLabel } from '@skillroute/shadcn/components/field'
 import { Input } from '@skillroute/shadcn/components/input'
@@ -12,7 +13,7 @@ import { useCreateTrace } from '@skillroute/queries/router'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Uri } from '../../components'
-import { choices, short, uriOf } from '../../utils'
+import { short, uriOf } from '../../utils'
 
 const { t, n } = useI18n()
 
@@ -26,7 +27,7 @@ const form = reactive({
   explicit: '',
   interactive: true,
 })
-const systems = ['linux', 'macos', 'windows'].map((value) => ({ value, label: value }))
+const systems = useOptions('os', ['linux', 'macos', 'windows'])
 const texts = [
   { key: 'commands', placeholder: '' },
   { key: 'harness', placeholder: '' },
@@ -65,13 +66,13 @@ const columns = column.columns([
       ]),
   }),
   column.accessor('version', { header: () => t('term.version'), meta: { class: 'font-mono text-xs' } }),
-  column.accessor((row) => row.ranks.lexicon, { id: 'lexicon', header: 'lexicon', cell: ({ getValue }) => rank(getValue()), meta: { align: 'end' } }),
-  column.accessor((row) => row.ranks.grams, { id: 'grams', header: 'grams', cell: ({ getValue }) => rank(getValue()), meta: { align: 'end' } }),
-  column.accessor((row) => row.ranks.dense, { id: 'dense', header: 'dense', cell: ({ getValue }) => rank(getValue()), meta: { align: 'end' } }),
+  column.accessor((row) => row.ranks.lexicon, { id: 'lexicon', header: () => t('debug.ranks.lexicon'), cell: ({ getValue }) => rank(getValue()), meta: { align: 'end' } }),
+  column.accessor((row) => row.ranks.grams, { id: 'grams', header: () => t('debug.ranks.grams'), cell: ({ getValue }) => rank(getValue()), meta: { align: 'end' } }),
+  column.accessor((row) => row.ranks.dense, { id: 'dense', header: () => t('debug.ranks.dense'), cell: ({ getValue }) => rank(getValue()), meta: { align: 'end' } }),
   column.accessor('fused', { header: () => t('debug.fused'), cell: ({ getValue }) => getValue().toFixed(3), meta: { align: 'end' } }),
   column.accessor('score', { header: () => t('debug.score'), cell: ({ getValue }) => getValue()?.toFixed(1) ?? '—', meta: { align: 'end' } }),
-  column.accessor('p', {
-    header: () => t('debug.p'),
+  column.accessor('probability', {
+    header: () => t('debug.probability'),
     cell: ({ getValue }) => h('span', { class: (getValue() ?? 0) >= 0.8 ? 'font-semibold text-good' : '' }, getValue()?.toFixed(2) ?? '—'),
     meta: { align: 'end' },
   }),
@@ -86,6 +87,8 @@ const columns = column.columns([
       ]),
   }),
 ])
+
+const table = useDataTable({ columns, data: computed(() => result.value?.candidates ?? []) })
 </script>
 
 <template>
@@ -159,9 +162,7 @@ const columns = column.columns([
       <template v-else>
         <div class="grid gap-4 lg:grid-cols-[auto_1fr]">
           <div class="flex items-center gap-3 rounded-lg border px-4 py-3">
-            <Badge :variant="choices[result.decision]" dot>
-              {{ t(`choice.${result.decision}`) }}
-            </Badge>
+            <Enum kind="choice" :value="result.decision" dot />
             <span class="font-medium">{{ t('debug.summary', { n: result.skills.length, ms: n(elapsed, 'integer') }) }}</span>
             <span class="text-xs text-muted-foreground">{{ t('debug.fallback') }} {{ result.fallback ? t(`fallback.${result.fallback}`) : t('ui.none') }}</span>
           </div>
@@ -185,7 +186,7 @@ const columns = column.columns([
     </Panel>
 
     <Panel v-if="!route.isPending && result" :title="t('debug.candidates')" :description="t('debug.candidatesNote')" flush>
-      <DataTable :columns="columns" :data="result.candidates" />
+      <DataTable :table="table" />
     </Panel>
   </Page>
 </template>

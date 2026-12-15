@@ -25,13 +25,18 @@ const changes = `-- name: Changes :many
 SELECT id, skill_uri FROM events WHERE id > $1::bigint ORDER BY id LIMIT $2::int
 `
 
+type ChangesParams struct {
+	After int64 `db:"after"`
+	Count int32 `db:"count"`
+}
+
 type ChangesRow struct {
 	ID       int64   `db:"id"`
 	SkillURI *string `db:"skill_uri"`
 }
 
-func (q *Queries) Changes(ctx context.Context, after int64, count int32) ([]ChangesRow, error) {
-	rows, err := q.db.Query(ctx, changes, after, count)
+func (q *Queries) Changes(ctx context.Context, arg ChangesParams) ([]ChangesRow, error) {
+	rows, err := q.db.Query(ctx, changes, arg.After, arg.Count)
 	if err != nil {
 		return nil, err
 	}
@@ -54,8 +59,13 @@ const channel = `-- name: Channel :one
 SELECT coalesce((SELECT version_id FROM channels WHERE skill_uri = $1 AND name = $2), '')::text
 `
 
-func (q *Queries) Channel(ctx context.Context, skillURI string, name string) (string, error) {
-	row := q.db.QueryRow(ctx, channel, skillURI, name)
+type ChannelParams struct {
+	SkillURI string `db:"skill_uri"`
+	Name     string `db:"name"`
+}
+
+func (q *Queries) Channel(ctx context.Context, arg ChannelParams) (string, error) {
+	row := q.db.QueryRow(ctx, channel, arg.SkillURI, arg.Name)
 	var column_1 string
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -67,11 +77,7 @@ FROM skills s
 JOIN entries e ON e.skill_uri = s.uri
 CROSS JOIN unnest(e.commands) AS c(command)
 WHERE s.status = 'active'
-  AND (s.visibility = 'public'
-    OR s.owner = $1::text
-    OR (s.visibility = 'internal' AND s.owner = ANY($2::text[]))
-    OR $3::bool
-    OR EXISTS (SELECT 1 FROM unnest($4::text[]) AS p(path) WHERE starts_with(s.uri || '/', p.path)))
+  AND visible(s, $1::text, $2::text[], $3::bool, $4::text[])
 ORDER BY 1
 `
 
@@ -170,11 +176,7 @@ SELECT e.id, e.at, e.action, s.uri, coalesce(e.version_id, '')::text AS version
 FROM events e
 JOIN skills s ON s.uri = e.skill_uri
 WHERE e.id > $1::bigint
-  AND (s.visibility = 'public'
-    OR s.owner = $2::text
-    OR (s.visibility = 'internal' AND s.owner = ANY($3::text[]))
-    OR $4::bool
-    OR EXISTS (SELECT 1 FROM unnest($5::text[]) AS p(path) WHERE starts_with(s.uri || '/', p.path)))
+  AND visible(s, $2::text, $3::text[], $4::bool, $5::text[])
 ORDER BY e.id
 LIMIT $6::bigint
 `
@@ -233,14 +235,20 @@ const file = `-- name: File :one
 SELECT path, digest, size FROM files WHERE skill_uri = $1 AND version_id = $2 AND path = $3
 `
 
+type FileParams struct {
+	SkillURI  string `db:"skill_uri"`
+	VersionID string `db:"version_id"`
+	Path      string `db:"path"`
+}
+
 type FileRow struct {
 	Path   string `db:"path"`
 	Digest string `db:"digest"`
 	Size   int64  `db:"size"`
 }
 
-func (q *Queries) File(ctx context.Context, skillURI string, versionID string, path string) (FileRow, error) {
-	row := q.db.QueryRow(ctx, file, skillURI, versionID, path)
+func (q *Queries) File(ctx context.Context, arg FileParams) (FileRow, error) {
+	row := q.db.QueryRow(ctx, file, arg.SkillURI, arg.VersionID, arg.Path)
 	var i FileRow
 	err := row.Scan(&i.Path, &i.Digest, &i.Size)
 	return i, err
@@ -250,14 +258,19 @@ const files = `-- name: Files :many
 SELECT path, digest, size FROM files WHERE skill_uri = $1 AND version_id = $2 ORDER BY path
 `
 
+type FilesParams struct {
+	SkillURI  string `db:"skill_uri"`
+	VersionID string `db:"version_id"`
+}
+
 type FilesRow struct {
 	Path   string `db:"path"`
 	Digest string `db:"digest"`
 	Size   int64  `db:"size"`
 }
 
-func (q *Queries) Files(ctx context.Context, skillURI string, versionID string) ([]FilesRow, error) {
-	rows, err := q.db.Query(ctx, files, skillURI, versionID)
+func (q *Queries) Files(ctx context.Context, arg FilesParams) ([]FilesRow, error) {
+	rows, err := q.db.Query(ctx, files, arg.SkillURI, arg.VersionID)
 	if err != nil {
 		return nil, err
 	}
@@ -305,11 +318,7 @@ SELECT s.uri, e.version_id, e.description
 FROM skills s
 JOIN entries e ON e.skill_uri = s.uri
 WHERE s.listed AND s.status = 'active' AND s.uri > $1::text
-  AND (s.visibility = 'public'
-    OR s.owner = $2::text
-    OR (s.visibility = 'internal' AND s.owner = ANY($3::text[]))
-    OR $4::bool
-    OR EXISTS (SELECT 1 FROM unnest($5::text[]) AS p(path) WHERE starts_with(s.uri || '/', p.path)))
+  AND visible(s, $2::text, $3::text[], $4::bool, $5::text[])
 ORDER BY s.uri
 LIMIT $6::bigint
 `
@@ -427,6 +436,11 @@ WHERE s.uri = ANY($1::text[]) OR ($2::text <> '' AND right(s.uri, char_length($2
 ORDER BY s.uri
 `
 
+type StableParams struct {
+	URIs []string `db:"uris"`
+	Name string   `db:"name"`
+}
+
 type StableRow struct {
 	URI        string   `db:"uri"`
 	Owner      string   `db:"owner"`
@@ -435,8 +449,8 @@ type StableRow struct {
 	Requires   []string `db:"requires"`
 }
 
-func (q *Queries) Stable(ctx context.Context, uris []string, name string) ([]StableRow, error) {
-	rows, err := q.db.Query(ctx, stable, uris, name)
+func (q *Queries) Stable(ctx context.Context, arg StableParams) ([]StableRow, error) {
+	rows, err := q.db.Query(ctx, stable, arg.URIs, arg.Name)
 	if err != nil {
 		return nil, err
 	}
@@ -465,8 +479,13 @@ const state = `-- name: State :one
 SELECT state FROM versions WHERE skill_uri = $1::text AND id = $2::text
 `
 
-func (q *Queries) State(ctx context.Context, skill string, version string) (string, error) {
-	row := q.db.QueryRow(ctx, state, skill, version)
+type StateParams struct {
+	Skill   string `db:"skill"`
+	Version string `db:"version"`
+}
+
+func (q *Queries) State(ctx context.Context, arg StateParams) (string, error) {
+	row := q.db.QueryRow(ctx, state, arg.Skill, arg.Version)
 	var state string
 	err := row.Scan(&state)
 	return state, err

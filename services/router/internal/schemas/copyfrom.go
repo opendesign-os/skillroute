@@ -37,7 +37,7 @@ func (r iteratorForInsertCandidates) Values() ([]interface{}, error) {
 		r.rows[0].Ranks,
 		r.rows[0].Fused,
 		r.rows[0].Score,
-		r.rows[0].P,
+		r.rows[0].Probability,
 		r.rows[0].Selected,
 	}, nil
 }
@@ -47,5 +47,5 @@ func (r iteratorForInsertCandidates) Err() error {
 }
 
 func (q *Queries) InsertCandidates(ctx context.Context, arg []InsertCandidatesParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"trace_candidates"}, []string{"trace_id", "position", "skill_uri", "version_id", "reason", "ranks", "fused", "score", "p", "selected"}, &iteratorForInsertCandidates{rows: arg})
+	return q.db.CopyFrom(ctx, []string{"trace_candidates"}, []string{"trace_id", "position", "skill_uri", "version_id", "reason", "ranks", "fused", "score", "probability", "selected"}, &iteratorForInsertCandidates{rows: arg})
 }

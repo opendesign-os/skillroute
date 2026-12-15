@@ -11,8 +11,8 @@ const (
 )
 
 type Finding struct {
-	Severity string `json:"severity" enum:"error,warning" doc:"error 阻止入库，warning 只提示"`
-	Field    string `json:"field" doc:"出问题的字段或文件"`
+	Severity string `json:"severity" enum:"error,warning" doc:"error blocks ingestion; warning is advisory"`
+	Field    string `json:"field" doc:"Field or file with the problem"`
 	Message  string `json:"message"`
 }
 
@@ -22,14 +22,14 @@ type Invalid struct {
 
 func (e *Invalid) Error() string {
 	var messages []string
-	for _, f := range e.Findings {
-		if f.Severity == Error {
-			messages = append(messages, f.Message)
+	for _, finding := range e.Findings {
+		if finding.Severity == Error {
+			messages = append(messages, finding.Message)
 		}
 	}
-	return strings.Join(messages, "；")
+	return strings.Join(messages, "; ")
 }
 
 func Severe(findings []Finding) bool {
-	return slices.ContainsFunc(findings, func(f Finding) bool { return f.Severity == Error })
+	return slices.ContainsFunc(findings, func(finding Finding) bool { return finding.Severity == Error })
 }

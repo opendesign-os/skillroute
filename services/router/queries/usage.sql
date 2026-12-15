@@ -50,11 +50,7 @@ FROM usage u
 JOIN skills s ON s.uri = u.skill_uri
 WHERE u.day >= @since::date
   AND (@namespace::text = '' OR starts_with(s.uri, @namespace::text))
-  AND (s.visibility = 'public'
-    OR s.owner = @caller::text
-    OR (s.visibility = 'internal' AND s.owner = ANY(@orgs::text[]))
-    OR @everything::bool
-    OR EXISTS (SELECT 1 FROM unnest(@paths::text[]) AS p(path) WHERE starts_with(s.uri || '/', p.path)))
+  AND visible(s, @caller::text, @orgs::text[], @everything::bool, @paths::text[])
 GROUP BY u.skill_uri
 ORDER BY 1;
 
@@ -65,10 +61,8 @@ JOIN skills a ON a.uri = r.first
 JOIN skills b ON b.uri = r.second
 WHERE r.day >= @since::date
   AND (@namespace::text = '' OR starts_with(a.uri, @namespace::text) OR starts_with(b.uri, @namespace::text))
-  AND (a.visibility = 'public' OR a.owner = @caller::text OR (a.visibility = 'internal' AND a.owner = ANY(@orgs::text[])) OR @everything::bool
-    OR EXISTS (SELECT 1 FROM unnest(@paths::text[]) AS p(path) WHERE starts_with(a.uri || '/', p.path)))
-  AND (b.visibility = 'public' OR b.owner = @caller::text OR (b.visibility = 'internal' AND b.owner = ANY(@orgs::text[])) OR @everything::bool
-    OR EXISTS (SELECT 1 FROM unnest(@paths::text[]) AS p(path) WHERE starts_with(b.uri || '/', p.path)))
+  AND visible(a, @caller::text, @orgs::text[], @everything::bool, @paths::text[])
+  AND visible(b, @caller::text, @orgs::text[], @everything::bool, @paths::text[])
 GROUP BY r.first, r.second
 HAVING sum(r.together) >= @least::bigint
 ORDER BY 3 DESC, 1, 2
@@ -78,11 +72,7 @@ LIMIT 500;
 WITH visible AS (
   SELECT s.uri, s.successor
   FROM skills s
-  WHERE s.visibility = 'public'
-    OR s.owner = @caller::text
-    OR (s.visibility = 'internal' AND s.owner = ANY(@orgs::text[]))
-    OR @everything::bool
-    OR EXISTS (SELECT 1 FROM unnest(@paths::text[]) AS p(path) WHERE starts_with(s.uri || '/', p.path))
+  WHERE visible(s, @caller::text, @orgs::text[], @everything::bool, @paths::text[])
 ), links AS (
   SELECT v.uri AS source, r.target, 'requires' AS kind, 1::float8 AS weight
   FROM visible v JOIN entries e ON e.skill_uri = v.uri CROSS JOIN unnest(e.requires) AS r(target)

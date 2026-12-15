@@ -1,3 +1,3 @@
-import { invalidate } from '@skillroute/queries'
+import type { QueryKey } from '@tanstack/vue-query'
 
-export const refresh = invalidate(['skills'], ['events'], ['reviews'])
+export const affected: QueryKey[] = [['skills'], ['events'], ['reviews']]

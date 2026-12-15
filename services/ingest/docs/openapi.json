@@ -8,7 +8,7 @@
             "type": "string"
           },
           "model": {
-            "description": "生成用的模型；没有调用模型时为空",
+            "description": "Model that generated it; empty when no model was called",
             "type": "string"
           },
           "questions": {
@@ -43,20 +43,20 @@
         "additionalProperties": false,
         "properties": {
           "created_at": {
-            "description": "提交时间",
+            "description": "When it was submitted",
             "format": "date-time",
             "type": "string"
           },
           "created_by": {
-            "description": "提交版本或请求的人",
+            "description": "Who submitted the version or request",
             "type": "string"
           },
           "label": {
-            "description": "待审核版本的版本号",
+            "description": "Label of the version awaiting review",
             "type": "string"
           },
           "scan": {
-            "description": "待审核版本的扫描结论",
+            "description": "Scan verdict of the version awaiting review",
             "enum": [
               "pass",
               "warn",
@@ -68,11 +68,11 @@
             "type": "string"
           },
           "version": {
-            "description": "待审核的版本；为空表示把技能设为 public 的请求",
+            "description": "Version awaiting review; empty for a request to make the skill public",
             "type": "string"
           },
           "visibility": {
-            "description": "版本所属技能的可见性，或请求的可见性",
+            "description": "Visibility of the version's skill, or the requested visibility",
             "enum": [
               "public",
               "internal",
@@ -126,11 +126,11 @@
         "properties": {
           "channel": {
             "default": "stable",
-            "description": "审核通过后移动的通道",
+            "description": "Channel moved after approval",
             "type": "string"
           },
           "kind": {
-            "description": "来源类型",
+            "description": "Source kind",
             "enum": [
               "git"
             ],
@@ -140,7 +140,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "来源的位置。git：repo 是仓库地址（https 或 ssh），ref 是分支，path 是仓库里的目录（本身是技能，或者每个子目录是一个技能；省略表示仓库根目录）",
+            "description": "Location in the source. For git: repo is the repository address (https or ssh), ref is the branch, and path is a directory in the repository that is a skill itself or holds one skill per subdirectory; omit it for the repository root",
             "examples": [
               {
                 "path": "skills",
@@ -168,32 +168,32 @@
         "additionalProperties": false,
         "properties": {
           "admins": {
-            "description": "身份提供方分组映射来的 admin 前缀；* 表示平台管理员",
+            "description": "Admin prefixes mapped from identity provider groups; * means platform admin",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "orgs": {
-            "description": "所在的组织",
+            "description": "Organizations of the user",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "reviewer": {
-            "description": "是否平台审核员",
+            "description": "Whether the user is a platform reviewer",
             "type": "boolean"
           },
           "teams": {
-            "description": "所在的团队，写作 组织/团队",
+            "description": "Teams of the user, written as org/team",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "user": {
-            "description": "用户名，也是用户自己的命名空间",
+            "description": "User name, which is also the user's own namespace",
             "type": "string"
           }
         },
@@ -237,7 +237,7 @@
             "type": "string"
           },
           "versions": {
-            "description": "审核过、随请求一并通过平台审核的已发布版本；通过时每个通道指向的版本都要在里面，否则返回 409，需要重新查看后再审批",
+            "description": "Reviewed published versions that pass platform review with the request; when approving, the version of every channel must be listed, otherwise 409 asks for another look",
             "items": {
               "type": "string"
             },
@@ -307,15 +307,15 @@
         "additionalProperties": false,
         "properties": {
           "location": {
-            "description": "出问题的字段，如 body.filter.os、query.limit、path.skill",
+            "description": "Field with the problem, such as body.filter.os, query.limit or path.skill",
             "type": "string"
           },
           "message": {
-            "description": "问题说明",
+            "description": "What is wrong",
             "type": "string"
           },
           "value": {
-            "description": "收到的值"
+            "description": "Value received"
           }
         },
         "required": [
@@ -327,33 +327,33 @@
         "additionalProperties": false,
         "properties": {
           "detail": {
-            "description": "这次错误的原因",
+            "description": "Why this error occurred",
             "type": "string"
           },
           "errors": {
-            "description": "字段级问题，逐条列出",
+            "description": "Field-level problems, one per entry",
             "items": {
               "$ref": "#/components/schemas/ErrorDetail"
             },
             "type": "array"
           },
           "instance": {
-            "description": "这次错误的 URI",
+            "description": "URI of this occurrence",
             "format": "uri",
             "type": "string"
           },
           "status": {
-            "description": "HTTP 状态码",
+            "description": "HTTP status code",
             "format": "int64",
             "type": "integer"
           },
           "title": {
-            "description": "状态码的标准短语",
+            "description": "Standard phrase of the status code",
             "type": "string"
           },
           "type": {
             "default": "about:blank",
-            "description": "问题类型的 URI，省略时为 about:blank",
+            "description": "URI of the problem type; about:blank when omitted",
             "format": "uri",
             "type": "string"
           }
@@ -384,11 +384,11 @@
             "type": "integer"
           },
           "label": {
-            "description": "版本号；版本已删除或没有版本号时为空",
+            "description": "Version label; empty when the version was deleted or has no label",
             "type": "string"
           },
           "uri": {
-            "description": "技能 URI；授权、审核策略和来源绑定这类命名空间上的变更没有",
+            "description": "Skill URI; absent for namespace changes such as grants, review policies and source bindings",
             "type": "string"
           },
           "version": {
@@ -413,7 +413,7 @@
             "type": "array"
           },
           "next": {
-            "description": "下一页的游标，作为 after 传入；为空表示没有下一页",
+            "description": "Cursor for the next page, passed as after; empty when there is no next page",
             "format": "int64",
             "type": "integer"
           }
@@ -448,14 +448,14 @@
         "additionalProperties": false,
         "properties": {
           "field": {
-            "description": "出问题的字段或文件",
+            "description": "Field or file with the problem",
             "type": "string"
           },
           "message": {
             "type": "string"
           },
           "severity": {
-            "description": "error 阻止入库，warning 只提示",
+            "description": "error blocks ingestion; warning is advisory",
             "enum": [
               "error",
               "warning"
@@ -474,11 +474,11 @@
         "additionalProperties": false,
         "properties": {
           "prefix": {
-            "description": "命名空间前缀，按整段匹配",
+            "description": "Namespace prefix, matched by whole segments",
             "type": "string"
           },
           "principal": {
-            "description": "user:\u003c用户名\u003e 或 team:\u003c组织\u003e/\u003c团队\u003e",
+            "description": "user:\u003cname\u003e or team:\u003corg\u003e/\u003cteam\u003e",
             "type": "string"
           },
           "role": {
@@ -515,9 +515,19 @@
       "Health": {
         "additionalProperties": false,
         "properties": {
+          "catalog": {
+            "description": "Catalog version: the largest event id applied to the local index; only the router reports it",
+            "format": "int64",
+            "type": "integer"
+          },
           "database": {
-            "description": "数据库状态",
+            "description": "Database status",
             "type": "string"
+          },
+          "skills": {
+            "description": "Number of skills in the local index; only the router reports it",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -535,23 +545,23 @@
             "type": "string"
           },
           "label": {
-            "description": "stable 版本的版本号",
+            "description": "Label of the stable version",
             "type": "string"
           },
           "listed": {
-            "description": "是否出现在 skills/list 的部分列表里",
+            "description": "Whether the skill appears in partial skills/list results",
             "type": "boolean"
           },
           "requested": {
-            "description": "等待平台审核的可见性请求",
+            "description": "Visibility request awaiting platform review",
             "type": "string"
           },
           "stable": {
-            "description": "stable 通道指向的版本",
+            "description": "Version the stable channel points to",
             "type": "string"
           },
           "status": {
-            "description": "deprecated 停用：仍可读取，不参与自动推荐",
+            "description": "deprecated: still readable but left out of automatic recommendations",
             "enum": [
               "active",
               "deprecated"
@@ -559,7 +569,7 @@
             "type": "string"
           },
           "successor": {
-            "description": "改名或转移后的新 URI",
+            "description": "New URI after a rename or transfer",
             "type": "string"
           },
           "tags": {
@@ -569,7 +579,7 @@
             "type": "array"
           },
           "trigger": {
-            "description": "stable 版本的 SKILL.md 有触发段（“何时使用”等标题下的内容）",
+            "description": "Whether SKILL.md of the stable version has a trigger section (content under headings such as When to use)",
             "type": "boolean"
           },
           "uri": {
@@ -603,12 +613,12 @@
         "additionalProperties": false,
         "properties": {
           "grants": {
-            "description": "前缀及其下级前缀上的授权数",
+            "description": "Number of grants on the prefix and the prefixes below it",
             "format": "int64",
             "type": "integer"
           },
           "inherited": {
-            "description": "审核策略继承自上级前缀或默认规则",
+            "description": "Whether the review policy is inherited from a parent prefix or the default rule",
             "type": "boolean"
           },
           "prefix": {
@@ -618,7 +628,7 @@
             "type": "string"
           },
           "review": {
-            "description": "生效的审核策略",
+            "description": "Effective review policy",
             "enum": [
               "manual",
               "auto"
@@ -626,7 +636,7 @@
             "type": "string"
           },
           "role": {
-            "description": "调用方在这个前缀上的角色",
+            "description": "Caller's role on this prefix",
             "enum": [
               "write",
               "admin"
@@ -634,7 +644,7 @@
             "type": "string"
           },
           "skills": {
-            "description": "前缀下的技能数",
+            "description": "Number of skills under the prefix",
             "format": "int64",
             "type": "integer"
           }
@@ -668,11 +678,11 @@
         "additionalProperties": false,
         "properties": {
           "channel": {
-            "description": "审核通过后移动的通道",
+            "description": "Channel moved after approval",
             "type": "string"
           },
           "kind": {
-            "description": "来源类型",
+            "description": "Source kind",
             "enum": [
               "zip",
               "git"
@@ -683,19 +693,19 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "来源的位置，字段随类型而定：git 是 repo、ref、path",
+            "description": "Location in the source; fields depend on the kind: repo, ref and path for git",
             "type": "object"
           },
           "path": {
-            "description": "技能目录在来源里的路径",
+            "description": "Path of the skill directory in the source",
             "type": "string"
           },
           "revision": {
-            "description": "来源的修订号：git 是 commit",
+            "description": "Revision in the source: the commit for git",
             "type": "string"
           },
           "source": {
-            "description": "来源绑定的 ID；直接上传时为空",
+            "description": "ID of the source binding; empty for direct uploads",
             "format": "int64",
             "type": "integer"
           }
@@ -714,7 +724,7 @@
             "type": "string"
           },
           "value": {
-            "description": "domain 是领域列表中的一个；tags、requires（技能 URI）、questions 是字符串数组"
+            "description": "domain is one of the domain list; tags, requires (skill URIs) and questions are arrays of strings"
           }
         },
         "required": [
@@ -726,12 +736,12 @@
         "additionalProperties": false,
         "properties": {
           "prefix": {
-            "description": "规则所在的前缀；为空表示默认规则",
+            "description": "Prefix the rule is set on; empty for the default rule",
             "readOnly": true,
             "type": "string"
           },
           "review": {
-            "description": "manual 人工审批，auto 扫描没有 error 时自动通过；public 技能总是人工",
+            "description": "manual: a person approves; auto: approved when the scan has no error; public skills are always manual",
             "enum": [
               "manual",
               "auto"
@@ -749,7 +759,7 @@
         "additionalProperties": false,
         "properties": {
           "sources": {
-            "description": "要同步的来源",
+            "description": "Sources to sync",
             "items": {
               "format": "int64",
               "type": "integer"
@@ -766,7 +776,7 @@
         "additionalProperties": false,
         "properties": {
           "skills": {
-            "description": "排队重建的技能数",
+            "description": "Number of skills queued for rebuilding",
             "format": "int64",
             "type": "integer"
           }
@@ -780,7 +790,7 @@
         "additionalProperties": false,
         "properties": {
           "from": {
-            "description": "来源：作者声明、规则推断或模型生成",
+            "description": "Origin: declared by the author, inferred by rules or generated by a model",
             "enum": [
               "author",
               "rule",
@@ -789,11 +799,11 @@
             "type": "string"
           },
           "ref": {
-            "description": "技能名或 URI",
+            "description": "Skill name or URI",
             "type": "string"
           },
           "uri": {
-            "description": "解析出的唯一技能 URI；解析不出时为空，留给人工确认",
+            "description": "The single skill URI it resolves to; empty when unresolved and left for a person to confirm",
             "type": "string"
           }
         },
@@ -807,21 +817,21 @@
         "additionalProperties": false,
         "properties": {
           "created": {
-            "description": "false 表示同样的内容已经入库过",
+            "description": "false when the same content was ingested before",
             "type": "boolean"
           },
           "error": {
             "type": "string"
           },
           "findings": {
-            "description": "校验结果：error 阻止入库，warning 只提示",
+            "description": "Check results: error blocks ingestion; warning is advisory",
             "items": {
               "$ref": "#/components/schemas/Finding"
             },
             "type": "array"
           },
           "label": {
-            "description": "版本号，即 frontmatter 的 metadata.version",
+            "description": "Label: metadata.version from the frontmatter",
             "type": "string"
           },
           "state": {
@@ -901,15 +911,15 @@
         "additionalProperties": false,
         "properties": {
           "listed": {
-            "description": "是否出现在 skills/list 的部分列表里",
+            "description": "Whether the skill appears in partial skills/list results",
             "type": "boolean"
           },
           "requested": {
-            "description": "等待平台审核的可见性请求",
+            "description": "Visibility request awaiting platform review",
             "type": "string"
           },
           "status": {
-            "description": "deprecated 停用：仍可读取，不参与自动推荐",
+            "description": "deprecated: still readable but left out of automatic recommendations",
             "enum": [
               "active",
               "deprecated"
@@ -917,7 +927,7 @@
             "type": "string"
           },
           "successor": {
-            "description": "改名或转移后的新 URI",
+            "description": "New URI after a rename or transfer",
             "type": "string"
           },
           "uri": {
@@ -947,11 +957,11 @@
         "additionalProperties": false,
         "properties": {
           "listed": {
-            "description": "是否出现在 skills/list 的部分列表里",
+            "description": "Whether the skill appears in partial skills/list results",
             "type": "boolean"
           },
           "status": {
-            "description": "deprecated 停用：仍可读取，不参与自动推荐",
+            "description": "deprecated: still readable but left out of automatic recommendations",
             "enum": [
               "active",
               "deprecated"
@@ -959,7 +969,7 @@
             "type": "string"
           },
           "successor": {
-            "description": "改名或转移后的新 URI，同时停用本技能；空字符串取消",
+            "description": "New URI after a rename or transfer, which also deprecates this skill; an empty string clears it",
             "type": "string"
           }
         },
@@ -969,7 +979,7 @@
         "additionalProperties": false,
         "properties": {
           "certified": {
-            "description": "经平台审核员审核通过的版本；public 技能的通道只能指向这些版本",
+            "description": "Versions approved by a platform reviewer; channels of a public skill can point only to these",
             "items": {
               "type": "string"
             },
@@ -982,20 +992,20 @@
             "type": "array"
           },
           "listed": {
-            "description": "是否出现在 skills/list 的部分列表里",
+            "description": "Whether the skill appears in partial skills/list results",
             "type": "boolean"
           },
           "overrides": {
             "additionalProperties": {},
-            "description": "人工修正，按字段；换版本后继续生效",
+            "description": "Manual overrides by field; they stay in effect across versions",
             "type": "object"
           },
           "requested": {
-            "description": "等待平台审核的可见性请求",
+            "description": "Visibility request awaiting platform review",
             "type": "string"
           },
           "role": {
-            "description": "调用方在这个技能上的角色",
+            "description": "Caller's role on this skill",
             "enum": [
               "none",
               "read",
@@ -1005,7 +1015,7 @@
             "type": "string"
           },
           "status": {
-            "description": "deprecated 停用：仍可读取，不参与自动推荐",
+            "description": "deprecated: still readable but left out of automatic recommendations",
             "enum": [
               "active",
               "deprecated"
@@ -1013,7 +1023,7 @@
             "type": "string"
           },
           "successor": {
-            "description": "改名或转移后的新 URI",
+            "description": "New URI after a rename or transfer",
             "type": "string"
           },
           "uri": {
@@ -1047,7 +1057,7 @@
         "additionalProperties": false,
         "properties": {
           "next": {
-            "description": "下一页的游标；为空表示没有下一页",
+            "description": "Cursor for the next page; empty when there is no next page",
             "type": "string"
           },
           "skills": {
@@ -1066,11 +1076,11 @@
         "additionalProperties": false,
         "properties": {
           "channel": {
-            "description": "审核通过后移动的通道",
+            "description": "Channel moved after approval",
             "type": "string"
           },
           "error": {
-            "description": "最近一次同步的错误",
+            "description": "Error of the last sync",
             "type": "string"
           },
           "id": {
@@ -1078,7 +1088,7 @@
             "type": "integer"
           },
           "kind": {
-            "description": "来源类型",
+            "description": "Source kind",
             "enum": [
               "git"
             ],
@@ -1088,18 +1098,18 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "来源的位置，字段随类型而定：git 是 repo、ref、path",
+            "description": "Location in the source; fields depend on the kind: repo, ref and path for git",
             "type": "object"
           },
           "namespace": {
             "type": "string"
           },
           "revision": {
-            "description": "最近一次同步的修订号：git 是 commit",
+            "description": "Revision of the last sync: the commit for git",
             "type": "string"
           },
           "synced_at": {
-            "description": "最近一次同步的时间",
+            "description": "Time of the last sync",
             "format": "date-time",
             "type": "string"
           }
@@ -1132,7 +1142,7 @@
         "additionalProperties": false,
         "properties": {
           "version": {
-            "description": "已发布的版本号",
+            "description": "Published version",
             "type": "string"
           }
         },
@@ -1152,11 +1162,11 @@
             "type": "string"
           },
           "id": {
-            "description": "版本号：文件清单的 sha256",
+            "description": "Version: sha256 of the file manifest",
             "type": "string"
           },
           "label": {
-            "description": "frontmatter 的 metadata.version，只用于展示",
+            "description": "metadata.version from the frontmatter, for display only",
             "type": "string"
           },
           "source": {
@@ -1188,17 +1198,17 @@
         "properties": {
           "annotation": {
             "$ref": "#/components/schemas/Annotation",
-            "description": "作者声明、规则推断和模型生成合并后的领域、标签、依赖和扩展问法；还没生成时为空"
+            "description": "Domain, tags, requires and expanded questions merged from author declarations, rule inference and model generation; empty until generated"
           },
           "channels": {
-            "description": "指向这个版本的通道",
+            "description": "Channels pointing to this version",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "conflicts": {
-            "description": "人工修正与本版本生成结果不一致的字段，需要复核",
+            "description": "Fields whose override differs from what this version generated; they need another look",
             "items": {
               "type": "string"
             },
@@ -1213,19 +1223,19 @@
           },
           "effective": {
             "$ref": "#/components/schemas/Effective",
-            "description": "生效值：有人工修正用修正，否则用合并的结果"
+            "description": "Effective values: the override when present, otherwise the merged result"
           },
           "frontmatter": {
             "additionalProperties": {},
-            "description": "原样的 frontmatter",
+            "description": "Frontmatter as written",
             "type": "object"
           },
           "id": {
-            "description": "版本号：文件清单的 sha256",
+            "description": "Version: sha256 of the file manifest",
             "type": "string"
           },
           "label": {
-            "description": "frontmatter 的 metadata.version，只用于展示",
+            "description": "metadata.version from the frontmatter, for display only",
             "type": "string"
           },
           "manifest": {
@@ -1289,7 +1299,7 @@
         "additionalProperties": false,
         "properties": {
           "visibility": {
-            "description": "设为 public 需要平台审核：admin 发起请求，平台审核员审批；再次提交当前可见性撤回请求",
+            "description": "Making a skill public needs platform review: an admin requests it and a platform reviewer decides; submitting the current visibility again withdraws the request",
             "enum": [
               "public",
               "internal",
@@ -1307,7 +1317,7 @@
         "additionalProperties": false,
         "properties": {
           "state": {
-            "description": "yanked 下架（write）：离开通道和路由，按版本号仍可读取；revoked 撤回（admin）：任何读取都拒绝",
+            "description": "yanked (write): leaves channels and routing but stays readable by version; revoked (admin): every read is refused",
             "enum": [
               "yanked",
               "revoked"
@@ -1330,7 +1340,7 @@
     }
   },
   "info": {
-    "description": "skillroute 入库服务的管理接口：上传和 git 来源、审核与发布、通道、人工修正、可见性与授权。\n\n- 路径里的 {skill} 是去掉 skill:// 的技能 URI，整体 URL 编码，如 acme%2Fbilling%2Frefunds；{namespace} 和 {principal} 同样整体编码。\n- 除 /health 和 /webhooks/git 外都需要身份提供方签发的 Bearer 令牌。",
+    "description": "Management API of the skillroute ingest service: uploads and git sources, review and publishing, channels, overrides, visibility and grants.\n\n- {skill} in a path is the skill URI without skill://, URL-encoded as a whole, such as acme%2Fbilling%2Frefunds; {namespace} and {principal} are encoded the same way.\n- Every endpoint except /health and /webhooks/{kind} needs a Bearer token issued by the identity provider.\n- Error messages follow Accept-Language: en-US (default) or zh-CN.",
     "title": "skillroute ingest",
     "version": "0.1.0"
   },
@@ -1348,7 +1358,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -1358,7 +1368,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "500": {
             "content": {
@@ -1368,7 +1378,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -1376,9 +1386,9 @@
             "bearer": []
           }
         ],
-        "summary": "当前调用方：用户、组织、团队、admin 前缀和是否平台审核员；控制台据此决定显示哪些入口",
+        "summary": "Current caller: user, organizations, teams, admin prefixes and whether a platform reviewer; the console decides which entries to show from it",
         "tags": [
-          "命名空间"
+          "Namespaces"
         ]
       }
     },
@@ -1387,12 +1397,12 @@
         "operationId": "list-events",
         "parameters": [
           {
-            "description": "分页游标：上一页最后一个事件的 id；事件按时间倒序",
+            "description": "Pagination cursor: id of the last event on the previous page; events are newest first",
             "explode": false,
             "in": "query",
             "name": "after",
             "schema": {
-              "description": "分页游标：上一页最后一个事件的 id；事件按时间倒序",
+              "description": "Pagination cursor: id of the last event on the previous page; events are newest first",
               "format": "int64",
               "type": "integer"
             }
@@ -1419,7 +1429,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -1429,7 +1439,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "422": {
             "content": {
@@ -1439,7 +1449,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -1449,7 +1459,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -1457,9 +1467,9 @@
             "bearer": []
           }
         ],
-        "summary": "调用方可见范围内的变更，按时间倒序：技能的变更，以及调用方能看到的命名空间上的授权、审核策略和来源绑定",
+        "summary": "Changes visible to the caller, newest first: skill changes plus grants, review policies and source bindings on namespaces the caller can see",
         "tags": [
-          "技能"
+          "Skills"
         ]
       }
     },
@@ -1475,7 +1485,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "500": {
             "content": {
@@ -1485,7 +1495,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           },
           "503": {
             "content": {
@@ -1495,12 +1505,12 @@
                 }
               }
             },
-            "description": "服务不可用"
+            "description": "Service unavailable"
           }
         },
-        "summary": "数据库状态",
+        "summary": "Database status",
         "tags": [
-          "运维"
+          "Operations"
         ]
       }
     },
@@ -1516,7 +1526,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -1526,7 +1536,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "500": {
             "content": {
@@ -1536,7 +1546,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -1544,9 +1554,9 @@
             "bearer": []
           }
         ],
-        "summary": "调用方有 write 或 admin 的命名空间，带技能数、授权数和生效的审核策略",
+        "summary": "Namespaces the caller has write or admin on, with skill and grant counts and the effective review policy",
         "tags": [
-          "命名空间"
+          "Namespaces"
         ]
       }
     },
@@ -1555,12 +1565,12 @@
         "operationId": "list-grants",
         "parameters": [
           {
-            "description": "命名空间前缀，整体 URL 编码",
+            "description": "Namespace prefix, URL-encoded as a whole",
             "in": "path",
             "name": "namespace",
             "required": true,
             "schema": {
-              "description": "命名空间前缀，整体 URL 编码",
+              "description": "Namespace prefix, URL-encoded as a whole",
               "examples": [
                 "acme/billing"
               ],
@@ -1577,7 +1587,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -1587,7 +1597,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "403": {
             "content": {
@@ -1597,7 +1607,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Permission denied"
           },
           "422": {
             "content": {
@@ -1607,7 +1617,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -1617,7 +1627,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -1625,9 +1635,9 @@
             "bearer": []
           }
         ],
-        "summary": "前缀上、上级和下级的授权（admin）",
+        "summary": "Grants on the prefix, its parents and its children (admin)",
         "tags": [
-          "命名空间"
+          "Namespaces"
         ]
       }
     },
@@ -1636,12 +1646,12 @@
         "operationId": "remove-grant",
         "parameters": [
           {
-            "description": "命名空间前缀，整体 URL 编码",
+            "description": "Namespace prefix, URL-encoded as a whole",
             "in": "path",
             "name": "namespace",
             "required": true,
             "schema": {
-              "description": "命名空间前缀，整体 URL 编码",
+              "description": "Namespace prefix, URL-encoded as a whole",
               "examples": [
                 "acme/billing"
               ],
@@ -1649,12 +1659,12 @@
             }
           },
           {
-            "description": "user:\u003c用户名\u003e 或 team:\u003c组织\u003e/\u003c团队\u003e，整体 URL 编码",
+            "description": "user:\u003cuser\u003e or team:\u003corg\u003e/\u003cteam\u003e, URL-encoded as a whole",
             "in": "path",
             "name": "principal",
             "required": true,
             "schema": {
-              "description": "user:\u003c用户名\u003e 或 team:\u003c组织\u003e/\u003c团队\u003e，整体 URL 编码",
+              "description": "user:\u003cuser\u003e or team:\u003corg\u003e/\u003cteam\u003e, URL-encoded as a whole",
               "examples": [
                 "team:acme/billing"
               ],
@@ -1664,7 +1674,7 @@
         ],
         "responses": {
           "204": {
-            "description": "成功，没有响应体"
+            "description": "No content"
           },
           "401": {
             "content": {
@@ -1674,7 +1684,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "403": {
             "content": {
@@ -1684,7 +1694,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Permission denied"
           },
           "404": {
             "content": {
@@ -1694,7 +1704,7 @@
                 }
               }
             },
-            "description": "资源不存在或看不到"
+            "description": "Resource not found or not visible"
           },
           "422": {
             "content": {
@@ -1704,7 +1714,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -1714,7 +1724,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -1722,21 +1732,21 @@
             "bearer": []
           }
         ],
-        "summary": "收回授权（admin）",
+        "summary": "Remove a grant (admin)",
         "tags": [
-          "命名空间"
+          "Namespaces"
         ]
       },
       "put": {
         "operationId": "grant",
         "parameters": [
           {
-            "description": "命名空间前缀，整体 URL 编码",
+            "description": "Namespace prefix, URL-encoded as a whole",
             "in": "path",
             "name": "namespace",
             "required": true,
             "schema": {
-              "description": "命名空间前缀，整体 URL 编码",
+              "description": "Namespace prefix, URL-encoded as a whole",
               "examples": [
                 "acme/billing"
               ],
@@ -1744,12 +1754,12 @@
             }
           },
           {
-            "description": "user:\u003c用户名\u003e 或 team:\u003c组织\u003e/\u003c团队\u003e，整体 URL 编码",
+            "description": "user:\u003cuser\u003e or team:\u003corg\u003e/\u003cteam\u003e, URL-encoded as a whole",
             "in": "path",
             "name": "principal",
             "required": true,
             "schema": {
-              "description": "user:\u003c用户名\u003e 或 team:\u003c组织\u003e/\u003c团队\u003e，整体 URL 编码",
+              "description": "user:\u003cuser\u003e or team:\u003corg\u003e/\u003cteam\u003e, URL-encoded as a whole",
               "examples": [
                 "team:acme/billing"
               ],
@@ -1769,7 +1779,7 @@
         },
         "responses": {
           "204": {
-            "description": "成功，没有响应体"
+            "description": "No content"
           },
           "401": {
             "content": {
@@ -1779,7 +1789,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "403": {
             "content": {
@@ -1789,7 +1799,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Permission denied"
           },
           "415": {
             "content": {
@@ -1799,7 +1809,7 @@
                 }
               }
             },
-            "description": "不支持的请求体类型"
+            "description": "Unsupported request body type"
           },
           "422": {
             "content": {
@@ -1809,7 +1819,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -1819,7 +1829,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -1827,9 +1837,9 @@
             "bearer": []
           }
         ],
-        "summary": "把前缀授给用户或团队（admin）",
+        "summary": "Grant a prefix to a user or team (admin)",
         "tags": [
-          "命名空间"
+          "Namespaces"
         ]
       }
     },
@@ -1838,12 +1848,12 @@
         "operationId": "get-policy",
         "parameters": [
           {
-            "description": "命名空间前缀，整体 URL 编码",
+            "description": "Namespace prefix, URL-encoded as a whole",
             "in": "path",
             "name": "namespace",
             "required": true,
             "schema": {
-              "description": "命名空间前缀，整体 URL 编码",
+              "description": "Namespace prefix, URL-encoded as a whole",
               "examples": [
                 "acme/billing"
               ],
@@ -1860,7 +1870,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -1870,7 +1880,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "403": {
             "content": {
@@ -1880,7 +1890,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Permission denied"
           },
           "422": {
             "content": {
@@ -1890,7 +1900,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -1900,7 +1910,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -1908,21 +1918,21 @@
             "bearer": []
           }
         ],
-        "summary": "前缀生效的审核策略（write）",
+        "summary": "Effective review policy of a prefix (write)",
         "tags": [
-          "命名空间"
+          "Namespaces"
         ]
       },
       "put": {
         "operationId": "set-policy",
         "parameters": [
           {
-            "description": "命名空间前缀，整体 URL 编码",
+            "description": "Namespace prefix, URL-encoded as a whole",
             "in": "path",
             "name": "namespace",
             "required": true,
             "schema": {
-              "description": "命名空间前缀，整体 URL 编码",
+              "description": "Namespace prefix, URL-encoded as a whole",
               "examples": [
                 "acme/billing"
               ],
@@ -1949,7 +1959,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -1959,7 +1969,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "403": {
             "content": {
@@ -1969,7 +1979,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Permission denied"
           },
           "415": {
             "content": {
@@ -1979,7 +1989,7 @@
                 }
               }
             },
-            "description": "不支持的请求体类型"
+            "description": "Unsupported request body type"
           },
           "422": {
             "content": {
@@ -1989,7 +1999,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -1999,7 +2009,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -2007,9 +2017,9 @@
             "bearer": []
           }
         ],
-        "summary": "设置 private、internal 技能的版本是否需要人工审批（admin）",
+        "summary": "Set whether versions of private and internal skills need manual approval (admin)",
         "tags": [
-          "命名空间"
+          "Namespaces"
         ]
       }
     },
@@ -2025,7 +2035,7 @@
                 }
               }
             },
-            "description": "已受理，在后台处理"
+            "description": "Accepted; processing in the background"
           },
           "401": {
             "content": {
@@ -2035,7 +2045,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "403": {
             "content": {
@@ -2045,7 +2055,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Permission denied"
           },
           "500": {
             "content": {
@@ -2055,7 +2065,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -2063,9 +2073,9 @@
             "bearer": []
           }
         ],
-        "summary": "按元数据和内容层重建全部派生数据和向量（admin:*）",
+        "summary": "Rebuild all derived data and vectors from metadata and content (admin:*)",
         "tags": [
-          "运维"
+          "Operations"
         ]
       }
     },
@@ -2081,7 +2091,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -2091,7 +2101,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "500": {
             "content": {
@@ -2101,7 +2111,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -2109,9 +2119,9 @@
             "bearer": []
           }
         ],
-        "summary": "等待调用方审批的版本和 public 请求",
+        "summary": "Versions and public requests awaiting the caller's decision",
         "tags": [
-          "审核"
+          "Reviews"
         ]
       }
     },
@@ -2120,22 +2130,22 @@
         "operationId": "list-skills",
         "parameters": [
           {
-            "description": "命名空间前缀，按整段匹配",
+            "description": "Namespace prefix, matched by whole segments",
             "explode": false,
             "in": "query",
             "name": "namespace",
             "schema": {
-              "description": "命名空间前缀，按整段匹配",
+              "description": "Namespace prefix, matched by whole segments",
               "type": "string"
             }
           },
           {
-            "description": "在 URI 和描述里查找",
+            "description": "Search in URIs and descriptions",
             "explode": false,
             "in": "query",
             "name": "q",
             "schema": {
-              "description": "在 URI 和描述里查找",
+              "description": "Search in URIs and descriptions",
               "type": "string"
             }
           },
@@ -2156,12 +2166,12 @@
             }
           },
           {
-            "description": "分页游标：上一页最后一个技能的 URI",
+            "description": "Pagination cursor: URI of the last skill on the previous page",
             "explode": false,
             "in": "query",
             "name": "after",
             "schema": {
-              "description": "分页游标：上一页最后一个技能的 URI",
+              "description": "Pagination cursor: URI of the last skill on the previous page",
               "type": "string"
             }
           },
@@ -2187,7 +2197,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -2197,7 +2207,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "422": {
             "content": {
@@ -2207,7 +2217,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -2217,7 +2227,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -2225,9 +2235,9 @@
             "bearer": []
           }
         ],
-        "summary": "浏览调用方可见的技能",
+        "summary": "Browse skills visible to the caller",
         "tags": [
-          "技能"
+          "Skills"
         ]
       }
     },
@@ -2236,12 +2246,12 @@
         "operationId": "get-skill",
         "parameters": [
           {
-            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "description": "Skill URI without skill://, URL-encoded as a whole",
             "in": "path",
             "name": "skill",
             "required": true,
             "schema": {
-              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "description": "Skill URI without skill://, URL-encoded as a whole",
               "examples": [
                 "acme/billing/refunds"
               ],
@@ -2258,7 +2268,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -2268,7 +2278,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "404": {
             "content": {
@@ -2278,7 +2288,7 @@
                 }
               }
             },
-            "description": "资源不存在或看不到"
+            "description": "Resource not found or not visible"
           },
           "422": {
             "content": {
@@ -2288,7 +2298,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -2298,7 +2308,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -2306,21 +2316,21 @@
             "bearer": []
           }
         ],
-        "summary": "技能详情：通道、人工修正和调用方的角色",
+        "summary": "Skill detail: channels, overrides and the caller's role",
         "tags": [
-          "技能"
+          "Skills"
         ]
       },
       "patch": {
         "operationId": "update-skill",
         "parameters": [
           {
-            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "description": "Skill URI without skill://, URL-encoded as a whole",
             "in": "path",
             "name": "skill",
             "required": true,
             "schema": {
-              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "description": "Skill URI without skill://, URL-encoded as a whole",
               "examples": [
                 "acme/billing/refunds"
               ],
@@ -2347,7 +2357,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -2357,7 +2367,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "403": {
             "content": {
@@ -2367,7 +2377,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Permission denied"
           },
           "404": {
             "content": {
@@ -2377,7 +2387,7 @@
                 }
               }
             },
-            "description": "资源不存在或看不到"
+            "description": "Resource not found or not visible"
           },
           "415": {
             "content": {
@@ -2387,7 +2397,7 @@
                 }
               }
             },
-            "description": "不支持的请求体类型"
+            "description": "Unsupported request body type"
           },
           "422": {
             "content": {
@@ -2397,7 +2407,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -2407,7 +2417,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -2415,9 +2425,9 @@
             "bearer": []
           }
         ],
-        "summary": "停用、列出和改名指向（admin）",
+        "summary": "Deprecate, list or set a successor (admin)",
         "tags": [
-          "技能"
+          "Skills"
         ]
       }
     },
@@ -2426,12 +2436,12 @@
         "operationId": "remove-channel",
         "parameters": [
           {
-            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "description": "Skill URI without skill://, URL-encoded as a whole",
             "in": "path",
             "name": "skill",
             "required": true,
             "schema": {
-              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "description": "Skill URI without skill://, URL-encoded as a whole",
               "examples": [
                 "acme/billing/refunds"
               ],
@@ -2452,7 +2462,7 @@
         ],
         "responses": {
           "204": {
-            "description": "成功，没有响应体"
+            "description": "No content"
           },
           "401": {
             "content": {
@@ -2462,7 +2472,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "403": {
             "content": {
@@ -2472,7 +2482,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Permission denied"
           },
           "404": {
             "content": {
@@ -2482,7 +2492,7 @@
                 }
               }
             },
-            "description": "资源不存在或看不到"
+            "description": "Resource not found or not visible"
           },
           "422": {
             "content": {
@@ -2492,7 +2502,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -2502,7 +2512,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -2510,21 +2520,21 @@
             "bearer": []
           }
         ],
-        "summary": "删除通道（write）",
+        "summary": "Delete a channel (write)",
         "tags": [
-          "发布"
+          "Publishing"
         ]
       },
       "put": {
         "operationId": "move-channel",
         "parameters": [
           {
-            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "description": "Skill URI without skill://, URL-encoded as a whole",
             "in": "path",
             "name": "skill",
             "required": true,
             "schema": {
-              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "description": "Skill URI without skill://, URL-encoded as a whole",
               "examples": [
                 "acme/billing/refunds"
               ],
@@ -2555,7 +2565,7 @@
         },
         "responses": {
           "204": {
-            "description": "成功，没有响应体"
+            "description": "No content"
           },
           "401": {
             "content": {
@@ -2565,7 +2575,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "403": {
             "content": {
@@ -2575,7 +2585,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Permission denied"
           },
           "404": {
             "content": {
@@ -2585,7 +2595,7 @@
                 }
               }
             },
-            "description": "资源不存在或看不到"
+            "description": "Resource not found or not visible"
           },
           "409": {
             "content": {
@@ -2595,7 +2605,7 @@
                 }
               }
             },
-            "description": "状态冲突"
+            "description": "Conflict with the current state"
           },
           "415": {
             "content": {
@@ -2605,7 +2615,7 @@
                 }
               }
             },
-            "description": "不支持的请求体类型"
+            "description": "Unsupported request body type"
           },
           "422": {
             "content": {
@@ -2615,7 +2625,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -2625,7 +2635,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -2633,9 +2643,9 @@
             "bearer": []
           }
         ],
-        "summary": "把通道指向已发布的版本，用于发布和回滚（write）",
+        "summary": "Point a channel to a published version to release or roll back (write)",
         "tags": [
-          "发布"
+          "Publishing"
         ]
       }
     },
@@ -2644,12 +2654,12 @@
         "operationId": "list-skill-events",
         "parameters": [
           {
-            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "description": "Skill URI without skill://, URL-encoded as a whole",
             "in": "path",
             "name": "skill",
             "required": true,
             "schema": {
-              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "description": "Skill URI without skill://, URL-encoded as a whole",
               "examples": [
                 "acme/billing/refunds"
               ],
@@ -2657,12 +2667,12 @@
             }
           },
           {
-            "description": "分页游标：上一页最后一个事件的 id；事件按时间倒序",
+            "description": "Pagination cursor: id of the last event on the previous page; events are newest first",
             "explode": false,
             "in": "query",
             "name": "after",
             "schema": {
-              "description": "分页游标：上一页最后一个事件的 id；事件按时间倒序",
+              "description": "Pagination cursor: id of the last event on the previous page; events are newest first",
               "format": "int64",
               "type": "integer"
             }
@@ -2689,7 +2699,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -2699,7 +2709,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "403": {
             "content": {
@@ -2709,7 +2719,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Permission denied"
           },
           "404": {
             "content": {
@@ -2719,7 +2729,7 @@
                 }
               }
             },
-            "description": "资源不存在或看不到"
+            "description": "Resource not found or not visible"
           },
           "422": {
             "content": {
@@ -2729,7 +2739,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -2739,7 +2749,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -2747,9 +2757,9 @@
             "bearer": []
           }
         ],
-        "summary": "技能的变更历史，按时间倒序（write）",
+        "summary": "Change history of a skill, newest first (write)",
         "tags": [
-          "技能"
+          "Skills"
         ]
       }
     },
@@ -2758,12 +2768,12 @@
         "operationId": "remove-override",
         "parameters": [
           {
-            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "description": "Skill URI without skill://, URL-encoded as a whole",
             "in": "path",
             "name": "skill",
             "required": true,
             "schema": {
-              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "description": "Skill URI without skill://, URL-encoded as a whole",
               "examples": [
                 "acme/billing/refunds"
               ],
@@ -2787,7 +2797,7 @@
         ],
         "responses": {
           "204": {
-            "description": "成功，没有响应体"
+            "description": "No content"
           },
           "401": {
             "content": {
@@ -2797,7 +2807,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "403": {
             "content": {
@@ -2807,7 +2817,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Permission denied"
           },
           "404": {
             "content": {
@@ -2817,7 +2827,7 @@
                 }
               }
             },
-            "description": "资源不存在或看不到"
+            "description": "Resource not found or not visible"
           },
           "422": {
             "content": {
@@ -2827,7 +2837,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -2837,7 +2847,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -2845,21 +2855,21 @@
             "bearer": []
           }
         ],
-        "summary": "取消修正，恢复生成的值（write）",
+        "summary": "Remove an override and fall back to the generated value (write)",
         "tags": [
-          "技能"
+          "Skills"
         ]
       },
       "put": {
         "operationId": "set-override",
         "parameters": [
           {
-            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "description": "Skill URI without skill://, URL-encoded as a whole",
             "in": "path",
             "name": "skill",
             "required": true,
             "schema": {
-              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "description": "Skill URI without skill://, URL-encoded as a whole",
               "examples": [
                 "acme/billing/refunds"
               ],
@@ -2900,7 +2910,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -2910,7 +2920,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "403": {
             "content": {
@@ -2920,7 +2930,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Permission denied"
           },
           "404": {
             "content": {
@@ -2930,7 +2940,7 @@
                 }
               }
             },
-            "description": "资源不存在或看不到"
+            "description": "Resource not found or not visible"
           },
           "415": {
             "content": {
@@ -2940,7 +2950,7 @@
                 }
               }
             },
-            "description": "不支持的请求体类型"
+            "description": "Unsupported request body type"
           },
           "422": {
             "content": {
@@ -2950,7 +2960,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -2960,7 +2970,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -2968,9 +2978,9 @@
             "bearer": []
           }
         ],
-        "summary": "修正领域、标签、依赖或扩展问法，换版本后继续生效（write）",
+        "summary": "Override the domain, tags, requires or expanded questions; overrides stay in effect across versions (write)",
         "tags": [
-          "技能"
+          "Skills"
         ]
       }
     },
@@ -2979,12 +2989,12 @@
         "operationId": "review-visibility",
         "parameters": [
           {
-            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "description": "Skill URI without skill://, URL-encoded as a whole",
             "in": "path",
             "name": "skill",
             "required": true,
             "schema": {
-              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "description": "Skill URI without skill://, URL-encoded as a whole",
               "examples": [
                 "acme/billing/refunds"
               ],
@@ -3011,7 +3021,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -3021,7 +3031,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "403": {
             "content": {
@@ -3031,7 +3041,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Permission denied"
           },
           "404": {
             "content": {
@@ -3041,7 +3051,7 @@
                 }
               }
             },
-            "description": "资源不存在或看不到"
+            "description": "Resource not found or not visible"
           },
           "409": {
             "content": {
@@ -3051,7 +3061,7 @@
                 }
               }
             },
-            "description": "状态冲突"
+            "description": "Conflict with the current state"
           },
           "415": {
             "content": {
@@ -3061,7 +3071,7 @@
                 }
               }
             },
-            "description": "不支持的请求体类型"
+            "description": "Unsupported request body type"
           },
           "422": {
             "content": {
@@ -3071,7 +3081,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -3081,7 +3091,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -3089,9 +3099,9 @@
             "bearer": []
           }
         ],
-        "summary": "审批设为 public 的请求，通过时列出审核过的版本（平台审核员）",
+        "summary": "Decide on a request to make a skill public, listing the reviewed versions when approving (platform reviewer)",
         "tags": [
-          "审核"
+          "Reviews"
         ]
       }
     },
@@ -3100,12 +3110,12 @@
         "operationId": "list-versions",
         "parameters": [
           {
-            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "description": "Skill URI without skill://, URL-encoded as a whole",
             "in": "path",
             "name": "skill",
             "required": true,
             "schema": {
-              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "description": "Skill URI without skill://, URL-encoded as a whole",
               "examples": [
                 "acme/billing/refunds"
               ],
@@ -3122,7 +3132,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -3132,7 +3142,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "404": {
             "content": {
@@ -3142,7 +3152,7 @@
                 }
               }
             },
-            "description": "资源不存在或看不到"
+            "description": "Resource not found or not visible"
           },
           "422": {
             "content": {
@@ -3152,7 +3162,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -3162,7 +3172,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -3170,9 +3180,9 @@
             "bearer": []
           }
         ],
-        "summary": "版本列表；未审核、被拒和撤回的版本只对 write 可见",
+        "summary": "Versions; unreviewed, rejected and revoked versions are visible only with write",
         "tags": [
-          "技能"
+          "Skills"
         ]
       }
     },
@@ -3181,12 +3191,12 @@
         "operationId": "delete-version",
         "parameters": [
           {
-            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "description": "Skill URI without skill://, URL-encoded as a whole",
             "in": "path",
             "name": "skill",
             "required": true,
             "schema": {
-              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "description": "Skill URI without skill://, URL-encoded as a whole",
               "examples": [
                 "acme/billing/refunds"
               ],
@@ -3194,12 +3204,12 @@
             }
           },
           {
-            "description": "版本号",
+            "description": "Version",
             "in": "path",
             "name": "version",
             "required": true,
             "schema": {
-              "description": "版本号",
+              "description": "Version",
               "examples": [
                 "sha256:91ab0c…"
               ],
@@ -3209,7 +3219,7 @@
         ],
         "responses": {
           "204": {
-            "description": "成功，没有响应体"
+            "description": "No content"
           },
           "401": {
             "content": {
@@ -3219,7 +3229,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "403": {
             "content": {
@@ -3229,7 +3239,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Permission denied"
           },
           "404": {
             "content": {
@@ -3239,7 +3249,7 @@
                 }
               }
             },
-            "description": "资源不存在或看不到"
+            "description": "Resource not found or not visible"
           },
           "409": {
             "content": {
@@ -3249,7 +3259,7 @@
                 }
               }
             },
-            "description": "状态冲突"
+            "description": "Conflict with the current state"
           },
           "422": {
             "content": {
@@ -3259,7 +3269,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -3269,7 +3279,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -3277,21 +3287,21 @@
             "bearer": []
           }
         ],
-        "summary": "删除 draft 或 rejected 版本（write）",
+        "summary": "Delete a draft or rejected version (write)",
         "tags": [
-          "发布"
+          "Publishing"
         ]
       },
       "get": {
         "operationId": "get-version",
         "parameters": [
           {
-            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "description": "Skill URI without skill://, URL-encoded as a whole",
             "in": "path",
             "name": "skill",
             "required": true,
             "schema": {
-              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "description": "Skill URI without skill://, URL-encoded as a whole",
               "examples": [
                 "acme/billing/refunds"
               ],
@@ -3299,12 +3309,12 @@
             }
           },
           {
-            "description": "版本号",
+            "description": "Version",
             "in": "path",
             "name": "version",
             "required": true,
             "schema": {
-              "description": "版本号",
+              "description": "Version",
               "examples": [
                 "sha256:91ab0c…"
               ],
@@ -3321,7 +3331,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -3331,7 +3341,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "404": {
             "content": {
@@ -3341,7 +3351,7 @@
                 }
               }
             },
-            "description": "资源不存在或看不到"
+            "description": "Resource not found or not visible"
           },
           "422": {
             "content": {
@@ -3351,7 +3361,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -3361,7 +3371,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           },
           "502": {
             "content": {
@@ -3371,7 +3381,7 @@
                 }
               }
             },
-            "description": "外部系统调用失败"
+            "description": "Upstream system failed"
           }
         },
         "security": [
@@ -3379,21 +3389,21 @@
             "bearer": []
           }
         ],
-        "summary": "版本详情：frontmatter、文件清单、元数据、生效值和审核记录",
+        "summary": "Version detail: frontmatter, file manifest, metadata, effective values and reviews",
         "tags": [
-          "技能"
+          "Skills"
         ]
       },
       "patch": {
         "operationId": "withdraw-version",
         "parameters": [
           {
-            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "description": "Skill URI without skill://, URL-encoded as a whole",
             "in": "path",
             "name": "skill",
             "required": true,
             "schema": {
-              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "description": "Skill URI without skill://, URL-encoded as a whole",
               "examples": [
                 "acme/billing/refunds"
               ],
@@ -3401,12 +3411,12 @@
             }
           },
           {
-            "description": "版本号",
+            "description": "Version",
             "in": "path",
             "name": "version",
             "required": true,
             "schema": {
-              "description": "版本号",
+              "description": "Version",
               "examples": [
                 "sha256:91ab0c…"
               ],
@@ -3433,7 +3443,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -3443,7 +3453,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "403": {
             "content": {
@@ -3453,7 +3463,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Permission denied"
           },
           "404": {
             "content": {
@@ -3463,7 +3473,7 @@
                 }
               }
             },
-            "description": "资源不存在或看不到"
+            "description": "Resource not found or not visible"
           },
           "409": {
             "content": {
@@ -3473,7 +3483,7 @@
                 }
               }
             },
-            "description": "状态冲突"
+            "description": "Conflict with the current state"
           },
           "415": {
             "content": {
@@ -3483,7 +3493,7 @@
                 }
               }
             },
-            "description": "不支持的请求体类型"
+            "description": "Unsupported request body type"
           },
           "422": {
             "content": {
@@ -3493,7 +3503,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -3503,7 +3513,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -3511,9 +3521,9 @@
             "bearer": []
           }
         ],
-        "summary": "下架或撤回版本",
+        "summary": "Yank or revoke a version",
         "tags": [
-          "发布"
+          "Publishing"
         ]
       }
     },
@@ -3522,12 +3532,12 @@
         "operationId": "review-version",
         "parameters": [
           {
-            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "description": "Skill URI without skill://, URL-encoded as a whole",
             "in": "path",
             "name": "skill",
             "required": true,
             "schema": {
-              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "description": "Skill URI without skill://, URL-encoded as a whole",
               "examples": [
                 "acme/billing/refunds"
               ],
@@ -3535,12 +3545,12 @@
             }
           },
           {
-            "description": "版本号",
+            "description": "Version",
             "in": "path",
             "name": "version",
             "required": true,
             "schema": {
-              "description": "版本号",
+              "description": "Version",
               "examples": [
                 "sha256:91ab0c…"
               ],
@@ -3567,7 +3577,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -3577,7 +3587,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "403": {
             "content": {
@@ -3587,7 +3597,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Permission denied"
           },
           "404": {
             "content": {
@@ -3597,7 +3607,7 @@
                 }
               }
             },
-            "description": "资源不存在或看不到"
+            "description": "Resource not found or not visible"
           },
           "409": {
             "content": {
@@ -3607,7 +3617,7 @@
                 }
               }
             },
-            "description": "状态冲突"
+            "description": "Conflict with the current state"
           },
           "415": {
             "content": {
@@ -3617,7 +3627,7 @@
                 }
               }
             },
-            "description": "不支持的请求体类型"
+            "description": "Unsupported request body type"
           },
           "422": {
             "content": {
@@ -3627,7 +3637,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -3637,7 +3647,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -3645,9 +3655,9 @@
             "bearer": []
           }
         ],
-        "summary": "审批待审核的版本，或给 public 技能还没经平台审核的已发布版本补做平台审核：public 技能由平台审核员，其他由命名空间 admin",
+        "summary": "Decide on a version awaiting review, or give platform review to a published version of a public skill that lacks it; platform reviewers decide for public skills, namespace admins for the rest",
         "tags": [
-          "审核"
+          "Reviews"
         ]
       }
     },
@@ -3656,12 +3666,12 @@
         "operationId": "set-visibility",
         "parameters": [
           {
-            "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+            "description": "Skill URI without skill://, URL-encoded as a whole",
             "in": "path",
             "name": "skill",
             "required": true,
             "schema": {
-              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "description": "Skill URI without skill://, URL-encoded as a whole",
               "examples": [
                 "acme/billing/refunds"
               ],
@@ -3688,7 +3698,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -3698,7 +3708,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "403": {
             "content": {
@@ -3708,7 +3718,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Permission denied"
           },
           "404": {
             "content": {
@@ -3718,7 +3728,7 @@
                 }
               }
             },
-            "description": "资源不存在或看不到"
+            "description": "Resource not found or not visible"
           },
           "415": {
             "content": {
@@ -3728,7 +3738,7 @@
                 }
               }
             },
-            "description": "不支持的请求体类型"
+            "description": "Unsupported request body type"
           },
           "422": {
             "content": {
@@ -3738,7 +3748,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -3748,7 +3758,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -3756,9 +3766,9 @@
             "bearer": []
           }
         ],
-        "summary": "修改可见性；设为 public 由 admin 发起、平台审核员审批（admin）",
+        "summary": "Change visibility; making a skill public is requested by an admin and decided by a platform reviewer (admin)",
         "tags": [
-          "审核"
+          "Reviews"
         ]
       }
     },
@@ -3767,12 +3777,12 @@
         "operationId": "list-sources",
         "parameters": [
           {
-            "description": "命名空间前缀",
+            "description": "Namespace prefix",
             "explode": false,
             "in": "query",
             "name": "namespace",
             "schema": {
-              "description": "命名空间前缀",
+              "description": "Namespace prefix",
               "type": "string"
             }
           }
@@ -3786,7 +3796,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -3796,7 +3806,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "422": {
             "content": {
@@ -3806,7 +3816,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -3816,7 +3826,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -3824,9 +3834,9 @@
             "bearer": []
           }
         ],
-        "summary": "调用方有 write 的来源绑定",
+        "summary": "Source bindings the caller has write on",
         "tags": [
-          "来源"
+          "Sources"
         ]
       },
       "post": {
@@ -3850,7 +3860,7 @@
                 }
               }
             },
-            "description": "已创建"
+            "description": "Created"
           },
           "401": {
             "content": {
@@ -3860,7 +3870,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "403": {
             "content": {
@@ -3870,7 +3880,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Permission denied"
           },
           "409": {
             "content": {
@@ -3880,7 +3890,7 @@
                 }
               }
             },
-            "description": "状态冲突"
+            "description": "Conflict with the current state"
           },
           "415": {
             "content": {
@@ -3890,7 +3900,7 @@
                 }
               }
             },
-            "description": "不支持的请求体类型"
+            "description": "Unsupported request body type"
           },
           "422": {
             "content": {
@@ -3900,7 +3910,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -3910,7 +3920,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -3918,9 +3928,9 @@
             "bearer": []
           }
         ],
-        "summary": "把 git 仓库的分支和目录绑定到命名空间（write）",
+        "summary": "Bind a branch and directory of a git repository to a namespace (write)",
         "tags": [
-          "来源"
+          "Sources"
         ]
       }
     },
@@ -3929,12 +3939,12 @@
         "operationId": "unbind-source",
         "parameters": [
           {
-            "description": "来源 ID",
+            "description": "Source ID",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "来源 ID",
+              "description": "Source ID",
               "format": "int64",
               "type": "integer"
             }
@@ -3942,7 +3952,7 @@
         ],
         "responses": {
           "204": {
-            "description": "成功，没有响应体"
+            "description": "No content"
           },
           "401": {
             "content": {
@@ -3952,7 +3962,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "403": {
             "content": {
@@ -3962,7 +3972,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Permission denied"
           },
           "404": {
             "content": {
@@ -3972,7 +3982,7 @@
                 }
               }
             },
-            "description": "资源不存在或看不到"
+            "description": "Resource not found or not visible"
           },
           "422": {
             "content": {
@@ -3982,7 +3992,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -3992,7 +4002,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -4000,9 +4010,9 @@
             "bearer": []
           }
         ],
-        "summary": "解除绑定，已入库的版本保留（write）",
+        "summary": "Unbind a source; ingested versions stay (write)",
         "tags": [
-          "来源"
+          "Sources"
         ]
       }
     },
@@ -4011,12 +4021,12 @@
         "operationId": "sync-source",
         "parameters": [
           {
-            "description": "来源 ID",
+            "description": "Source ID",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "来源 ID",
+              "description": "Source ID",
               "format": "int64",
               "type": "integer"
             }
@@ -4031,7 +4041,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -4041,7 +4051,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "403": {
             "content": {
@@ -4051,7 +4061,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Permission denied"
           },
           "404": {
             "content": {
@@ -4061,7 +4071,7 @@
                 }
               }
             },
-            "description": "资源不存在或看不到"
+            "description": "Resource not found or not visible"
           },
           "409": {
             "content": {
@@ -4071,7 +4081,7 @@
                 }
               }
             },
-            "description": "状态冲突"
+            "description": "Conflict with the current state"
           },
           "422": {
             "content": {
@@ -4081,7 +4091,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -4091,7 +4101,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           },
           "502": {
             "content": {
@@ -4101,7 +4111,7 @@
                 }
               }
             },
-            "description": "外部系统调用失败"
+            "description": "Upstream system failed"
           }
         },
         "security": [
@@ -4109,9 +4119,9 @@
             "bearer": []
           }
         ],
-        "summary": "立即拉取来源的最新内容并入库；来源正在同步时返回 409（write）",
+        "summary": "Fetch the latest content of a source and ingest it now; 409 while the source is syncing (write)",
         "tags": [
-          "来源"
+          "Sources"
         ]
       }
     },
@@ -4120,12 +4130,12 @@
         "operationId": "upload",
         "parameters": [
           {
-            "description": "目标命名空间，需要 write 权限；默认是调用方自己的命名空间",
+            "description": "Target namespace, which needs write permission; defaults to the caller's own namespace",
             "explode": false,
             "in": "query",
             "name": "namespace",
             "schema": {
-              "description": "目标命名空间，需要 write 权限；默认是调用方自己的命名空间",
+              "description": "Target namespace, which needs write permission; defaults to the caller's own namespace",
               "examples": [
                 "acme/billing"
               ],
@@ -4133,13 +4143,13 @@
             }
           },
           {
-            "description": "审核通过后移动的通道",
+            "description": "Channel moved after approval",
             "explode": false,
             "in": "query",
             "name": "channel",
             "schema": {
               "default": "stable",
-              "description": "审核通过后移动的通道",
+              "description": "Channel moved after approval",
               "type": "string"
             }
           }
@@ -4165,7 +4175,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -4175,7 +4185,7 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
           },
           "403": {
             "content": {
@@ -4185,7 +4195,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Permission denied"
           },
           "413": {
             "content": {
@@ -4195,7 +4205,7 @@
                 }
               }
             },
-            "description": "请求体过大"
+            "description": "Request body too large"
           },
           "415": {
             "content": {
@@ -4205,7 +4215,7 @@
                 }
               }
             },
-            "description": "不支持的请求体类型"
+            "description": "Unsupported request body type"
           },
           "422": {
             "content": {
@@ -4215,7 +4225,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -4225,7 +4235,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
         "security": [
@@ -4233,31 +4243,27 @@
             "bearer": []
           }
         ],
-        "summary": "上传 zip 入库，命名空间需要 write；同样的内容返回已有版本",
+        "summary": "Upload a zip to ingest, which needs write on the namespace; the same content returns the existing version",
         "tags": [
-          "入库"
+          "Ingestion"
         ]
       }
     },
-    "/webhooks/git": {
+    "/webhooks/{kind}": {
       "post": {
+        "description": "The source kind verifies the request with the signature headers of the sending platform, such as X-Hub-Signature-256 or X-Gitlab-Token for git.",
         "operationId": "push",
         "parameters": [
           {
-            "description": "GitHub、Gitea、Forgejo：sha256=\u003cHMAC-SHA256\u003e",
-            "in": "header",
-            "name": "X-Hub-Signature-256",
+            "description": "Source kind",
+            "in": "path",
+            "name": "kind",
+            "required": true,
             "schema": {
-              "description": "GitHub、Gitea、Forgejo：sha256=\u003cHMAC-SHA256\u003e",
-              "type": "string"
-            }
-          },
-          {
-            "description": "GitLab：webhook 密钥",
-            "in": "header",
-            "name": "X-Gitlab-Token",
-            "schema": {
-              "description": "GitLab：webhook 密钥",
+              "description": "Source kind",
+              "examples": [
+                "git"
+              ],
               "type": "string"
             }
           }
@@ -4283,7 +4289,7 @@
                 }
               }
             },
-            "description": "已受理，在后台处理"
+            "description": "Accepted; processing in the background"
           },
           "401": {
             "content": {
@@ -4293,7 +4299,17 @@
                 }
               }
             },
-            "description": "未认证"
+            "description": "Not authenticated"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Resource not found or not visible"
           },
           "413": {
             "content": {
@@ -4303,7 +4319,7 @@
                 }
               }
             },
-            "description": "请求体过大"
+            "description": "Request body too large"
           },
           "415": {
             "content": {
@@ -4313,7 +4329,7 @@
                 }
               }
             },
-            "description": "不支持的请求体类型"
+            "description": "Unsupported request body type"
           },
           "422": {
             "content": {
@@ -4323,7 +4339,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -4333,7 +4349,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           },
           "503": {
             "content": {
@@ -4343,12 +4359,12 @@
                 }
               }
             },
-            "description": "服务不可用"
+            "description": "Service unavailable"
           }
         },
-        "summary": "git push webhook：校验签名后同步绑定了该分支的来源",
+        "summary": "Push webhook of a source kind: after verifying the signature, sync the sources it affects",
         "tags": [
-          "来源"
+          "Sources"
         ]
       }
     }

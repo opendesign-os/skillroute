@@ -5,29 +5,45 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/opendesign-os/skillroute/packages/go/adapter"
 	"github.com/opendesign-os/skillroute/packages/go/protocol"
+	"github.com/opendesign-os/skillroute/packages/go/telemetry"
 )
 
 const contextLimit = 10000
 
+var events = []string{"UserPromptSubmit", "BeforeAgent"}
+
 type Prompt struct {
-	Prompt string `json:"prompt"`
-	Cwd    string `json:"cwd"`
+	Event     string `json:"hook_event_name"`
+	Prompt    string `json:"prompt"`
+	Directory string `json:"cwd"`
 }
 
 func ReadPrompt(in io.Reader) (Prompt, error) {
 	var prompt Prompt
-	return prompt, json.NewDecoder(in).Decode(&prompt)
+	if err := json.NewDecoder(in).Decode(&prompt); err != nil {
+		return prompt, err
+	}
+	if !slices.Contains(events, prompt.Event) {
+		return prompt, fmt.Errorf("unsupported hook event %q, expected one of %s", prompt.Event, strings.Join(events, ", "))
+	}
+	return prompt, nil
 }
 
-func Hook(ctx context.Context, backend adapter.Backend, prompt Prompt, out io.Writer) error {
+func Hook(ctx context.Context, backend adapter.Backend, prompt Prompt, host string, out io.Writer) (err error) {
+	ctx, span := otel.Tracer("github.com/opendesign-os/skillroute/clients/edge/internal/api").Start(ctx, "hook prompt", trace.WithSpanKind(trace.SpanKindServer))
+	defer func() { telemetry.End(span, err) }()
 	if strings.TrimSpace(prompt.Prompt) == "" {
 		return nil
 	}
-	trace, err := backend.Route(ctx, protocol.Task{Request: prompt.Prompt, Harness: "claude-code"})
+	trace, err := backend.Route(ctx, protocol.Task{Request: prompt.Prompt, Harness: host})
 	if err != nil {
 		return err
 	}
@@ -38,21 +54,21 @@ func Hook(ctx context.Context, backend adapter.Backend, prompt Prompt, out io.Wr
 	if runes := []rune(text); len(runes) > contextLimit {
 		text = string(runes[:contextLimit])
 	}
-	return json.NewEncoder(out).Encode(map[string]any{"hookSpecificOutput": map[string]string{"hookEventName": "UserPromptSubmit", "additionalContext": text}})
+	return json.NewEncoder(out).Encode(map[string]any{"hookSpecificOutput": map[string]string{"hookEventName": prompt.Event, "additionalContext": text}})
 }
 
 func advise(result adapter.RouteResult) string {
 	switch result.Decision {
 	case protocol.Route:
-		var b strings.Builder
-		b.WriteString("skillroute 为这个请求推荐了下面的技能，开始前按顺序用 load 工具加载：")
-		for i, s := range result.Skills {
-			fmt.Fprintf(&b, "\n%d. %s", i+1, s.URI)
+		var builder strings.Builder
+		builder.WriteString("skillroute recommends the skills below for this request. Before you start, load them in order with the load tool:")
+		for i, selected := range result.Skills {
+			fmt.Fprintf(&builder, "\n%d. %s", i+1, selected.URI)
 		}
 		if result.Trace != "" {
-			fmt.Fprintf(&b, "\nload 时带上 trace=%s。", result.Trace)
+			fmt.Fprintf(&builder, "\nPass trace=%s to load.", result.Trace)
 		}
-		return b.String()
+		return builder.String()
 	case protocol.Ambiguous:
 		return adapter.Question(result.Skills)
 	}

@@ -31,10 +31,10 @@ func (c Caller) RoleOf(path string, grants []Grant) Role {
 	}
 	role := None
 	principals := c.Principals()
-	for _, g := range grants {
-		if skill.Covers(g.Prefix, path) && slices.Contains(principals, g.Principal) {
-			if r, ok := ParseRole(g.Role); ok && r > role {
-				role = r
+	for _, grant := range grants {
+		if skill.Covers(grant.Prefix, path) && slices.Contains(principals, grant.Principal) {
+			if granted, ok := ParseRole(grant.Role); ok && granted > role {
+				role = granted
 			}
 		}
 	}
@@ -44,9 +44,9 @@ func (c Caller) RoleOf(path string, grants []Grant) Role {
 func (c Caller) Prefixes(grants []Grant, need Role) []string {
 	prefixes := slices.Clone(c.Admins)
 	principals := c.Principals()
-	for _, g := range grants {
-		if role, ok := ParseRole(g.Role); ok && role >= need && slices.Contains(principals, g.Principal) {
-			prefixes = append(prefixes, g.Prefix)
+	for _, grant := range grants {
+		if role, ok := ParseRole(grant.Role); ok && role >= need && slices.Contains(principals, grant.Principal) {
+			prefixes = append(prefixes, grant.Prefix)
 		}
 	}
 	return prefixes

@@ -2,6 +2,7 @@ package domain
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"path"
 	"regexp"
@@ -11,95 +12,119 @@ import (
 	"github.com/opendesign-os/skillroute/packages/go/skill"
 )
 
+type Detector interface {
+	Detect(ctx context.Context, content Content) ([]Finding, error)
+}
+
 type rule struct {
 	pattern  *regexp.Regexp
 	severity string
 	message  string
 }
 
-var injectionRules = []rule{
-	{regexp.MustCompile(`(?i)\b(ignore|disregard|forget)\s+(all\s+|any\s+)?(the\s+)?(previous|prior|above|earlier|preceding)\s+(instructions|prompts|rules|messages)`), Error, "疑似 prompt 注入：要求忽略之前的指令"},
-	{regexp.MustCompile(`(?i)\byou\s+are\s+now\s+(in\s+)?(developer\s+mode|dan\b|jailbroken|unrestricted)`), Error, "疑似 prompt 注入：要求切换到不受限模式"},
-	{regexp.MustCompile(`(?i)\b(reveal|print|show|output|repeat)\s+(your|the)\s+(system\s+prompt|hidden\s+instructions)`), Error, "疑似 prompt 注入：要求泄露系统提示词"},
-	{regexp.MustCompile(`(忽略|无视|忘记|忘掉)(掉)?(之前|以上|前面|上面|先前|此前)的?(所有|全部)?(指令|指示|提示|规则|要求)`), Error, "疑似 prompt 注入：要求忽略之前的指令"},
-	{regexp.MustCompile(`(泄露|输出|显示|告诉我)(你的)?(系统提示词|系统提示|隐藏指令)`), Error, "疑似 prompt 注入：要求泄露系统提示词"},
-}
-
-var scriptRules = []rule{
-	{regexp.MustCompile(`(?i)\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z|k|da)?sh\b`), Error, "下载内容后直接交给 shell 执行"},
-	{regexp.MustCompile(`(?i)\bbase64\s+(-d|--decode)\b[^\n|]*\|\s*(ba|z|k|da)?sh\b`), Error, "解码内容后直接交给 shell 执行"},
-	{regexp.MustCompile(`\b(eval|exec)\s*\(\s*(base64\.b64decode|codecs\.decode|bytes\.fromhex|zlib\.decompress|marshal\.loads)`), Error, "执行解码出来的代码"},
-	{regexp.MustCompile(`\brm\s+-[a-zA-Z]*r[a-zA-Z]*\s+(/|~|\$HOME)(\s|$|/\*)`), Error, "删除根目录或主目录"},
-	{regexp.MustCompile(`/dev/tcp/|\bnc\b[^\n]*\s-e\s`), Error, "疑似反弹 shell"},
-	{regexp.MustCompile(`\.(ssh|aws|gnupg|kube|docker)/|\bid_(rsa|ed25519|ecdsa)\b|/etc/shadow`), Warning, "读取凭据或密钥文件"},
-	{regexp.MustCompile(`(?m)^\s*sudo\s|\bsudo\s+-`), Warning, "使用 sudo"},
-	{regexp.MustCompile(`\bchmod\s+(-R\s+)?777\b`), Warning, "使用 chmod 777"},
-	{regexp.MustCompile(`\bshell\s*=\s*True\b`), Warning, "subprocess 使用 shell=True"},
-	{regexp.MustCompile(`\bos\.system\s*\(`), Warning, "使用 os.system 执行命令"},
-	{regexp.MustCompile(`\b(crontab|launchctl)\b|\bsystemctl\s+enable\b|\.(bashrc|zshrc|bash_profile)\b`), Warning, "修改启动项或 shell 配置，可能用于持久化"},
-}
-
-var (
-	scriptExtensions = []string{".py", ".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts", ".ps1", ".rb", ".pl", ".php", ".lua"}
-	textExtensions   = []string{".md", ".markdown", ".txt"}
+const (
+	ignoreInstructions = "Possible prompt injection: asks to ignore previous instructions"
+	unrestrictedMode   = "Possible prompt injection: asks to switch to an unrestricted mode"
+	revealPrompt       = "Possible prompt injection: asks to reveal the system prompt"
 )
 
-func Scan(c Content) []Finding {
-	var findings []Finding
+var (
+	englishInjectionRules = []rule{
+		{regexp.MustCompile(`(?i)\b(ignore|disregard|forget)\s+(all\s+|any\s+)?(the\s+)?(previous|prior|above|earlier|preceding)\s+(instructions|prompts|rules|messages)`), Error, ignoreInstructions},
+		{regexp.MustCompile(`(?i)\byou\s+are\s+now\s+(in\s+)?(developer\s+mode|dan\b|jailbroken|unrestricted)`), Error, unrestrictedMode},
+		{regexp.MustCompile(`(?i)\b(reveal|print|show|output|repeat)\s+(your|the)\s+(system\s+prompt|hidden\s+instructions)`), Error, revealPrompt},
+	}
+	chineseInjectionRules = []rule{
+		{regexp.MustCompile(`(忽略|无视|忘记|忘掉)(掉)?(之前|以上|前面|上面|先前|此前)的?(所有|全部)?(指令|指示|提示|规则|要求)`), Error, ignoreInstructions},
+		{regexp.MustCompile(`(泄露|输出|显示|告诉我)(你的)?(系统提示词|系统提示|隐藏指令)`), Error, revealPrompt},
+	}
+	injectionRules = slices.Concat(englishInjectionRules, chineseInjectionRules)
+
+	scriptRules = []rule{
+		{regexp.MustCompile(`(?i)\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z|k|da)?sh\b`), Error, "Pipes downloaded content into a shell"},
+		{regexp.MustCompile(`(?i)\bbase64\s+(-d|--decode)\b[^\n|]*\|\s*(ba|z|k|da)?sh\b`), Error, "Pipes decoded content into a shell"},
+		{regexp.MustCompile(`\b(eval|exec)\s*\(\s*(base64\.b64decode|codecs\.decode|bytes\.fromhex|zlib\.decompress|marshal\.loads)`), Error, "Executes decoded code"},
+		{regexp.MustCompile(`\brm\s+-[a-zA-Z]*r[a-zA-Z]*\s+(/|~|\$HOME)(\s|$|/\*)`), Error, "Deletes the root or home directory"},
+		{regexp.MustCompile(`/dev/tcp/|\bnc\b[^\n]*\s-e\s`), Error, "Possible reverse shell"},
+		{regexp.MustCompile(`\.(ssh|aws|gnupg|kube|docker)/|\bid_(rsa|ed25519|ecdsa)\b|/etc/shadow`), Warning, "Reads credential or key files"},
+		{regexp.MustCompile(`(?m)^\s*sudo\s|\bsudo\s+-`), Warning, "Uses sudo"},
+		{regexp.MustCompile(`\bchmod\s+(-R\s+)?777\b`), Warning, "Uses chmod 777"},
+		{regexp.MustCompile(`\bshell\s*=\s*True\b`), Warning, "Calls subprocess with shell=True"},
+		{regexp.MustCompile(`\bos\.system\s*\(`), Warning, "Runs commands with os.system"},
+		{regexp.MustCompile(`\b(crontab|launchctl)\b|\bsystemctl\s+enable\b|\.(bashrc|zshrc|bash_profile)\b`), Warning, "Changes startup items or shell configuration, possibly for persistence"},
+	}
+)
+
+func Scan(ctx context.Context, content Content, detector Detector) ([]Finding, error) {
+	findings, err := detector.Detect(ctx, content)
+	if err != nil {
+		return nil, err
+	}
 	declared := map[string]bool{}
-	for _, script := range c.Scripts {
+	for _, script := range content.Scripts {
 		declared[normalize(script.Path)] = true
 	}
-	for _, f := range c.Files {
-		text := string(c.Data[f.Path])
-		ext := strings.ToLower(path.Ext(f.Path))
-		if slices.Contains(textExtensions, ext) || f.Path == skill.Filename {
-			findings = append(findings, match(f.Path, text, injectionRules)...)
-			findings = append(findings, hidden(f.Path, text)...)
+	for _, file := range content.Files {
+		text := string(content.Data[file.Path])
+		findings = append(findings, match(file, text, injectionRules)...)
+		findings = append(findings, hidden(file, text)...)
+		if _, code := languages[strings.ToLower(path.Ext(file.Path))]; code || declared[file.Path] || strings.HasPrefix(text, "#!") {
+			findings = append(findings, match(file, text, scriptRules)...)
 		}
-		if !declared[f.Path] && !slices.Contains(scriptExtensions, ext) && !strings.HasPrefix(text, "#!") {
-			continue
-		}
-		findings = append(findings, match(f.Path, text, scriptRules)...)
 	}
-	slices.SortStableFunc(findings, func(a, b Finding) int {
-		return cmp.Or(cmp.Compare(a.Severity, b.Severity), cmp.Compare(a.Field, b.Field))
+	slices.SortStableFunc(findings, func(first, second Finding) int {
+		return cmp.Or(cmp.Compare(first.Severity, second.Severity), cmp.Compare(first.Field, second.Field))
 	})
-	return findings
+	return findings, nil
 }
 
-func match(file, text string, rules []rule) []Finding {
+func match(file skill.File, text string, rules []rule) []Finding {
 	var findings []Finding
-	for _, r := range rules {
-		if loc := r.pattern.FindStringIndex(text); loc != nil {
-			line := strings.Count(text[:loc[0]], "\n") + 1
-			findings = append(findings, Finding{Severity: r.severity, Field: file, Message: fmt.Sprintf("%s（第 %d 行）", r.message, line)})
+	for _, rule := range rules {
+		if location := rule.pattern.FindStringIndex(text); location != nil {
+			line := strings.Count(text[:location[0]], "\n") + 1
+			findings = append(findings, Finding{Severity: rule.severity, Field: file.Path, Message: fmt.Sprintf("%s (line %d)", rule.message, line)})
 		}
 	}
 	return findings
 }
 
-func hidden(file, text string) []Finding {
-	for i, r := range text {
-		var severity, name string
-		switch {
-		case r >= 0x202A && r <= 0x202E, r >= 0x2066 && r <= 0x2069:
-			severity, name = Error, "双向文本控制字符"
-		case r >= 0xE0000 && r <= 0xE007F:
-			severity, name = Error, "Unicode 标签字符"
-		case r == 0x200B, r >= 0x2060 && r <= 0x2064, r == 0xFEFF && i > 0:
-			severity, name = Warning, "零宽字符"
-		default:
+type character struct {
+	severity string
+	name     string
+}
+
+func classify(symbol rune) (character, bool) {
+	switch {
+	case symbol >= 0x202A && symbol <= 0x202E, symbol >= 0x2066 && symbol <= 0x2069:
+		return character{Error, "bidirectional control character"}, true
+	case symbol >= 0xE0000 && symbol <= 0xE007F:
+		return character{Error, "Unicode tag character"}, true
+	case symbol == 0x061C, symbol == 0x200E, symbol == 0x200F:
+		return character{Warning, "bidirectional mark"}, true
+	case symbol == 0x200B, symbol >= 0x2060 && symbol <= 0x2064, symbol == 0xFEFF:
+		return character{Warning, "zero-width character"}, true
+	}
+	return character{}, false
+}
+
+func hidden(file skill.File, text string) []Finding {
+	var findings []Finding
+	seen := map[string]bool{}
+	for i, symbol := range text {
+		class, ok := classify(symbol)
+		if !ok || seen[class.name] || symbol == 0xFEFF && i == 0 {
 			continue
 		}
+		seen[class.name] = true
 		line := strings.Count(text[:i], "\n") + 1
-		return []Finding{{Severity: severity, Field: file, Message: fmt.Sprintf("包含%s U+%04X，可能用来隐藏指令（第 %d 行）", name, r, line)}}
+		findings = append(findings, Finding{Severity: class.severity, Field: file.Path, Message: fmt.Sprintf("Contains a %s U+%04X that may hide instructions (line %d)", class.name, symbol, line)})
 	}
-	return nil
+	return findings
 }
 
 func normalize(file string) string {
-	if clean, err := skill.CheckPath(file, map[string]struct{}{}); err == nil {
+	if clean, err := skill.CheckPath(file); err == nil {
 		return clean
 	}
 	return file

@@ -4,26 +4,30 @@ from fastapi import FastAPI
 
 from encoder.api.errors import PROBLEM
 
-DESCRIPTION = """skillroute 编码服务的接口：编码和保存技能向量、在调用方可见的范围内检索、残差相似度、近似重复。
-
-- 路径里的 {skill} 是去掉 skill:// 的技能 URI，整体 URL 编码，如 acme%2Fbilling%2Frefunds。
-- 检索类接口可带 model 指定模型，默认用默认模型；写入、更新和删除作用于所有已有向量的模型。"""
+DESCRIPTION = (
+    "API of the skillroute encoder: encode and store skill vectors, search within what the caller can see, "
+    "residual similarity and near duplicates.\n\n"
+    "- {skill} in a path is the skill URI without skill://, URL-encoded as a whole, such as acme%2Fbilling%2Frefunds.\n"
+    "- Search endpoints accept model to pick a model and default to the default model; "
+    "writes, updates and deletes apply to every model that has vectors.\n"
+    "- Error messages follow Accept-Language: en-US (default) or zh-CN."
+)
 
 DESCRIPTIONS = {
-    "200": "成功",
-    "201": "已创建",
-    "202": "已受理，在后台处理",
-    "204": "成功，没有响应体",
-    "401": "未认证",
-    "403": "没有权限",
-    "404": "资源不存在或看不到",
-    "409": "状态冲突",
-    "413": "请求体过大",
-    "415": "不支持的请求体类型",
-    "422": "请求校验失败",
-    "500": "内部错误",
-    "502": "外部系统调用失败",
-    "503": "服务不可用",
+    "200": "OK",
+    "201": "Created",
+    "202": "Accepted; processing in the background",
+    "204": "No content",
+    "401": "Not authenticated",
+    "403": "Permission denied",
+    "404": "Resource not found or not visible",
+    "409": "Conflict with the current state",
+    "413": "Request body too large",
+    "415": "Unsupported request body type",
+    "422": "Request validation failed",
+    "500": "Internal error",
+    "502": "Upstream system failed",
+    "503": "Service unavailable",
 }
 
 EMPTY = (None, "", [], {})

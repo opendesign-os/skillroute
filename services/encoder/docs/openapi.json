@@ -2,16 +2,16 @@
   "openapi": "3.1.0",
   "info": {
     "title": "skillroute encoder",
-    "description": "skillroute 编码服务的接口：编码和保存技能向量、在调用方可见的范围内检索、残差相似度、近似重复。\n\n- 路径里的 {skill} 是去掉 skill:// 的技能 URI，整体 URL 编码，如 acme%2Fbilling%2Frefunds。\n- 检索类接口可带 model 指定模型，默认用默认模型；写入、更新和删除作用于所有已有向量的模型。",
+    "description": "API of the skillroute encoder: encode and store skill vectors, search within what the caller can see, residual similarity and near duplicates.\n\n- {skill} in a path is the skill URI without skill://, URL-encoded as a whole, such as acme%2Fbilling%2Frefunds.\n- Search endpoints accept model to pick a model and default to the default model; writes, updates and deletes apply to every model that has vectors.\n- Error messages follow Accept-Language: en-US (default) or zh-CN.",
     "version": "0.1.0"
   },
   "paths": {
     "/skills/{skill}": {
       "put": {
         "tags": [
-          "技能"
+          "Skills"
         ],
-        "summary": "写入技能：编码技能和扩展问法，保存向量和过滤字段",
+        "summary": "Write a skill: encode it with its expanded questions and store the vectors and filter fields",
         "operationId": "set-skill",
         "parameters": [
           {
@@ -20,12 +20,12 @@
             "required": true,
             "schema": {
               "type": "string",
-              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "description": "Skill URI without skill://, URL-encoded as a whole",
               "examples": [
                 "acme/billing/refunds"
               ]
             },
-            "description": "去掉 skill:// 的技能 URI，整体 URL 编码"
+            "description": "Skill URI without skill://, URL-encoded as a whole"
           }
         ],
         "requestBody": {
@@ -40,7 +40,7 @@
         },
         "responses": {
           "200": {
-            "description": "成功",
+            "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
@@ -57,7 +57,7 @@
                 }
               }
             },
-            "description": "不支持的请求体类型"
+            "description": "Unsupported request body type"
           },
           "422": {
             "content": {
@@ -67,7 +67,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -77,7 +77,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           },
           "502": {
             "content": {
@@ -87,15 +87,15 @@
                 }
               }
             },
-            "description": "外部系统调用失败"
+            "description": "Upstream system failed"
           }
         }
       },
       "patch": {
         "tags": [
-          "技能"
+          "Skills"
         ],
-        "summary": "更新可见性",
+        "summary": "Update visibility",
         "operationId": "update-skill",
         "parameters": [
           {
@@ -104,12 +104,12 @@
             "required": true,
             "schema": {
               "type": "string",
-              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "description": "Skill URI without skill://, URL-encoded as a whole",
               "examples": [
                 "acme/billing/refunds"
               ]
             },
-            "description": "去掉 skill:// 的技能 URI，整体 URL 编码"
+            "description": "Skill URI without skill://, URL-encoded as a whole"
           }
         ],
         "requestBody": {
@@ -124,7 +124,7 @@
         },
         "responses": {
           "204": {
-            "description": "成功，没有响应体"
+            "description": "No content"
           },
           "404": {
             "content": {
@@ -134,7 +134,7 @@
                 }
               }
             },
-            "description": "资源不存在或看不到"
+            "description": "Resource not found or not visible"
           },
           "415": {
             "content": {
@@ -144,7 +144,7 @@
                 }
               }
             },
-            "description": "不支持的请求体类型"
+            "description": "Unsupported request body type"
           },
           "422": {
             "content": {
@@ -154,7 +154,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -164,7 +164,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           },
           "502": {
             "content": {
@@ -174,15 +174,15 @@
                 }
               }
             },
-            "description": "外部系统调用失败"
+            "description": "Upstream system failed"
           }
         }
       },
       "delete": {
         "tags": [
-          "技能"
+          "Skills"
         ],
-        "summary": "删除技能",
+        "summary": "Delete a skill",
         "operationId": "delete-skill",
         "parameters": [
           {
@@ -191,17 +191,17 @@
             "required": true,
             "schema": {
               "type": "string",
-              "description": "去掉 skill:// 的技能 URI，整体 URL 编码",
+              "description": "Skill URI without skill://, URL-encoded as a whole",
               "examples": [
                 "acme/billing/refunds"
               ]
             },
-            "description": "去掉 skill:// 的技能 URI，整体 URL 编码"
+            "description": "Skill URI without skill://, URL-encoded as a whole"
           }
         ],
         "responses": {
           "204": {
-            "description": "成功，没有响应体"
+            "description": "No content"
           },
           "404": {
             "content": {
@@ -211,7 +211,7 @@
                 }
               }
             },
-            "description": "资源不存在或看不到"
+            "description": "Resource not found or not visible"
           },
           "422": {
             "content": {
@@ -221,7 +221,7 @@
                 }
               }
             },
-            "description": "请求校验失败"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -231,7 +231,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           },
           "502": {
             "content": {
@@ -241,7 +241,7 @@
                 }
               }
             },
-            "description": "外部系统调用失败"
+            "description": "Upstream system failed"
           }
         }
       }
@@ -249,9 +249,9 @@
     "/duplicates": {
       "post": {
         "tags": [
-          "检索"
+          "Search"
         ],
-        "summary": "查近似重复，只查不写",
+        "summary": "Find near duplicates without writing",
         "operationId": "find-duplicates",
         "requestBody": {
           "content": {
@@ -265,7 +265,7 @@
         },
         "responses": {
           "200": {
-            "description": "成功",
+            "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
@@ -275,7 +275,7 @@
             }
           },
           "404": {
-            "description": "资源不存在或看不到",
+            "description": "Resource not found or not visible",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -285,7 +285,7 @@
             }
           },
           "415": {
-            "description": "不支持的请求体类型",
+            "description": "Unsupported request body type",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -295,7 +295,7 @@
             }
           },
           "422": {
-            "description": "请求校验失败",
+            "description": "Request validation failed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -305,7 +305,7 @@
             }
           },
           "500": {
-            "description": "内部错误",
+            "description": "Internal error",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -315,7 +315,7 @@
             }
           },
           "502": {
-            "description": "外部系统调用失败",
+            "description": "Upstream system failed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -330,9 +330,9 @@
     "/search": {
       "post": {
         "tags": [
-          "检索"
+          "Search"
         ],
-        "summary": "在调用方可见的范围内检索技能",
+        "summary": "Search skills visible to the caller",
         "operationId": "search",
         "requestBody": {
           "content": {
@@ -346,7 +346,7 @@
         },
         "responses": {
           "200": {
-            "description": "成功",
+            "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
@@ -356,7 +356,7 @@
             }
           },
           "404": {
-            "description": "资源不存在或看不到",
+            "description": "Resource not found or not visible",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -366,7 +366,7 @@
             }
           },
           "415": {
-            "description": "不支持的请求体类型",
+            "description": "Unsupported request body type",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -376,7 +376,7 @@
             }
           },
           "422": {
-            "description": "请求校验失败",
+            "description": "Request validation failed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -386,7 +386,7 @@
             }
           },
           "500": {
-            "description": "内部错误",
+            "description": "Internal error",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -396,7 +396,7 @@
             }
           },
           "502": {
-            "description": "外部系统调用失败",
+            "description": "Upstream system failed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -411,9 +411,9 @@
     "/similarity": {
       "post": {
         "tags": [
-          "检索"
+          "Search"
         ],
-        "summary": "候选技能两两之间的残差相似度",
+        "summary": "Pairwise residual similarity between candidate skills",
         "operationId": "compare-skills",
         "requestBody": {
           "content": {
@@ -427,7 +427,7 @@
         },
         "responses": {
           "200": {
-            "description": "成功",
+            "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
@@ -437,7 +437,7 @@
             }
           },
           "404": {
-            "description": "资源不存在或看不到",
+            "description": "Resource not found or not visible",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -447,7 +447,7 @@
             }
           },
           "415": {
-            "description": "不支持的请求体类型",
+            "description": "Unsupported request body type",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -457,7 +457,7 @@
             }
           },
           "422": {
-            "description": "请求校验失败",
+            "description": "Request validation failed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -467,7 +467,7 @@
             }
           },
           "500": {
-            "description": "内部错误",
+            "description": "Internal error",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -477,7 +477,7 @@
             }
           },
           "502": {
-            "description": "外部系统调用失败",
+            "description": "Upstream system failed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -492,13 +492,13 @@
     "/health": {
       "get": {
         "tags": [
-          "运维"
+          "Operations"
         ],
-        "summary": "默认模型、有向量的模型和技能数",
+        "summary": "Default model, models with vectors and skill count",
         "operationId": "health",
         "responses": {
           "200": {
-            "description": "成功",
+            "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
@@ -508,7 +508,7 @@
             }
           },
           "500": {
-            "description": "内部错误",
+            "description": "Internal error",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -518,7 +518,7 @@
             }
           },
           "502": {
-            "description": "外部系统调用失败",
+            "description": "Upstream system failed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -545,7 +545,7 @@
             "type": "array"
           },
           "model": {
-            "description": "用哪个模型，默认用默认模型",
+            "description": "Model to use; defaults to the default model",
             "type": [
               "string",
               "null"
@@ -581,7 +581,7 @@
             "format": "int64"
           },
           "model": {
-            "description": "用哪个模型，默认用默认模型",
+            "description": "Model to use; defaults to the default model",
             "type": [
               "string",
               "null"
@@ -649,14 +649,14 @@
         "properties": {
           "message": {
             "type": "string",
-            "description": "问题说明"
+            "description": "What is wrong"
           },
           "location": {
             "type": "string",
-            "description": "出问题的字段，如 body.filter.os、query.limit、path.skill"
+            "description": "Field with the problem, such as body.filter.os, query.limit or path.skill"
           },
           "value": {
-            "description": "收到的值"
+            "description": "Value received"
           }
         },
         "additionalProperties": false,
@@ -670,33 +670,33 @@
           "type": {
             "type": "string",
             "format": "uri",
-            "description": "问题类型的 URI，省略时为 about:blank",
+            "description": "URI of the problem type; about:blank when omitted",
             "default": "about:blank"
           },
           "title": {
             "type": "string",
-            "description": "状态码的标准短语"
+            "description": "Standard phrase of the status code"
           },
           "status": {
             "type": "integer",
-            "description": "HTTP 状态码",
+            "description": "HTTP status code",
             "format": "int64"
           },
           "detail": {
             "type": "string",
-            "description": "这次错误的原因"
+            "description": "Why this error occurred"
           },
           "instance": {
             "type": "string",
             "format": "uri",
-            "description": "这次错误的 URI"
+            "description": "URI of this occurrence"
           },
           "errors": {
             "items": {
               "$ref": "#/components/schemas/ErrorDetail"
             },
             "type": "array",
-            "description": "字段级问题，逐条列出"
+            "description": "Field-level problems, one per entry"
           }
         },
         "additionalProperties": false,
@@ -723,13 +723,13 @@
               "type": "string"
             },
             "type": "array",
-            "description": "授权的命名空间前缀；含 * 时不按可见性过滤"
+            "description": "Granted namespace prefixes; * disables visibility filtering"
           },
           "os": {
             "type": "string"
           },
           "commands": {
-            "description": "调用方能用的命令；null 表示不按命令过滤",
+            "description": "Commands available to the caller; null disables command filtering",
             "items": {
               "type": "string"
             },
@@ -782,7 +782,7 @@
             "$ref": "#/components/schemas/Filter"
           },
           "model": {
-            "description": "用哪个模型，默认用默认模型",
+            "description": "Model to use; defaults to the default model",
             "type": [
               "string",
               "null"
@@ -805,7 +805,7 @@
             "format": "double"
           },
           "question": {
-            "description": "命中的扩展问法；命中技能本身时为 null",
+            "description": "Matched expanded question; null when the skill itself matched",
             "type": [
               "string",
               "null"

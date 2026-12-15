@@ -45,6 +45,7 @@ skillroute 通过 MCP 提供 Agent Skills：从大型技能库里为每个任务
 
 | 组件 | 实例 | 状态 |
 |---|---|---|
+| 网关 | 多实例，无状态；对外唯一的入口 | 无本地状态 |
 | 路由服务 | 多实例，无会话 | 本机关键词索引，可从数据层重建，按事件增量更新 |
 | 入库服务 | 多实例，管理接口无状态，后台任务由 River 在 Postgres 里协调 | 无本地状态 |
 | 编码服务 | 多实例，和 Qdrant 部署在一起 | 向量存在 Qdrant |
@@ -54,6 +55,24 @@ skillroute 通过 MCP 提供 Agent Skills：从大型技能库里为每个任务
 - 数据层是共享存储（Postgres + 对象存储），不属于任何一个组件：技能数据由入库服务写、路由服务只读；运行记录由路由服务写。向量不在数据层，由编码服务存在自己的 Qdrant 里。
 - 路由服务和入库服务不互相调用，只通过数据层交换技能数据：入库服务写数据并记事件，路由服务读数据并拉取事件更新索引；目录和令牌的签名公钥也在数据层，路由服务校验令牌不调用入库服务。向量相关的事两者都交给编码服务，路由服务和入库服务都不接触召回模型和向量。管理控制台的路由调试、运行统计和评测例外，直接调用路由服务的接口。
 - 各服务之间只靠接口和数据层协作，实现语言不限。Edge 是单独的程序，和路由服务共用一份 MCP 适配（工具、Skills 扩展、资源）和关键词索引，对宿主提供的 MCP 和路由服务的 `/mcp` 一致。
+
+网关按路径转发（决策 39），配置在 [docker/Caddyfile](docker/Caddyfile)：
+
+| 路径 | 转给 |
+|---|---|
+| `/router/*` | 路由服务，去掉 `/router`；路由服务的 `url` 写带 `/router` 的对外地址，资源元数据和 401 的 `resource_metadata` 都按它生成 |
+| `/.well-known/oauth-protected-resource/router`、`/.well-known/oauth-protected-resource/router/*` | 路由服务的 `/.well-known/oauth-protected-resource`、`/.well-known/oauth-protected-resource/*`，即 RFC 9728 规定位置上的资源元数据 |
+| `GET /encoder/health` | 编码服务，去掉 `/encoder`；编码服务的其他接口不经网关，请求落到入库服务，返回 404 |
+| 其余 | 入库服务：控制台页面和管理接口，按 `Accept` 区分 |
+
+- 网关也记链路：按 `OTEL_*` 环境变量导出，把 `traceparent` 传给后面的服务。它用 OpenTelemetry 的 autoexport（v0.71.0，Caddy 2.11.9 自带，2026-12-15 查阅），它不看是否设了导出地址，没设时也按 SDK 的默认发往本机 4318，所以 compose 里网关的 `OTEL_TRACES_EXPORTER` 默认是 `none`，要网关的链路时设 `OTEL_TRACES_EXPORTER=otlp`（各服务也接受这个值）。
+- 单机部署用 [docker/compose.yaml](docker/compose.yaml)：网关、入库服务、路由服务、编码服务、Postgres 和 Qdrant，只有网关映射端口（8400）。镜像由各服务目录下的 Dockerfile 在仓库根目录构建，入库服务的镜像带控制台的构建产物。内容层是一个卷，按 `file://` 挂给入库服务读写、路由服务只读。配置文件含密钥，不入库，放在 `docker/` 下按密钥挂载：`ingest.yaml`、`router.yaml`、`encoder.yaml` 按各服务 README 配置一节的示例写，`postgres.password` 是数据库密码。遥测只透传 `OTEL_*` 环境变量，Collector 由部署方提供。
+- 本地开发加 `--profile local`，启动测试身份提供方 mock-oauth2-server（7.0.2），issuer 是 `http://oauth.localhost:8401/default`，`ingest.yaml`、`router.yaml` 的 `identity` 照[入库服务的运行](services/ingest/README.md#运行)写这个地址：浏览器和 curl 把 `*.localhost` 解析到本机（RFC 6761），容器里靠网络别名解析，两边拿到的令牌 `iss` 相同。Edge 用 MCP Go SDK 发现授权服务器，它不把 `*.localhost` 当作回环地址，所以 Edge 不能对这套环境登录，要在本机直接运行服务和 mock（issuer 是 `http://localhost:8080/default`，见[入库服务的运行](services/ingest/README.md#运行)）。浏览器要直接访问它，所以它是网关之外唯一映射端口的服务，只绑 127.0.0.1。控制台的登录参数在构建镜像时传入：
+
+```bash
+export VITE_OIDC_ISSUER=http://oauth.localhost:8401/default VITE_OIDC_CLIENT=console
+docker compose -f docker/compose.yaml --profile local up --build
+```
 
 ### 代码结构
 
@@ -75,7 +94,11 @@ skillroute/
 ├── packages/
 │   ├── typescript/       控制台用的共享包：models、queries、i18n、composables、shadcn、components
 │   └── go/               Go 的共享模块：protocol（路由服务和 Edge 共用的接口数据结构）、adapter（MCP 适配）、
-│                         lexicon（关键词索引）、access、rest、skill、content、encoder、postgres、config
+│                         lexicon（关键词索引）、access、problem（RFC 9457 错误，不依赖 huma）、rest（huma 的接入）、
+│                         locale（可翻译的错误和语言协商）、skill、content、encoder（从契约生成的编码服务客户端）、
+│                         postgres、config（两个服务共用的配置项）、disk（原子写文件）、
+│                         telemetry（OpenTelemetry 的初始化和模型调用的 span）
+├── docker/               单机部署的 compose 和网关配置
 └── 各语言的工作区文件    pyproject.toml（uv）、go.work、pnpm-workspace.yaml
 ```
 
@@ -118,9 +141,9 @@ skillroute/
 | 威胁 | 措施 | 详细设计 |
 |---|---|---|
 | 技能内容不可信：提示注入、恶意脚本、夹带的密钥 | 审核和扫描（含密钥扫描）通过才发布；来源标注；脚本只由宿主执行，批准和隔离按 SEP-2640 由宿主负责 | [入库层.md](docs/layers/入库层.md#审核与发布)、[协议层.md](docs/layers/协议层.md#脚本) |
-| 内容被篡改 | 逐文件 sha256，版本不可变；Edge 的缓存文件只读、原子写入，读取和交出路径前都重新校验 | [数据层.md](docs/layers/数据层.md#内容层)、[边缘层.md](docs/layers/边缘层.md#只读缓存) |
+| 内容被篡改 | 逐文件 sha256，版本不可变；Edge 的缓存文件只读、原子写入，读取和交出路径前都重新校验，缓存的清单按版本号核对 | [数据层.md](docs/layers/数据层.md#内容层)、[边缘层.md](docs/layers/边缘层.md#只读缓存) |
 | 越权读取 | 节点树加授权在服务端判断；看不到和不存在返回同一个错误；只能读技能根目录下的文件 | [组织与权限.md](docs/layers/组织与权限.md#判断)、[协议层.md](docs/layers/协议层.md#工具) |
-| 恶意压缩包和路径 | 在内存里解压，限制文件数和大小，拒绝链接、越界路径、Windows 保留名和 `.git` | [入库层.md](docs/layers/入库层.md#检查与校验) |
+| 恶意压缩包和路径 | 在内存里解压，限制文件数和大小，拒绝链接、越界路径、Windows 保留的设备名和字符，以及 git 当作 `.git` 的写法 | [入库层.md](docs/layers/入库层.md#检查与校验) |
 | 借入库服务读别人的仓库 | 只能绑定平台允许的仓库，地址不带凭据；webhook 校验签名，只作触发 | [入库层.md](docs/layers/入库层.md#技能来源) |
 | 令牌和密钥泄露 | 访问令牌 10 分钟有效，各服务本地验签；refresh token 每次使用都轮换，用过的旧 token 再出现时作废整个家族，所以 Edge 的多个进程共用一份凭据、续期前加文件锁；密钥只存哈希，可以吊销 | [组织与权限.md](docs/layers/组织与权限.md#服务与密钥)、[边缘层.md](docs/layers/边缘层.md#登录) |
 
@@ -160,7 +183,7 @@ skillroute/
 | 2 | 路由服务先提供一整套 HTTP 接口，MCP 是接口之上的适配层：路由服务进程内直接调用应用服务，Edge 经 HTTP 接口访问路由服务；进程常驻 | 一份契约给 Edge、控制台、评测回放和其他系统共用；MCP 只管协议本身（工具定义、MRTR、来源标注、缓存属性），给模型的工具保持精简；GitHub、Hugging Face 的 MCP 服务器都是包在自家 API 外面的一层；jestatsio/skillroute 每次调用都起新进程，延迟随规模上升 | [协议层.md](docs/layers/协议层.md) |
 | 3 | 技能身份用 `skill://` URI，版本号单独记录 | URI 稳定，可直接交给支持标准扩展的宿主；ID 含内容哈希会导致每次修改身份都变 | [数据层.md](docs/layers/数据层.md#标识与版本) |
 | 4 | 内容按 sha256 寻址，版本不可变，发布 = 移动通道指针；撤回是终态；依法删除按 digest，先撤回引用它的版本再删对象，这个 digest 不再接受入库 | 自动去重、瞬时回滚、批准能绑定具体内容；版本号就是内容哈希，撤回能恢复就等于能悄悄复活被判为不安全的内容，npm 撤下的版本号同样永不复用，Maven Central 发布后不改不删；OCI 仓库删除时也是先解除引用，再由垃圾回收删对象（2026-12-12 查阅） | [数据层.md](docs/layers/数据层.md#生命周期与运维) |
-| 5 | git 只做创作来源：入库服务按绑定定期拉取，webhook 只让拉取提前 | git 对象哈希带头部，不等于 SEP-2640 要求的原始字节 sha256；webhook 会投递失败，payload 也不可信，Flux 和 Argo CD 同样以定期拉取为主，webhook 只是加快（2026-12-12 查阅） | [入库层.md](docs/layers/入库层.md#技能来源) |
+| 5 | git 只做创作来源：入库服务按绑定定期拉取（默认每 3 分钟，没变化时只比较远端 commit），webhook 只让拉取提前 | git 对象哈希带头部，不等于 SEP-2640 要求的原始字节 sha256；webhook 会投递失败，payload 也不可信，Flux 和 Argo CD 同样以定期拉取为主，webhook 只是加快（2026-12-12 查阅），Argo CD 默认约每 3 分钟轮询（v3.6.6，2026-12-15 查阅） | [入库层.md](docs/layers/入库层.md#技能来源) |
 | 6 | 不跨所有者去重 | 防止通过“文件已存在”推断其他用户或组织的内容 | [数据层.md](docs/layers/数据层.md#内容层) |
 | 7 | 不支持嵌套技能 | 嵌套会让同一个文件属于两个技能的不同版本 | [入库层.md](docs/layers/入库层.md#检查与校验) |
 | 8 | 本地目录先做快照再上传 | 避免列清单和读文件之间文件被改动，digest 对不上 | [入库层.md](docs/layers/入库层.md#技能来源) |
@@ -174,7 +197,7 @@ skillroute/
 | 16 | 脚本的环境要求（系统、命令）声明在独立的 scripts.yaml，用于路由的预过滤 | Agent Skills 的 `metadata` 只允许字符串键值对 | [入库层.md](docs/layers/入库层.md#scriptsyaml) |
 | 17 | 文档：总文档一份 + 每层一份；图片只存 SVG | 便于整体阅读；SVG 体积小、可改文字、能看 diff | [AGENTS.md](AGENTS.md#文档) |
 | 18 | 组织与权限用一套通用模型：资源层级是一棵节点树，平台、组织、个人空间、部门、项目、命名空间都是节点，各产品只是叫法不同；授权只有一种，主体 × 角色（功能权限）× 范围（数据权限），可见性和使用授权也是授权；业务只调用 can 和 scope；成员和用户组来自目录，可以由 SCIM 同步或按令牌声明映射 | 和 tandem、avrix 共用一套模型和判断代码；一棵树同时表达组织结构和资源归属，部门的管理员自然就能管本部门的技能；功能权限和数据权限分开配置容易组合失控、前后不一致；可见性做成授给节点的授权后只剩一条判断路径；参照 GCP IAM、Kubernetes RBAC、GitHub、Entra ID B2B 和 tandem 的组织与权限 | [组织与权限.md](docs/layers/组织与权限.md) |
-| 19 | 每个版本送审时都扫描提示注入、脚本和夹带的密钥，查到密钥不自动通过；public 技能的每个版本还要经平台审核 | 夹带的密钥会随可见性扩大而泄露，VS Code Marketplace 发布前同样扫描密钥，规则沿用 gitleaks（v8.30.1，2026-12-12 查阅）；public 技能进入所有用户的检索范围，逐版本审核，防止先用无害版本过审、再换成恶意版本 | [入库层.md](docs/layers/入库层.md#审核与发布) |
+| 19 | 每个版本送审时都扫描提示注入、脚本和夹带的密钥，查到密钥不自动通过；public 技能的每个版本还要经平台审核 | 夹带的密钥会随可见性扩大而泄露，VS Code Marketplace 发布前同样扫描密钥；直接用 gitleaks 的 Go 库和默认规则（v8.30.1，2026-12-15 查阅）；public 技能进入所有用户的检索范围，逐版本审核，防止先用无害版本过审、再换成恶意版本 | [入库层.md](docs/layers/入库层.md#审核与发布) |
 | 20 | 领域、标签、依赖和扩展问法由作者声明、规则推断、模型生成三者合并，人可修正 | 作者声明最可信但常常缺；规则推断确定、不花钱、不依赖模型；模型补上语义空缺，保证每个技能都有。按可信程度合并，作者的意图不被覆盖；修正按技能记录，换版本不丢 | [入库层.md](docs/layers/入库层.md#生成元数据) |
 | 21 | 入库独立成服务，是技能数据唯一的写入方；路由服务只读技能数据，关键词索引在路由服务各实例本机建 | 入库和检索的负载、节奏不同，可以分别扩缩容；单一写入方让一致性简单；分词留在路由服务，技能和查询用同一份代码 | [入库层.md](docs/layers/入库层.md#边界) |
 | 22 | 向量相关的一切统一在编码服务：编码、存储、检索、相似度、近似重复、换模型 | 模型、规则和向量只有一处，不散落在各服务；入库服务和路由服务不接触向量，不限语言 | [检索与模型层.md](docs/layers/检索与模型层.md#编码服务) |
@@ -184,7 +207,7 @@ skillroute/
 | 26 | 编码服务无状态，请求全程异步 | 检索量随用户数增长，耗时主要在等召回模型和 Qdrant；无状态才能按负载增减实例，异步让一个进程同时处理大量请求 | [检索与模型层.md](docs/layers/检索与模型层.md#多实例与并发) |
 | 27 | 入库服务用 Go 实现，只用 Postgres | 单个静态二进制，部署简单；只有一种数据库，不用维护方言差异，后台任务队列也放在同一个库里 | [入库层.md](docs/layers/入库层.md#实现) |
 | 28 | 入库的后台任务（生成元数据、派生数据、同步来源）用 River 和业务数据在同一个事务里提交；派生数据和向量按当前元数据对账；events 的 id 顺序等于提交顺序 | 任务不会丢，也不会在数据回滚后多出来；对账幂等，失败重试即可，`POST /rebuild` 能整体重建；路由服务按 id 增量拉取 events 不会漏掉晚提交的事件 | [入库层.md](docs/layers/入库层.md#生成派生数据) |
-| 29 | 各服务的 HTTP 接口遵守同一套约定：命名、分页、错误格式和契约写法，细则只写在 AGENTS.md | 调用方只学一套规则；入库服务解析编码服务的错误和解析自己的一样；两个服务的契约可以互相校验 | [AGENTS.md](AGENTS.md#接口) |
+| 29 | 各服务的 HTTP 接口遵守同一套约定：命名、分页、错误格式和契约写法，细则只写在 AGENTS.md；代码、日志和契约只用英文，错误信息以英文原文为键，按请求的 `Accept-Language` 本地化成 en-US 或 zh-CN，译文放在写响应那一层的语言包里 | 调用方只学一套规则；入库服务解析编码服务的错误和解析自己的一样；两个服务的契约可以互相校验；控制台直接显示服务端按界面语言返回的错误，不用按状态码或文案自己翻译；Go 服务用官方的 `golang.org/x/text` 协商语言和按语言格式化，huma 的校验文案保持默认，靠它的 `ErrorFormatter` 钩子拿到格式串和参数再翻译；错误模型放在不依赖 huma 的 `problem` 包，Edge 这类客户端解析错误时不带服务端框架 | [AGENTS.md](AGENTS.md#接口) |
 | 30 | 技能来源由适配器接入：每种来源把内容转成统一的技能快照（Agent Skills 目录布局的文件 + 来源类型、位置、修订号），入库流程只处理快照 | 检查、写入、审核只写一处，新增来源只加一个适配器；来源信息结构统一，追溯和展示不区分来源 | [入库层.md](docs/layers/入库层.md#技能来源) |
 | 31 | 管理控制台是独立的前端应用（Vue 3、TanStack Router、shadcn-vue），放在 `apps/web`，共享包放 `packages/`；构建产物由入库服务同源托管在根路径，页面和管理接口路径相同时按 `Accept` 区分 | 前端的构建链和发布节奏和 Go 服务不同，分开维护；同源托管不跨域；按 `Accept` 区分，管理接口的路径不用改 | [展示层.md](docs/layers/展示层.md) |
 | 32 | 前端调用服务的代码从契约生成：`models`、`queries` 两个包用 Orval（8.51）从各服务的 `docs/openapi.json` 生成：`models` 是 zod 模型和由它推出的类型，和服务的 `models` 是同一份数据模型；`queries` 是请求函数和 TanStack Vue Query 的代码 | 契约只有一份，接口改了重新生成，前后端的字段和类型不会对不上；数据模型和调用接口的代码分开，依赖只有 queries 到 models 一个方向；Orval 不依赖 TypeScript 编译器，能和 TypeScript 7 一起用 | [AGENTS.md](AGENTS.md#typescript-包) |
@@ -192,8 +215,12 @@ skillroute/
 | 34 | 扩展问法和标签中英文都生成：问法中英各 5 条，标签每个概念写中英两种说法；它们除了用于向量召回和浏览，也进关键词索引，权重低于作者写的字段；英文关键词去停用词、取词干 | 关键词匹配不能跨语言，要在技能一侧补上另一种语言的词，同跨语言检索里 BM25 把文档翻译成查询语言的基线（NeuCLIR）；生成问法并进文档建索引是 doc2query 的做法，工具检索里 Re-Invoke 用合成问法让 nDCG@5 相对提高 20%；生成内容可能答非所问（Doc2Query--），所以降权并折叠重复词；英文的处理同 Lucene 和 Elasticsearch 的 english 分析器 | [检索与模型层.md](docs/layers/检索与模型层.md#lexicon) |
 | 35 | 组织与权限做成共享模块，同时是授权服务器（OAuth 2.1 和 OIDC）：应用内嵌它就能独立部署，自己签发令牌、自己存目录；也可以接入单独部署的同一个模块，即统一登录服务，只校验它签发的令牌、同步目录副本；两种形态的判断代码相同，切换只改部署配置。上游的身份提供方只接到授权服务器：登录页按邮箱域名转到租户的身份源，否则用平台默认的身份提供方。授权服务器嵌入成熟的 Go 库实现，候选 zitadel/oidc | skillroute 要能单独交付，也要能和 tandem、avrix 共用一套账号、组织和授权，登录一次就进全部应用；每个租户可以接自己的身份提供方，应用直接对接就得信任多个签发方、在每家身份提供方登记客户端，一份资源元数据也说不清宿主该去哪个租户登录，集中到授权服务器后应用只认一个签发方；内嵌库而不另部署 Ory Hydra 这类服务，独立部署时不多一个组件；协议按 MCP 2026-07-28 的授权规范 | [组织与权限.md](docs/layers/组织与权限.md#登录) |
 | 36 | 组织与权限的令牌校验和判断都在应用进程里：令牌用本地库里的签名公钥验签，can 和 scope 用进程内缓存，scope 变成带 ltree 索引的 SQL 条件；目录变更走事务性 outbox，按提交顺序编号，每个应用一个同步任务按游标长轮询拉取、幂等写进本地库，再用 LISTEN/NOTIFY 让各实例刷新缓存；统一登录服务的实例无状态，Postgres 主库只写，只读副本承担列表、事件流和快照；审计按月分区；全部只用 Postgres | 每个请求都要鉴权，请求路径上不能有远程调用，统一登录服务暂时不可用时，已登录的请求在访问令牌到期前（最多 10 分钟）照常处理，API key 一直可用；目录变更远少于读取，复制到应用本地换来读的速度和隔离，几秒的延迟可以接受，访问令牌 10 分钟到期兜底；拉取比推送简单，应用越多只是只读副本上的读越多，主库压力不变；按提交顺序编号让读者不会越过晚提交的事件；按月分区让到期的审计整块删除；不引入 Redis、消息队列，独立部署时也只有 Postgres（同决策 27） | [组织与权限.md](docs/layers/组织与权限.md#性能与扩展) |
-| 37 | 服务自身的链路、指标和日志按 OpenTelemetry 采集，OTLP 导出到部署方的 Collector；链路上下文按 W3C Trace Context 贯穿各服务，MCP 请求放在 `_meta`；只用标准的 `OTEL_*` 环境变量，没配置导出地址时不导出，开发机上的 Edge 默认不导出 | 路由记录说明选了什么，链路和指标说明慢在哪、错在哪；OpenTelemetry 是开放标准，Go 和 Python 都有官方 SDK；MCP 2026-07-28 给链路上下文预留了 `_meta` 的键（SEP-414）；独立部署不多组件（同决策 36）；开发机遥测默认关闭，同 Claude Code、Codex（2026-12-12 查阅） | [可观测.md](docs/layers/可观测.md) |
+| 37 | 服务自身的链路、指标和日志按 OpenTelemetry 采集，OTLP 导出到部署方的 Collector 或兼容 OTLP 的后端；链路上下文按 W3C Trace Context 贯穿各服务，MCP 请求放在 `_meta`；只用标准的 `OTEL_*` 环境变量，skillroute 自己的进程（入库服务、路由服务、编码服务、Edge）按信号判断，配了通用的或这种信号专用的导出地址才导出这种信号，开发机上的 Edge 默认不导出 | 路由记录说明选了什么，链路和指标说明慢在哪、错在哪；OpenTelemetry 是开放标准，Go 和 Python 都有官方 SDK；MCP 2026-07-28 给链路上下文预留了 `_meta` 的键（SEP-414）；独立部署不多组件（同决策 36）；按信号判断让只收链路的后端也能直接接，如 Langfuse 只收 OTLP HTTP 的链路（2026-12-15 查阅）；开发机遥测默认关闭，同 Claude Code、Codex（2026-12-12 查阅） | [可观测.md](docs/layers/可观测.md) |
 | 38 | 评测集拆成调参集和验收集，校准和调参只用调参集，门禁只看验收集；向量召回另按真实调用方的过滤范围测，以精确检索为对照 | 在同一份数据上拟合和验收，指标会偏乐观，semantic-router 的校准文档同样只用留出的查询，一半拟合、一半检验（v1.4.0）；用户实际经过的是带过滤的检索，Qdrant 建议用精确检索测 ANN 的召回（v1.20.3，2026-12-12 查阅） | [路由层.md](docs/layers/路由层.md#评测与门禁) |
+| 39 | 部署时由网关做对外唯一的入口，用 Caddy（2.11.9，2026-12-15 查阅）：控制台和管理接口转给入库服务；路由服务挂在 `/router` 下，转发时去掉前缀，RFC 9728 位置上的资源元数据也转给它；编码服务只放行控制台读的 `GET /encoder/health`；网关自己记链路，把 `traceparent` 传下去 | 控制台同源调用三个服务，不用 CORS（同决策 31）；资源标识带 `/router` 后，RFC 9728 要求元数据在把 well-known 插到主机名之后的地址上，即 `/.well-known/oauth-protected-resource/router…`；编码服务没有鉴权，写入和检索只给入库服务、路由服务在内网调用；Caddy 是单个静态二进制，配置短，内置 OpenTelemetry，按标准 `OTEL_*` 环境变量导出，按 W3C Trace Context 传递上下文 | [组件与部署](#组件与部署)、[展示层.md](docs/layers/展示层.md#技术与部署) |
+| 40 | Go 写的服务间客户端也从契约生成：编码服务客户端和 Edge 调路由服务的客户端用 oapi-codegen（v2.9.0）从对方的 `docs/openapi.json` 生成，只生成用到的操作；手写的部分只剩超时、链路和错误解析 | 契约只手写一份（同决策 32）；手抄的类型已经和契约对不上，如编码服务的 `Draft` 少了 `limit`、`model`；生成的客户端把路径里的技能 URI 编码一次（`/` 变成 `%2F`），符合接口约定 | [AGENTS.md](AGENTS.md#生成的代码) |
+| 41 | Go 服务的响应用 `encoding/json/v2` 编码（Go 1.27.5 已正式提供），请求的解码和校验仍由 huma 完成 | v2 把 nil 切片编码成 `[]`，契约里“数组不为 null”由编码器保证，不用在每个响应里手工初始化空切片；请求一侧不变，校验文案和语言包不受影响；输出按键排序（`Deterministic`），生成的契约和响应可以比较 | [AGENTS.md](AGENTS.md#接口) |
+| 42 | 访问令牌必须写明受众：`aud` 包含配置的 audience，或等于服务自己的受保护资源地址；不配 audience 服务不启动；挑战头按 RFC 6750，令牌无效时带 `error="invalid_token"` | 不校验受众时，同一身份提供方发给其他客户端的令牌也能通过；MCP 2026-07-28 要求资源服务器只接受发给自己的令牌；Edge 按 RFC 8707 请求令牌，身份提供方把路由服务的地址写进 `aud`，控制台的令牌带平台的 audience，两种都要接受；地址比较用 go-sdk 的 `oauthex.MatchesResource`（v1.9.0），只容忍末尾的 `/` | [组织与权限.md](docs/layers/组织与权限.md#登录) |
 
 ## 最佳实践
 

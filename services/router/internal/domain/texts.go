@@ -67,13 +67,22 @@ func Compound(request string) bool {
 	return conjunctionPattern.MatchString(request)
 }
 
-func Passage(uri, description, body string) string {
-	return skill.Name(uri) + " | " + cut(description, descriptionLimit) + " | " + cut(body, bodyLimit)
+type Passage struct {
+	URI         string
+	Description string
+	Headings    string
+	Triggers    string
+	Summary     string
+	Body        string
 }
 
-func Evidence(terms []string, excerpts []string, tokenize func(string) []string) string {
+func (p Passage) Document() string {
+	return skill.Name(p.URI) + " | " + cut(p.Description, descriptionLimit) + " | " + cut(p.Body, bodyLimit)
+}
+
+func (p Passage) Evidence(terms []string, tokenize func(string) []string) string {
 	best, most := "", 0
-	for _, excerpt := range excerpts {
+	for _, excerpt := range []string{p.Description, p.Triggers, p.Headings, p.Summary} {
 		for _, piece := range sentencePattern.Split(excerpt, -1) {
 			piece = strings.TrimSpace(piece)
 			matched := map[string]bool{}

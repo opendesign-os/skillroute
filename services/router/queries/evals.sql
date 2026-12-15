@@ -1,6 +1,6 @@
 -- name: InsertEval :one
 INSERT INTO evals (dataset, cases, config, catalog, model, passed, report)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+VALUES (@dataset, @cases::bigint, @config, @catalog, @model, @passed, @report)
 RETURNING *;
 
 -- name: Evals :many

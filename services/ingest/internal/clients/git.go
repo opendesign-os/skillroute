@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"fmt"
 	"io"
 	"io/fs"
 	"net/url"
@@ -17,19 +16,29 @@ import (
 	"strings"
 	"time"
 
-	"github.com/opendesign-os/skillroute/services/ingest/internal/domain"
+	"go.opentelemetry.io/otel"
+	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/opendesign-os/skillroute/packages/go/locale"
 	"github.com/opendesign-os/skillroute/packages/go/skill"
+	"github.com/opendesign-os/skillroute/packages/go/telemetry"
+	"github.com/opendesign-os/skillroute/services/ingest/internal/domain"
 )
+
+var tracer = otel.Tracer("github.com/opendesign-os/skillroute/services/ingest/internal/clients")
 
 type Git struct {
 	Protocols []string            `yaml:"protocols"`
 	Timeout   time.Duration       `yaml:"timeout"`
 	Limit     int64               `yaml:"limit"`
+	Interval  time.Duration       `yaml:"interval"`
 	Repos     map[string][]string `yaml:"repos"`
 }
 
 type Fetcher struct {
-	Git
+	Git    Git
+	Secret string
 }
 
 type object struct {
@@ -37,22 +46,7 @@ type object struct {
 	id   string
 }
 
-const entryLimit = 10000
-
 var refPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
-
-func NewFetcher(g Git) *Fetcher {
-	if len(g.Protocols) == 0 {
-		g.Protocols = []string{"https", "ssh"}
-	}
-	if g.Timeout <= 0 {
-		g.Timeout = 5 * time.Minute
-	}
-	if g.Limit <= 0 {
-		g.Limit = 256 << 20
-	}
-	return &Fetcher{Git: g}
-}
 
 func (f *Fetcher) Kind() string {
 	return "git"
@@ -65,72 +59,75 @@ func (f *Fetcher) Timeout() time.Duration {
 func (f *Fetcher) Locate(location domain.Location) (domain.Location, error) {
 	for key := range location {
 		if key != "repo" && key != "ref" && key != "path" {
-			return nil, fmt.Errorf("git 来源只有 repo、ref、path，没有 %s", key)
+			return nil, locale.Errorf("A git source has only repo, ref and path, not %s", key)
 		}
 	}
-	repo, ref := strings.TrimSpace(location["repo"]), location["ref"]
-	if err := Check(repo); err != nil {
+	address, branch := strings.TrimSpace(location["repo"]), location["ref"]
+	if err := repository(address).check(); err != nil {
 		return nil, err
 	}
-	if !refPattern.MatchString(ref) || strings.Contains(ref, "..") || strings.HasSuffix(ref, "/") || strings.HasSuffix(ref, ".lock") {
-		return nil, fmt.Errorf("分支名无效：%q", ref)
+	if !refPattern.MatchString(branch) || strings.Contains(branch, "..") || strings.HasSuffix(branch, "/") || strings.HasSuffix(branch, ".lock") {
+		return nil, locale.Errorf("Invalid branch name %q", branch)
 	}
-	dir := strings.Trim(location["path"], "/")
-	if dir != "" {
-		normalized, err := skill.CheckPath(dir, map[string]struct{}{})
+	directory := strings.Trim(location["path"], "/")
+	if directory != "" {
+		normalized, err := skill.CheckPath(directory)
 		if err != nil {
 			return nil, err
 		}
-		dir = normalized
+		directory = normalized
 	}
-	return domain.Location{"repo": repo, "ref": ref, "path": dir}, nil
+	return domain.Location{"repo": address, "ref": branch, "path": directory}, nil
 }
 
 func (f *Fetcher) Allow(namespace string, location domain.Location) error {
-	if err := Check(location["repo"]); err != nil {
+	requested := repository(location["repo"])
+	if err := requested.check(); err != nil {
 		return err
 	}
-	key := Key(location["repo"])
-	for prefix, repos := range f.Repos {
+	for prefix, allowed := range f.Git.Repos {
 		if !skill.Covers(prefix, namespace) {
 			continue
 		}
-		for _, allowed := range repos {
-			if skill.Covers(Key(allowed), key) {
+		for _, address := range allowed {
+			if skill.Covers(repository(address).key(), requested.key()) {
 				return nil
 			}
 		}
 	}
-	return fmt.Errorf("仓库 %s 不在命名空间 %s 允许绑定的范围内，由平台在配置的 git.repos 里设置", location["repo"], namespace)
+	return locale.Errorf("Repository %s may not be bound to namespace %s; the platform allows repositories in git.repos of the configuration", location["repo"], namespace)
 }
 
-func Key(address string) string {
-	host, path := split(address)
+type repository string
+
+func (r repository) key() string {
+	host, path := r.split()
 	path = strings.Trim(strings.TrimSuffix(strings.Trim(path, "/"), ".git"), "/")
 	return strings.ToLower(strings.TrimSuffix(host+"/"+path, "/"))
 }
 
-func Check(address string) error {
-	if address == "" || strings.HasPrefix(address, "-") || strings.ContainsFunc(address, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
-		return fmt.Errorf("仓库地址无效：%q", address)
+func (r repository) check() error {
+	address := string(r)
+	if address == "" || strings.HasPrefix(address, "-") || strings.ContainsFunc(address, func(character rune) bool { return character <= ' ' || character == 0x7f }) {
+		return locale.Errorf("Invalid repository address %q", address)
 	}
-	if u, err := url.Parse(address); err == nil && u.Host != "" && u.User != nil {
-		if _, secret := u.User.Password(); secret || u.Scheme != "ssh" {
-			return fmt.Errorf("仓库地址不能带凭据：凭据由入库服务的 git 配置提供")
+	if parsed, err := url.Parse(address); err == nil && parsed.Host != "" && parsed.User != nil {
+		if _, secret := parsed.User.Password(); secret || parsed.Scheme != "ssh" {
+			return locale.Errorf("A repository address must not carry credentials; the ingest service supplies them from its git configuration")
 		}
 	}
-	_, path := split(address)
+	_, path := r.split()
 	decoded, err := url.PathUnescape(path)
 	if err != nil || strings.Contains(decoded, `\`) || slices.ContainsFunc(strings.Split(decoded, "/"), func(part string) bool { return part == "." || part == ".." }) {
-		return fmt.Errorf("仓库地址 %q 无效：路径里不能有 . 或 .. 段，也不能有反斜杠", address)
+		return locale.Errorf("Invalid repository address %q: the path must not have . or .. segments or backslashes", address)
 	}
 	return nil
 }
 
-func split(address string) (string, string) {
-	address = strings.TrimSpace(address)
-	if u, err := url.Parse(address); err == nil && u.Host != "" {
-		return u.Hostname(), u.Path
+func (r repository) split() (string, string) {
+	address := strings.TrimSpace(string(r))
+	if parsed, err := url.Parse(address); err == nil && parsed.Host != "" {
+		return parsed.Hostname(), parsed.Path
 	}
 	if at, rest, ok := strings.Cut(address, ":"); ok && !strings.Contains(at, "/") {
 		return at[strings.LastIndex(at, "@")+1:], rest
@@ -139,48 +136,72 @@ func split(address string) (string, string) {
 	return host, path
 }
 
-func Name(repo, dir string) string {
-	if dir != "" {
-		return dir[strings.LastIndex(dir, "/")+1:]
+func directory(location domain.Location) string {
+	if path := location["path"]; path != "" {
+		return path[strings.LastIndex(path, "/")+1:]
 	}
-	name := strings.TrimSuffix(strings.TrimRight(repo, "/"), ".git")
+	name := strings.TrimSuffix(strings.TrimRight(location["repo"], "/"), ".git")
 	return name[strings.LastIndexAny(name, "/:")+1:]
 }
 
-func (f *Fetcher) Read(ctx context.Context, request domain.Request) (domain.Snapshot, error) {
-	repo, ref, dir := request.Location["repo"], request.Location["ref"], request.Location["path"]
-	commit, entries, err := f.fetch(ctx, repo, ref, dir)
+func (f *Fetcher) Read(ctx context.Context, request domain.Request) (snapshot domain.Snapshot, err error) {
+	location := request.Location
+	address, branch := location["repo"], location["ref"]
+	ctx, span := tracer.Start(ctx, "git fetch", trace.WithSpanKind(trace.SpanKindClient), trace.WithAttributes(semconv.VCSRepositoryURLFull(address), semconv.VCSRefHeadName(branch)))
+	defer func() { telemetry.End(span, err) }()
+	commit, entries, err := f.fetch(ctx, location)
 	if err != nil {
-		return domain.Snapshot{}, fmt.Errorf("拉取 %s 的 %s 失败：%w", repo, ref, err)
+		return domain.Snapshot{}, locale.Errorf("Failed to fetch %s at %s: %v", address, branch, err)
 	}
-	origin := domain.Origin{Kind: f.Kind(), Location: request.Location, Revision: commit, Path: dir}
-	return domain.Snapshot{Origin: origin, Root: Name(repo, dir), Entries: entries}, nil
+	span.SetAttributes(semconv.VCSRefHeadRevision(commit))
+	origin := domain.Origin{Kind: f.Kind(), Location: location, Revision: commit, Path: location["path"]}
+	return domain.Snapshot{Origin: origin, Root: directory(location), Entries: entries}, nil
 }
 
-func (f *Fetcher) fetch(ctx context.Context, repo, ref, dir string) (string, []domain.Entry, error) {
+func (f *Fetcher) Revision(ctx context.Context, location domain.Location) (revision string, err error) {
+	address, branch := location["repo"], location["ref"]
+	ctx, span := tracer.Start(ctx, "git ls-remote", trace.WithSpanKind(trace.SpanKindClient), trace.WithAttributes(semconv.VCSRepositoryURLFull(address), semconv.VCSRefHeadName(branch)))
+	defer func() { telemetry.End(span, err) }()
 	ctx, cancel := context.WithTimeout(ctx, f.Git.Timeout)
 	defer cancel()
-	tmp, err := os.MkdirTemp("", "ingest-git-*")
+	head := "refs/heads/" + branch
+	out, err := f.run(ctx, "", nil, append(f.config(), "ls-remote", "--", address, head)...)
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if id, name, ok := strings.Cut(strings.TrimSpace(line), "\t"); ok && name == head {
+			span.SetAttributes(semconv.VCSRefHeadRevision(id))
+			return id, nil
+		}
+	}
+	return "", locale.Errorf("Branch %s not found in %s", branch, address)
+}
+
+func (f *Fetcher) fetch(ctx context.Context, location domain.Location) (string, []domain.Entry, error) {
+	ctx, cancel := context.WithTimeout(ctx, f.Git.Timeout)
+	defer cancel()
+	workspace, err := os.MkdirTemp("", "ingest-git-*")
 	if err != nil {
 		return "", nil, err
 	}
-	defer remove(tmp)
-	clone := append(f.config(), "clone", "--quiet", "--no-checkout", "--depth=1", "--single-branch", "--branch="+ref, "--filter=blob:none", "--", repo, tmp)
+	defer remove(workspace)
+	clone := append(f.config(), "clone", "--quiet", "--no-checkout", "--depth=1", "--single-branch", "--branch="+location["ref"], "--filter=blob:none", "--", location["repo"], workspace)
 	if _, err := f.run(ctx, "", nil, clone...); err != nil {
 		return "", nil, err
 	}
-	head, err := f.run(ctx, tmp, nil, "rev-parse", "HEAD")
+	head, err := f.run(ctx, workspace, nil, "rev-parse", "HEAD")
 	if err != nil {
 		return "", nil, err
 	}
-	objects, err := f.list(ctx, tmp, dir)
+	objects, err := f.list(ctx, workspace, location)
 	if err != nil {
 		return "", nil, err
 	}
-	if err := f.prefetch(ctx, tmp, objects); err != nil {
+	if err := f.prefetch(ctx, workspace, objects); err != nil {
 		return "", nil, err
 	}
-	entries, err := f.read(ctx, tmp, objects)
+	entries, err := f.read(ctx, workspace, objects)
 	if err != nil {
 		return "", nil, err
 	}
@@ -189,57 +210,58 @@ func (f *Fetcher) fetch(ctx context.Context, repo, ref, dir string) (string, []d
 
 func (f *Fetcher) config() []string {
 	args := []string{"-c", "protocol.allow=never", "-c", "app.fsmonitor=false"}
-	for _, p := range f.Protocols {
-		args = append(args, "-c", "protocol."+p+".allow=always")
+	for _, protocol := range f.Git.Protocols {
+		args = append(args, "-c", "protocol."+protocol+".allow=always")
 	}
 	return args
 }
 
-func (f *Fetcher) list(ctx context.Context, tmp, dir string) ([]object, error) {
+func (f *Fetcher) list(ctx context.Context, workspace string, location domain.Location) ([]object, error) {
+	directory := location["path"]
 	args := []string{"ls-tree", "-r", "-z", "--full-tree", "HEAD"}
-	if dir != "" {
-		args = append(args, "--", dir)
+	if directory != "" {
+		args = append(args, "--", directory)
 	}
-	out, err := f.run(ctx, tmp, nil, args...)
+	out, err := f.run(ctx, workspace, nil, args...)
 	if err != nil {
 		return nil, err
 	}
 	prefix := ""
-	if dir != "" {
-		prefix = dir + "/"
+	if directory != "" {
+		prefix = directory + "/"
 	}
 	var objects []object
 	for _, record := range bytes.Split(out, []byte{0}) {
-		meta, path, ok := bytes.Cut(record, []byte{'\t'})
+		header, path, ok := bytes.Cut(record, []byte{'\t'})
 		if !ok {
 			continue
 		}
-		fields := strings.Fields(string(meta))
+		fields := strings.Fields(string(header))
 		name := string(path)
-		if len(fields) != 3 || !strings.HasPrefix(name, prefix) {
-			continue
-		}
+		relative, inside := strings.CutPrefix(name, prefix)
 		switch {
+		case len(fields) != 3 || !inside || domain.Ignored(relative):
+			continue
 		case fields[0] == "120000":
-			return nil, fmt.Errorf("不支持软链接：%s", name)
+			return nil, locale.Errorf("Symbolic links are not supported: %s", name)
 		case fields[1] == "commit":
-			return nil, fmt.Errorf("不支持子模块：%s", name)
+			return nil, locale.Errorf("Submodules are not supported: %s", name)
 		case fields[1] != "blob":
 			continue
 		}
-		objects = append(objects, object{path: strings.TrimPrefix(name, prefix), id: fields[2]})
-		if len(objects) > entryLimit {
-			return nil, fmt.Errorf("目录 %q 下超过 %d 个文件", dir, entryLimit)
+		objects = append(objects, object{path: relative, id: fields[2]})
+		if len(objects) > domain.ArchiveEntries {
+			return nil, locale.Errorf("Directory %q has more than %d files", directory, domain.ArchiveEntries)
 		}
 	}
 	if len(objects) == 0 {
-		return nil, fmt.Errorf("分支里没有目录 %q", dir)
+		return nil, locale.Errorf("The branch has no directory %q", directory)
 	}
 	return objects, nil
 }
 
-func (f *Fetcher) prefetch(ctx context.Context, tmp string, objects []object) error {
-	out, err := f.run(ctx, tmp, ids(objects), "cat-file", "--batch-check")
+func (f *Fetcher) prefetch(ctx context.Context, workspace string, objects []object) error {
+	out, err := f.run(ctx, workspace, ids(objects), "cat-file", "--batch-check")
 	if err != nil {
 		return err
 	}
@@ -253,7 +275,7 @@ func (f *Fetcher) prefetch(ctx context.Context, tmp string, objects []object) er
 		return nil
 	}
 	fetch := append(f.config(), "-c", "fetch.negotiationAlgorithm=noop", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none", "--stdin", "origin")
-	command := f.command(ctx, tmp, fetch...)
+	command := f.command(ctx, workspace, fetch...)
 	command.Stdin = &missing
 	var stderr bytes.Buffer
 	command.Stderr = &stderr
@@ -262,7 +284,7 @@ func (f *Fetcher) prefetch(ctx context.Context, tmp string, objects []object) er
 	}
 	done := make(chan error, 1)
 	go func() { done <- command.Wait() }()
-	packs := filepath.Join(tmp, ".git", "objects", "pack")
+	packs := filepath.Join(workspace, ".git", "objects", "pack")
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 	exceeded := false
@@ -271,13 +293,13 @@ func (f *Fetcher) prefetch(ctx context.Context, tmp string, objects []object) er
 		case err := <-done:
 			switch {
 			case exceeded:
-				return fmt.Errorf("目录下的文件超过 %d MiB", f.Limit>>20)
+				return locale.Errorf("Files under the directory exceed %d MiB", f.Git.Limit>>20)
 			case err != nil:
-				return fmt.Errorf("git fetch 失败：%s", strings.TrimSpace(stderr.String()+" "+err.Error()))
+				return locale.Errorf("git fetch failed: %s", strings.TrimSpace(stderr.String()+" "+err.Error()))
 			}
 			return nil
 		case <-ticker.C:
-			if !exceeded && packed(packs) > f.Limit {
+			if !exceeded && packed(packs) > f.Git.Limit {
 				exceeded = true
 				_ = command.Process.Kill()
 			}
@@ -285,19 +307,19 @@ func (f *Fetcher) prefetch(ctx context.Context, tmp string, objects []object) er
 	}
 }
 
-func packed(dir string) int64 {
-	entries, _ := os.ReadDir(dir)
+func packed(directory string) int64 {
+	entries, _ := os.ReadDir(directory)
 	var total int64
-	for _, e := range entries {
-		if info, err := e.Info(); err == nil {
-			total += info.Size()
+	for _, entry := range entries {
+		if metadata, err := entry.Info(); err == nil {
+			total += metadata.Size()
 		}
 	}
 	return total
 }
 
-func (f *Fetcher) read(ctx context.Context, tmp string, objects []object) ([]domain.Entry, error) {
-	command := f.command(ctx, tmp, "cat-file", "--batch")
+func (f *Fetcher) read(ctx context.Context, workspace string, objects []object) ([]domain.Entry, error) {
+	command := f.command(ctx, workspace, "cat-file", "--batch")
 	command.Stdin = ids(objects)
 	stdout, err := command.StdoutPipe()
 	if err != nil {
@@ -311,61 +333,61 @@ func (f *Fetcher) read(ctx context.Context, tmp string, objects []object) ([]dom
 	reader := bufio.NewReader(stdout)
 	entries := make([]domain.Entry, 0, len(objects))
 	var total int64
-	for _, o := range objects {
+	for _, blob := range objects {
 		header, err := reader.ReadString('\n')
 		if err != nil {
 			_ = command.Wait()
-			return nil, fmt.Errorf("读取 %s 失败：%w %s", o.path, err, stderr.String())
+			return nil, locale.Errorf("Failed to read %s: %v %s", blob.path, err, stderr.String())
 		}
 		fields := strings.Fields(header)
 		if len(fields) != 3 || fields[1] != "blob" {
 			_ = command.Wait()
-			return nil, fmt.Errorf("读取 %s 失败：%s", o.path, strings.TrimSpace(header))
+			return nil, locale.Errorf("Failed to read %s: %s", blob.path, strings.TrimSpace(header))
 		}
 		size, _ := strconv.ParseInt(fields[2], 10, 64)
-		if total += size; total > f.Limit {
+		if total += size; total > domain.ArchiveLimit {
 			_ = command.Process.Kill()
 			_ = command.Wait()
-			return nil, fmt.Errorf("目录下的文件超过 %d MiB", f.Limit>>20)
+			return nil, locale.Errorf("Files under the directory exceed %d MiB", domain.ArchiveLimit>>20)
 		}
 		data := make([]byte, size+1)
 		if _, err := io.ReadFull(reader, data); err != nil {
 			_ = command.Wait()
-			return nil, fmt.Errorf("读取 %s 失败：%w", o.path, err)
+			return nil, locale.Errorf("Failed to read %s: %v", blob.path, err)
 		}
-		entries = append(entries, domain.Entry{Path: o.path, Data: data[:size]})
+		entries = append(entries, domain.Entry{Path: blob.path, Data: data[:size]})
 	}
 	if err := command.Wait(); err != nil {
-		return nil, fmt.Errorf("git cat-file 失败：%w %s", err, stderr.String())
+		return nil, locale.Errorf("git cat-file failed: %v %s", err, stderr.String())
 	}
 	return entries, nil
 }
 
 func ids(objects []object) *bytes.Buffer {
-	var b bytes.Buffer
-	for _, o := range objects {
-		b.WriteString(o.id + "\n")
+	var buffer bytes.Buffer
+	for _, blob := range objects {
+		buffer.WriteString(blob.id + "\n")
 	}
-	return &b
+	return &buffer
 }
 
-func (f *Fetcher) command(ctx context.Context, dir string, args ...string) *exec.Cmd {
+func (f *Fetcher) command(ctx context.Context, directory string, args ...string) *exec.Cmd {
 	command := exec.CommandContext(ctx, "git", args...)
-	command.Dir = dir
+	command.Dir = directory
 	command.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_LITERAL_PATHSPECS=1", "GIT_NO_LAZY_FETCH=1")
 	return command
 }
 
-func (f *Fetcher) run(ctx context.Context, dir string, stdin io.Reader, args ...string) ([]byte, error) {
-	command := f.command(ctx, dir, args...)
+func (f *Fetcher) run(ctx context.Context, directory string, stdin io.Reader, args ...string) ([]byte, error) {
+	command := f.command(ctx, directory, args...)
 	command.Stdin = stdin
 	var stdout, stderr bytes.Buffer
 	command.Stdout, command.Stderr = &stdout, &stderr
 	if err := command.Run(); err != nil {
 		if ctx.Err() != nil {
-			return nil, fmt.Errorf("git %s 超时", subcommand(args))
+			return nil, locale.Errorf("git %s timed out", subcommand(args))
 		}
-		return nil, fmt.Errorf("git %s 失败：%s", subcommand(args), strings.TrimSpace(stderr.String()+" "+err.Error()))
+		return nil, locale.Errorf("git %s failed: %s", subcommand(args), strings.TrimSpace(stderr.String()+" "+err.Error()))
 	}
 	return stdout.Bytes(), nil
 }
@@ -380,15 +402,15 @@ func subcommand(args []string) string {
 	return ""
 }
 
-func remove(dir string) {
-	if root, err := os.OpenRoot(dir); err == nil {
-		_ = fs.WalkDir(root.FS(), ".", func(path string, d fs.DirEntry, err error) error {
-			if err == nil && !d.IsDir() {
+func remove(directory string) {
+	if root, err := os.OpenRoot(directory); err == nil {
+		_ = fs.WalkDir(root.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
+			if err == nil && !entry.IsDir() {
 				_ = root.Chmod(path, 0o600)
 			}
 			return nil
 		})
 		_ = root.Close()
 	}
-	_ = os.RemoveAll(dir)
+	_ = os.RemoveAll(directory)
 }

@@ -13,7 +13,7 @@ const lock = `-- name: Lock :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 `
 
-func (q *Queries) Lock(ctx context.Context, dollar_1 string) error {
-	_, err := q.db.Exec(ctx, lock, dollar_1)
+func (q *Queries) Lock(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, lock, key)
 	return err
 }

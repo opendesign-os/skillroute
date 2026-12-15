@@ -3,9 +3,9 @@ package api
 import (
 	"context"
 
-	"github.com/opendesign-os/skillroute/services/ingest/internal/models"
 	"github.com/opendesign-os/skillroute/packages/go/access"
 	"github.com/opendesign-os/skillroute/packages/go/rest"
+	"github.com/opendesign-os/skillroute/services/ingest/internal/models"
 )
 
 func (h *handlers) ListNamespaces(ctx context.Context, _ *struct{}) (*rest.Output[models.Namespaces], error) {

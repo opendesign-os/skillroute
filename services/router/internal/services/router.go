@@ -18,12 +18,18 @@ import (
 
 	"github.com/google/uuid"
 	lru "github.com/hashicorp/golang-lru/v2"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/opendesign-os/skillroute/packages/go/access"
 	"github.com/opendesign-os/skillroute/packages/go/encoder"
 	"github.com/opendesign-os/skillroute/packages/go/lexicon"
+	"github.com/opendesign-os/skillroute/packages/go/problem"
 	"github.com/opendesign-os/skillroute/packages/go/protocol"
 	"github.com/opendesign-os/skillroute/packages/go/skill"
+	"github.com/opendesign-os/skillroute/packages/go/telemetry"
 	"github.com/opendesign-os/skillroute/services/router/internal/clients"
 	"github.com/opendesign-os/skillroute/services/router/internal/domain"
 	"github.com/opendesign-os/skillroute/services/router/internal/repositories"
@@ -31,9 +37,15 @@ import (
 )
 
 const (
-	cacheSize = 10000
-	queueSize = 1000
-	batchSize = 1000
+	cacheSize       = 10000
+	queueSize       = 1000
+	batchSize       = 1000
+	instrumentation = "github.com/opendesign-os/skillroute/services/router/internal/services"
+)
+
+var (
+	tracer = otel.Tracer(instrumentation)
+	meter  = otel.Meter(instrumentation)
 )
 
 type Recall struct {
@@ -44,13 +56,10 @@ type Recall struct {
 }
 
 type Rerank struct {
-	URL         string        `yaml:"url" json:"url"`
-	Model       string        `yaml:"model" json:"model"`
-	Key         string        `yaml:"key" json:"-"`
-	Instruction string        `yaml:"instruction" json:"instruction"`
-	Limit       int           `yaml:"limit" json:"limit"`
-	First       int           `yaml:"first" json:"first"`
-	Timeout     time.Duration `yaml:"timeout" json:"timeout"`
+	clients.Options `yaml:",inline"`
+	Limit           int           `yaml:"limit" json:"limit"`
+	First           int           `yaml:"first" json:"first"`
+	Timeout         time.Duration `yaml:"timeout" json:"timeout"`
 }
 
 type Policy struct {
@@ -76,20 +85,20 @@ func Defaults() Policy {
 func (p Policy) Check() error {
 	for name := range p.Recall.Weights {
 		if !slices.Contains([]string{protocol.Lexicon, protocol.Grams, protocol.Dense}, name) {
-			return fmt.Errorf("recall.weights 只能包含 lexicon、grams、dense，不能是 %q", name)
+			return fmt.Errorf("recall.weights accepts only lexicon, grams and dense, not %q", name)
 		}
 	}
 	switch {
 	case p.Recall.K < 1 || p.Recall.Limit < 1:
-		return errors.New("recall 的 k 和 limit 都要大于 0")
+		return errors.New("recall.k and recall.limit must be greater than 0")
 	case p.Rerank.First < 1 || p.Rerank.Limit < p.Rerank.First:
-		return errors.New("rerank 的 first 要大于 0，且不大于 limit")
+		return errors.New("rerank.first must be greater than 0 and at most rerank.limit")
 	case p.Cost.Wrong <= 0 || p.Cost.Miss <= 0 || p.Cost.Ask <= 0:
-		return errors.New("cost 的 wrong、miss、ask 都要大于 0")
+		return errors.New("cost.wrong, cost.miss and cost.ask must be greater than 0")
 	case p.Select.Cap < 1:
-		return errors.New("select.cap 要大于 0")
+		return errors.New("select.cap must be greater than 0")
 	case p.Prior.Samples < 1 || p.Prior.Cap < 0 || p.Prior.Cap > 0.5:
-		return errors.New("prior.samples 要大于 0，prior.cap 在 0 到 0.5 之间")
+		return errors.New("prior.samples must be greater than 0 and prior.cap between 0 and 0.5")
 	}
 	return nil
 }
@@ -103,7 +112,7 @@ func (p Policy) Version() string {
 type Router struct {
 	store    *repositories.Store
 	index    *lexicon.Index
-	encoder  *encoder.Client
+	encoder  *encoder.ClientWithResponses
 	reranker *clients.Reranker
 	policy   Policy
 	redact   []string
@@ -111,7 +120,9 @@ type Router struct {
 	scores   *lru.Cache[string, float64]
 	traces   chan record
 	catalog  atomic.Int64
-	shifts   atomic.Pointer[map[string]float64]
+	shifts   atomic.Pointer[domain.Shifts]
+	routes   metric.Float64Histogram
+	stages   metric.Float64Histogram
 	log      *slog.Logger
 }
 
@@ -120,11 +131,17 @@ type record struct {
 	candidates []schemas.InsertCandidatesParams
 }
 
+type result struct {
+	decision   string
+	skills     []domain.Candidate
+	candidates []domain.Candidate
+}
+
 type routing struct {
 	recalled    []string
 	task        protocol.Task
 	request     string
-	hash        string
+	digest      string
 	terms       []string
 	caller      access.Caller
 	grants      []access.Grant
@@ -134,15 +151,30 @@ type routing struct {
 	lap         time.Time
 }
 
-func newRouter(o Options) (*Router, error) {
+func newRouter(options Options) (*Router, error) {
 	scores, err := lru.New[string, float64](cacheSize)
 	if err != nil {
 		return nil, err
 	}
-	return &Router{
-		store: o.Store, index: o.Index, encoder: o.Encoder, reranker: o.Reranker, policy: o.Policy, redact: o.Redact,
-		version: o.Policy.Version(), scores: scores, traces: make(chan record, queueSize), log: o.Log,
-	}, nil
+	router := &Router{
+		store: options.Store, index: options.Index, encoder: options.Encoder, reranker: options.Reranker, policy: options.Policy, redact: options.Redact,
+		version: options.Policy.Version(), scores: scores, traces: make(chan record, queueSize), log: options.Log,
+	}
+	if router.routes, err = meter.Float64Histogram("skillroute.route.duration", metric.WithUnit("s"), metric.WithDescription("Duration of a routing request by decision and fallback reason")); err != nil {
+		return nil, err
+	}
+	if router.stages, err = meter.Float64Histogram("skillroute.route.stage.duration", metric.WithUnit("s"), metric.WithDescription("Duration of each routing stage")); err != nil {
+		return nil, err
+	}
+	_, err = meter.Int64ObservableGauge("skillroute.index.lag", metric.WithUnit("{event}"), metric.WithDescription("Events the local index lags behind the event stream"),
+		metric.WithInt64Callback(func(ctx context.Context, observer metric.Int64Observer) error {
+			latest, err := router.store.Catalog(ctx)
+			if err == nil {
+				observer.Observe(latest - router.catalog.Load())
+			}
+			return err
+		}))
+	return router, err
 }
 
 func (r *Router) Catalog() int64 {
@@ -153,176 +185,210 @@ func (r *Router) Size() int {
 	return r.index.Size()
 }
 
-func (r *Router) Route(ctx context.Context, caller access.Caller, task protocol.Task, dry bool) (protocol.Trace, error) {
-	s, trace, candidates, err := r.run(ctx, caller, task)
-	if err == nil && !dry {
-		r.enqueue(s, &trace, candidates)
+func (r *Router) Route(ctx context.Context, caller access.Caller, task protocol.Task) (protocol.Trace, error) {
+	state, out, err := r.run(ctx, caller, task)
+	if err != nil {
+		return protocol.Trace{}, err
 	}
-	return trace, err
+	trace := r.trace(state, out)
+	r.enqueue(ctx, state, &trace, out.candidates)
+	return trace, nil
 }
 
 func (r *Router) Replay(ctx context.Context, caller access.Caller, task protocol.Task) (protocol.Trace, []string, error) {
-	s, trace, _, err := r.run(ctx, caller, task)
+	state, out, err := r.run(ctx, caller, task)
 	if err != nil {
-		return trace, nil, err
+		return protocol.Trace{}, nil, err
 	}
-	return trace, s.recalled, nil
+	return r.trace(state, out), state.recalled, nil
 }
 
-func (r *Router) run(ctx context.Context, caller access.Caller, task protocol.Task) (*routing, protocol.Trace, []domain.Candidate, error) {
+func (r *Router) run(ctx context.Context, caller access.Caller, task protocol.Task) (*routing, result, error) {
 	request := domain.Normalize(task.Request)
-	sum := sha256.Sum256([]byte(request))
-	s := &routing{
-		task: task, request: request, hash: hex.EncodeToString(sum[:]), terms: r.index.Terms(request), caller: caller,
-		interactive: task.Interactive == nil || *task.Interactive, timings: map[string]float64{}, lap: time.Now(),
+	start := time.Now()
+	state := &routing{
+		task: task, request: request, digest: skill.Digest([]byte(request)), terms: r.index.Terms(request), caller: caller,
+		interactive: task.Interactive == nil || *task.Interactive, timings: map[string]float64{}, lap: start,
 	}
-	var err error
-	if s.grants, err = grants(ctx, r.store, caller); err != nil {
-		return s, protocol.Trace{}, nil, err
-	}
-	decision, skills, candidates, err := r.explicit(ctx, s)
-	if err == nil && decision == "" {
-		decision, skills, candidates, err = r.retrieve(ctx, s)
-	} else if err == nil {
-		for _, c := range candidates {
-			s.recalled = append(s.recalled, c.URI)
+	var out result
+	err := r.stage(ctx, state, "filter", func(ctx context.Context) error {
+		var err error
+		if state.grants, err = r.store.Grants(ctx, caller.Principals()); err != nil {
+			return err
 		}
+		out, err = r.match(ctx, state)
+		return err
+	})
+	if err != nil {
+		return state, result{}, err
+	}
+	if len(out.candidates) == 0 {
+		out, err = r.retrieve(ctx, state)
+	} else {
+		state.recalled = domain.URIs(out.candidates)
+		err = r.describe(ctx, state, out.candidates)
 	}
 	if err != nil {
-		return s, protocol.Trace{}, nil, err
+		return state, result{}, err
 	}
-	return s, r.trace(s, decision, skills, candidates), candidates, nil
+	r.routes.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("skillroute.route.decision", out.decision), attribute.String("skillroute.route.fallback", cmp.Or(state.fallback, "none"))))
+	return state, out, nil
 }
 
-func (s *routing) stage(name string) {
+func (r *Router) stage(ctx context.Context, state *routing, name string, run func(context.Context) error) error {
+	ctx, span := tracer.Start(ctx, "route "+name, trace.WithTimestamp(state.lap))
+	err := run(ctx)
 	now := time.Now()
-	s.timings[name] = math.Round(float64(now.Sub(s.lap).Microseconds())/100) / 10
-	s.lap = now
+	elapsed := now.Sub(state.lap)
+	state.timings[name] = math.Round(float64(elapsed.Microseconds())/100) / 10
+	state.lap = now
+	r.stages.Record(ctx, elapsed.Seconds(), metric.WithAttributes(attribute.String("skillroute.route.stage", name)))
+	telemetry.End(span, err, trace.WithTimestamp(now))
+	return err
 }
 
-func (r *Router) explicit(ctx context.Context, s *routing) (string, []domain.Candidate, []domain.Candidate, error) {
+func (r *Router) match(ctx context.Context, state *routing) (result, error) {
 	reasons := map[string]string{}
 	var uris []string
-	for _, uri := range s.task.Explicit {
+	for _, uri := range state.task.Explicit {
 		reasons[uri] = protocol.Rule
 		uris = append(uris, uri)
 	}
-	for _, uri := range domain.References(s.request) {
+	for _, uri := range domain.References(state.request) {
 		if _, ok := reasons[uri]; !ok {
 			reasons[uri] = protocol.Explicit
 			uris = append(uris, uri)
 		}
 	}
-	names := domain.Names(s.request)
-	if len(uris) == 0 && len(names) == 0 && len(s.terms) <= 2 && len(s.task.Active) > 0 {
-		last := s.task.Active[len(s.task.Active)-1]
+	names := domain.Names(state.request)
+	if len(uris) == 0 && len(names) == 0 && len(state.terms) <= 2 && len(state.task.Active) > 0 {
+		last := state.task.Active[len(state.task.Active)-1]
 		reasons[last] = protocol.Continue
 		uris = append(uris, last)
 	}
 	var found []domain.Candidate
-	add := func(rows []schemas.StableRow, reason string) {
+	add := func(rows []schemas.StableRow) {
 		for _, row := range rows {
-			_, visible := sees(s.caller, s.grants, row.URI, row.Owner, row.Visibility)
-			if visible && !slices.ContainsFunc(found, func(c domain.Candidate) bool { return c.URI == row.URI }) {
-				found = append(found, domain.Candidate{URI: row.URI, Version: row.VersionID, Reason: cmp.Or(reasons[row.URI], reason), Requires: row.Requires, Ranks: map[string]int{}})
+			_, visible := sees(state.caller, state.grants, resource{uri: row.URI, visibility: row.Visibility})
+			if visible && !slices.ContainsFunc(found, func(candidate domain.Candidate) bool { return candidate.URI == row.URI }) {
+				found = append(found, domain.Candidate{URI: row.URI, Version: row.VersionID, Reason: cmp.Or(reasons[row.URI], protocol.Explicit), Requires: row.Requires, Ranks: map[string]int{}})
 			}
 		}
 	}
 	if len(uris) > 0 {
-		rows, err := r.store.Stable(ctx, uris, "")
+		rows, err := r.store.Stable(ctx, schemas.StableParams{URIs: uris})
 		if err != nil {
-			return "", nil, nil, err
+			return result{}, err
 		}
-		add(rows, protocol.Explicit)
+		add(rows)
 	}
 	for _, name := range names {
-		rows, err := r.store.Stable(ctx, nil, name)
+		rows, err := r.store.Stable(ctx, schemas.StableParams{Name: name})
 		if err != nil {
-			return "", nil, nil, err
+			return result{}, err
 		}
 		before := len(found)
-		add(rows, protocol.Explicit)
+		add(rows)
 		if matched := found[before:]; len(matched) > 1 {
-			if s.interactive {
-				s.stage("filter")
-				passages, err := r.passages(ctx, matched)
-				r.annotate(s, matched, passages)
-				return protocol.Ambiguous, matched, matched, err
+			if state.interactive {
+				return result{decision: protocol.Ambiguous, skills: matched, candidates: matched}, nil
 			}
 			found = found[:before+1]
 		}
 	}
-	s.stage("filter")
-	if len(found) == 0 {
-		return "", nil, nil, nil
-	}
-	passages, err := r.passages(ctx, found)
-	if err != nil {
-		return "", nil, nil, err
-	}
 	for i := range found {
 		found[i].Selected = true
 	}
-	r.annotate(s, found, passages)
-	return protocol.Route, domain.Order(found), found, nil
+	return result{decision: protocol.Route, skills: domain.Order(found), candidates: found}, nil
 }
 
-func (r *Router) retrieve(ctx context.Context, s *routing) (string, []domain.Candidate, []domain.Candidate, error) {
-	rankings, questions, err := r.recall(ctx, s)
-	if err != nil {
-		return "", nil, nil, err
-	}
-	fused := domain.Fuse(rankings, r.policy.Recall.Weights, r.policy.Recall.K)
-	for _, c := range fused[:min(len(fused), r.policy.Recall.Limit)] {
-		s.recalled = append(s.recalled, c.URI)
-	}
-	candidates := fused[:min(len(fused), r.policy.Rerank.Limit)]
-	for i, c := range candidates {
-		d, _ := r.index.Document(c.URI)
-		candidates[i].Version, candidates[i].Requires, candidates[i].Question = d.Version, d.Requires, questions[c.URI]
-	}
-	s.stage("recall")
-	if len(candidates) == 0 {
-		return protocol.NoRoute, nil, nil, nil
-	}
+func (r *Router) describe(ctx context.Context, state *routing, candidates []domain.Candidate) error {
 	passages, err := r.passages(ctx, candidates)
 	if err != nil {
-		return "", nil, nil, err
+		return err
 	}
-	similarity := r.similarity(ctx, s, candidates)
-	candidates = r.rerank(ctx, s, candidates, passages)
-	s.stage("rerank")
-	decision, skills := r.decide(s, candidates, similarity())
-	r.annotate(s, candidates, passages)
-	s.stage("decide")
-	return decision, skills, candidates, nil
+	r.annotate(state, candidates, passages)
+	return nil
 }
 
-func (r *Router) accept(s *routing) func(lexicon.Document) bool {
-	return func(d lexicon.Document) bool {
-		if _, visible := sees(s.caller, s.grants, d.URI, d.Owner, d.Visibility); !visible {
+func (r *Router) retrieve(ctx context.Context, state *routing) (result, error) {
+	var candidates []domain.Candidate
+	err := r.stage(ctx, state, "recall", func(ctx context.Context) error {
+		rankings, questions, err := r.recall(ctx, state)
+		if err != nil {
+			return err
+		}
+		fused := domain.Fuse(rankings, r.policy.Recall.Weights, r.policy.Recall.K)
+		state.recalled = domain.URIs(fused[:min(len(fused), r.policy.Recall.Limit)])
+		candidates = fused[:min(len(fused), r.policy.Rerank.Limit)]
+		for i, candidate := range candidates {
+			document, _ := r.index.Document(candidate.URI)
+			candidates[i].Version, candidates[i].Requires, candidates[i].Question = document.Version, document.Requires, questions[candidate.URI]
+		}
+		return nil
+	})
+	if err != nil {
+		return result{}, err
+	}
+	if len(candidates) == 0 {
+		return result{decision: protocol.NoRoute}, nil
+	}
+	var passages map[string]domain.Passage
+	var similarity func() map[[2]string]float64
+	err = r.stage(ctx, state, "rerank", func(ctx context.Context) error {
+		var err error
+		if passages, err = r.passages(ctx, candidates); err != nil {
+			return err
+		}
+		similarity = r.similarity(ctx, state, candidates)
+		candidates = r.rerank(ctx, state, candidates, passages)
+		return nil
+	})
+	if err != nil {
+		return result{}, err
+	}
+	var out result
+	err = r.stage(ctx, state, "decide", func(context.Context) error {
+		out = r.decide(state, candidates, similarity())
+		r.annotate(state, candidates, passages)
+		return nil
+	})
+	return out, err
+}
+
+func (r *Router) accept(state *routing) func(lexicon.Document) bool {
+	return func(document lexicon.Document) bool {
+		if _, visible := sees(state.caller, state.grants, resource{uri: document.URI, visibility: document.Visibility}); !visible {
 			return false
 		}
-		if s.task.OS != "" && len(d.OS) > 0 && !slices.Contains(d.OS, s.task.OS) {
+		if state.task.OS != "" && len(document.OS) > 0 && !slices.Contains(document.OS, state.task.OS) {
 			return false
 		}
-		return len(s.task.Commands) == 0 || !slices.ContainsFunc(d.Commands, func(c string) bool { return !slices.Contains(s.task.Commands, c) })
+		return len(state.task.Commands) == 0 || !slices.ContainsFunc(document.Commands, func(command string) bool { return !slices.Contains(state.task.Commands, command) })
 	}
 }
 
-func (r *Router) recall(ctx context.Context, s *routing) (map[string][]string, map[string]*string, error) {
-	accept, limit := r.accept(s), r.policy.Recall.Limit
+func (r *Router) recall(ctx context.Context, state *routing) (map[string][]string, map[string]*string, error) {
+	accept, limit := r.accept(state), r.policy.Recall.Limit
 	var lexicon, grams []string
 	var hits encoder.Results
 	var lexical, trigram, dense error
 	var wait sync.WaitGroup
-	wait.Go(func() { lexicon, lexical = r.index.Lexicon(ctx, s.request, accept, limit) })
-	wait.Go(func() { grams, trigram = r.index.Grams(ctx, s.request, accept, limit) })
+	wait.Go(func() { lexicon, lexical = r.index.Lexicon(ctx, state.request, accept, limit) })
+	wait.Go(func() { grams, trigram = r.index.Grams(ctx, state.request, accept, limit) })
 	if r.encoder != nil {
 		wait.Go(func() {
 			search, cancel := context.WithTimeout(ctx, r.policy.Recall.Timeout)
 			defer cancel()
-			hits, dense = r.encoder.Search(search, encoder.Query{Text: s.request, Limit: limit, Filter: r.filter(s)})
+			response, err := r.encoder.SearchWithResponse(search, encoder.Query{Text: state.request, Limit: new(int64(limit)), Filter: new(r.filter(state))})
+			switch {
+			case err != nil:
+				dense = err
+			case response.JSON200 == nil:
+				dense = errors.New("the encoder returned no JSON body")
+			default:
+				hits = *response.JSON200
+			}
 		})
 	}
 	wait.Wait()
@@ -333,13 +399,13 @@ func (r *Router) recall(ctx context.Context, s *routing) (map[string][]string, m
 	questions := map[string]*string{}
 	if r.encoder == nil || dense != nil {
 		if dense != nil {
-			r.log.WarnContext(ctx, "向量召回失败，只用关键词召回", "error", dense)
+			r.log.WarnContext(ctx, "dense recall failed, using keyword recall only", "error", dense)
 		}
-		s.fallback = protocol.Keyword
+		state.fallback = protocol.Keyword
 		return rankings, questions, nil
 	}
 	for _, hit := range hits.Results {
-		if d, ok := r.index.Document(hit.URI); ok && accept(d) {
+		if document, ok := r.index.Document(hit.URI); ok && accept(document) {
 			rankings[protocol.Dense] = append(rankings[protocol.Dense], hit.URI)
 			questions[hit.URI] = hit.Question
 		}
@@ -347,34 +413,31 @@ func (r *Router) recall(ctx context.Context, s *routing) (map[string][]string, m
 	return rankings, questions, nil
 }
 
-func (r *Router) filter(s *routing) encoder.Filter {
-	filter := encoder.Filter{User: s.caller.User, Orgs: s.caller.Orgs, Prefixes: s.caller.Prefixes(s.grants, access.Read), OS: s.task.OS}
-	if len(s.task.Commands) > 0 {
-		filter.Commands = s.task.Commands
+func (r *Router) filter(state *routing) encoder.Filter {
+	filter := encoder.Filter{User: new(state.caller.User), Orgs: state.caller.Orgs, Prefixes: state.caller.Prefixes(state.grants, access.Read), OS: new(state.task.OS)}
+	if len(state.task.Commands) > 0 {
+		filter.Commands = state.task.Commands
 	}
 	return filter
 }
 
-func (r *Router) similarity(ctx context.Context, s *routing, candidates []domain.Candidate) func() map[[2]string]float64 {
-	if r.encoder == nil || s.fallback == protocol.Keyword || len(candidates) < 2 {
+func (r *Router) similarity(ctx context.Context, state *routing, candidates []domain.Candidate) func() map[[2]string]float64 {
+	if r.encoder == nil || state.fallback == protocol.Keyword || len(candidates) < 2 {
 		return func() map[[2]string]float64 { return nil }
 	}
-	uris := make([]string, len(candidates))
-	for i, c := range candidates {
-		uris[i] = c.URI
-	}
+	uris := domain.URIs(candidates)
 	done := make(chan map[[2]string]float64, 1)
 	go func() {
 		compare, cancel := context.WithTimeout(ctx, r.policy.Rerank.Timeout)
 		defer cancel()
-		result, err := r.encoder.Similarity(compare, encoder.Comparison{Text: s.request, URIs: uris})
-		if err != nil || len(result.Overlap) != len(uris) {
-			r.log.WarnContext(ctx, "残差相似度不可用，只推荐第一名", "error", err)
+		response, err := r.encoder.CompareSkillsWithResponse(compare, encoder.Comparison{Text: state.request, URIs: uris})
+		if err != nil || response.JSON200 == nil || len(response.JSON200.Overlap) != len(uris) {
+			r.log.WarnContext(ctx, "residual similarity unavailable, recommending the top candidate only", "error", err)
 			done <- nil
 			return
 		}
 		pairs := map[[2]string]float64{}
-		for i, row := range result.Overlap {
+		for i, row := range response.JSON200.Overlap {
 			for j, value := range row {
 				pairs[[2]string{uris[i], uris[j]}] = value
 			}
@@ -384,90 +447,90 @@ func (r *Router) similarity(ctx context.Context, s *routing, candidates []domain
 	return func() map[[2]string]float64 { return <-done }
 }
 
-func (r *Router) rerank(ctx context.Context, s *routing, candidates []domain.Candidate, passages map[string]schemas.PassagesRow) []domain.Candidate {
+func (r *Router) rerank(ctx context.Context, state *routing, candidates []domain.Candidate, passages map[string]domain.Passage) []domain.Candidate {
 	if r.reranker == nil {
-		s.fallback = protocol.Rank
+		state.fallback = protocol.Rank
 		return candidates
 	}
 	deadline := time.Now().Add(r.policy.Rerank.Timeout)
 	scoring, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	first := min(r.policy.Rerank.First, len(candidates))
-	if err := r.score(scoring, s, candidates[:first], passages); err != nil {
-		r.log.WarnContext(ctx, "重排失败，按召回排名决策", "error", err)
-		s.fallback = protocol.Rank
+	if err := r.score(scoring, state, candidates[:first], passages); err != nil {
+		r.log.WarnContext(ctx, "rerank failed, deciding by recall rank", "error", err)
+		state.fallback = protocol.Rank
 		return candidates
 	}
-	if first < len(candidates) && !r.settled(s, candidates[:first]) && time.Now().Before(deadline) {
-		if err := r.score(scoring, s, candidates[first:], passages); err != nil {
-			r.log.WarnContext(ctx, "第二批重排失败，只用第一批", "error", err)
+	if first < len(candidates) && !r.settled(state, candidates[:first]) && time.Now().Before(deadline) {
+		if err := r.score(scoring, state, candidates[first:], passages); err != nil {
+			r.log.WarnContext(ctx, "second rerank batch failed, using the first batch only", "error", err)
 		}
 	}
-	slices.SortStableFunc(candidates, func(a, b domain.Candidate) int { return cmp.Compare(ranking(b), ranking(a)) })
+	slices.SortStableFunc(candidates, func(left, right domain.Candidate) int { return cmp.Compare(ranking(right), ranking(left)) })
 	return candidates
 }
 
-func ranking(c domain.Candidate) float64 {
-	if c.Score == nil {
+func ranking(candidate domain.Candidate) float64 {
+	if candidate.Score == nil {
 		return math.Inf(-1)
 	}
-	return *c.Score
+	return *candidate.Score
 }
 
-func (r *Router) settled(s *routing, batch []domain.Candidate) bool {
-	if domain.Compound(s.request) {
+func (r *Router) settled(state *routing, batch []domain.Candidate) bool {
+	if domain.Compound(state.request) {
 		return false
 	}
-	ps := make([]float64, len(batch))
-	for i, c := range batch {
-		ps[i] = *c.P
+	probabilities := make([]float64, len(batch))
+	for i, candidate := range batch {
+		probabilities[i] = *candidate.Probability
 	}
-	slices.SortFunc(ps, func(a, b float64) int { return cmp.Compare(b, a) })
+	slices.SortFunc(probabilities, func(left, right float64) int { return cmp.Compare(right, left) })
 	second := 0.0
-	if len(ps) > 1 {
-		second = ps[1]
+	if len(probabilities) > 1 {
+		second = probabilities[1]
 	}
-	return ps[0] >= r.policy.Cost.Confident() && ps[0]-second >= r.policy.Select.Gap
+	return probabilities[0] >= r.policy.Cost.Confident() && probabilities[0]-second >= r.policy.Select.Gap
 }
 
-func (r *Router) score(ctx context.Context, s *routing, batch []domain.Candidate, passages map[string]schemas.PassagesRow) error {
-	key := func(c domain.Candidate) string { return s.hash + "\x00" + c.URI + "\x00" + c.Version }
+func (r *Router) score(ctx context.Context, state *routing, batch []domain.Candidate, passages map[string]domain.Passage) error {
+	key := func(candidate domain.Candidate) string {
+		return state.digest + "\x00" + candidate.URI + "\x00" + candidate.Version
+	}
 	var pending []int
 	var documents []string
-	for i, c := range batch {
-		if value, ok := r.scores.Get(key(c)); ok {
+	for i, candidate := range batch {
+		if value, ok := r.scores.Get(key(candidate)); ok {
 			r.set(&batch[i], value)
 			continue
 		}
-		p := passages[c.URI]
 		pending = append(pending, i)
-		documents = append(documents, domain.Passage(c.URI, p.Description, p.Body))
+		documents = append(documents, passages[candidate.URI].Document())
 	}
 	if len(pending) == 0 {
 		return nil
 	}
-	values, err := r.reranker.Score(ctx, s.request, documents)
+	values, err := r.reranker.Score(ctx, state.request, documents)
 	if err != nil {
 		return err
 	}
-	for k, i := range pending {
-		r.scores.Add(key(batch[i]), values[k])
-		r.set(&batch[i], values[k])
+	for j, i := range pending {
+		r.scores.Add(key(batch[i]), values[j])
+		r.set(&batch[i], values[j])
 	}
 	return nil
 }
 
-func (r *Router) set(c *domain.Candidate, score float64) {
-	p := r.policy.Calibration.Probability(score)
+func (r *Router) set(candidate *domain.Candidate, score float64) {
+	probability := r.policy.Calibration.Probability(score)
 	if shifts := r.shifts.Load(); shifts != nil {
-		p = domain.Shift(p, (*shifts)[c.URI])
+		probability = shifts.Apply(candidate.URI, probability)
 	}
-	c.Score, c.P = &score, &p
+	candidate.Score, candidate.Probability = &score, &probability
 }
 
 func (r *Router) Learn(ctx context.Context) error {
-	since := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, 1-statsDays)
-	rows, err := r.store.Totals(ctx, since)
+	rows, err := r.store.Totals(ctx, since())
 	if err != nil {
 		return err
 	}
@@ -480,142 +543,146 @@ func (r *Router) Learn(ctx context.Context) error {
 	return nil
 }
 
-func (r *Router) passages(ctx context.Context, candidates []domain.Candidate) (map[string]schemas.PassagesRow, error) {
-	uris := make([]string, len(candidates))
-	for i, c := range candidates {
-		uris[i] = c.URI
+func (r *Router) passages(ctx context.Context, candidates []domain.Candidate) (map[string]domain.Passage, error) {
+	rows, err := r.store.Passages(ctx, domain.URIs(candidates))
+	out := make(map[string]domain.Passage, len(candidates))
+	for _, candidate := range candidates {
+		out[candidate.URI] = domain.Passage{URI: candidate.URI}
 	}
-	rows, err := r.store.Passages(ctx, uris)
-	out := make(map[string]schemas.PassagesRow, len(rows))
 	for _, row := range rows {
-		out[row.SkillURI] = row
+		out[row.SkillURI] = domain.Passage{URI: row.SkillURI, Description: row.Description, Headings: row.Headings, Triggers: row.Triggers, Summary: row.Summary, Body: row.Body}
 	}
 	return out, err
 }
 
-func (r *Router) decide(s *routing, candidates []domain.Candidate, pairs map[[2]string]float64) (string, []domain.Candidate) {
-	if s.fallback == protocol.Rank {
+func (r *Router) decide(state *routing, candidates []domain.Candidate, pairs map[[2]string]float64) result {
+	if state.fallback == protocol.Rank {
 		switch {
 		case domain.Agree(candidates[0]):
 			candidates[0].Selected = true
-			return protocol.Route, candidates[:1]
-		case s.interactive:
-			return protocol.Ambiguous, slices.Clone(candidates[:min(3, len(candidates))])
+			return result{decision: protocol.Route, skills: candidates[:1], candidates: candidates}
+		case state.interactive:
+			return result{decision: protocol.Ambiguous, skills: slices.Clone(candidates[:min(3, len(candidates))]), candidates: candidates}
 		}
-		return protocol.NoRoute, nil
+		return result{decision: protocol.NoRoute, candidates: candidates}
 	}
-	n := 0
-	for n < len(candidates) && candidates[n].P != nil {
-		n++
+	count := 0
+	for count < len(candidates) && candidates[count].Probability != nil {
+		count++
 	}
-	scored := candidates[:n]
+	scored := candidates[:count]
 	var overlap [][]float64
 	if pairs != nil {
 		overlap = make([][]float64, len(scored))
-		for i, a := range scored {
+		for i, left := range scored {
 			overlap[i] = make([]float64, len(scored))
-			for j, b := range scored {
-				overlap[i][j] = pairs[[2]string{a.URI, b.URI}]
+			for j, right := range scored {
+				overlap[i][j] = pairs[[2]string{left.URI, right.URI}]
 			}
 		}
 	}
-	decision, chosen, substitutes := domain.Decide(scored, overlap, s.interactive, r.policy.Cost, r.policy.Select)
+	decision, chosen, substitutes := domain.Decide(domain.Choice{Candidates: scored, Overlap: overlap, Interactive: state.interactive, Cost: r.policy.Cost, Selection: r.policy.Select})
 	for _, i := range substitutes {
 		candidates[i].Substitute = true
 	}
 	picked := make([]domain.Candidate, len(chosen))
-	for k, i := range chosen {
+	for j, i := range chosen {
 		if decision == protocol.Route {
 			candidates[i].Selected = true
 		}
-		picked[k] = candidates[i]
+		picked[j] = candidates[i]
 	}
 	if decision == protocol.Route {
-		return decision, domain.Order(picked)
+		picked = domain.Order(picked)
 	}
-	return decision, picked
+	return result{decision: decision, skills: picked, candidates: candidates}
 }
 
-func (r *Router) annotate(s *routing, candidates []domain.Candidate, passages map[string]schemas.PassagesRow) {
-	for i, c := range candidates {
-		p := passages[c.URI]
-		candidates[i].Evidence = domain.Evidence(s.terms, []string{p.Description, p.Triggers, p.Headings, p.Summary}, r.index.Terms)
+func (r *Router) annotate(state *routing, candidates []domain.Candidate, passages map[string]domain.Passage) {
+	for i, candidate := range candidates {
+		candidates[i].Evidence = passages[candidate.URI].Evidence(state.terms, r.index.Terms)
 	}
 }
 
-func (r *Router) trace(s *routing, decision string, skills, candidates []domain.Candidate) protocol.Trace {
+func (r *Router) trace(state *routing, out result) protocol.Trace {
+	skills, candidates := out.skills, out.candidates
 	latest := map[string]domain.Candidate{}
-	for _, c := range candidates {
-		latest[c.URI] = c
+	for _, candidate := range candidates {
+		latest[candidate.URI] = candidate
 	}
-	trace := protocol.Trace{Decision: decision, Skills: make([]protocol.Candidate, len(skills)), Candidates: make([]protocol.Candidate, len(candidates)), Timings: s.timings, Config: r.version, Catalog: r.Catalog()}
-	for i, c := range skills {
-		trace.Skills[i] = candidate(latest[c.URI])
+	trace := protocol.Trace{Decision: out.decision, Skills: make([]protocol.Candidate, len(skills)), Candidates: make([]protocol.Candidate, len(candidates)), Timings: state.timings, Config: r.version, Catalog: r.Catalog()}
+	for i, chosen := range skills {
+		trace.Skills[i] = candidate(latest[chosen.URI])
 	}
-	for i, c := range candidates {
-		trace.Candidates[i] = candidate(c)
+	for i, item := range candidates {
+		trace.Candidates[i] = candidate(item)
 	}
-	if s.fallback != "" {
-		trace.Fallback = &s.fallback
+	if state.fallback != "" {
+		trace.Fallback = &state.fallback
 	}
 	return trace
 }
 
-func candidate(c domain.Candidate) protocol.Candidate {
+func candidate(candidate domain.Candidate) protocol.Candidate {
 	return protocol.Candidate{
-		URI: c.URI, Version: c.Version, Reason: c.Reason, Ranks: c.Ranks, Fused: c.Fused, Score: c.Score, P: c.P,
-		Requires: c.Requires, Question: c.Question, Evidence: c.Evidence, Selected: c.Selected, Substitute: c.Substitute,
+		URI: candidate.URI, Version: candidate.Version, Reason: candidate.Reason, Ranks: candidate.Ranks, Fused: candidate.Fused, Score: candidate.Score, Probability: candidate.Probability,
+		Requires: candidate.Requires, Question: candidate.Question, Evidence: candidate.Evidence, Selected: candidate.Selected, Substitute: candidate.Substitute,
 	}
 }
 
-func (r *Router) enqueue(s *routing, trace *protocol.Trace, candidates []domain.Candidate) {
+func (r *Router) enqueue(ctx context.Context, state *routing, trace *protocol.Trace, candidates []domain.Candidate) {
 	id := uuid.Must(uuid.NewV7()).String()
 	trace.ID = &id
-	request, kept := s.request, s.task
-	if slices.ContainsFunc(s.caller.Orgs, func(org string) bool { return slices.Contains(r.redact, org) }) {
-		request, kept.Request = strings.Join(s.terms, " "), "sha256:"+s.hash
+	label(ctx, id)
+	request, kept := state.request, state.task
+	if slices.ContainsFunc(state.caller.Orgs, func(organization string) bool { return slices.Contains(r.redact, organization) }) {
+		request, kept.Request = strings.Join(state.terms, " "), state.digest
 	}
 	task, _ := json.Marshal(kept)
-	timings, _ := json.Marshal(s.timings)
-	rec := record{trace: schemas.InsertTraceParams{
-		ID: id, Caller: s.caller.User, Request: request, Context: task, Decision: trace.Decision,
+	timings, _ := json.Marshal(state.timings)
+	entry := record{trace: schemas.InsertTraceParams{
+		ID: id, Caller: state.caller.User, Request: request, Context: task, Decision: trace.Decision,
 		Fallback: trace.Fallback, Timings: timings, Config: trace.Config, Catalog: trace.Catalog,
 	}}
-	if s.task.Harness != "" {
-		rec.trace.Harness = &s.task.Harness
+	if state.task.Harness != "" {
+		entry.trace.Harness = &state.task.Harness
 	}
-	for i, c := range candidates {
-		ranks, _ := json.Marshal(c.Ranks)
-		rec.candidates = append(rec.candidates, schemas.InsertCandidatesParams{
-			TraceID: id, Position: int32(i), SkillURI: c.URI, VersionID: c.Version, Reason: c.Reason, Ranks: ranks,
-			Fused: float32(c.Fused), Score: narrow(c.Score), P: narrow(c.P), Selected: c.Selected,
+	for i, candidate := range candidates {
+		ranks, _ := json.Marshal(candidate.Ranks)
+		entry.candidates = append(entry.candidates, schemas.InsertCandidatesParams{
+			TraceID: id, Position: int32(i), SkillURI: candidate.URI, VersionID: candidate.Version, Reason: candidate.Reason, Ranks: ranks,
+			Fused: float32(candidate.Fused), Score: narrow(candidate.Score), Probability: narrow(candidate.Probability), Selected: candidate.Selected,
 		})
 	}
 	select {
-	case r.traces <- rec:
+	case r.traces <- entry:
 	default:
-		r.log.Warn("路由记录队列已满，丢弃一条记录", "trace", id)
+		r.log.WarnContext(ctx, "route record queue full, dropping record", "trace", id)
 	}
 }
 
-func narrow(v *float64) *float32 {
-	if v == nil {
+func label(ctx context.Context, id string) {
+	trace.SpanFromContext(ctx).SetAttributes(attribute.String("skillroute.trace.id", id))
+}
+
+func narrow(value *float64) *float32 {
+	if value == nil {
 		return nil
 	}
-	f := float32(*v)
-	return &f
+	narrowed := float32(*value)
+	return &narrowed
 }
 
 func (r *Router) Run(ctx context.Context) {
 	for {
 		select {
-		case rec := <-r.traces:
-			r.write(ctx, rec)
+		case entry := <-r.traces:
+			r.write(ctx, entry)
 		case <-ctx.Done():
 			for {
 				select {
-				case rec := <-r.traces:
-					r.write(ctx, rec)
+				case entry := <-r.traces:
+					r.write(ctx, entry)
 				default:
 					return
 				}
@@ -624,19 +691,19 @@ func (r *Router) Run(ctx context.Context) {
 	}
 }
 
-func (r *Router) write(ctx context.Context, rec record) {
+func (r *Router) write(ctx context.Context, entry record) {
 	writing, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	if err := r.store.Record(writing, rec.trace, rec.candidates); err != nil {
-		r.log.Error("写入路由记录失败", "trace", rec.trace.ID, "error", err)
+	if err := r.store.Record(writing, entry.trace, entry.candidates); err != nil {
+		r.log.Error("failed to write route record", "trace", entry.trace.ID, "error", err)
 	}
 }
 
-func (r *Router) Feedback(ctx context.Context, o protocol.Outcome) error {
-	if _, _, err := skill.Split(o.URI); err != nil {
-		return invalid("%v", err)
+func (r *Router) Feedback(ctx context.Context, outcome protocol.Outcome) error {
+	if _, _, err := skill.Split(outcome.URI); err != nil {
+		return problem.Invalid("%v", err)
 	}
-	return r.store.InsertOutcome(ctx, schemas.InsertOutcomeParams{TraceID: o.Trace, SkillURI: o.URI, Used: o.Used, Helpful: o.Helpful, Source: o.Source})
+	return r.store.InsertOutcome(ctx, schemas.InsertOutcomeParams{TraceID: outcome.Trace, SkillURI: outcome.URI, Used: outcome.Used, Helpful: outcome.Helpful, Source: outcome.Source})
 }
 
 func (r *Router) Build(ctx context.Context) error {
@@ -648,7 +715,7 @@ func (r *Router) Build(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := r.index.Apply(documents(rows), nil); err != nil {
+	if err := r.index.Apply(ctx, documents(rows), nil); err != nil {
 		return err
 	}
 	r.catalog.Store(catalog)
@@ -657,14 +724,14 @@ func (r *Router) Build(ctx context.Context) error {
 
 func (r *Router) Sync(ctx context.Context) error {
 	for {
-		changes, err := r.store.Changes(ctx, r.catalog.Load(), batchSize)
+		changes, err := r.store.Changes(ctx, schemas.ChangesParams{After: r.catalog.Load(), Count: batchSize})
 		if err != nil || len(changes) == 0 {
 			return err
 		}
 		var uris []string
-		for _, c := range changes {
-			if c.SkillURI != nil && !slices.Contains(uris, *c.SkillURI) {
-				uris = append(uris, *c.SkillURI)
+		for _, change := range changes {
+			if change.SkillURI != nil && !slices.Contains(uris, *change.SkillURI) {
+				uris = append(uris, *change.SkillURI)
 			}
 		}
 		if len(uris) > 0 {
@@ -674,9 +741,9 @@ func (r *Router) Sync(ctx context.Context) error {
 			}
 			put := documents(rows)
 			remove := slices.DeleteFunc(slices.Clone(uris), func(uri string) bool {
-				return slices.ContainsFunc(put, func(d lexicon.Document) bool { return d.URI == uri })
+				return slices.ContainsFunc(put, func(document lexicon.Document) bool { return document.URI == uri })
 			})
-			if err := r.index.Apply(put, remove); err != nil {
+			if err := r.index.Apply(ctx, put, remove); err != nil {
 				return err
 			}
 		}

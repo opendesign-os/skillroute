@@ -4,16 +4,24 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/yuin/goldmark/ast"
+
 	"github.com/opendesign-os/skillroute/packages/go/skill"
 )
 
 const (
 	ScriptsFile    = "scripts.yaml"
-	FileLimit      = 512
-	SizeLimit      = 16 << 20
+	fileLimit      = 512
+	sizeLimit      = 16 << 20
 	ArchiveLimit   = 64 << 20
 	ArchiveEntries = 4096
 )
+
+var ignored = []string{".git", "__MACOSX", ".DS_Store", "Thumbs.db", "desktop.ini"}
+
+func Ignored(path string) bool {
+	return slices.ContainsFunc(strings.Split(path, "/"), func(segment string) bool { return slices.Contains(ignored, segment) })
+}
 
 type Entry struct {
 	Path string
@@ -31,6 +39,7 @@ type Document struct {
 	Label       string
 	Frontmatter map[string]any
 	Body        string
+	tree        ast.Node
 }
 
 func (d Document) Metadata(key string) string {
@@ -40,9 +49,9 @@ func (d Document) Metadata(key string) string {
 }
 
 type Script struct {
-	Path     string   `yaml:"path"`
-	OS       []string `yaml:"os"`
-	Commands []string `yaml:"commands"`
+	Path     string   `json:"path"`
+	OS       []string `json:"os"`
+	Commands []string `json:"commands"`
 }
 
 type Scripts map[string]Script
@@ -71,6 +80,10 @@ type Content struct {
 	Manifest []byte
 	Version  string
 	Warnings []Finding
+}
+
+func (c Content) listed(path string) bool {
+	return slices.ContainsFunc(c.Files, func(file skill.File) bool { return file.Path == path })
 }
 
 type Excerpt struct {

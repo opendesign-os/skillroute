@@ -5,35 +5,24 @@ import (
 )
 
 var descriptions = map[string]string{
-	"200": "成功",
-	"201": "已创建",
-	"202": "已受理，在后台处理",
-	"204": "成功，没有响应体",
-	"401": "未认证",
-	"403": "没有权限",
-	"404": "资源不存在或看不到",
-	"409": "状态冲突",
-	"413": "请求体过大",
-	"415": "不支持的请求体类型",
-	"422": "请求校验失败",
-	"500": "内部错误",
-	"502": "外部系统调用失败",
-	"503": "服务不可用",
+	"200": "OK",
+	"201": "Created",
+	"202": "Accepted; processing in the background",
+	"204": "No content",
+	"401": "Not authenticated",
+	"403": "Permission denied",
+	"404": "Resource not found or not visible",
+	"409": "Conflict with the current state",
+	"413": "Request body too large",
+	"415": "Unsupported request body type",
+	"422": "Request validation failed",
+	"500": "Internal error",
+	"502": "Upstream system failed",
+	"503": "Service unavailable",
 }
 
-func Operation(id, method, path, summary, tag string, errors ...int) huma.Operation {
-	return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{tag}, Errors: errors}
-}
-
-func Describe(oapi *huma.OpenAPI) {
-	for _, item := range oapi.Paths {
-		for _, op := range []*huma.Operation{item.Get, item.Post, item.Put, item.Patch, item.Delete} {
-			if op == nil {
-				continue
-			}
-			for code, response := range op.Responses {
-				response.Description = descriptions[code]
-			}
-		}
+func describe(_ *huma.OpenAPI, operation *huma.Operation) {
+	for code, response := range operation.Responses {
+		response.Description = descriptions[code]
 	}
 }

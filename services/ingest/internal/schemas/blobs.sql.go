@@ -14,8 +14,13 @@ const deleteBlob = `-- name: DeleteBlob :exec
 DELETE FROM blobs WHERE owner = $1 AND digest = $2
 `
 
-func (q *Queries) DeleteBlob(ctx context.Context, owner string, digest string) error {
-	_, err := q.db.Exec(ctx, deleteBlob, owner, digest)
+type DeleteBlobParams struct {
+	Owner  string `db:"owner"`
+	Digest string `db:"digest"`
+}
+
+func (q *Queries) DeleteBlob(ctx context.Context, arg DeleteBlobParams) error {
+	_, err := q.db.Exec(ctx, deleteBlob, arg.Owner, arg.Digest)
 	return err
 }
 
@@ -23,8 +28,13 @@ const knownBlobs = `-- name: KnownBlobs :many
 SELECT digest FROM blobs WHERE owner = $1 AND digest = ANY($2::text[])
 `
 
-func (q *Queries) KnownBlobs(ctx context.Context, owner string, column2 []string) ([]string, error) {
-	rows, err := q.db.Query(ctx, knownBlobs, owner, column2)
+type KnownBlobsParams struct {
+	Owner   string   `db:"owner"`
+	Digests []string `db:"digests"`
+}
+
+func (q *Queries) KnownBlobs(ctx context.Context, arg KnownBlobsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, knownBlobs, arg.Owner, arg.Digests)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +75,12 @@ INSERT INTO blobs (owner, digest) SELECT $1::text, unnest($2::text[])
 ON CONFLICT (owner, digest) DO UPDATE SET used_at = now()
 `
 
-func (q *Queries) TouchBlobs(ctx context.Context, column1 string, column2 []string) error {
-	_, err := q.db.Exec(ctx, touchBlobs, column1, column2)
+type TouchBlobsParams struct {
+	Owner   string   `db:"owner"`
+	Digests []string `db:"digests"`
+}
+
+func (q *Queries) TouchBlobs(ctx context.Context, arg TouchBlobsParams) error {
+	_, err := q.db.Exec(ctx, touchBlobs, arg.Owner, arg.Digests)
 	return err
 }

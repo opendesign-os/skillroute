@@ -108,11 +108,7 @@ const relations = `-- name: Relations :many
 WITH visible AS (
   SELECT s.uri, s.successor
   FROM skills s
-  WHERE s.visibility = 'public'
-    OR s.owner = $2::text
-    OR (s.visibility = 'internal' AND s.owner = ANY($3::text[]))
-    OR $4::bool
-    OR EXISTS (SELECT 1 FROM unnest($5::text[]) AS p(path) WHERE starts_with(s.uri || '/', p.path))
+  WHERE visible(s, $2::text, $3::text[], $4::bool, $5::text[])
 ), links AS (
   SELECT v.uri AS source, r.target, 'requires' AS kind, 1::float8 AS weight
   FROM visible v JOIN entries e ON e.skill_uri = v.uri CROSS JOIN unnest(e.requires) AS r(target)
@@ -185,10 +181,8 @@ JOIN skills a ON a.uri = r.first
 JOIN skills b ON b.uri = r.second
 WHERE r.day >= $1::date
   AND ($2::text = '' OR starts_with(a.uri, $2::text) OR starts_with(b.uri, $2::text))
-  AND (a.visibility = 'public' OR a.owner = $3::text OR (a.visibility = 'internal' AND a.owner = ANY($4::text[])) OR $5::bool
-    OR EXISTS (SELECT 1 FROM unnest($6::text[]) AS p(path) WHERE starts_with(a.uri || '/', p.path)))
-  AND (b.visibility = 'public' OR b.owner = $3::text OR (b.visibility = 'internal' AND b.owner = ANY($4::text[])) OR $5::bool
-    OR EXISTS (SELECT 1 FROM unnest($6::text[]) AS p(path) WHERE starts_with(b.uri || '/', p.path)))
+  AND visible(a, $3::text, $4::text[], $5::bool, $6::text[])
+  AND visible(b, $3::text, $4::text[], $5::bool, $6::text[])
 GROUP BY r.first, r.second
 HAVING sum(r.together) >= $7::bigint
 ORDER BY 3 DESC, 1, 2
@@ -330,11 +324,7 @@ FROM usage u
 JOIN skills s ON s.uri = u.skill_uri
 WHERE u.day >= $1::date
   AND ($2::text = '' OR starts_with(s.uri, $2::text))
-  AND (s.visibility = 'public'
-    OR s.owner = $3::text
-    OR (s.visibility = 'internal' AND s.owner = ANY($4::text[]))
-    OR $5::bool
-    OR EXISTS (SELECT 1 FROM unnest($6::text[]) AS p(path) WHERE starts_with(s.uri || '/', p.path)))
+  AND visible(s, $3::text, $4::text[], $5::bool, $6::text[])
 GROUP BY u.skill_uri
 ORDER BY 1
 `

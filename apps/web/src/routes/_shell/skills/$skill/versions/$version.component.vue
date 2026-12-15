@@ -2,30 +2,31 @@
 import type { File } from '@skillroute/models/ingest'
 import type { ApiError } from '@skillroute/queries'
 import { ArrowDownToLine, ArrowLeft, Check, Copy, Ellipsis, Eye, SearchX, ShieldX, Trash2, X } from '@lucide/vue'
-import { columnHelper, DataTable, Menu, Page, Panel } from '@skillroute/components'
-import { useAccess, useAgo, useCopy } from '@skillroute/composables'
-import { invalid, reason } from '@skillroute/queries'
+import { columnHelper, DataTable, Enum, Menu, Notice, Page, Panel, useDataTable } from '@skillroute/components'
+import { useAccess, useCopy, useTime } from '@skillroute/composables'
+import { Decision } from '@skillroute/models/ingest'
+import { reason, violations } from '@skillroute/queries'
 import { useDeleteVersion, useGetSkill, useGetVersion, useReviewVersion, useWithdrawVersion } from '@skillroute/queries/ingest'
 import { readFile } from '@skillroute/queries/router'
 import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@skillroute/shadcn/components/field'
 import { Textarea } from '@skillroute/shadcn/components/textarea'
+import { useForm } from '@tanstack/vue-form'
 import { useQuery } from '@tanstack/vue-query'
 import { getRouteApi, Link } from '@tanstack/vue-router'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { toast } from 'vue-sonner'
-import { Confirm, Modal, Notice, Reviews, Uri } from '../../../../../components'
+import { Confirm, Modal, Reviews, Uri } from '../../../../../components'
 import { useEmpty, useViewer } from '../../../../../composables'
-import { bases, digest, fields, param, refresh, short, states, versionOf } from '../../../../../utils'
+import { affected, digest, fields, param, short, versionOf } from '../../../../../utils'
 
 const route = getRouteApi('/_shell/skills/$skill/versions/$version')
 const params = route.useParams()
 const navigate = route.useNavigate()
 
 const { t, n } = useI18n()
-const ago = useAgo()
+const time = useTime()
 const copy = useCopy()
 const empty = useEmpty()
 const { reviewer } = useViewer()
@@ -45,54 +46,64 @@ const decider = computed(() => {
   return state === 'review' && access.can('admin')
 })
 
-const deciding = ref<'approved' | 'rejected' | null>(null)
-const comment = ref('')
-const review = reactive(useReviewVersion({ mutation: { onSuccess: refresh } }))
+const name = computed(() => (detail.value ? versionOf(detail.value) : ''))
 
-function start(decision: 'approved' | 'rejected') {
-  comment.value = ''
-  review.reset()
-  deciding.value = decision
-}
-
-function decide() {
-  const decision = deciding.value
-  const found = detail.value
-  if (!decision || !found) return
-  review.mutate(
-    { skill: key.value, version: found.id, data: { decision, comment: comment.value.trim() || undefined } },
-    {
-      onSuccess: () => {
-        toast.success(t(decision === 'approved' ? 'version.done.approve' : 'version.done.reject', { version: versionOf(found) }))
-        deciding.value = null
-      },
+const deciding = ref(false)
+const review = reactive(useReviewVersion({
+  mutation: {
+    meta: {
+      invalidates: affected,
+      success: (_data: unknown, { data }: { data: Decision }) => ({ key: data.decision === 'approved' ? 'version.done.approve' : 'version.done.reject', params: { version: name.value } }),
     },
-  )
+  },
+}))
+
+const form = useForm({
+  defaultValues: { decision: 'approved', comment: '' } as Decision,
+  validators: { onSubmit: Decision },
+  onSubmit: ({ value }) => {
+    const found = detail.value
+    if (!found) return
+    review.mutate(
+      { skill: key.value, version: found.id, data: { decision: value.decision, comment: value.comment?.trim() || undefined } },
+      { onSuccess: () => (deciding.value = false), onError: (error) => form.setErrorMap({ onSubmit: { fields: violations(error) } }) },
+    )
+  },
+})
+const decision = form.useStore((state) => state.values.decision)
+
+function start(value: Decision['decision']) {
+  form.reset({ decision: value, comment: '' })
+  review.reset()
+  deciding.value = true
 }
 
 const confirming = ref<'yank' | 'revoke' | 'remove' | null>(null)
-const withdraw = reactive(useWithdrawVersion({ mutation: { onSuccess: refresh } }))
-const remove = reactive(useDeleteVersion({ mutation: { onSuccess: refresh } }))
+const withdraw = reactive(useWithdrawVersion({
+  mutation: {
+    meta: {
+      invalidates: affected,
+      success: (_data: unknown, { data }: { data: { state: string } }) => ({ key: data.state === 'yanked' ? 'version.done.yank' : 'version.done.revoke', params: { version: name.value } }),
+    },
+  },
+}))
+const remove = reactive(useDeleteVersion({ mutation: { meta: { invalidates: affected, success: () => ({ key: 'version.done.remove', params: { version: name.value } }) } } }))
 
 function apply() {
   const kind = confirming.value
   const found = detail.value
   if (!kind || !found) return
   const target = { skill: key.value, version: found.id }
-  const done = () => {
-    toast.success(t(`version.done.${kind}`, { version: versionOf(found) }))
-    confirming.value = null
-  }
   if (kind === 'remove') {
     remove.mutate(target, {
       onSuccess: () => {
-        done()
+        confirming.value = null
         void navigate({ to: '/skills/$skill', params: { skill: path.value }, search: { tab: 'versions' } })
       },
     })
   }
   else {
-    withdraw.mutate({ ...target, data: { state: kind === 'yank' ? 'yanked' : 'revoked' } }, { onSuccess: done })
+    withdraw.mutate({ ...target, data: { state: kind === 'yank' ? 'yanked' : 'revoked' } }, { onSuccess: () => (confirming.value = null) })
   }
 }
 
@@ -140,6 +151,8 @@ const columns = column.columns([
   }),
 ])
 
+const table = useDataTable({ columns, data: files })
+
 const values = computed(() =>
   fields.map((field) => ({
     field,
@@ -167,7 +180,7 @@ const origin = computed(() => {
     <p v-if="!missing" class="py-10 text-center text-muted-foreground">
       {{ empty(query) }}
     </p>
-    <Notice v-else :icon="SearchX" :title="t('version.missing')" :detail="t('skill.missingDetail')">
+    <Notice v-else :icon="SearchX" :title="t('version.missing')" :description="t('skill.missingDetail')">
       <Button variant="outline" size="sm" as-child>
         <Link to="/skills/$skill" :params="{ skill: path }" :search="{ tab: 'versions' }">
           {{ t('version.back') }}
@@ -175,14 +188,10 @@ const origin = computed(() => {
       </Button>
     </Notice>
   </Page>
-  <Page v-else :title="`${path} · ${versionOf(detail)}`" :description="t('version.description', { id: digest(detail.id), author: detail.created_by, time: ago(detail.created_at) })">
+  <Page v-else :title="`${path} · ${versionOf(detail)}`" :description="t('version.description', { id: digest(detail.id), author: detail.created_by, time: time(detail.created_at) })">
     <template #actions>
-      <Badge :variant="states[detail.state]" dot>
-        {{ t(`state.${detail.state}`) }}
-      </Badge>
-      <Badge v-for="name in detail.channels" :key="name" variant="blue">
-        {{ name }}
-      </Badge>
+      <Enum kind="state" :value="detail.state" dot />
+      <Enum v-for="name in detail.channels" :key="name" kind="channel" :value="name" />
       <Button variant="ghost" size="sm" class="font-normal" as-child>
         <Link to="/skills/$skill" :params="{ skill: path }" :search="{ tab: 'versions' }">
           <ArrowLeft />
@@ -212,7 +221,7 @@ const origin = computed(() => {
           <Reviews :reviews="detail.reviews" />
         </Panel>
         <Panel :title="t('version.files')" :description="t('version.total', { n: detail.manifest.length, size: size(detail.manifest.reduce((sum, file) => sum + file.size, 0)) })" flush>
-          <DataTable :columns="columns" :data="files" />
+          <DataTable :table="table" />
         </Panel>
       </div>
       <div class="flex min-w-0 flex-col gap-4">
@@ -241,9 +250,7 @@ const origin = computed(() => {
                 <div v-for="item in detail.annotation?.requires" :key="item.ref" class="flex items-center gap-2">
                   <Uri v-if="item.uri" :uri="item.uri" />
                   <span v-else class="text-muted-foreground">{{ item.ref }}</span>
-                  <Badge :variant="bases[item.from]">
-                    {{ t(`basis.${item.from}`) }}
-                  </Badge>
+                  <Enum kind="basis" :value="item.from" />
                 </div>
                 <p v-if="!detail.annotation?.requires.length" class="text-[13px] text-muted-foreground">
                   {{ t('ui.none') }}
@@ -276,25 +283,26 @@ const origin = computed(() => {
     </div>
 
     <Modal
-      :open="deciding !== null"
-      :title="t(deciding === 'approved' ? 'version.approveTitle' : 'version.rejectTitle', { version: versionOf(detail) })"
-      :description="t(deciding === 'approved' ? 'version.approveDetail' : 'version.rejectDetail')"
-      :action="t(deciding === 'approved' ? 'version.approve' : 'version.reject')"
+      v-model:open="deciding"
+      :title="t(decision === 'approved' ? 'version.approveTitle' : 'version.rejectTitle', { version: name })"
+      :description="t(decision === 'approved' ? 'version.approveDetail' : 'version.rejectDetail')"
+      :action="t(decision === 'approved' ? 'version.approve' : 'version.reject')"
       :busy="review.isPending"
-      :destructive="deciding === 'rejected'"
-      @update:open="deciding = null"
-      @submit="decide"
+      :destructive="decision === 'rejected'"
+      @submit="form.handleSubmit()"
     >
-      <Field>
-        <FieldLabel for="comment">
-          {{ t('reviews.comment') }}
-        </FieldLabel>
-        <Textarea id="comment" v-model="comment" rows="4" class="shadow-none" />
-        <FieldError v-if="invalid(review.error)['body.comment']" :errors="[invalid(review.error)['body.comment']]" />
-        <FieldDescription v-else>
-          {{ t('reviews.commentHint') }}
-        </FieldDescription>
-      </Field>
+      <form.Field v-slot="{ field }" name="comment">
+        <Field :data-invalid="field.state.meta.errors.length > 0 || undefined">
+          <FieldLabel :for="field.name">
+            {{ t('reviews.comment') }}
+          </FieldLabel>
+          <Textarea :id="field.name" :model-value="field.state.value" rows="4" class="shadow-none" :aria-invalid="field.state.meta.errors.length > 0" @update:model-value="(value) => field.handleChange(String(value))" @blur="field.handleBlur" />
+          <FieldError v-if="field.state.meta.errors.length" :errors="field.state.meta.errors" />
+          <FieldDescription v-else>
+            {{ t('reviews.commentHint') }}
+          </FieldDescription>
+        </Field>
+      </form.Field>
     </Modal>
 
     <Modal :open="previewing !== null" :title="previewing?.path ?? ''" :description="previewing?.digest ?? ''" class="sm:max-w-2xl" @update:open="previewing = null">
@@ -304,7 +312,7 @@ const origin = computed(() => {
     <Confirm
       :open="confirming !== null"
       :title="confirming ? t(`version.confirm.${confirming}`, { version: versionOf(detail) }) : ''"
-      :detail="confirming ? t(`version.confirm.${confirming}Detail`) : ''"
+      :description="confirming ? t(`version.confirm.${confirming}Detail`) : ''"
       :action="confirming ? t(`version.${confirming}`) : ''"
       :busy="withdraw.isPending || remove.isPending"
       @update:open="confirming = null"

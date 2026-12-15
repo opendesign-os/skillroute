@@ -2,20 +2,22 @@ package api
 
 import (
 	"context"
+	"embed"
 	"log/slog"
-	"net/http"
 
-	"github.com/danielgtaylor/huma/v2"
-
-	"github.com/opendesign-os/skillroute/services/ingest/internal/services"
 	"github.com/opendesign-os/skillroute/packages/go/access"
 	"github.com/opendesign-os/skillroute/packages/go/rest"
+	"github.com/opendesign-os/skillroute/services/ingest/internal/services"
 )
 
-const description = `skillroute 入库服务的管理接口：上传和 git 来源、审核与发布、通道、人工修正、可见性与授权。
+//go:embed locales
+var locales embed.FS
 
-- 路径里的 {skill} 是去掉 skill:// 的技能 URI，整体 URL 编码，如 acme%2Fbilling%2Frefunds；{namespace} 和 {principal} 同样整体编码。
-- 除 /health 和 /webhooks/git 外都需要身份提供方签发的 Bearer 令牌。`
+const description = `Management API of the skillroute ingest service: uploads and git sources, review and publishing, channels, overrides, visibility and grants.
+
+- {skill} in a path is the skill URI without skill://, URL-encoded as a whole, such as acme%2Fbilling%2Frefunds; {namespace} and {principal} are encoded the same way.
+- Every endpoint except /health and /webhooks/{kind} needs a Bearer token issued by the identity provider.
+- Error messages follow Accept-Language: en-US (default) or zh-CN.`
 
 type Options struct {
 	Services *services.Services
@@ -24,17 +26,8 @@ type Options struct {
 	Log      *slog.Logger
 }
 
-type Server struct {
-	API     huma.API
-	Handler http.Handler
-}
-
-func New(o Options) *Server {
-	if o.Log == nil {
-		o.Log = slog.Default()
-	}
-	mux := http.NewServeMux()
-	public := rest.New(mux, rest.Config("skillroute ingest", "0.1.0", description), o.Log)
-	register(public, access.Secure(public, o.Verifier, `Bearer realm="skillroute"`), &handlers{services: o.Services, ping: o.Ping})
-	return &Server{API: public, Handler: rest.Handler(mux)}
+func New(options Options) *rest.Server {
+	public := rest.NewServer(rest.Options{Title: "skillroute ingest", Version: "0.1.0", Description: description, Locales: locales, Log: options.Log})
+	register(public, access.Secure(public, options.Verifier, `Bearer realm="skillroute"`), &handlers{services: options.Services, ping: options.Ping})
+	return public
 }

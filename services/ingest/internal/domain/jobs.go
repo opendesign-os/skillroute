@@ -22,3 +22,7 @@ func (Sync) Kind() string { return "sync" }
 type Collect struct{}
 
 func (Collect) Kind() string { return "collect" }
+
+type Poll struct{}
+
+func (Poll) Kind() string { return "poll" }

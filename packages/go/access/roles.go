@@ -27,11 +27,11 @@ func ParseRole(name string) (Role, bool) {
 }
 
 type Grant struct {
-	Prefix    string `json:"prefix" doc:"命名空间前缀，按整段匹配"`
-	Principal string `json:"principal" doc:"user:<用户名> 或 team:<组织>/<团队>"`
+	Prefix    string `json:"prefix" doc:"Namespace prefix, matched by whole segments"`
+	Principal string `json:"principal" doc:"user:<name> or team:<org>/<team>"`
 	Role      string `json:"role" enum:"read,write,admin"`
 }
 
-func Readable(state string, role Role, inspector bool) bool {
-	return state == skill.Published || state == skill.Yanked || role >= Write || inspector
+func Readable(state string, role Role) bool {
+	return state == skill.Published || state == skill.Yanked || role >= Write
 }

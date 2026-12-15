@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { Field } from '../../../../../utils'
 import { Pencil, TriangleAlert } from '@lucide/vue'
-import { Panel } from '@skillroute/components'
-import { invalid } from '@skillroute/queries'
+import { Enum, Panel } from '@skillroute/components'
+import { violations } from '@skillroute/queries'
 import { useGetVersion, useRemoveOverride, useSetOverride } from '@skillroute/queries/ingest'
 import { Alert, AlertDescription, AlertTitle } from '@skillroute/shadcn/components/alert'
 import { Badge } from '@skillroute/shadcn/components/badge'
@@ -10,12 +10,13 @@ import { Button } from '@skillroute/shadcn/components/button'
 import { FieldDescription, FieldError } from '@skillroute/shadcn/components/field'
 import { Input } from '@skillroute/shadcn/components/input'
 import { Textarea } from '@skillroute/shadcn/components/textarea'
+import { useForm } from '@tanstack/vue-form'
 import { Link } from '@tanstack/vue-router'
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { Modal, Uri } from '../../../../../components'
-import { bases, fields, refresh, versionOf } from '../../../../../utils'
+import { affected, fields, versionOf } from '../../../../../utils'
 import { list, useSkill } from './skill'
 
 const props = defineProps<{ skill: string }>()
@@ -32,29 +33,33 @@ const generated = computed(() => current.value?.annotation)
 const overridden = (field: Field) => detail.value?.overrides[field] !== undefined
 
 const editing = ref<Field | null>(null)
-const draft = ref('')
-const save = reactive(useSetOverride({ mutation: { onSuccess: refresh } }))
-const restore = reactive(useRemoveOverride({ mutation: { onSuccess: refresh } }))
+const save = reactive(useSetOverride({
+  mutation: {
+    meta: {
+      invalidates: affected,
+      success: (_result: unknown, variables: { field: Field }) => ({ key: 'skill.saved', params: { field: t(`field.${variables.field}`) } }),
+    },
+  },
+}))
+const restore = reactive(useRemoveOverride({ mutation: { meta: { invalidates: affected } } }))
+const form = useForm({
+  defaultValues: { value: '' },
+  onSubmit: ({ value: { value: text } }) => {
+    const field = editing.value
+    if (!field) return
+    const value = field === 'domain' ? text.trim() : text.split('\n').map((line) => line.trim()).filter(Boolean)
+    save.mutate({ skill: key.value, field, data: { value } }, {
+      onSuccess: () => (editing.value = null),
+      onError: (error) => form.setErrorMap({ onSubmit: { fields: violations(error) } }),
+    })
+  },
+})
+const draft = form.useStore((state) => state.values.value)
 
 function edit(field: Field) {
-  draft.value = list(detail.value?.overrides[field] ?? current.value?.effective[field]).join('\n')
+  form.reset({ value: list(detail.value?.overrides[field] ?? current.value?.effective[field]).join('\n') })
   save.reset()
   editing.value = field
-}
-
-function submit() {
-  const field = editing.value
-  if (!field) return
-  const value = field === 'domain' ? draft.value.trim() : draft.value.split('\n').map((line) => line.trim()).filter(Boolean)
-  save.mutate(
-    { skill: key.value, field, data: { value } },
-    {
-      onSuccess: () => {
-        toast.success(t('skill.saved', { field: t(`field.${field}`) }))
-        editing.value = null
-      },
-    },
-  )
 }
 
 function reset(field: Field) {
@@ -107,9 +112,7 @@ const lines = computed(() => draft.value.split('\n').filter((line) => line.trim(
               <li v-for="item in generated?.requires" :key="item.ref" class="flex items-center gap-2">
                 <Uri v-if="item.uri" :uri="item.uri" />
                 <span v-else class="text-muted-foreground">{{ item.ref }}</span>
-                <Badge :variant="bases[item.from]" :title="item.from === 'model' ? t('skill.recheck') : undefined">
-                  {{ t(`basis.${item.from}`) }}
-                </Badge>
+                <Enum kind="basis" :value="item.from" :title="item.from === 'model' ? t('skill.recheck') : undefined" />
               </li>
               <li v-if="!generated?.requires.length" class="text-muted-foreground">
                 {{ t('ui.none') }}
@@ -153,16 +156,33 @@ const lines = computed(() => draft.value.split('\n').filter((line) => line.trim(
       :busy="save.isPending"
       :disabled="editing === 'domain' && !draft.trim()"
       @update:open="editing = null"
-      @submit="submit"
+      @submit="form.handleSubmit()"
     >
-      <div class="grid gap-2">
-        <Input v-if="editing === 'domain'" v-model="draft" class="shadow-none" :aria-invalid="!!invalid(save.error)['body.value']" :aria-label="t('field.domain')" />
-        <Textarea v-else v-model="draft" rows="8" class="font-mono text-[13px] shadow-none" :aria-label="editing ? t(`field.${editing}`) : ''" />
-        <FieldError v-if="invalid(save.error)['body.value']" :errors="[invalid(save.error)['body.value']]" />
-        <FieldDescription v-else-if="editing !== 'domain'">
-          {{ t('skill.lines', { n: lines }) }}
-        </FieldDescription>
-      </div>
+      <form.Field v-slot="{ field }" name="value">
+        <div class="grid gap-2">
+          <Input
+            v-if="editing === 'domain'"
+            :model-value="field.state.value"
+            class="shadow-none"
+            :aria-invalid="field.state.meta.errors.length > 0"
+            :aria-label="t('field.domain')"
+            @update:model-value="(value) => field.handleChange(String(value))"
+          />
+          <Textarea
+            v-else
+            :model-value="field.state.value"
+            rows="8"
+            class="font-mono text-[13px] shadow-none"
+            :aria-invalid="field.state.meta.errors.length > 0"
+            :aria-label="editing ? t(`field.${editing}`) : ''"
+            @update:model-value="(value) => field.handleChange(String(value))"
+          />
+          <FieldError v-if="field.state.meta.errors.length" :errors="field.state.meta.errors" />
+          <FieldDescription v-else-if="editing !== 'domain'">
+            {{ t('skill.lines', { n: lines }) }}
+          </FieldDescription>
+        </div>
+      </form.Field>
     </Modal>
   </div>
 </template>

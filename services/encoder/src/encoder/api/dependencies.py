@@ -16,7 +16,7 @@ Service = Annotated[Encoder, Depends(current)]
 
 async def uri(
     skill: Annotated[
-        str, Path(description="去掉 skill:// 的技能 URI，整体 URL 编码", examples=["acme/billing/refunds"])
+        str, Path(description="Skill URI without skill://, URL-encoded as a whole", examples=["acme/billing/refunds"])
     ],
 ) -> str:
     path = skill.strip("/")

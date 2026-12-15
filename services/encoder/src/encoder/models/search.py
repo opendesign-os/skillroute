@@ -2,7 +2,7 @@ from pydantic import Field
 
 from encoder.models.base import Base
 
-MODEL = "用哪个模型，默认用默认模型"
+MODEL = "Model to use; defaults to the default model"
 
 
 class Draft(Base):
@@ -27,9 +27,11 @@ class Duplicates(Base):
 class Filter(Base):
     user: str = ""
     orgs: list[str] = []
-    prefixes: list[str] = Field([], description="授权的命名空间前缀；含 * 时不按可见性过滤")
+    prefixes: list[str] = Field([], description="Granted namespace prefixes; * disables visibility filtering")
     os: str = ""
-    commands: list[str] | None = Field(None, description="调用方能用的命令；null 表示不按命令过滤")
+    commands: list[str] | None = Field(
+        None, description="Commands available to the caller; null disables command filtering"
+    )
 
 
 class Query(Base):
@@ -42,7 +44,7 @@ class Query(Base):
 class Result(Base):
     uri: str
     score: float
-    question: str | None = Field(description="命中的扩展问法；命中技能本身时为 null")
+    question: str | None = Field(description="Matched expanded question; null when the skill itself matched")
 
 
 class Results(Base):

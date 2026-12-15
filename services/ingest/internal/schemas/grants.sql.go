@@ -13,8 +13,13 @@ const deleteGrant = `-- name: DeleteGrant :execrows
 DELETE FROM grants WHERE prefix = $1 AND principal = $2
 `
 
-func (q *Queries) DeleteGrant(ctx context.Context, prefix string, principal string) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteGrant, prefix, principal)
+type DeleteGrantParams struct {
+	Prefix    string `db:"prefix"`
+	Principal string `db:"principal"`
+}
+
+func (q *Queries) DeleteGrant(ctx context.Context, arg DeleteGrantParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteGrant, arg.Prefix, arg.Principal)
 	if err != nil {
 		return 0, err
 	}
@@ -27,8 +32,8 @@ WHERE starts_with(prefix || '/', $1::text || '/') OR starts_with($1::text || '/'
 ORDER BY prefix, principal
 `
 
-func (q *Queries) GrantsAround(ctx context.Context, dollar_1 string) ([]Grant, error) {
-	rows, err := q.db.Query(ctx, grantsAround, dollar_1)
+func (q *Queries) GrantsAround(ctx context.Context, prefix string) ([]Grant, error) {
+	rows, err := q.db.Query(ctx, grantsAround, prefix)
 	if err != nil {
 		return nil, err
 	}
@@ -51,8 +56,8 @@ const grantsFor = `-- name: GrantsFor :many
 SELECT prefix, principal, role FROM grants WHERE principal = ANY($1::text[]) ORDER BY prefix, principal
 `
 
-func (q *Queries) GrantsFor(ctx context.Context, dollar_1 []string) ([]Grant, error) {
-	rows, err := q.db.Query(ctx, grantsFor, dollar_1)
+func (q *Queries) GrantsFor(ctx context.Context, principals []string) ([]Grant, error) {
+	rows, err := q.db.Query(ctx, grantsFor, principals)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +81,13 @@ INSERT INTO grants (prefix, principal, role) VALUES ($1, $2, $3)
 ON CONFLICT (prefix, principal) DO UPDATE SET role = excluded.role
 `
 
-func (q *Queries) SetGrant(ctx context.Context, prefix string, principal string, role string) error {
-	_, err := q.db.Exec(ctx, setGrant, prefix, principal, role)
+type SetGrantParams struct {
+	Prefix    string `db:"prefix"`
+	Principal string `db:"principal"`
+	Role      string `db:"role"`
+}
+
+func (q *Queries) SetGrant(ctx context.Context, arg SetGrantParams) error {
+	_, err := q.db.Exec(ctx, setGrant, arg.Prefix, arg.Principal, arg.Role)
 	return err
 }

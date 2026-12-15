@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { Result } from '@skillroute/models/ingest'
 import { FileArchive, FileUp, Upload, X } from '@lucide/vue'
-import { columnHelper, DataTable, Page, Panel, Picker } from '@skillroute/components'
+import { columnHelper, DataTable, Enum, Page, Panel, Picker, useDataTable } from '@skillroute/components'
+import { useOptions } from '@skillroute/composables'
 import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@skillroute/shadcn/components/field'
@@ -13,9 +14,10 @@ import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { Uri } from '../../components'
 import { useViewer } from '../../composables'
-import { channelOptions, refresh, severities, states, versionOf } from '../../utils'
+import { affected, channels, versionOf } from '../../utils'
 
 const { t, n } = useI18n()
+const channelOptions = useOptions('channel', channels)
 
 const limit = 64 * 1024 * 1024
 const { owned, profile } = useViewer()
@@ -42,7 +44,7 @@ const problem = computed(() => {
   return ''
 })
 
-const upload = reactive(useUpload({ mutation: { onSuccess: refresh } }))
+const upload = reactive(useUpload({ mutation: { meta: { invalidates: affected } } }))
 
 function submit() {
   const archive = file.value
@@ -80,10 +82,7 @@ const columns = column.columns([
   }),
   column.accessor('state', {
     header: () => t('term.status'),
-    cell: ({ getValue }) => {
-      const state = getValue() as keyof typeof states
-      return state ? h(Badge, { variant: states[state] }, () => t(`state.${state}`)) : '—'
-    },
+    cell: ({ getValue }) => (getValue() ? h(Enum, { kind: 'state', value: getValue()! }) : '—'),
   }),
   column.accessor('findings', {
     header: () => t('term.findings'),
@@ -92,7 +91,7 @@ const columns = column.columns([
         row.original.error ? h('li', { class: 'text-bad' }, row.original.error) : null,
         ...row.original.findings.map((finding) =>
           h('li', { class: 'flex items-start gap-2' }, [
-            h(Badge, { variant: severities[finding.severity] }, () => t(`severity.${finding.severity}`)),
+            h(Enum, { kind: 'severity', value: finding.severity }),
             h('span', { class: 'font-mono text-xs text-muted-foreground' }, finding.field),
             h('span', { class: 'min-w-0' }, finding.message),
           ]),
@@ -101,6 +100,8 @@ const columns = column.columns([
       ]),
   }),
 ])
+
+const table = useDataTable({ columns, data: results })
 </script>
 
 <template>
@@ -175,7 +176,7 @@ const columns = column.columns([
     </div>
 
     <Panel :title="t('upload.result')" :description="t('upload.resultNote')" flush>
-      <DataTable :columns="columns" :data="results" />
+      <DataTable :table="table" />
     </Panel>
   </Page>
 </template>

@@ -46,11 +46,7 @@ LEFT JOIN channels c ON c.skill_uri = s.uri AND c.name = 'stable'
 LEFT JOIN versions v ON v.skill_uri = c.skill_uri AND v.id = c.version_id
 LEFT JOIN entries e ON e.skill_uri = s.uri
 WHERE s.uri > @after::text
-  AND (s.visibility = 'public'
-    OR s.owner = @caller::text
-    OR (s.visibility = 'internal' AND s.owner = ANY(@orgs::text[]))
-    OR @everything::bool
-    OR EXISTS (SELECT 1 FROM unnest(@paths::text[]) AS p(path) WHERE starts_with(s.uri || '/', p.path)))
+  AND visible(s, @caller::text, @orgs::text[], @everything::bool, @paths::text[])
   AND (@namespace::text = '' OR starts_with(s.uri, @namespace::text))
   AND (@query::text = '' OR strpos(lower(s.uri || ' ' || coalesce(e.description, '')), lower(@query::text)) > 0)
   AND (@domain::text = '' OR e.domain = @domain::text)
@@ -65,7 +61,7 @@ INSERT INTO skills (uri) VALUES ($1) ON CONFLICT (uri) DO NOTHING;
 UPDATE skills SET visibility = $2, requested = $3, status = $4, listed = $5, successor = $6 WHERE uri = $1;
 
 -- name: SetOverride :exec
-UPDATE skills SET overrides = overrides || jsonb_build_object($2::text, $3::jsonb) WHERE uri = $1;
+UPDATE skills SET overrides = overrides || jsonb_build_object(@field::text, @value::jsonb) WHERE uri = @uri;
 
 -- name: ClearOverride :execrows
-UPDATE skills SET overrides = overrides - $2::text WHERE uri = $1 AND overrides -> $2::text IS NOT NULL;
+UPDATE skills SET overrides = overrides - @field::text WHERE uri = @uri AND overrides -> @field::text IS NOT NULL;

@@ -12,8 +12,9 @@ skillroute 里技能数据唯一的写入方：从 git 仓库和 zip 上传接�
 | 编码服务 | 送审前查近似重复，发布后写入、更新、删除向量；契约见 [encoder/docs/openapi.json](../encoder/docs/openapi.json) |
 | 模型 | OpenAI 格式的 Chat Completions，一次生成领域、标签、依赖和扩展问法 |
 | git | 读取 git 来源（2.29 以上，建议 2.44 以上） |
+| OpenTelemetry 后端 | 可选：Collector 或兼容 OTLP 的后端（如 Langfuse），接收链路、指标和日志，见[可观测.md](../../docs/layers/可观测.md) |
 
-主要的库：huma（路由和 OpenAPI）、pgx、sqlc（由 SQL 生成表结构和查询）、goose（迁移）、River（后台任务）、gocloud.dev/blob（内容存储）、openai-go、goldmark（摘录）、jsonschema（scripts.yaml 校验）、go-oidc、fsnotify、cobra。和路由服务共用的代码在 [packages/go](../../packages/go)：接口约定（`rest`）、调用方与权限和身份提供方（`access`）、技能 URI、文件摘要和 frontmatter（`skill`）、内容层（`content`）、编码服务客户端（`encoder`）、数据库连接和迁移（`postgres`）、配置文件（`config`）。
+主要的库：huma（路由和 OpenAPI）、pgx、sqlc（由 SQL 生成表结构和查询）、goose（迁移）、River（后台任务）、gocloud.dev/blob（内容存储）、openai-go、goldmark（摘录）、jsonschema（scripts.yaml 校验）、gitleaks（v8.30.1，2026-12-15 查阅，密钥扫描）、go-oidc、fsnotify、cobra、OpenTelemetry（otelhttp、otelpgx、otelriver、otelslog、autoexport）。和路由服务共用的代码在 [packages/go](../../packages/go)：huma 的接入和错误信息的语言包（`rest`，响应用 encoding/json/v2 确定性编码）、RFC 9457 错误和其他服务错误响应的解码（`problem`）、可翻译的错误和语言协商（`locale`）、调用方与权限（`access`）、技能 URI、路径规则、文件摘要和 frontmatter（`skill`）、内容层（`content`）、编码服务客户端（`encoder`，oapi-codegen v2.9.0 从编码服务契约生成）、数据库连接和迁移（`postgres`）、配置文件和与路由服务共用的配置项（`config`）、遥测的初始化和模型调用的 span（`telemetry`）。
 
 ## 代码结构
 
@@ -22,16 +23,16 @@ skillroute 里技能数据唯一的写入方：从 git 仓库和 zip 上传接�
 ```
 main.go                      命令行：serve、import、watch、openapi
 internal/
-├── api/                     登记接口和处理函数；认证和错误格式用 packages/go 的 access、rest
+├── api/                     登记接口和处理函数；认证用 packages/go 的 access，服务器和错误格式用 rest、problem；locales/ 是本服务错误信息的中文译文
 ├── models/                  接口的请求与响应
 ├── services/                应用服务：浏览、入库、元数据、审核、发布、来源、命名空间、派生数据
-├── domain/                  路径规则、SKILL.md 和 scripts.yaml 校验、技能包检查、zip 来源适配器、扫描、摘录、元数据合并、事件、后台任务的参数
+├── domain/                  SKILL.md 和 scripts.yaml 校验、技能包检查、文件数和体积上限、跳过的文件、zip 来源适配器、扫描（提示注入、隐藏字符、脚本；密钥检测器、模型标注器和 webhook 的接口）、摘录、元数据合并、事件、后台任务的参数
 ├── schemas/                 表和查询，由 sqlc 从 migrations/ 和 queries/ 生成
 ├── repositories/            事务、加锁、事件和后台任务入队（含入队选项）；迁移；从内容层读出技能内容
-├── clients/                 模型的客户端、git 来源适配器、webhook；import 和 watch 读取、监视的本地目录
-├── tasks/                   River 队列和后台任务：生成元数据、派生数据、同步来源、垃圾回收
+├── clients/                 模型的客户端、git 来源适配器和 webhook 校验、gitleaks 密钥扫描；import 和 watch 读取、监视的本地目录
+├── tasks/                   River 队列、定时任务和后台任务：定期拉取、同步来源、生成元数据、派生数据、垃圾回收
 └── app/                     配置文件、组装、启动
-migrations/                  goose 迁移
+migrations/                  goose 迁移，含路由服务查询也调用的可见性函数 visible
 queries/                     sqlc 的查询
 docs/openapi.json            接口契约，从代码生成
 ```
@@ -66,7 +67,7 @@ docs/openapi.json            接口契约，从代码生成
 | `POST /sources` | 命名空间 write | 绑定来源：`kind` 是来源类型（git），`location` 是位置（repo、ref、path） |
 | `DELETE /sources/{id}` | write | 解除绑定，已入库的版本保留 |
 | `POST /sources/{id}/sync` | write | 立即同步；来源正在同步时返回 409 |
-| `POST /webhooks/git` | 签名 | git push webhook |
+| `POST /webhooks/{kind}` | 签名 | 来源类型的 push webhook，目前只有 git：校验签名后同步受影响的来源；不接受 webhook 的类型返回 404 |
 | `GET /namespaces` | 登录 | 调用方有 write 或 admin 的命名空间：角色、技能数、授权数、生效的审核策略；平台管理员看到全部 |
 | `GET /namespaces/{namespace}/grants` | admin | 前缀上、上级和下级的授权 |
 | `PUT /namespaces/{namespace}/grants/{principal}` | admin | 授权 read、write 或 admin |
@@ -76,8 +77,9 @@ docs/openapi.json            接口契约，从代码生成
 | `POST /rebuild` | admin:* | 按元数据和内容层重建全部派生数据和向量 |
 
 - 路径参数 `{skill}`、`{namespace}`、`{principal}` 都整体 URL 编码，见[接口约定](../../AGENTS.md#接口)。
-- 除 `/health` 和 `/webhooks/git` 外都要带 `Authorization: Bearer <令牌>`。看不到的技能一律返回 404。
+- 除 `/health` 和 `/webhooks/{kind}` 外都要带 `Authorization: Bearer <令牌>`。看不到的技能一律返回 404。
 - 入参校验、错误格式和措辞见[接口约定](../../AGENTS.md#接口)，每个接口可能返回的状态码见契约：无权限 403，状态冲突 409，git 或存储等外部系统失败 502。
+- 错误信息按 `Accept-Language` 返回 en-US（默认）或 zh-CN：本服务的译文在 `internal/api/locales/zh-CN.json`，共用的（含 `skill` 包的路径、URI 和 frontmatter 错误）在 `packages/go/rest/locales/zh-CN.json`。
 
 ## 配置
 
@@ -85,14 +87,15 @@ docs/openapi.json            接口契约，从代码生成
 
 ```yaml
 listen: 0.0.0.0:8200
-database: postgres://ingest@postgres:5432/skills
-storage: s3://skills?endpoint=http://minio:9000&region=us-east-1&use_path_style=true
+database: postgres://skillroute:…@postgres:5432/skillroute
+storage: file:///var/lib/skillroute/content?create_dir=true&no_tmp_dir=true&metadata=skip
 encoder: http://encoder:8100
+console: /srv/console
 annotate:
   url: https://dashscope.aliyuncs.com/compatible-mode/v1
   model: qwen-plus
   key: sk-…
-webhook: <随机生成的密钥>
+webhook: <random-secret>
 identity:
   issuer: https://login.example.com
   audience: skillroute
@@ -103,6 +106,7 @@ identity:
     operators: ["admin:*"]
     platform-review: [reviewer]
 git:
+  interval: 3m
   repos:
     acme: [https://github.com/acme]
     "*": [https://github.com/public-skills]
@@ -119,15 +123,18 @@ git:
 | `identity` | 无，必填 | 身份提供方：`issuer` 必填；`user`、`groups` 是用户名和分组所在的 claim，默认 `preferred_username`、`groups`；`roles` 把分组映射成 `org:<组织>`、`team:<组织>/<团队>`、`admin:<命名空间前缀>`（`admin:*` 管理全部）或 `reviewer` |
 | `webhook` | 空 | git webhook 密钥；为空时 webhook 返回 503 |
 | `console` | 空 | 管理控制台构建产物的目录（`apps/web/dist`）；为空时不托管。页面和管理接口路径相同时按 `Accept` 区分，规则见[展示层.md](../../docs/layers/展示层.md#技术与部署) |
-| `git` | 见说明 | `protocols` 允许的传输协议，默认 `https`、`ssh`；`timeout` 单次拉取超时，默认 `5m`；`limit` 单次拉取的数据上限，单位字节，默认 268435456（256 MiB）；`repos` 命名空间前缀（`*` 表示全部）到可绑定仓库前缀的映射，为空时不能绑定任何仓库 |
+| `git` | 见说明 | `protocols` 允许的传输协议，默认 `https`、`ssh`；`timeout` 单次拉取超时，默认 `5m`；`limit` 单次拉取传输的数据上限，单位字节，默认 268435456（256 MiB）；读出的文件和 zip 一样不超过 4096 个、64 MiB；`interval` 定期拉取的间隔，默认 `3m`（同 Argo CD），不小于 `1s`，每个来源在间隔的三分之一内随机延迟，做法见[技能来源](../../docs/layers/入库层.md#技能来源)；`repos` 命名空间前缀（`*` 表示全部）到可绑定仓库前缀的映射，为空时不能绑定任何仓库 |
 | `grace` | `168h` | 垃圾回收的宽限期，删除条件见[数据层.md](../../docs/layers/数据层.md#生命周期与运维) |
+
+`listen`、`database`、`storage`、`encoder`、`identity` 和路由服务共用 `packages/go/config` 里的同一份定义和必填检查。
 
 - `repos` 里 https 和 ssh 地址按同一个仓库处理；为什么要限制可绑定的仓库见[入库层.md](../../docs/layers/入库层.md#组织与权限)。
 - 令牌必须是 issuer 签名的 JWT，不支持只能调 introspection 的不透明令牌。
+- 遥测不写在配置文件里，只读 OpenTelemetry 的标准环境变量：设了 `OTEL_EXPORTER_OTLP_ENDPOINT` 或某种信号专用的导出地址才导出这种信号，服务名默认 `skillroute-ingest`，规则见[可观测.md](../../docs/layers/可观测.md#配置)。日志写到 stderr，在链路里时带 `trace_id`、`span_id`。
 
 ## 运行
 
-Go 1.26.10 以上。
+Go 1.27.5 以上。
 
 ```bash
 cd services/ingest
@@ -152,24 +159,27 @@ identity:
 curl -s -d grant_type=client_credentials -d client_id=alice -d client_secret=dev http://localhost:8080/default/token
 ```
 
-返回的 `access_token` 就是 alice 的令牌，填进 `Authorization: Bearer <令牌>`，或作为 `import`、`watch` 的 `--token`。`issuer` 和取令牌的地址要用同一个主机名，令牌里的 `iss` 随请求的主机名变化。
+返回的 `access_token` 就是 alice 的令牌，填进 `Authorization: Bearer <令牌>`，或作为 `import`、`watch` 读取的环境变量 `SKILLROUTE_TOKEN`。`issuer` 和取令牌的地址要用同一个主机名，令牌里的 `iss` 随请求的主机名变化。
 
 本地目录用命令行上传给运行中的服务：
 
 ```bash
-./ingest import ~/skills --token <令牌>   # 目录本身是技能，或者每个子目录是一个技能
-./ingest watch ~/skills --token <令牌>    # 上传后持续监视，文件变化时上传新快照
+export SKILLROUTE_TOKEN=<令牌>
+./ingest import ~/skills   # 目录本身是技能，或者每个子目录是一个技能
+./ingest watch ~/skills    # 上传后持续监视，文件变化时上传新快照
 ```
 
-`import` 和 `watch` 先在本机做快照（拒绝软链接、硬链接和特殊文件，跳过 `.git`），打包成 zip 上传；`--server` 指定服务地址，`--token` 带令牌（必填），`--namespace`、`--channel` 指定目标。
+`import` 和 `watch` 先在本机做快照（拒绝软链接、硬链接和特殊文件，跳过 `.git`、`__MACOSX`、`.DS_Store`、`Thumbs.db`、`desktop.ini`），按服务端同样的上限（4096 个文件、64 MiB）打包成 zip 上传，单次请求超时 5 分钟；令牌从环境变量 `SKILLROUTE_TOKEN` 读取（必填），`--server` 指定服务地址，`--namespace`、`--channel` 指定目标。
 
 ## 部署
 
-- 管理接口无状态，可以开多个实例。后台任务用 River 存在 Postgres 里，各实例一起执行：新版本生成元数据，事件触发重算派生数据和向量，webhook 触发同步来源，启动时和之后每天回收一次孤儿 blob 和版本清单。失败按退避重试；内容层缺失或损坏、编码服务拒绝写入（4xx）、来源拉取失败不重试，结果记在任务和来源上；生成元数据的任务放弃后怎么重试见[写入](../../docs/layers/入库层.md#写入)。
+- 管理接口无状态，可以开多个实例。后台任务用 River 存在 Postgres 里，各实例一起执行：新版本生成元数据，事件触发重算派生数据和向量，启动时和之后每隔 `git.interval` 定期拉取来源（webhook 让拉取提前），启动时和之后每天回收一次孤儿 blob 和版本清单。失败按退避重试；内容层缺失或损坏、编码服务拒绝写入（4xx）、来源拉取失败不重试，结果记在任务和来源上；生成元数据的任务放弃后怎么重试见[写入](../../docs/layers/入库层.md#写入)。
 - 同一技能的派生数据串行，同一来源同一时间只有一次同步，`events` 的 id 顺序等于提交顺序，这些保证见[生成派生数据](../../docs/layers/入库层.md#生成派生数据)和[数据层.md](../../docs/layers/数据层.md#元数据层)。同步任务碰上正在进行的同步时延后再试；同步来源在单独的队列里执行，不占生成元数据和派生数据的 worker。
-- git 来源：在仓库设置里把 webhook 指向 `https://<入库服务>/webhooks/git`。GitHub、Gitea、Forgejo 选 `application/json`，按 `X-Hub-Signature-256` 校验；GitLab 把密钥填进 Secret token。拉取用 git 命令行：浅克隆时不取文件内容，列出绑定目录后一次取回其中的 blob，直接从对象库读取字节，不检出工作区；软链接和子模块在列目录时就拒绝；按显式列出的 blob 取回时大小过滤不生效，所以边拉取边检查已收到的数据量，超过 `git.limit` 就终止。
-- 上传的 zip 最大 64 MiB（解压后同样不超过 64 MiB），每个技能的限制见[检查与校验](../../docs/layers/入库层.md#检查与校验)。
+- git 来源：不配 webhook 也会定期拉取；要更快生效时在仓库设置里把 webhook 指向 `https://<入库服务>/webhooks/git`。GitHub、Gitea、Forgejo 选 `application/json`，按 `X-Hub-Signature-256` 校验；GitLab 把密钥填进 Secret token。拉取用 git 命令行：浅克隆时不取文件内容，列出绑定目录后一次取回其中的 blob，直接从对象库读取字节，不检出工作区；软链接和子模块在列目录时就拒绝；按显式列出的 blob 取回时大小过滤不生效，所以边拉取边检查已收到的数据量，超过 `git.limit` 就终止。
+- 上传的 zip 最大 64 MiB，解压后和 git 绑定目录读出的文件一样不超过 4096 个、64 MiB；zip、git 和命令行跳过同一组文件（路径里任一段是 `.git`、`__MACOSX`、`.DS_Store`、`Thumbs.db` 或 `desktop.ini`）。每个技能的限制见[检查与校验](../../docs/layers/入库层.md#检查与校验)。
+- 跳过的文件统一后，绑定目录里带这些文件的 git 来源在下一次完整拉取时（分支有新提交或手动同步）文件清单改变，会入库一个新版本，只发生一次；超过 4096 个文件的绑定目录同步失败，错误记在来源上。
 - 启动时自动执行 goose 和 River 的迁移，迁移期间用 advisory lock 防止并发。
+- 镜像：在仓库根目录 `docker build -f services/ingest/Dockerfile .`。运行镜像是带 git 的 Alpine，以 nobody 运行；控制台的构建产物在 `/srv/console`，构建参数 `VITE_OIDC_ISSUER`、`VITE_OIDC_CLIENT` 同[控制台的配置](../../apps/web/README.md#配置)。用 [docker/compose.yaml](../../docker/compose.yaml) 部署时，配置文件是 `docker/ingest.yaml`，按[配置](#配置)的示例写：内容层是和路由服务共用的卷，挂在 `/var/lib/skillroute/content`。
 
 ## 开发
 

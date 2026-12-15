@@ -1,0 +1,18 @@
+package: router
+output: client.gen.go
+generate:
+  models: true
+  client: true
+output-options:
+  include-operation-ids:
+    - create-trace
+    - list-skills
+    - get-skill
+    - read-file
+    - create-outcome
+    - list-events
+    - list-commands
+    - health
+  prefer-skip-optional-pointer-on-container-types: true
+  name-normalizer: ToCamelCaseWithInitialisms
+  additional-initialisms: [OS, URIs]

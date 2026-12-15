@@ -16,10 +16,9 @@ func (h *handlers) ReadFile(ctx context.Context, in *protocol.FilePath) (*models
 	if err != nil {
 		return nil, err
 	}
-	scope, seconds := skill.Cache(content.Public, in.Version != "")
-	control := fmt.Sprintf("%s, max-age=%d", scope, seconds)
+	control := fmt.Sprintf("%s, max-age=%d", content.Scope(), skill.Period)
 	if in.Version != "" {
-		control += ", immutable"
+		control = fmt.Sprintf("%s, max-age=%d, immutable", content.Scope(), skill.Forever)
 	}
 	return &models.Blob{ContentType: content.Type, ETag: `"` + content.Digest + `"`, CacheControl: control, Body: content.Data}, nil
 }

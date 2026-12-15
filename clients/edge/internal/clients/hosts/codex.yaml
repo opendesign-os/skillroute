@@ -1,7 +1,11 @@
 name: codex
 title: Codex
 detect: codex
-file:
-  path: ~/.codex/config.toml
-  format: toml
-  key: mcp_servers
+command:
+  install: [codex, mcp, add, skillroute, --, "{edge}", serve]
+  remove: [codex, mcp, remove, skillroute]
+  check: [codex, mcp, get, skillroute]
+hook:
+  path: ~/.codex/hooks.json
+  event: UserPromptSubmit
+  timeout: 5

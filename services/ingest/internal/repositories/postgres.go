@@ -8,8 +8,8 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivermigrate"
 
-	"github.com/opendesign-os/skillroute/services/ingest/migrations"
 	"github.com/opendesign-os/skillroute/packages/go/postgres"
+	"github.com/opendesign-os/skillroute/services/ingest/migrations"
 )
 
 func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
@@ -23,7 +23,7 @@ func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	}
 	if err != nil {
 		pool.Close()
-		return nil, fmt.Errorf("迁移后台任务表失败：%w", err)
+		return nil, fmt.Errorf("migrate job tables: %w", err)
 	}
 	return pool, nil
 }

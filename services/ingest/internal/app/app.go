@@ -7,103 +7,90 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
+	"github.com/opendesign-os/skillroute/packages/go/access"
+	"github.com/opendesign-os/skillroute/packages/go/content"
+	"github.com/opendesign-os/skillroute/packages/go/encoder"
+	"github.com/opendesign-os/skillroute/packages/go/rest"
+	"github.com/opendesign-os/skillroute/packages/go/telemetry"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/api"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/clients"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/domain"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/repositories"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/services"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/tasks"
-	"github.com/opendesign-os/skillroute/packages/go/access"
-	"github.com/opendesign-os/skillroute/packages/go/content"
-	"github.com/opendesign-os/skillroute/packages/go/encoder"
-	"github.com/opendesign-os/skillroute/packages/go/rest"
 )
 
-type Dependencies struct {
-	Pool     *pgxpool.Pool
-	Storage  *content.Storage
-	Encoder  *encoder.Client
-	Chat     *clients.Chat
-	Remotes  []domain.Remote
-	Verifier *access.Verifier
-	Domains  []string
-	Webhook  string
-	Console  string
-	Grace    time.Duration
-	Log      *slog.Logger
-}
-
 type App struct {
-	Handler  http.Handler
-	Queue    *river.Client[pgx.Tx]
-	Services *services.Services
-	closers  []func() error
-}
-
-func New(d Dependencies) (*App, error) {
-	if d.Log == nil {
-		d.Log = slog.Default()
-	}
-	workers := river.NewWorkers()
-	queue, err := tasks.Queue(d.Pool, workers, d.Log)
-	if err != nil {
-		return nil, err
-	}
-	s := services.New(services.Options{
-		Store: repositories.New(d.Pool, queue), Storage: d.Storage, Encoder: d.Encoder, Chat: d.Chat,
-		Remotes: d.Remotes, Domains: d.Domains, Webhook: d.Webhook,
-	})
-	tasks.Register(workers, s, d.Grace)
-	server := api.New(api.Options{Services: s, Verifier: d.Verifier, Ping: d.Pool.Ping, Log: d.Log})
-	return &App{Handler: api.Console(d.Console, server.Handler), Queue: queue, Services: s}, nil
+	Handler http.Handler
+	Queue   *river.Client[pgx.Tx]
+	Log     *slog.Logger
+	closers []func() error
 }
 
 func Contract() ([]byte, error) {
 	server := api.New(api.Options{Services: services.New(services.Options{})})
-	return json.MarshalIndent(server.API.OpenAPI(), "", "  ")
+	return json.MarshalIndent(server.OpenAPI(), "", "  ")
 }
 
-func Open(ctx context.Context, c Config, log *slog.Logger) (*App, error) {
-	var closers []func() error
+func Open(ctx context.Context, config Config) (*App, error) {
+	signals, err := telemetry.Start(ctx, "skillroute-ingest")
+	if err != nil {
+		return nil, err
+	}
+	closers := []func() error{signals.Close}
 	fail := func(err error) (*App, error) {
 		for _, closer := range slices.Backward(closers) {
 			_ = closer()
 		}
 		return nil, err
 	}
-	verifier, err := access.NewVerifier(ctx, *c.Identity)
+	verifier, err := access.NewVerifier(ctx, access.Options{Identity: *config.Identity})
 	if err != nil {
-		return nil, err
+		return fail(err)
 	}
-	pool, err := repositories.Connect(ctx, c.Database)
+	pool, err := repositories.Connect(ctx, config.Database)
 	if err != nil {
 		return fail(err)
 	}
 	closers = append(closers, func() error { pool.Close(); return nil })
-	storage, err := content.Open(ctx, c.Storage)
+	storage, err := content.Open(ctx, config.Storage)
 	if err != nil {
 		return fail(err)
 	}
 	closers = append(closers, storage.Close)
-	d := Dependencies{Pool: pool, Storage: storage, Verifier: verifier, Remotes: []domain.Remote{clients.NewFetcher(c.Git)}, Domains: c.Domains, Webhook: c.Webhook, Console: c.Console, Grace: c.Grace, Log: log}
-	if c.Encoder != "" {
-		d.Encoder = encoder.New(c.Encoder)
-	}
-	if c.Annotate.Model != "" {
-		d.Chat = clients.NewChat(c.Annotate, c.Domains)
-	}
-	a, err := New(d)
+	workers := river.NewWorkers()
+	queue, err := tasks.Queue(pool, workers, signals.Log, config.Git.Interval)
 	if err != nil {
 		return fail(err)
 	}
-	a.closers = closers
-	return a, nil
+	detector, err := clients.NewGitleaks()
+	if err != nil {
+		return fail(err)
+	}
+	options := services.Options{
+		Store: repositories.New(pool, queue), Storage: storage, Detector: detector,
+		Remotes: []domain.Remote{&clients.Fetcher{Git: config.Git, Secret: config.Webhook}},
+		Domains: config.Domains, Interval: config.Git.Interval, Grace: config.Grace,
+	}
+	if config.Encoder != "" {
+		if options.Encoder, err = encoder.New(config.Encoder); err != nil {
+			return fail(err)
+		}
+	}
+	if config.Annotate.Model != "" {
+		options.Annotator = clients.NewChat(config.Annotate, config.Domains)
+	}
+	service := services.New(options)
+	tasks.Register(workers, service)
+	if err := service.Sources.Observe(); err != nil {
+		return fail(err)
+	}
+	server := api.New(api.Options{Services: service, Verifier: verifier, Ping: pool.Ping, Log: signals.Log})
+	return &App{Handler: api.Console(config.Console, server), Queue: queue, Log: signals.Log, closers: closers}, nil
 }
 
 func (a *App) Serve(ctx context.Context, listen string) error {

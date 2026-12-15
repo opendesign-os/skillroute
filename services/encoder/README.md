@@ -8,8 +8,9 @@ skillroute 里负责向量相关一切的服务：编码技能和扩展问法、
 |---|---|
 | 召回模型 | 云端 embedding API，OpenAI 格式的 `/v1/embeddings`，如百炼、硅基流动、OpenAI；用 openai SDK 调用 |
 | Qdrant | 保存向量和过滤字段，连 Qdrant 服务 |
+| OpenTelemetry 后端 | 可选：Collector 或兼容 OTLP 的后端（如 Langfuse），接收链路、指标和日志，见[可观测.md](../../docs/layers/可观测.md) |
 
-主要的库：FastAPI、pydantic、PyYAML、Typer、openai、qdrant-client、numpy。
+主要的库：FastAPI、pydantic、PyYAML、Typer、openai、qdrant-client、numpy、Werkzeug（只用来解析 `Accept-Language`）；遥测用 FastAPI 自带的 OpenTelemetry 支持（`fastapi[opentelemetry]`）和 httpx、gRPC、logging、openai-v2 的插桩，版本和原因见[可观测.md](../../docs/layers/可观测.md#各服务记什么)。
 
 ## 代码结构
 
@@ -18,13 +19,13 @@ skillroute 里负责向量相关一切的服务：编码技能和扩展问法、
 ```
 src/encoder/
 ├── main.py           命令行：serve、reencode、drop、openapi
-├── api/              登记接口和错误状态码、处理函数、异常映射为 problem+json、按接口约定整理契约
+├── api/              登记接口和错误状态码、处理函数、异常映射为 problem+json 并按 Accept-Language 本地化（语言包在 locales/）、按接口约定整理契约
 ├── models/           请求与响应模型
 ├── services/         应用服务：写入、检索、查重、相似度、换模型
 ├── domain/           技能、访问范围、命中结果、拼接规则、残差相似度；所有者和路径前缀从 URI 推出
 ├── repositories/     Qdrant 存储、过滤与检索
 ├── clients/          召回模型的配置和客户端
-└── app/              配置、组装各层、创建 FastAPI 应用
+└── app/              配置、组装各层、创建 FastAPI 应用、开启遥测的插桩和日志格式
 docs/openapi.json     接口契约，从代码生成
 ```
 
@@ -67,9 +68,11 @@ qdrant:
 | `timeout` | `30` | 单次调用超时（秒） |
 | `retries` | `2` | 失败重试次数，限流（429）也会按服务商要求退避重试 |
 | `batch` | `10` | 单次请求的文本数，不能超过服务商的上限 |
+| `concurrency` | `4` | 同时发往服务商的请求数上限，超出的批次排队 |
 
 - `query` 怎么填见[拼接规则](../../docs/layers/检索与模型层.md#拼接规则)。
 - httpx 会读取系统代理和 `HTTP(S)_PROXY`。召回模型和 Qdrant 不该走代理时，把它们的地址加进 `NO_PROXY`。
+- 遥测不写在配置文件里，只读 OpenTelemetry 的标准环境变量，由 FastAPI 在每个 worker 启动时配置：设了 `OTEL_EXPORTER_OTLP_ENDPOINT` 或某种信号专用的导出地址才导出这种信号，协议只支持 `http/protobuf`，服务名默认 `skillroute-encoder`，规则见[可观测.md](../../docs/layers/可观测.md#配置)。uvicorn 的启动、访问和错误日志写到 stderr，带 `trace_id`、`span_id`，配了日志的导出地址时同时按 OTLP 导出。
 
 ## 运行
 
@@ -97,6 +100,8 @@ collection:
 
 - Qdrant 集群在这里加分片数和副本数，如 `shard_number: 2`、`replication_factor: 2`，副本分摊读请求。设置时要带上上面的默认项，否则会被整体替换掉。
 - 吞吐上限通常在召回模型服务商的限流和 Qdrant。
+- 编码服务没有鉴权，只在内网给入库服务和路由服务调用；网关只放行控制台读的 `GET /health`。
+- 镜像：在仓库根目录 `docker build -f services/encoder/Dockerfile .`，按 uv 的多阶段做法把虚拟环境装好再拷进 python slim，以 nobody 运行。用 [docker/compose.yaml](../../docker/compose.yaml) 部署时，配置文件是 `docker/encoder.yaml`，按[配置](#配置)的示例写。
 
 ## 换模型
 

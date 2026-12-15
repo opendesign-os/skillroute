@@ -15,7 +15,7 @@ import (
 	"github.com/opendesign-os/skillroute/packages/go/skill"
 )
 
-var ErrBroken = errors.New("内容层的数据损坏")
+var ErrBroken = errors.New("content storage is corrupted")
 
 type Storage struct {
 	bucket *blob.Bucket
@@ -24,7 +24,7 @@ type Storage struct {
 func Open(ctx context.Context, url string) (*Storage, error) {
 	bucket, err := blob.OpenBucket(ctx, url)
 	if err != nil {
-		return nil, fmt.Errorf("打开内容层 %s 失败：%w", url, err)
+		return nil, fmt.Errorf("open content storage %s: %w", url, err)
 	}
 	return &Storage{bucket: bucket}, nil
 }
@@ -34,16 +34,16 @@ func (s *Storage) Close() error {
 }
 
 func Blob(owner, digest string) string {
-	return key(owner, "blobs", digest)
+	return "o/" + owner + "/blobs/" + address(digest)
 }
 
 func Manifest(owner, version string) string {
-	return key(owner, "manifests", version)
+	return "o/" + owner + "/manifests/" + address(version)
 }
 
-func key(owner, kind, digest string) string {
-	hex := strings.TrimPrefix(digest, "sha256:")
-	return "o/" + owner + "/" + kind + "/sha256/" + hex[:2] + "/" + hex
+func address(digest string) string {
+	hash := strings.TrimPrefix(digest, "sha256:")
+	return "sha256/" + hash[:2] + "/" + hash
 }
 
 func (s *Storage) Put(ctx context.Context, key string, data []byte) error {
@@ -71,15 +71,15 @@ func (s *Storage) Delete(ctx context.Context, key string) error {
 	return err
 }
 
-func (s *Storage) Read(ctx context.Context, owner string, f skill.File) ([]byte, error) {
-	data, err := s.bucket.ReadAll(ctx, Blob(owner, f.Digest))
+func (s *Storage) Read(ctx context.Context, owner string, file skill.File) ([]byte, error) {
+	data, err := s.bucket.ReadAll(ctx, Blob(owner, file.Digest))
 	switch {
 	case gcerrors.Code(err) == gcerrors.NotFound:
-		return nil, fmt.Errorf("%w：缺少 %s", ErrBroken, f.Path)
+		return nil, fmt.Errorf("%w: %s is missing", ErrBroken, file.Path)
 	case err != nil:
-		return nil, fmt.Errorf("读取内容层的 %s 失败：%w", f.Path, err)
-	case int64(len(data)) != f.Size || skill.Digest(data) != f.Digest:
-		return nil, fmt.Errorf("%w：%s 与 digest 不一致", ErrBroken, f.Path)
+		return nil, fmt.Errorf("read %s from content storage: %w", file.Path, err)
+	case int64(len(data)) != file.Size || skill.Digest(data) != file.Digest:
+		return nil, fmt.Errorf("%w: %s does not match its digest", ErrBroken, file.Path)
 	}
 	return data, nil
 }

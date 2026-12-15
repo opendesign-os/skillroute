@@ -3,9 +3,9 @@ package api
 import (
 	"context"
 
-	"github.com/opendesign-os/skillroute/services/ingest/internal/models"
 	"github.com/opendesign-os/skillroute/packages/go/access"
 	"github.com/opendesign-os/skillroute/packages/go/rest"
+	"github.com/opendesign-os/skillroute/services/ingest/internal/models"
 )
 
 func (h *handlers) ListVersions(ctx context.Context, in *models.SkillPath) (*rest.Output[models.Versions], error) {

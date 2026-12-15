@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import type { Version } from '@skillroute/models/ingest'
 import { Picker } from '@skillroute/components'
+import { useLabel, useOptions } from '@skillroute/composables'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@skillroute/shadcn/components/field'
 import { useMoveChannel, useRemoveChannel } from '@skillroute/queries/ingest'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { toast } from 'vue-sonner'
 import { Confirm, Modal } from '../../../../../components'
-import { channelOptions, refresh, versionOf } from '../../../../../utils'
+import { affected, channels, versionOf } from '../../../../../utils'
 import { useSkill } from './skill'
 
 const props = defineProps<{ skill: string }>()
@@ -16,6 +16,8 @@ const props = defineProps<{ skill: string }>()
 const open = defineModel<boolean>('open', { required: true })
 
 const { t } = useI18n()
+const display = useLabel()
+const channelOptions = useOptions('channel', channels)
 const { key, detail, versions, label } = useSkill(() => props.skill)
 
 const channel = ref('stable')
@@ -37,22 +39,30 @@ function blocked(version: Version) {
 const options = computed(() => versions.value.map((version) => ({ value: version.id, label: versionOf(version), disabled: !!blocked(version), detail: blocked(version) })))
 const pointed = computed(() => detail.value?.channels.some((item) => item.name === channel.value) ?? false)
 
-const move = reactive(useMoveChannel({ mutation: { onSuccess: refresh } }))
-const clear = reactive(useRemoveChannel({ mutation: { onSuccess: refresh } }))
+const move = reactive(useMoveChannel({
+  mutation: {
+    meta: {
+      invalidates: affected,
+      success: (_result: unknown, variables: { channel: string; data: { version: string } }) => ({ key: 'skill.move.done', params: { channel: display('channel', variables.channel), version: label(variables.data.version) } }),
+    },
+  },
+}))
+const clear = reactive(useRemoveChannel({
+  mutation: {
+    meta: {
+      invalidates: affected,
+      success: (_result: unknown, variables: { channel: string }) => ({ key: 'skill.move.cleared', params: { channel: display('channel', variables.channel) } }),
+    },
+  },
+}))
 
 function submit() {
-  move.mutate({ skill: key.value, channel: channel.value, data: { version: target.value } }, {
-    onSuccess: () => {
-      toast.success(t('skill.move.done', { channel: channel.value, version: label(target.value) }))
-      open.value = false
-    },
-  })
+  move.mutate({ skill: key.value, channel: channel.value, data: { version: target.value } }, { onSuccess: () => (open.value = false) })
 }
 
 function empty() {
   clear.mutate({ skill: key.value, channel: channel.value }, {
     onSuccess: () => {
-      toast.success(t('skill.move.cleared', { channel: channel.value }))
       clearing.value = false
       open.value = false
     },
@@ -87,15 +97,15 @@ function empty() {
     </FieldGroup>
     <template #footer>
       <Button v-if="pointed" type="button" variant="ghost" class="text-bad hover:text-bad sm:mr-auto" :disabled="move.isPending" @click="clearing = true">
-        {{ t('skill.move.clear', { channel }) }}
+        {{ t('skill.move.clear', { channel: display('channel', channel) }) }}
       </Button>
     </template>
   </Modal>
   <Confirm
     v-model:open="clearing"
-    :title="t('skill.move.clearTitle', { channel })"
-    :detail="t('skill.move.clearDetail')"
-    :action="t('skill.move.clear', { channel })"
+    :title="t('skill.move.clearTitle', { channel: display('channel', channel) })"
+    :description="t('skill.move.clearDetail')"
+    :action="t('skill.move.clear', { channel: display('channel', channel) })"
     :busy="clear.isPending"
     @confirm="empty"
   />

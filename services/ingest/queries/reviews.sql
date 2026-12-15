@@ -4,7 +4,7 @@ SELECT * FROM reviews WHERE skill_uri = $1 AND version_id IS NOT DISTINCT FROM $
 -- name: PlatformApproved :one
 SELECT EXISTS (
   SELECT 1 FROM reviews
-  WHERE skill_uri = $1 AND version_id = $2::text AND kind = 'platform' AND verdict = 'approved'
+  WHERE skill_uri = @skill_uri AND version_id = @version_id::text AND kind = 'platform' AND verdict = 'approved'
 );
 
 -- name: InsertReview :exec

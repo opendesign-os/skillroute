@@ -13,14 +13,19 @@ const files = `-- name: Files :many
 SELECT path, digest, size FROM files WHERE skill_uri = $1 AND version_id = $2 ORDER BY path
 `
 
+type FilesParams struct {
+	SkillURI  string `db:"skill_uri"`
+	VersionID string `db:"version_id"`
+}
+
 type FilesRow struct {
 	Path   string `db:"path"`
 	Digest string `db:"digest"`
 	Size   int64  `db:"size"`
 }
 
-func (q *Queries) Files(ctx context.Context, skillURI string, versionID string) ([]FilesRow, error) {
-	rows, err := q.db.Query(ctx, files, skillURI, versionID)
+func (q *Queries) Files(ctx context.Context, arg FilesParams) ([]FilesRow, error) {
+	rows, err := q.db.Query(ctx, files, arg.SkillURI, arg.VersionID)
 	if err != nil {
 		return nil, err
 	}

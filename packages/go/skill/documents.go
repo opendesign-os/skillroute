@@ -3,17 +3,17 @@ package skill
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"regexp"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/opendesign-os/skillroute/packages/go/locale"
 )
 
 const Filename = "SKILL.md"
 
 var (
-	ErrFrontmatter = errors.New("SKILL.md 必须以 YAML frontmatter（--- … ---）开头")
+	ErrFrontmatter = locale.Errorf("SKILL.md must start with YAML frontmatter (--- … ---)")
 
 	bom                = []byte{0xEF, 0xBB, 0xBF}
 	frontmatterPattern = regexp.MustCompile(`(?s)\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\z)`)
@@ -26,15 +26,15 @@ func Frontmatter(data []byte) (map[string]any, string, error) {
 		return nil, text, ErrFrontmatter
 	}
 	body := text[match[1]:]
-	var meta map[string]any
-	if err := yaml.Unmarshal([]byte(text[match[2]:match[3]]), &meta); err != nil {
-		return nil, body, fmt.Errorf("frontmatter 不是合法的 YAML 映射：%w", err)
+	var metadata map[string]any
+	if err := yaml.Unmarshal([]byte(text[match[2]:match[3]]), &metadata); err != nil {
+		return nil, body, locale.Errorf("Frontmatter is not a valid YAML mapping: %v", err)
 	}
-	if meta == nil {
-		meta = map[string]any{}
+	if metadata == nil {
+		metadata = map[string]any{}
 	}
-	if _, err := json.Marshal(meta); err != nil {
-		return nil, body, fmt.Errorf("frontmatter 只能包含字符串键和 JSON 能表示的值：%w", err)
+	if _, err := json.Marshal(metadata); err != nil {
+		return nil, body, locale.Errorf("Frontmatter may contain only string keys and JSON-compatible values: %v", err)
 	}
-	return meta, body, nil
+	return metadata, body, nil
 }

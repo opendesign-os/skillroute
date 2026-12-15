@@ -1,19 +1,17 @@
 <script setup lang="ts">
 import { ArrowRight, ArrowRightLeft, CircleOff, ClipboardCheck, Copy, Ellipsis, FlaskConical, SearchX, ShieldX, Undo2 } from '@lucide/vue'
-import { Menu, Page } from '@skillroute/components'
+import { Enum, Menu, Notice, Page } from '@skillroute/components'
 import type { ApiError } from '@skillroute/queries'
 import { useCopy, useOptions } from '@skillroute/composables'
 import { SkillTab } from '@skillroute/models'
 import { Alert, AlertDescription, AlertTitle } from '@skillroute/shadcn/components/alert'
-import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@skillroute/shadcn/components/tabs'
 import { getRouteApi, Link } from '@tanstack/vue-router'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Notice } from '../../../../components'
 import { useEmpty, useSearchParams } from '../../../../composables'
-import { short, statuses, uriOf, visibilities } from '../../../../utils'
+import { short, uriOf } from '../../../../utils'
 import { Events, Move, Overrides, Overview, Revoke, Settings, Trial, Versions, useSkill } from './-components'
 
 const params = getRouteApi('/_shell/skills/$skill/').useParams()
@@ -57,7 +55,7 @@ const menu = computed(() => [
     <p v-if="!missing" class="py-10 text-center text-muted-foreground">
       {{ empty(query) }}
     </p>
-    <Notice v-else :icon="SearchX" :title="t('skill.missing')" :detail="t('skill.missingDetail')">
+    <Notice v-else :icon="SearchX" :title="t('skill.missing')" :description="t('skill.missingDetail')">
       <Button variant="outline" size="sm" as-child>
         <Link to="/skills">
           {{ t('skill.back') }}
@@ -67,18 +65,10 @@ const menu = computed(() => [
   </Page>
   <Page v-else :title="path" :description="listing?.description">
     <template #actions>
-      <Badge :variant="visibilities[detail.visibility]">
-        {{ t(`visibility.${detail.visibility}`) }}
-      </Badge>
-      <Badge v-if="detail.requested" variant="blue" dot>
-        {{ t('visibility.requested') }}
-      </Badge>
-      <Badge :variant="statuses[detail.status]" dot>
-        {{ t(`status.${detail.status}`) }}
-      </Badge>
-      <Badge variant="gray" v-if="!detail.listed">
-        {{ t('status.unlisted') }}
-      </Badge>
+      <Enum kind="visibility" :value="detail.visibility" />
+      <Enum v-if="detail.requested" kind="visibility" value="requested" dot />
+      <Enum kind="status" :value="detail.status" dot />
+      <Enum v-if="!detail.listed" kind="status" value="unlisted" />
       <Button v-for="pointer in pointers" :key="pointer.name" variant="outline" size="sm" class="font-normal shadow-none" :title="pointer.version" as-child>
         <Link to="/skills/$skill/versions/$version" :params="{ skill: path, version: pointer.version }">
           <span class="text-muted-foreground">{{ pointer.name }}</span>

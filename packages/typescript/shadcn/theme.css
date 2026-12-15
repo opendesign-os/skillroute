@@ -1,3 +1,5 @@
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --radius: 0.625rem;
 
@@ -38,11 +40,31 @@
   --chart-5: #9333ea;
   --chart-6: #db2777;
   --chart-muted: #9ca3af;
-  --ramp-1: #bfdbfe;
-  --ramp-2: #60a5fa;
-  --ramp-3: #3b82f6;
-  --ramp-4: #1d4ed8;
-  --ramp-5: #1e3a8a;
+  --ramp-1: #ecfeff;
+  --ramp-2: #a5f3fc;
+  --ramp-3: #22d3ee;
+  --ramp-4: #0891b2;
+  --ramp-5: #155e75;
+  --swatch-1: #f9a8d4;
+  --swatch-2: #c4b5fd;
+  --swatch-3: #67e8f9;
+  --swatch-4: #86efac;
+  --swatch-5: #fcd34d;
+  --swatch-6: #a5b4fc;
+  --swatch-7: #fda4af;
+  --swatch-8: #5eead4;
+  --swatch-9: #f0abfc;
+  --swatch-10: #93c5fd;
+  --swatch-11: #bef264;
+  --swatch-12: #fdba74;
+  --swatch-13: #cbd5e1;
+  --relation-requires: #06b6d4;
+  --relation-successor: #f59e0b;
+  --relation-duplicates: #ec4899;
+  --relation-rivals: #f97316;
+  --atlas-core: #f5c26b;
+  --atlas-accent: #f59e0b;
+  --atlas-focus: #06b6d4;
   --good: #15803d;
   --bad: #dc2626;
 
@@ -54,6 +76,64 @@
   --sidebar-accent-foreground: #111827;
   --sidebar-border: #e9ebef;
   --sidebar-ring: #2563eb;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --background: #0a0a0a;
+  --foreground: #fafafa;
+  --card: #171717;
+  --card-foreground: #fafafa;
+  --canvas: #0a0a0a;
+  --tone-gray: #262626;
+  --tone-gray-foreground: #d4d4d4;
+  --tone-orange: #431407;
+  --tone-orange-foreground: #fdba74;
+  --tone-blue: #172554;
+  --tone-blue-foreground: #93c5fd;
+  --tone-green: #052e16;
+  --tone-green-foreground: #86efac;
+  --tone-red: #450a0a;
+  --tone-red-foreground: #fca5a5;
+  --popover: #171717;
+  --popover-foreground: #fafafa;
+  --primary: #3b82f6;
+  --primary-foreground: #ffffff;
+  --secondary: #262626;
+  --secondary-foreground: #fafafa;
+  --muted: #262626;
+  --muted-foreground: #a1a1a1;
+  --accent: #262626;
+  --accent-foreground: #fafafa;
+  --destructive: #ff6467;
+  --border: #ffffff1a;
+  --input: #ffffff26;
+  --ring: #3b82f6;
+
+  --chart-1: #3b82f6;
+  --chart-2: #f97316;
+  --chart-3: #06b6d4;
+  --chart-4: #84cc16;
+  --chart-5: #a855f7;
+  --chart-6: #ec4899;
+  --chart-muted: #737373;
+  --ramp-1: #164e63;
+  --ramp-2: #155e75;
+  --ramp-3: #0891b2;
+  --ramp-4: #22d3ee;
+  --ramp-5: #a5f3fc;
+  --good: #4ade80;
+  --bad: #f87171;
+
+  --sidebar: #171717;
+  --sidebar-foreground: #fafafa;
+  --sidebar-primary: #3b82f6;
+  --sidebar-primary-foreground: #fafafa;
+  --sidebar-accent: #262626;
+  --sidebar-accent-foreground: #fafafa;
+  --sidebar-border: #ffffff1a;
+  --sidebar-ring: #3b82f6;
 }
 
 @theme inline {
@@ -129,13 +209,13 @@
   body {
     @apply bg-background text-foreground font-sans text-[13px] antialiased;
     --vis-axis-grid-color: var(--border);
-    --vis-axis-domain-color: #c9cdd4;
+    --vis-axis-domain-color: color-mix(in oklab, var(--foreground) 20%, var(--background));
     --vis-axis-tick-label-color: var(--muted-foreground);
     --vis-axis-tick-label-font-size: 11px;
     --vis-crosshair-line-stroke-color: var(--chart-muted);
     --vis-stacked-bar-stroke-color: var(--card);
     --vis-stacked-bar-stroke-width: 1px;
-    --vis-heatmap-cell-fill-color: #eceef2;
+    --vis-heatmap-cell-fill-color: var(--muted);
     --vis-heatmap-label-color: var(--muted-foreground);
     --vis-heatmap-label-font-size: 11px;
     --vis-donut-central-label-font-size: 17px;

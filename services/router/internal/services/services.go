@@ -2,16 +2,13 @@ package services
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
-	"net/http"
 	"time"
 
 	"github.com/opendesign-os/skillroute/packages/go/access"
 	"github.com/opendesign-os/skillroute/packages/go/content"
 	"github.com/opendesign-os/skillroute/packages/go/encoder"
 	"github.com/opendesign-os/skillroute/packages/go/lexicon"
-	"github.com/opendesign-os/skillroute/packages/go/rest"
 	"github.com/opendesign-os/skillroute/packages/go/skill"
 	"github.com/opendesign-os/skillroute/services/router/internal/clients"
 	"github.com/opendesign-os/skillroute/services/router/internal/repositories"
@@ -21,7 +18,7 @@ type Options struct {
 	Store     *repositories.Store
 	Index     *lexicon.Index
 	Storage   *content.Storage
-	Encoder   *encoder.Client
+	Encoder   *encoder.ClientWithResponses
 	Reranker  *clients.Reranker
 	Policy    Policy
 	Retention time.Duration
@@ -36,39 +33,45 @@ type Services struct {
 	Evals   *Evals
 }
 
-func New(o Options) (*Services, error) {
-	if o.Log == nil {
-		o.Log = slog.Default()
+func New(options Options) (*Services, error) {
+	if options.Log == nil {
+		options.Log = slog.Default()
 	}
-	router, err := newRouter(o)
+	router, err := newRouter(options)
 	if err != nil {
 		return nil, err
 	}
-	return &Services{Router: router, Catalog: &Catalog{store: o.Store, storage: o.Storage}, Records: &Records{store: o.Store, retention: o.Retention, log: o.Log}, Evals: &Evals{store: o.Store, router: router}}, nil
+	return &Services{Router: router, Catalog: &Catalog{store: options.Store, storage: options.Storage}, Records: &Records{store: options.Store, retention: options.Retention, log: options.Log}, Evals: &Evals{store: options.Store, router: router}}, nil
 }
 
-func grants(ctx context.Context, store *repositories.Store, caller access.Caller) ([]access.Grant, error) {
-	rows, err := store.Grants(ctx, caller.Principals())
-	out := make([]access.Grant, len(rows))
-	for i, g := range rows {
-		out[i] = access.Grant(g)
+type resource struct {
+	uri        string
+	visibility string
+}
+
+func sees(caller access.Caller, grants []access.Grant, target resource) (access.Role, bool) {
+	role := caller.RoleOf(skill.Path(target.uri), grants)
+	return role, caller.Sees(skill.Owner(target.uri), target.visibility, role)
+}
+
+type scope struct {
+	everything bool
+	paths      []string
+}
+
+func newScope(ctx context.Context, store *repositories.Store, caller access.Caller) (scope, error) {
+	granted, err := store.Grants(ctx, caller.Principals())
+	if err != nil {
+		return scope{}, err
 	}
-	return out, err
+	everything, paths := access.Coverage(caller.Prefixes(granted, access.Read))
+	return scope{everything: everything, paths: paths}, nil
 }
 
-func sees(caller access.Caller, grants []access.Grant, uri, owner, visibility string) (access.Role, bool) {
-	role := caller.RoleOf(skill.Path(uri), grants)
-	return role, caller.Sees(owner, visibility, role)
-}
-
-func missing(format string, args ...any) error {
-	return rest.Fail(http.StatusNotFound, fmt.Sprintf(format, args...))
-}
-
-func invalid(format string, args ...any) error {
-	return rest.Fail(http.StatusUnprocessableEntity, fmt.Sprintf(format, args...))
-}
-
-func unavailable(format string, args ...any) error {
-	return rest.Fail(http.StatusBadGateway, fmt.Sprintf(format, args...))
+func next[Row, Cursor any](rows []Row, limit int32, cursor func(Row) Cursor) Cursor {
+	if len(rows) == 0 || len(rows) < int(limit) {
+		var none Cursor
+		return none
+	}
+	return cursor(rows[len(rows)-1])
 }

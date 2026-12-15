@@ -18,7 +18,7 @@ import (
 
 const (
 	summaryLock = 7268201
-	statsDays   = 30
+	period      = 30
 	rivalLeast  = 3
 )
 
@@ -29,63 +29,62 @@ type Records struct {
 }
 
 func (s *Records) Summarize(ctx context.Context, now time.Time) error {
-	return s.store.Tx(ctx, func(q *schemas.Queries) error {
-		claimed, err := q.Claim(ctx, summaryLock)
+	return s.store.Tx(ctx, func(queries *schemas.Queries) error {
+		claimed, err := queries.Claim(ctx, summaryLock)
 		if err != nil || !claimed {
 			return err
 		}
-		last, err := q.Summarized(ctx)
+		last, err := queries.Summarized(ctx)
 		if err != nil {
 			return err
 		}
 		today := now.UTC().Truncate(24 * time.Hour)
 		for day := last.AddDate(0, 0, -1); !day.After(today); day = day.AddDate(0, 0, 1) {
-			for _, step := range []func(context.Context, time.Time) error{q.ClearUsage, q.ClearRivals, q.SummarizeUsage, q.SummarizeRivals} {
+			for _, step := range []func(context.Context, time.Time) error{queries.ClearUsage, queries.ClearRivals, queries.SummarizeUsage, queries.SummarizeRivals} {
 				if err := step(ctx, day); err != nil {
 					return err
 				}
 			}
 		}
 		before := now.Add(-s.retention)
-		if err := q.ExpireTraces(ctx, before); err != nil {
+		if err := queries.ExpireTraces(ctx, before); err != nil {
 			return err
 		}
-		return q.ExpireOutcomes(ctx, before)
+		return queries.ExpireOutcomes(ctx, before)
 	})
 }
 
 func (s *Records) Stats(ctx context.Context, caller access.Caller, in models.StatsQuery) (models.Stats, error) {
-	granted, err := grants(ctx, s.store, caller)
+	scope, err := newScope(ctx, s.store, caller)
 	if err != nil {
 		return models.Stats{}, err
 	}
-	everything, paths := access.Coverage(caller.Prefixes(granted, access.Read))
 	namespace := ""
 	if in.Namespace != "" {
 		namespace = skill.Join(in.Namespace, "")
 	}
-	since := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, 1-statsDays)
-	out := models.Stats{Days: statsDays, Skills: []models.Usage{}, Pairs: []models.Pair{}}
-	usage, err := s.store.Usage(ctx, schemas.UsageParams{Since: since, Namespace: namespace, Caller: caller.User, Orgs: caller.Orgs, Everything: everything, Paths: paths})
+	start := since()
+	out := models.Stats{Days: period}
+	usage, err := s.store.Usage(ctx, schemas.UsageParams{Since: start, Namespace: namespace, Caller: caller.User, Orgs: caller.Orgs, Everything: scope.everything, Paths: scope.paths})
 	if err != nil {
 		return out, err
 	}
-	for _, u := range usage {
-		out.Skills = append(out.Skills, models.Usage(u))
+	for _, row := range usage {
+		out.Skills = append(out.Skills, models.Usage(row))
 	}
-	rivals, err := s.store.Rivals(ctx, schemas.RivalsParams{Since: since, Namespace: namespace, Caller: caller.User, Orgs: caller.Orgs, Everything: everything, Paths: paths, Least: rivalLeast})
+	rivals, err := s.store.Rivals(ctx, schemas.RivalsParams{Since: start, Namespace: namespace, Caller: caller.User, Orgs: caller.Orgs, Everything: scope.everything, Paths: scope.paths, Least: rivalLeast})
 	if err != nil {
 		return out, err
 	}
-	for _, r := range rivals {
-		out.Pairs = append(out.Pairs, models.Pair{Source: r.Source, Target: r.Target, Kind: "rival", Weight: float64(r.Together)})
+	for _, rival := range rivals {
+		out.Pairs = append(out.Pairs, models.Pair{Source: rival.Source, Target: rival.Target, Kind: "rival", Weight: float64(rival.Together)})
 	}
-	relations, err := s.store.Relations(ctx, schemas.RelationsParams{Namespace: namespace, Caller: caller.User, Orgs: caller.Orgs, Everything: everything, Paths: paths})
+	relations, err := s.store.Relations(ctx, schemas.RelationsParams{Namespace: namespace, Caller: caller.User, Orgs: caller.Orgs, Everything: scope.everything, Paths: scope.paths})
 	if err != nil {
 		return out, err
 	}
-	for _, r := range relations {
-		out.Pairs = append(out.Pairs, models.Pair(r))
+	for _, relation := range relations {
+		out.Pairs = append(out.Pairs, models.Pair(relation))
 	}
 	return out, nil
 }
@@ -104,4 +103,8 @@ func (s *Records) Labels(ctx context.Context, since time.Time) ([]domain.Case, e
 		labeled = append(labeled, domain.Labeled{ID: row.ID, Request: row.Request, Active: task.Active, Recommended: row.Recommended, Used: row.Used})
 	}
 	return domain.Labels(labeled), nil
+}
+
+func since() time.Time {
+	return time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, 1-period)
 }

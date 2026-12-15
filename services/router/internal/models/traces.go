@@ -5,6 +5,6 @@ import (
 )
 
 type TraceInput struct {
-	DryRun bool `query:"dry_run" doc:"只返回结果，不写路由记录，用于调试"`
+	DryRun bool `query:"dry_run" doc:"Return the result without writing a route record, for debugging"`
 	Body   protocol.Task
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -13,18 +12,19 @@ import (
 	"time"
 
 	"github.com/opendesign-os/skillroute/clients/edge/internal/clients"
+	"github.com/opendesign-os/skillroute/clients/edge/internal/clients/router"
 	"github.com/opendesign-os/skillroute/clients/edge/internal/domain"
 	"github.com/opendesign-os/skillroute/clients/edge/internal/repositories"
 	"github.com/opendesign-os/skillroute/packages/go/lexicon"
+	"github.com/opendesign-os/skillroute/packages/go/problem"
 	"github.com/opendesign-os/skillroute/packages/go/protocol"
-	"github.com/opendesign-os/skillroute/packages/go/rest"
 	"github.com/opendesign-os/skillroute/packages/go/skill"
 )
 
 const probePeriod = 10 * time.Minute
 
 type EdgeOptions struct {
-	Remote      *clients.Router
+	Remote      *router.Router
 	Cache       *repositories.Cache
 	Rules       domain.Rules
 	Platform    string
@@ -33,14 +33,14 @@ type EdgeOptions struct {
 }
 
 type Edge struct {
-	remote      *clients.Router
+	remote      *router.Router
 	cache       *repositories.Cache
 	rules       domain.Rules
 	platform    string
 	interactive bool
 	log         *slog.Logger
 
-	mu       sync.Mutex
+	mutex    sync.Mutex
 	roots    map[string]bool
 	commands []string
 	probed   time.Time
@@ -48,11 +48,8 @@ type Edge struct {
 	indexed  []string
 }
 
-func NewEdge(o EdgeOptions) *Edge {
-	if o.Log == nil {
-		o.Log = slog.Default()
-	}
-	return &Edge{remote: o.Remote, cache: o.Cache, rules: o.Rules, platform: o.Platform, interactive: o.Interactive, log: o.Log, roots: map[string]bool{}}
+func NewEdge(options EdgeOptions) *Edge {
+	return &Edge{remote: options.Remote, cache: options.Cache, rules: options.Rules, platform: options.Platform, interactive: options.Interactive, log: options.Log, roots: map[string]bool{}}
 }
 
 func (e *Edge) Route(ctx context.Context, task protocol.Task) (protocol.Trace, error) {
@@ -64,64 +61,66 @@ func (e *Edge) Route(ctx context.Context, task protocol.Task) (protocol.Trace, e
 	if !unreachable(err) {
 		return trace, err
 	}
-	e.log.Warn("路由服务不可用，改用本机缓存的技能做关键词路由", "error", err)
+	e.log.WarnContext(ctx, "router unavailable, falling back to keyword routing over cached skills", "error", err)
 	return e.offline(ctx, task)
 }
 
-func (e *Edge) List(ctx context.Context, q protocol.SkillQuery) (protocol.Skills, error) {
-	return e.remote.List(ctx, q)
+func (e *Edge) List(ctx context.Context, query protocol.SkillQuery) (protocol.Skills, error) {
+	return e.remote.List(ctx, query)
 }
 
 func (e *Edge) Get(ctx context.Context, in protocol.SkillPath) (protocol.Manifest, error) {
 	uri := in.URI()
 	if in.Version != "" {
-		if manifest, ok := e.manifest(uri, in.Version); ok {
+		if manifest, ok := e.manifest(repositories.Key{URI: uri, Version: in.Version}); ok {
 			return manifest, nil
 		}
 	}
 	manifest, err := e.remote.Get(ctx, in)
 	if unreachable(err) && in.Version == "" {
-		if cached, ok := e.latest()[uri]; ok {
+		if cached, ok := e.latest(ctx)[uri]; ok {
 			return cached, nil
 		}
 	}
 	if err != nil {
 		return protocol.Manifest{}, err
 	}
-	e.remember(manifest)
+	e.remember(ctx, manifest)
 	return manifest, nil
 }
 
 func (e *Edge) Read(ctx context.Context, in protocol.FilePath) (skill.Content, error) {
 	uri := in.URI()
-	manifest, err := e.locate(ctx, uri, in.Version)
+	manifest, err := e.locate(ctx, in)
 	if err != nil {
 		return skill.Content{}, err
 	}
-	found := slices.IndexFunc(manifest.Files, func(f protocol.File) bool { return f.URI == uri })
+	found := slices.IndexFunc(manifest.Files, func(file protocol.File) bool { return file.URI == uri })
 	if found < 0 {
-		return skill.Content{}, rest.Fail(http.StatusNotFound, fmt.Sprintf("技能 %s 的清单里没有 %s", manifest.URI, uri))
+		return skill.Content{}, problem.NotFound("%s is not in the manifest of %s", uri, manifest.URI)
 	}
 	file := manifest.Files[found]
 	name := strings.TrimPrefix(uri, manifest.URI+"/")
 	content := skill.Content{URI: uri, Version: manifest.Version, Digest: file.Digest, Type: skill.Media(name)}
-	if path, data, ok := e.cache.File(manifest.URI, manifest.Version, name, file.Digest); ok {
+	entry := skill.File{Path: name, Digest: file.Digest}
+	key := repositories.Key{URI: manifest.URI, Version: manifest.Version}
+	if path, data, ok := e.cache.File(key, entry); ok {
 		content.Path, content.Data = path, data
 		return content, nil
 	}
-	data, _, err := e.remote.Read(ctx, protocol.FilePath{File: skill.Path(uri), Version: manifest.Version})
+	data, err := e.remote.Read(ctx, protocol.FilePath{File: in.File, Version: manifest.Version})
 	if err != nil {
 		return skill.Content{}, err
 	}
-	if content.Path, err = e.cache.Put(manifest.URI, manifest.Version, name, file.Digest, data); err != nil {
+	if content.Path, err = e.cache.Put(ctx, key, entry, data); err != nil {
 		return skill.Content{}, err
 	}
 	content.Data = data
 	return content, nil
 }
 
-func (e *Edge) Feedback(ctx context.Context, o protocol.Outcome) error {
-	return e.remote.Feedback(ctx, o)
+func (e *Edge) Feedback(ctx context.Context, outcome protocol.Outcome) error {
+	return e.remote.Feedback(ctx, outcome)
 }
 
 func (e *Edge) Watch(ctx context.Context, interval time.Duration) {
@@ -145,8 +144,8 @@ func (e *Edge) Watch(ctx context.Context, interval time.Duration) {
 }
 
 func (e *Edge) Close() error {
-	e.mu.Lock()
-	defer e.mu.Unlock()
+	e.mutex.Lock()
+	defer e.mutex.Unlock()
 	if e.index == nil {
 		return nil
 	}
@@ -155,14 +154,14 @@ func (e *Edge) Close() error {
 
 func (e *Edge) sync(ctx context.Context, after int64) int64 {
 	for {
-		page, err := e.remote.Events(ctx, after)
+		page, err := e.remote.Events(ctx, protocol.EventQuery{After: after})
 		if err != nil {
 			return after
 		}
 		for _, event := range page.Events {
 			if event.Action == "revoke" && event.Version != "" {
-				if err := e.cache.Drop(event.URI, event.Version); err != nil {
-					e.log.Warn("清理撤回版本的缓存失败", "uri", event.URI, "version", event.Version, "error", err)
+				if err := e.cache.Drop(ctx, repositories.Key{URI: event.URI, Version: event.Version}); err != nil {
+					e.log.WarnContext(ctx, "failed to remove cached retracted version", "uri", event.URI, "version", event.Version, "error", err)
 				}
 			}
 			after = event.ID
@@ -174,9 +173,9 @@ func (e *Edge) sync(ctx context.Context, after int64) int64 {
 }
 
 func (e *Edge) available(ctx context.Context) []string {
-	e.mu.Lock()
+	e.mutex.Lock()
 	fresh, commands := time.Since(e.probed) < probePeriod, e.commands
-	e.mu.Unlock()
+	e.mutex.Unlock()
 	if fresh {
 		return commands
 	}
@@ -185,68 +184,72 @@ func (e *Edge) available(ctx context.Context) []string {
 		return commands
 	}
 	commands = clients.Available(declared)
-	e.mu.Lock()
+	e.mutex.Lock()
 	e.commands, e.probed = commands, time.Now()
-	e.mu.Unlock()
+	e.mutex.Unlock()
 	return commands
 }
 
-func (e *Edge) locate(ctx context.Context, uri, version string) (protocol.Manifest, error) {
-	prefixes := skill.Prefixes(uri)
-	e.mu.Lock()
+func (e *Edge) locate(ctx context.Context, in protocol.FilePath) (protocol.Manifest, error) {
+	prefixes := skill.Prefixes(in.File)
+	e.mutex.Lock()
 	for i := len(prefixes) - 1; i >= 0; i-- {
 		if e.roots[skill.URI(prefixes[i])] {
-			e.mu.Unlock()
-			return e.Get(ctx, protocol.SkillPath{Skill: prefixes[i], Version: version})
+			e.mutex.Unlock()
+			return e.Get(ctx, protocol.SkillPath{Skill: prefixes[i], Version: in.Version})
 		}
 	}
-	e.mu.Unlock()
+	e.mutex.Unlock()
 	for i := len(prefixes) - 2; i >= 0; i-- {
-		manifest, err := e.Get(ctx, protocol.SkillPath{Skill: prefixes[i], Version: version})
-		if !absent(err) {
+		manifest, err := e.Get(ctx, protocol.SkillPath{Skill: prefixes[i], Version: in.Version})
+		if problem.Status(err) != http.StatusNotFound {
 			return manifest, err
 		}
 	}
-	return protocol.Manifest{}, rest.Fail(http.StatusNotFound, uri+" 不在任何技能里")
+	return protocol.Manifest{}, problem.NotFound("%s is not in any skill", in.URI())
 }
 
-func (e *Edge) remember(manifest protocol.Manifest) {
-	e.mu.Lock()
+func (e *Edge) remember(ctx context.Context, manifest protocol.Manifest) {
+	e.mutex.Lock()
 	e.roots[manifest.URI] = true
-	e.mu.Unlock()
+	e.mutex.Unlock()
+	if !domain.Intact(manifest) {
+		e.log.WarnContext(ctx, "manifest does not match its version, not caching it", "uri", manifest.URI, "version", manifest.Version)
+		return
+	}
 	data, err := json.Marshal(manifest)
 	if err == nil {
-		err = e.cache.PutManifest(manifest.URI, manifest.Version, data)
+		err = e.cache.PutManifest(ctx, repositories.Key{URI: manifest.URI, Version: manifest.Version}, data)
 	}
 	if err != nil {
-		e.log.Warn("缓存技能清单失败", "uri", manifest.URI, "error", err)
+		e.log.WarnContext(ctx, "failed to cache skill manifest", "uri", manifest.URI, "error", err)
 	}
 }
 
-func (e *Edge) manifest(uri, version string) (protocol.Manifest, bool) {
-	data, ok := e.cache.Manifest(uri, version)
+func (e *Edge) manifest(key repositories.Key) (protocol.Manifest, bool) {
+	data, ok := e.cache.Manifest(key)
 	if !ok {
 		return protocol.Manifest{}, false
 	}
 	var manifest protocol.Manifest
-	if json.Unmarshal(data, &manifest) != nil || manifest.URI != uri {
+	if json.Unmarshal(data, &manifest) != nil || manifest.URI != key.URI || manifest.Version != key.Version || !domain.Intact(manifest) {
 		return protocol.Manifest{}, false
 	}
-	e.mu.Lock()
-	e.roots[uri] = true
-	e.mu.Unlock()
+	e.mutex.Lock()
+	e.roots[key.URI] = true
+	e.mutex.Unlock()
 	return manifest, true
 }
 
-func (e *Edge) latest() map[string]protocol.Manifest {
+func (e *Edge) latest(ctx context.Context) map[string]protocol.Manifest {
 	latest := map[string]protocol.Manifest{}
 	all, err := e.cache.Manifests()
 	if err != nil {
-		e.log.Warn("读取缓存的技能清单失败", "error", err)
+		e.log.WarnContext(ctx, "failed to read cached skill manifests", "error", err)
 	}
 	for _, data := range all {
 		var manifest protocol.Manifest
-		if json.Unmarshal(data, &manifest) == nil && manifest.URI != "" {
+		if json.Unmarshal(data, &manifest) == nil && manifest.URI != "" && domain.Intact(manifest) {
 			latest[manifest.URI] = manifest
 		}
 	}
@@ -256,7 +259,7 @@ func (e *Edge) latest() map[string]protocol.Manifest {
 func (e *Edge) offline(ctx context.Context, task protocol.Task) (protocol.Trace, error) {
 	mode := protocol.Offline
 	trace := protocol.Trace{Decision: protocol.NoRoute, Skills: []protocol.Candidate{}, Candidates: []protocol.Candidate{}, Timings: map[string]float64{}, Fallback: &mode}
-	latest := e.latest()
+	latest := e.latest(ctx)
 	reason, picks := protocol.Rule, slices.DeleteFunc(slices.Clone(task.Explicit), func(uri string) bool { _, ok := latest[uri]; return !ok })
 	if len(picks) == 0 {
 		hits, err := e.search(ctx, latest, task.Request)
@@ -288,10 +291,10 @@ func (e *Edge) offline(ctx context.Context, task protocol.Task) (protocol.Trace,
 }
 
 func (e *Edge) search(ctx context.Context, latest map[string]protocol.Manifest, request string) ([]string, error) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
+	e.mutex.Lock()
+	defer e.mutex.Unlock()
 	if e.index == nil {
-		index, err := lexicon.OpenIndex()
+		index, err := lexicon.OpenIndex(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -303,7 +306,7 @@ func (e *Edge) search(ctx context.Context, latest map[string]protocol.Manifest, 
 		documents = append(documents, lexicon.Document{URI: uri, Version: manifest.Version, Description: description})
 	}
 	gone := slices.DeleteFunc(slices.Clone(e.indexed), func(uri string) bool { _, ok := latest[uri]; return ok })
-	if err := e.index.Apply(documents, gone); err != nil {
+	if err := e.index.Apply(ctx, documents, gone); err != nil {
 		return nil, err
 	}
 	e.indexed = e.indexed[:0]
@@ -314,17 +317,6 @@ func (e *Edge) search(ctx context.Context, latest map[string]protocol.Manifest, 
 }
 
 func unreachable(err error) bool {
-	if err == nil {
-		return false
-	}
-	var problem *rest.ErrorModel
-	if errors.As(err, &problem) {
-		return problem.Status >= http.StatusInternalServerError
-	}
-	return !errors.Is(err, context.Canceled)
-}
-
-func absent(err error) bool {
-	var problem *rest.ErrorModel
-	return errors.As(err, &problem) && problem.Status == http.StatusNotFound
+	status := problem.Status(err)
+	return status >= http.StatusInternalServerError || status == 0 && err != nil && !errors.Is(err, context.Canceled)
 }

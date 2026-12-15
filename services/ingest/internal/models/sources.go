@@ -1,20 +1,23 @@
 package models
 
 import (
+	"net/http"
 	"time"
 
-	"github.com/opendesign-os/skillroute/services/ingest/internal/domain"
+	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/opendesign-os/skillroute/packages/go/access"
+	"github.com/opendesign-os/skillroute/services/ingest/internal/domain"
 )
 
 type Result struct {
 	URI      string           `json:"uri"`
 	Version  string           `json:"version,omitempty"`
-	Label    string           `json:"label,omitempty" doc:"版本号，即 frontmatter 的 metadata.version"`
+	Label    string           `json:"label,omitempty" doc:"Label: metadata.version from the frontmatter"`
 	State    string           `json:"state,omitempty"`
-	Created  bool             `json:"created" doc:"false 表示同样的内容已经入库过"`
+	Created  bool             `json:"created" doc:"false when the same content was ingested before"`
 	Error    string           `json:"error,omitempty"`
-	Findings []domain.Finding `json:"findings" doc:"校验结果：error 阻止入库，warning 只提示"`
+	Findings []domain.Finding `json:"findings" doc:"Check results: error blocks ingestion; warning is advisory"`
 }
 
 type Results struct {
@@ -22,24 +25,24 @@ type Results struct {
 }
 
 type Upload struct {
-	Namespace string `query:"namespace" doc:"目标命名空间，需要 write 权限；默认是调用方自己的命名空间" example:"acme/billing"`
-	Channel   string `query:"channel" default:"stable" doc:"审核通过后移动的通道"`
+	Namespace string `query:"namespace" doc:"Target namespace, which needs write permission; defaults to the caller's own namespace" example:"acme/billing"`
+	Channel   string `query:"channel" default:"stable" doc:"Channel moved after approval"`
 }
 
 type UploadInput struct {
 	Upload
-	RawBody []byte `contentType:"application/zip" doc:"zip：技能在根目录，或者每个技能一个顶层目录"`
+	RawBody []byte `contentType:"application/zip" doc:"zip with a skill at the root, or one skill in each top-level directory"`
 }
 
 type Source struct {
 	ID        int64           `json:"id"`
-	Kind      string          `json:"kind" enum:"git" doc:"来源类型"`
-	Location  domain.Location `json:"location" doc:"来源的位置，字段随类型而定：git 是 repo、ref、path"`
+	Kind      string          `json:"kind" enum:"git" doc:"Source kind"`
+	Location  domain.Location `json:"location" doc:"Location in the source; fields depend on the kind: repo, ref and path for git"`
 	Namespace string          `json:"namespace"`
-	Channel   string          `json:"channel" doc:"审核通过后移动的通道"`
-	Revision  string          `json:"revision,omitempty" doc:"最近一次同步的修订号：git 是 commit"`
-	Error     string          `json:"error,omitempty" doc:"最近一次同步的错误"`
-	SyncedAt  time.Time       `json:"synced_at,omitzero" doc:"最近一次同步的时间"`
+	Channel   string          `json:"channel" doc:"Channel moved after approval"`
+	Revision  string          `json:"revision,omitempty" doc:"Revision of the last sync: the commit for git"`
+	Error     string          `json:"error,omitempty" doc:"Error of the last sync"`
+	SyncedAt  time.Time       `json:"synced_at,omitzero" doc:"Time of the last sync"`
 }
 
 type Sources struct {
@@ -47,14 +50,14 @@ type Sources struct {
 }
 
 type SourceQuery struct {
-	Namespace string `query:"namespace" doc:"命名空间前缀"`
+	Namespace string `query:"namespace" doc:"Namespace prefix"`
 }
 
 type Binding struct {
-	Kind      string          `json:"kind" enum:"git" doc:"来源类型"`
-	Location  domain.Location `json:"location" doc:"来源的位置。git：repo 是仓库地址（https 或 ssh），ref 是分支，path 是仓库里的目录（本身是技能，或者每个子目录是一个技能；省略表示仓库根目录）" example:"{\"repo\": \"https://github.com/acme/skills.git\", \"ref\": \"main\", \"path\": \"skills\"}"`
+	Kind      string          `json:"kind" enum:"git" doc:"Source kind"`
+	Location  domain.Location `json:"location" doc:"Location in the source. For git: repo is the repository address (https or ssh), ref is the branch, and path is a directory in the repository that is a skill itself or holds one skill per subdirectory; omit it for the repository root" example:"{\"repo\": \"https://github.com/acme/skills.git\", \"ref\": \"main\", \"path\": \"skills\"}"`
 	Namespace string          `json:"namespace" example:"acme/billing"`
-	Channel   string          `json:"channel,omitempty" default:"stable" doc:"审核通过后移动的通道"`
+	Channel   string          `json:"channel,omitempty" default:"stable" doc:"Channel moved after approval"`
 }
 
 type BindInput struct {
@@ -62,26 +65,32 @@ type BindInput struct {
 }
 
 type SourcePath struct {
-	ID int64 `path:"id" doc:"来源 ID"`
+	ID int64 `path:"id" doc:"Source ID"`
 }
 
 type PushInput struct {
-	Signature string `header:"X-Hub-Signature-256" doc:"GitHub、Gitea、Forgejo：sha256=<HMAC-SHA256>"`
-	Token     string `header:"X-Gitlab-Token" doc:"GitLab：webhook 密钥"`
-	RawBody   []byte `contentType:"application/json"`
+	Kind    string      `path:"kind" doc:"Source kind" example:"git"`
+	Header  http.Header `json:"-"`
+	RawBody []byte      `contentType:"application/json"`
+}
+
+func (in *PushInput) Resolve(ctx huma.Context) []error {
+	in.Header = http.Header{}
+	ctx.EachHeader(func(name, value string) { in.Header.Add(name, value) })
+	return nil
 }
 
 type Push struct {
-	Sources []int64 `json:"sources" doc:"要同步的来源"`
+	Sources []int64 `json:"sources" doc:"Sources to sync"`
 }
 
 type NamespacePath struct {
-	Namespace string `path:"namespace" doc:"命名空间前缀，整体 URL 编码" example:"acme/billing"`
+	Namespace string `path:"namespace" doc:"Namespace prefix, URL-encoded as a whole" example:"acme/billing"`
 }
 
 type GrantPath struct {
 	NamespacePath
-	Principal string `path:"principal" doc:"user:<用户名> 或 team:<组织>/<团队>，整体 URL 编码" example:"team:acme/billing"`
+	Principal string `path:"principal" doc:"user:<user> or team:<org>/<team>, URL-encoded as a whole" example:"team:acme/billing"`
 }
 
 type Assignment struct {
@@ -98,8 +107,8 @@ type Grants struct {
 }
 
 type Policy struct {
-	Prefix string `json:"prefix" readOnly:"true" doc:"规则所在的前缀；为空表示默认规则"`
-	Review string `json:"review" enum:"manual,auto" doc:"manual 人工审批，auto 扫描没有 error 时自动通过；public 技能总是人工"`
+	Prefix string `json:"prefix" readOnly:"true" doc:"Prefix the rule is set on; empty for the default rule"`
+	Review string `json:"review" enum:"manual,auto" doc:"manual: a person approves; auto: approved when the scan has no error; public skills are always manual"`
 }
 
 type PolicyInput struct {
@@ -109,11 +118,11 @@ type PolicyInput struct {
 
 type Namespace struct {
 	Prefix    string `json:"prefix" example:"acme/billing"`
-	Role      string `json:"role" enum:"write,admin" doc:"调用方在这个前缀上的角色"`
-	Skills    int64  `json:"skills" doc:"前缀下的技能数"`
-	Grants    int64  `json:"grants" doc:"前缀及其下级前缀上的授权数"`
-	Review    string `json:"review" enum:"manual,auto" doc:"生效的审核策略"`
-	Inherited bool   `json:"inherited" doc:"审核策略继承自上级前缀或默认规则"`
+	Role      string `json:"role" enum:"write,admin" doc:"Caller's role on this prefix"`
+	Skills    int64  `json:"skills" doc:"Number of skills under the prefix"`
+	Grants    int64  `json:"grants" doc:"Number of grants on the prefix and the prefixes below it"`
+	Review    string `json:"review" enum:"manual,auto" doc:"Effective review policy"`
+	Inherited bool   `json:"inherited" doc:"Whether the review policy is inherited from a parent prefix or the default rule"`
 }
 
 type Namespaces struct {

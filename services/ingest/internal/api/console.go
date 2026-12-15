@@ -8,32 +8,32 @@ import (
 	"strings"
 )
 
-func Console(dir string, next http.Handler) http.Handler {
-	if dir == "" {
+func Console(directory string, next http.Handler) http.Handler {
+	if directory == "" {
 		return next
 	}
-	files := os.DirFS(dir)
+	files := os.DirFS(directory)
 	static := http.FileServerFS(files)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Add("Vary", "Accept")
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			next.ServeHTTP(w, r)
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Add("Vary", "Accept")
+		if request.Method != http.MethodGet && request.Method != http.MethodHead {
+			next.ServeHTTP(writer, request)
 			return
 		}
-		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
-		if info, err := fs.Stat(files, name); err == nil && info.Mode().IsRegular() && name != "index.html" {
+		name := strings.TrimPrefix(path.Clean(request.URL.Path), "/")
+		if metadata, err := fs.Stat(files, name); err == nil && metadata.Mode().IsRegular() && name != "index.html" {
 			if strings.HasPrefix(name, "assets/") {
-				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				writer.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 			}
-			static.ServeHTTP(w, r)
+			static.ServeHTTP(writer, request)
 			return
 		}
-		if strings.Contains(r.Header.Get("Accept"), "text/html") && !documented(r.URL.Path) {
-			w.Header().Set("Cache-Control", "no-cache")
-			http.ServeFileFS(w, r, files, "index.html")
+		if strings.Contains(request.Header.Get("Accept"), "text/html") && !documented(request.URL.Path) {
+			writer.Header().Set("Cache-Control", "no-cache")
+			http.ServeFileFS(writer, request, files, "index.html")
 			return
 		}
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(writer, request)
 	})
 }
 

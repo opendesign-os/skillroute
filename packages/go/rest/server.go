@@ -2,30 +2,63 @@ package rest
 
 import (
 	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
+	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
-func Config(title, version, description string) huma.Config {
-	config := huma.DefaultConfig(title, version)
-	config.Info.Description = description
+var format = huma.Format{
+	Marshal: func(writer io.Writer, value any) error {
+		return json.MarshalWrite(writer, value, json.Deterministic(true), jsontext.AllowInvalidUTF8(true))
+	},
+	Unmarshal: huma.DefaultJSONFormat.Unmarshal,
+}
+
+type Options struct {
+	Title       string
+	Version     string
+	Description string
+	Locales     fs.FS
+	Log         *slog.Logger
+}
+
+type Server struct {
+	huma.API
+	multiplexer *http.ServeMux
+	handler     http.Handler
+}
+
+func NewServer(options Options) *Server {
+	if options.Log == nil {
+		options.Log = slog.Default()
+	}
+	config := huma.DefaultConfig(options.Title, options.Version)
+	config.Info.Description = options.Description
 	config.CreateHooks = nil
 	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{"bearer": {Type: "http", Scheme: "bearer", BearerFormat: "JWT"}}
-	return config
+	config.Formats = map[string]huma.Format{"application/json": format, "json": format}
+	config.OnAddOperation = append(config.OnAddOperation, describe)
+	config.Transformers = append(config.Transformers, conceal(options.Log), translate)
+	multiplexer := http.NewServeMux()
+	handler := otelhttp.NewHandler(localized(catalog(shared, options.Locales), typed(unmatched(multiplexer))), "", otelhttp.WithRouteTracking())
+	return &Server{API: humago.New(multiplexer, config), multiplexer: multiplexer, handler: handler}
 }
 
-func New(mux *http.ServeMux, config huma.Config, log *slog.Logger) huma.API {
-	config.Transformers = append(config.Transformers, conceal(log))
-	return humago.New(mux, config)
+func (s *Server) Handle(pattern string, handler http.Handler) {
+	s.multiplexer.Handle(pattern, handler)
 }
 
-func Handler(mux *http.ServeMux) http.Handler {
-	return typed(unmatched(mux))
+func (s *Server) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
+	s.handler.ServeHTTP(writer, request)
 }
 
 func Serve(ctx context.Context, listen string, handler http.Handler) error {

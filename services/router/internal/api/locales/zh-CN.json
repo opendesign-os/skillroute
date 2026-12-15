@@ -1,0 +1,8 @@
+{
+  "%s not found": "%s 不存在",
+  "File %s not found": "文件 %s 不存在",
+  "Skill %s has no published version": "技能 %s 没有已发布的版本",
+  "Evaluation %d not found": "评测 %d 不存在",
+  "Evaluations are only available to platform admins (admin:*)": "评测只对平台管理员（admin:*）开放",
+  "Content storage unavailable: %v": "内容层不可用：%v"
+}

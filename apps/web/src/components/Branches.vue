@@ -2,11 +2,11 @@
 import type { ChartConfig } from '@skillroute/shadcn/components/chart'
 import type { Branch } from '../utils'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, componentToString } from '@skillroute/shadcn/components/chart'
-import { Graph, GraphLayoutType, GraphNodeShape } from '@unovis/ts'
+import { Graph, GraphNodeShape } from '@unovis/ts'
 import { VisGraph, VisSingleContainer } from '@unovis/vue'
-import { computed, ref, useTemplateRef, watch } from 'vue'
+import { computed, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { defs, sphere, tint, tip } from '../utils'
+import { mix, preset, spheres, tip } from '../utils'
 import Stage from './Stage.vue'
 
 interface Node {
@@ -42,6 +42,7 @@ const props = defineProps<{
 const emit = defineEmits<{ select: [id: string] }>()
 
 const { t } = useI18n()
+const id = useId()
 
 const row = 44
 const gap = 20
@@ -98,18 +99,18 @@ const nodes = computed<Node[]>(() => {
 const links = computed<Link[]>(() =>
   nodes.value
     .filter((node) => node.parent)
-    .map((node) => ({ id: `${node.parent}>${node.id}`, source: node.parent, target: node.id, color: tint(node.tone, -0.15), width: node.kind === 'branch' ? 1.8 : 1.1 })),
+    .map((node) => ({ id: `${node.parent}>${node.id}`, source: node.parent, target: node.id, color: mix(node.tone, 0.85, 'black'), width: node.kind === 'branch' ? 1.8 : 1.1 })),
 )
 
 const data = computed(() => ({ nodes: nodes.value, links: links.value }))
-const svgDefs = computed(() => defs(nodes.value.map((node) => node.color)))
+const sphere = computed(() => spheres(id, nodes.value.map((node) => node.color)))
 
 const size = (node: Node) => node.size
 const shape = (node: Node) => (node.kind === 'branch' ? GraphNodeShape.Hexagon : GraphNodeShape.Circle)
-const fill = (node: Node) => sphere(node.color)
-const stroke = (node: Node) => (node.kind === 'leaf' ? 'rgba(255,255,255,0.85)' : '#ffffff')
+const fill = (node: Node) => sphere.value.fill(node.color)
+const stroke = (node: Node) => (node.kind === 'leaf' ? mix('var(--card)', 0.85, 'transparent') : 'var(--card)')
 const ring = (node: Node) => (node.kind === 'root' ? 100 : 0)
-const ringColor = (node: Node) => tint(node.color, -0.2)
+const ringColor = (node: Node) => mix(node.color, 0.8, 'black')
 const icon = (node: Node) => (node.kind === 'branch' ? (node.open ? '−' : '+') : '')
 const label = (node: Node) => node.label
 const caption = (node: Node) => node.caption
@@ -120,7 +121,7 @@ const color = (link: Link) => link.color
 const width = (link: Link) => link.width
 const particle = (link: Link) => (link.width > 1.4 ? 2.4 : 1.8)
 
-const config = computed(() => ({ count: { label: t('atlas.stats.skills'), color: '#a5f3fc' } }) satisfies ChartConfig)
+const config = computed(() => ({ count: { label: t('atlas.stats.skills'), color: 'var(--atlas-focus)' } }) satisfies ChartConfig)
 const tooltip = computed(() => componentToString(config.value, ChartTooltipContent, { labelKey: 'label', class: tip }))
 const triggers = computed(() => {
   const template = tooltip.value
@@ -149,21 +150,16 @@ watch(data, () => graph.value?.component?.fitView(800), { flush: 'post' })
 <template>
   <Stage>
     <ChartContainer :config="config" class="absolute inset-0 aspect-auto">
-      <VisSingleContainer :data="data" :svg-defs="svgDefs" :duration="800">
+      <VisSingleContainer :data="data" :svg-defs="sphere.defs" :duration="800">
         <VisGraph
           ref="graph"
-          :layout-type="GraphLayoutType.Precalculated"
-          :layout-autofit="false"
+          v-bind="preset"
           :fit-view-padding="padding"
           :zoom-scale-extent="extent"
-          :disable-drag="true"
-          :disable-brush="true"
-          :link-highlight-on-hover="false"
           :node-size="size"
           :node-shape="shape"
           :node-fill="fill"
           :node-stroke="stroke"
-          :node-stroke-width="1.2"
           :node-gauge-value="ring"
           :node-gauge-fill="ringColor"
           :node-icon="icon"
@@ -174,9 +170,7 @@ watch(data, () => graph.value?.component?.fitView(800), { flush: 'post' })
           :node-sub-label-trim-length="40"
           :node-side-labels="badges"
           :node-enter-position="enter"
-          :node-enter-scale="0"
           :node-exit-position="leave"
-          :node-exit-scale="0"
           :link-stroke="color"
           :link-width="width"
           :link-flow="true"

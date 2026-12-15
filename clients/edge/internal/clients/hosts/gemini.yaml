@@ -4,3 +4,11 @@ detect: gemini
 command:
   install: [gemini, mcp, add, --scope, user, skillroute, "{edge}", serve]
   remove: [gemini, mcp, remove, --scope, user, skillroute]
+file:
+  path: ~/.gemini/settings.json
+  key: mcpServers
+hook:
+  path: ~/.gemini/settings.json
+  event: BeforeAgent
+  matcher: "*"
+  timeout: 5000

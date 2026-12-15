@@ -6,13 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -20,15 +20,19 @@ import (
 
 	"github.com/opendesign-os/skillroute/clients/edge/internal/api"
 	"github.com/opendesign-os/skillroute/clients/edge/internal/clients"
+	"github.com/opendesign-os/skillroute/clients/edge/internal/clients/router"
 	"github.com/opendesign-os/skillroute/clients/edge/internal/domain"
 	"github.com/opendesign-os/skillroute/clients/edge/internal/repositories"
 	"github.com/opendesign-os/skillroute/clients/edge/internal/services"
-	"github.com/opendesign-os/skillroute/packages/go/config"
 	"github.com/opendesign-os/skillroute/packages/go/adapter"
+	"github.com/opendesign-os/skillroute/packages/go/config"
+	"github.com/opendesign-os/skillroute/packages/go/telemetry"
 )
 
 const (
+	service         = "skillroute-edge"
 	version         = "0.1.0"
+	folder          = "skillroute"
 	tokenVariable   = "SKILLROUTE_TOKEN"
 	projectVariable = "CLAUDE_PROJECT_DIR"
 	watchInterval   = time.Minute
@@ -40,15 +44,16 @@ type Config struct {
 	Scopes      []string      `yaml:"scopes"`
 	Cache       string        `yaml:"cache"`
 	Timeout     time.Duration `yaml:"timeout"`
+	Credentials string        `yaml:"credentials"`
 	Interactive bool          `yaml:"interactive"`
 }
 
 func Path() string {
-	dir, err := os.UserConfigDir()
+	directory, err := os.UserConfigDir()
 	if err != nil {
 		return "edge.yaml"
 	}
-	return filepath.Join(dir, "skillroute", "edge.yaml")
+	return filepath.Join(directory, folder, "edge.yaml")
 }
 
 func Load(path string) (Config, error) {
@@ -56,26 +61,35 @@ func Load(path string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	c := Config{Scopes: []string{"openid", "offline_access"}, Cache: filepath.Join(cache, "skillroute"), Timeout: 2 * time.Second, Interactive: true}
-	if err := config.Load(path, &c); err != nil {
-		return c, err
+	loaded := Config{Client: service, Scopes: []string{"openid", "offline_access"}, Cache: filepath.Join(cache, folder), Timeout: 2 * time.Second, Credentials: "keychain", Interactive: true}
+	if err := config.Load(path, &loaded); err != nil {
+		return loaded, err
 	}
-	c.Server = strings.TrimSuffix(c.Server, "/")
+	loaded.Server = strings.TrimSuffix(loaded.Server, "/")
 	switch {
-	case c.Server == "":
-		return c, errors.New("server 必填：路由服务的地址")
-	case c.Timeout <= 0:
-		return c, errors.New("timeout 必须大于 0")
+	case loaded.Server == "":
+		return loaded, errors.New("server is required: the router URL")
+	case loaded.Client == "":
+		return loaded, errors.New("client must not be empty")
+	case loaded.Timeout <= 0:
+		return loaded, errors.New("timeout must be greater than 0")
+	case loaded.Credentials != "keychain" && loaded.Credentials != "file":
+		return loaded, fmt.Errorf("credentials must be keychain or file, got %q", loaded.Credentials)
 	}
-	return c, nil
+	return loaded, nil
 }
 
-func Run(ctx context.Context, c Config, log *slog.Logger) error {
-	dir, err := os.Getwd()
+func Run(ctx context.Context, config Config) error {
+	directory, err := os.Getwd()
 	if err != nil {
 		return err
 	}
-	edge, err := Open(ctx, c, cmp.Or(os.Getenv(projectVariable), dir), log)
+	signals, err := telemetry.Start(ctx, service)
+	if err != nil {
+		return err
+	}
+	defer flush(signals)
+	edge, err := Open(ctx, config, cmp.Or(os.Getenv(projectVariable), directory), signals.Log)
 	if err != nil {
 		return err
 	}
@@ -84,31 +98,46 @@ func Run(ctx context.Context, c Config, log *slog.Logger) error {
 	return adapter.NewServer(edge, version).Run(ctx, &mcp.StdioTransport{})
 }
 
-func Hook(ctx context.Context, c Config, in io.Reader, out io.Writer, log *slog.Logger) error {
+func Hook(ctx context.Context, config Config, host string, in io.Reader, out io.Writer) error {
 	prompt, err := api.ReadPrompt(in)
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, c.Timeout)
+	signals, err := telemetry.Start(ctx, service)
+	if err != nil {
+		return err
+	}
+	defer flush(signals)
+	ctx, cancel := context.WithTimeout(ctx, config.Timeout)
 	defer cancel()
-	edge, err := Open(ctx, c, prompt.Cwd, log)
+	edge, err := Open(ctx, config, prompt.Directory, signals.Log)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = edge.Close() }()
-	return api.Hook(ctx, edge, prompt, out)
+	return api.Hook(ctx, edge, prompt, host, out)
 }
 
-func Open(ctx context.Context, c Config, dir string, log *slog.Logger) (*services.Edge, error) {
-	source, err := credentials(ctx, c)
+func flush(signals *telemetry.Telemetry) {
+	if err := signals.Close(); err != nil {
+		signals.Log.Warn("telemetry flush incomplete", "error", err)
+	}
+}
+
+func Open(ctx context.Context, config Config, directory string, log *slog.Logger) (*services.Edge, error) {
+	source, err := tokens(ctx, config)
 	if err != nil {
 		return nil, err
 	}
-	cache, err := repositories.NewCache(c.Cache, c.Server)
+	remote, err := router.New(config.Server, source)
 	if err != nil {
 		return nil, err
 	}
-	data, err := clients.Rules(dir)
+	cache, err := repositories.NewCache(repositories.CacheOptions{Directory: config.Cache, Server: config.Server})
+	if err != nil {
+		return nil, err
+	}
+	data, err := clients.Rules(directory)
 	if err != nil {
 		return nil, err
 	}
@@ -116,73 +145,71 @@ func Open(ctx context.Context, c Config, dir string, log *slog.Logger) (*service
 	if err != nil {
 		return nil, err
 	}
-	return services.NewEdge(services.EdgeOptions{Remote: clients.NewRouter(c.Server, source), Cache: cache, Rules: rules, Platform: clients.Platform(), Interactive: c.Interactive, Log: log}), nil
+	return services.NewEdge(services.EdgeOptions{Remote: remote, Cache: cache, Rules: rules, Platform: clients.Platform(), Interactive: config.Interactive, Log: log}), nil
 }
 
-func Login(ctx context.Context, c Config, open func(string) error) error {
-	if c.Client == "" {
-		return errors.New("client 必填：登录用的 OAuth 客户端 ID")
-	}
-	identity, err := clients.Discover(ctx, c.Server, c.Client, c.Scopes)
+type LoginOptions struct {
+	Device bool
+	Output io.Writer
+}
+
+func Login(ctx context.Context, config Config, options LoginOptions) error {
+	credentials, err := account(config)
 	if err != nil {
 		return err
 	}
-	token, err := identity.Login(ctx, open)
+	return credentials.Login(ctx, services.LoginOptions{
+		Device: options.Device,
+		Open: func(url string) error {
+			if err := clients.Browse(url); err != nil {
+				_, _ = fmt.Fprintln(options.Output, "Could not open a browser. To log in, visit:", url)
+				return err
+			}
+			_, err := fmt.Fprintln(options.Output, "Continue in your browser. If it did not open, visit:", url)
+			return err
+		},
+		Show: func(response *oauth2.DeviceAuthResponse) error {
+			_, err := fmt.Fprintf(options.Output, "To log in, visit %s and enter the code %s\n", cmp.Or(response.VerificationURIComplete, response.VerificationURI), response.UserCode)
+			return err
+		},
+	})
+}
+
+func Logout(ctx context.Context, config Config, out io.Writer) error {
+	credentials, err := account(config)
 	if err != nil {
 		return err
 	}
-	return repositories.NewTokens(c.Server).Save(token)
+	err = credentials.Logout(ctx)
+	if errors.Is(err, services.ErrRevoke) {
+		_, _ = fmt.Fprintln(out, "Warning:", err)
+		err = nil
+	}
+	return err
 }
 
-func Logout(c Config) error {
-	return repositories.NewTokens(c.Server).Delete()
-}
-
-func credentials(ctx context.Context, c Config) (oauth2.TokenSource, error) {
-	if value := os.Getenv(tokenVariable); value != "" {
-		return oauth2.StaticTokenSource(&oauth2.Token{AccessToken: value, TokenType: "Bearer"}), nil
-	}
-	tokens := repositories.NewTokens(c.Server)
-	saved, err := tokens.Load()
-	if err != nil {
-		return nil, fmt.Errorf("读取系统钥匙串失败：%w", err)
-	}
-	if saved == nil {
-		return nil, fmt.Errorf("还没有登录 %s：先运行 edge login", c.Server)
-	}
-	return &lazy{ctx: context.WithoutCancel(ctx), config: c, token: saved, tokens: tokens}, nil
-}
-
-type lazy struct {
-	ctx    context.Context
-	config Config
-	token  *oauth2.Token
-	tokens *repositories.Tokens
-	mu     sync.Mutex
-	source oauth2.TokenSource
-}
-
-func (l *lazy) Token() (*oauth2.Token, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.source != nil {
-		return l.source.Token()
-	}
-	if l.token.RefreshToken == "" {
-		if !l.token.Valid() {
-			return nil, errors.New("登录已过期：重新运行 edge login")
-		}
-		return l.token, nil
-	}
-	identity, err := clients.Discover(l.ctx, l.config.Server, l.config.Client, l.config.Scopes)
+func account(config Config) (*services.Credentials, error) {
+	directory, err := os.UserConfigDir()
 	if err != nil {
 		return nil, err
 	}
-	l.source = l.tokens.Keep(identity.Source(l.ctx, l.token), l.token.RefreshToken)
-	return l.source.Token()
+	store := repositories.NewCredentials(repositories.CredentialOptions{Directory: filepath.Join(directory, folder), Store: config.Credentials, Server: config.Server})
+	identity := clients.IdentityOptions{Server: config.Server, Client: config.Client, Scopes: config.Scopes}
+	return services.NewCredentials(services.CredentialOptions{Identity: identity, Store: store}), nil
 }
 
-func Install(names []string, out io.Writer) error {
+func tokens(ctx context.Context, config Config) (oauth2.TokenSource, error) {
+	if value := os.Getenv(tokenVariable); value != "" {
+		return oauth2.StaticTokenSource(&oauth2.Token{AccessToken: value, TokenType: "Bearer"}), nil
+	}
+	credentials, err := account(config)
+	if err != nil {
+		return nil, err
+	}
+	return credentials.Source(ctx)
+}
+
+func Install(ctx context.Context, names []string, out io.Writer) error {
 	edge, err := os.Executable()
 	if err != nil {
 		return err
@@ -192,79 +219,103 @@ func Install(names []string, out io.Writer) error {
 		return err
 	}
 	if len(targets) == 0 {
-		return errors.New("没有找到已安装的宿主，用 edge install <宿主> 指定")
+		return errors.New("no supported host found, name one with edge install <host>")
 	}
 	for _, host := range targets {
-		if err := hosts.Install(host, edge); err != nil {
-			return fmt.Errorf("%s：%w", host.Title, err)
+		if err := hosts.Install(ctx, host, edge); err != nil {
+			return fmt.Errorf("%s: %w", host.Title, err)
 		}
-		if _, err := fmt.Fprintln(out, "已登记到", host.Title); err != nil {
+		if _, err := fmt.Fprintln(out, "Registered with", host.Title); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func Uninstall(names []string, out io.Writer) error {
+func Uninstall(ctx context.Context, path string, names []string, out io.Writer) error {
 	hosts, targets, err := pick(names)
 	if err != nil {
 		return err
 	}
 	for _, host := range targets {
-		if err := hosts.Remove(host); err != nil {
-			return fmt.Errorf("%s：%w", host.Title, err)
+		if err := hosts.Remove(ctx, host); err != nil {
+			return fmt.Errorf("%s: %w", host.Title, err)
 		}
-		if _, err := fmt.Fprintln(out, "已从", host.Title, "移除"); err != nil {
+		if _, err := fmt.Fprintln(out, "Removed from", host.Title); err != nil {
 			return err
 		}
 	}
-	return nil
+	if len(names) > 0 {
+		return nil
+	}
+	config, err := Load(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	cache, err := repositories.NewCache(repositories.CacheOptions{Directory: config.Cache, Server: config.Server})
+	if err == nil {
+		err = cache.Purge(ctx)
+	}
+	if err != nil {
+		return fmt.Errorf("remove the cache of %s: %w", config.Server, err)
+	}
+	_, err = fmt.Fprintln(out, "Removed the cache of", config.Server)
+	return err
 }
 
-func Doctor(ctx context.Context, c Config, path string, out io.Writer) error {
+func Doctor(ctx context.Context, config Config, path string, out io.Writer) error {
 	failed := 0
 	report := func(name string, err error) {
 		mark := "✓"
 		if err != nil {
 			mark, failed = "✗", failed+1
-			name += "：" + err.Error()
+			name += ": " + err.Error()
 		}
 		_, _ = fmt.Fprintln(out, mark, name)
 	}
-	report("配置 "+path, nil)
-	source, err := credentials(ctx, c)
-	report("凭据", err)
-	_, err = clients.NewRouter(c.Server, nil).Health(ctx)
-	report("路由服务 "+c.Server, err)
-	if source != nil {
-		_, err = clients.NewRouter(c.Server, source).Commands(ctx)
-		report("令牌", err)
+	report("config "+path, nil)
+	source, err := tokens(ctx, config)
+	report("credentials ("+config.Credentials+")", err)
+	anonymous, err := router.New(config.Server, nil)
+	if err == nil {
+		_, err = anonymous.Health(ctx)
 	}
-	report("Edge", probe(ctx, path))
+	report("router "+config.Server, err)
+	if source != nil {
+		authorized, err := router.New(config.Server, source)
+		if err == nil {
+			_, err = authorized.Commands(ctx)
+		}
+		report("token", err)
+	}
+	report("edge", probe(ctx, path))
 	hosts, err := clients.NewHosts()
 	if err != nil {
-		report("宿主清单", err)
+		report("host manifests", err)
 	} else {
 		for _, host := range hosts.List() {
 			if !hosts.Detected(host) {
 				continue
 			}
-			installed, err := hosts.Installed(host)
+			installed, err := hosts.Installed(ctx, host)
 			if err == nil && !installed {
-				err = errors.New("还没有登记，运行 edge install " + host.Name)
+				err = errors.New("not registered, run edge install " + host.Name)
 			}
-			report("宿主 "+host.Title, err)
-			if host.Hook != "" {
+			report("host "+host.Title, err)
+			if host.Hook != nil {
 				hooked, err := hosts.Hooked(host)
 				if err == nil && !hooked {
-					err = errors.New("还没有登记 hook，运行 edge install " + host.Name)
+					err = errors.New("hook not registered, run edge install " + host.Name)
 				}
-				report("宿主 "+host.Title+" 的 hook", err)
+				report("hook of "+host.Title, err)
 			}
 		}
 	}
 	if failed > 0 {
-		return fmt.Errorf("有 %d 项没有通过", failed)
+		return fmt.Errorf("%d checks failed", failed)
 	}
 	return nil
 }
@@ -287,7 +338,7 @@ func probe(ctx context.Context, path string) error {
 		return err
 	}
 	if !slices.ContainsFunc(tools.Tools, func(tool *mcp.Tool) bool { return tool.Name == "route" }) {
-		return errors.New("启动的 Edge 没有提供 route 工具")
+		return errors.New("the started Edge offers no route tool")
 	}
 	return nil
 }
@@ -301,7 +352,7 @@ func pick(names []string) (*clients.Hosts, []clients.Host, error) {
 	for _, name := range names {
 		host, ok := hosts.Find(name)
 		if !ok {
-			return nil, nil, fmt.Errorf("不认识的宿主 %q，可选：claude-code、codex、cursor、gemini", name)
+			return nil, nil, fmt.Errorf("unknown host %q, choose from %s", name, strings.Join(hosts.Names(), ", "))
 		}
 		targets = append(targets, host)
 	}

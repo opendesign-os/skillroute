@@ -1,21 +1,23 @@
 <script setup lang="ts">
 import { ShieldOff } from '@lucide/vue'
+import { Notice } from '@skillroute/components'
 import { Button } from '@skillroute/shadcn/components/button'
 import { SidebarProvider } from '@skillroute/shadcn/components/sidebar'
-import { Link, Outlet } from '@tanstack/vue-router'
+import { Link, Outlet, useMatches } from '@tanstack/vue-router'
 import { useTitle } from '@vueuse/core'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Notice } from '../components'
 import { useViewer } from '../composables'
 import { Navigation, Palette, Rail, Topbar, usePage } from './_shell/-components'
 
 const { t } = useI18n()
 const page = usePage()
+const matches = useMatches()
 const palette = ref(false)
 
-const { allowed, ready } = useViewer()
-const permitted = computed(() => !page.value || !ready.value || allowed(page.value))
+const { permits, ready } = useViewer()
+const role = computed(() => matches.value.map((match) => match.staticData.role).filter(Boolean).at(-1))
+const permitted = computed(() => !ready.value || permits(role.value))
 
 useTitle(computed(() => (page.value ? `${t(`shell.pages.${page.value}`)} · ${t('app.name')}` : t('app.name'))))
 </script>
@@ -30,7 +32,7 @@ useTitle(computed(() => (page.value ? `${t(`shell.pages.${page.value}`)} · ${t(
         <Topbar @search="palette = true" />
         <main id="main" tabindex="-1" class="relative min-h-0 flex-1 overflow-y-auto bg-canvas outline-none" data-scroll-restoration-id="main">
           <Outlet v-if="permitted" />
-          <Notice v-else :icon="ShieldOff" :title="t('forbidden.title')" :detail="t('forbidden.detail')" class="m-6">
+          <Notice v-else :icon="ShieldOff" :title="t('forbidden.title')" :description="t('forbidden.detail')" class="m-6">
             <Button variant="outline" size="sm" as-child>
               <Link to="/">
                 {{ t('missing.back') }}

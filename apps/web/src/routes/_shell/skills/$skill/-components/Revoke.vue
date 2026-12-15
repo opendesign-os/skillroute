@@ -4,9 +4,8 @@ import { Field, FieldLabel } from '@skillroute/shadcn/components/field'
 import { useWithdrawVersion } from '@skillroute/queries/ingest'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { toast } from 'vue-sonner'
 import { Modal } from '../../../../../components'
-import { refresh, versionOf } from '../../../../../utils'
+import { affected, versionOf } from '../../../../../utils'
 import { useSkill } from './skill'
 
 const props = defineProps<{ skill: string }>()
@@ -22,15 +21,17 @@ const target = ref('')
 
 watch(open, (value) => value && (target.value = revocable.value[0]?.id ?? ''))
 
-const withdraw = reactive(useWithdrawVersion({ mutation: { onSuccess: refresh } }))
+const withdraw = reactive(useWithdrawVersion({
+  mutation: {
+    meta: {
+      invalidates: affected,
+      success: (_result: unknown, variables: { version: string }) => ({ key: 'version.done.revoke', params: { version: label(variables.version) } }),
+    },
+  },
+}))
 
 function submit() {
-  withdraw.mutate({ skill: key.value, version: target.value, data: { state: 'revoked' } }, {
-    onSuccess: () => {
-      toast.success(t('version.done.revoke', { version: label(target.value) }))
-      open.value = false
-    },
-  })
+  withdraw.mutate({ skill: key.value, version: target.value, data: { state: 'revoked' } }, { onSuccess: () => (open.value = false) })
 }
 </script>
 

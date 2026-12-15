@@ -16,11 +16,7 @@ WHERE (@after::bigint = 0 OR e.id < @after::bigint)
     OR (e.skill_uri IS NULL AND (
       split_part(coalesce(e.detail->>'prefix', e.detail->>'namespace', ''), '/', 1) = @caller::text
       OR EXISTS (SELECT 1 FROM unnest(@paths::text[]) AS p(path) WHERE starts_with('skill://' || coalesce(e.detail->>'prefix', e.detail->>'namespace', '') || '/', p.path))))
-    OR (e.skill_uri IS NOT NULL AND (
-      s.visibility = 'public'
-      OR s.owner = @caller::text
-      OR (s.visibility = 'internal' AND s.owner = ANY(@orgs::text[]))
-      OR EXISTS (SELECT 1 FROM unnest(@paths::text[]) AS p(path) WHERE starts_with(s.uri || '/', p.path)))))
+    OR (e.skill_uri IS NOT NULL AND visible(s, @caller::text, @orgs::text[], @everything::bool, @paths::text[])))
 ORDER BY e.id DESC
 LIMIT @count::bigint;
 

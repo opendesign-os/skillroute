@@ -23,15 +23,11 @@ const (
 	Forever = 31536000
 )
 
-func Cache(public, pinned bool) (string, int) {
-	scope := "private"
-	if public {
-		scope = "public"
+func (c Content) Scope() string {
+	if c.Public {
+		return "public"
 	}
-	if pinned {
-		return scope, Forever
-	}
-	return scope, Period
+	return "private"
 }
 
 type Child struct {
@@ -40,9 +36,9 @@ type Child struct {
 	Directory bool
 }
 
-func Children(root string, files []string, dir string) ([]Child, bool) {
-	prefix := dir + "/"
-	found := dir == root
+func Children(root string, files []string, directory string) ([]Child, bool) {
+	prefix := directory + "/"
+	found := directory == root
 	seen := map[string]bool{}
 	var children []Child
 	for _, file := range files {
@@ -58,7 +54,7 @@ func Children(root string, files []string, dir string) ([]Child, bool) {
 		seen[name] = true
 		children = append(children, Child{URI: prefix + name, Name: name, Directory: nested})
 	}
-	slices.SortFunc(children, func(a, b Child) int { return strings.Compare(a.Name, b.Name) })
+	slices.SortFunc(children, func(first, second Child) int { return strings.Compare(first.Name, second.Name) })
 	return children, found
 }
 

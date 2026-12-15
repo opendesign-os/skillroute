@@ -10,6 +10,10 @@ services/router/router.exe
 services/router/router.yaml
 clients/edge/edge
 clients/edge/edge.exe
+docker/ingest.yaml
+docker/router.yaml
+docker/encoder.yaml
+docker/postgres.password
 apps/web/.env.local
 node_modules/
 dist/

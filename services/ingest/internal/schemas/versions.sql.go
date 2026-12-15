@@ -17,8 +17,13 @@ const deleteVersion = `-- name: DeleteVersion :exec
 DELETE FROM versions WHERE skill_uri = $1 AND id = $2
 `
 
-func (q *Queries) DeleteVersion(ctx context.Context, skillURI string, iD string) error {
-	_, err := q.db.Exec(ctx, deleteVersion, skillURI, iD)
+type DeleteVersionParams struct {
+	SkillURI string `db:"skill_uri"`
+	ID       string `db:"id"`
+}
+
+func (q *Queries) DeleteVersion(ctx context.Context, arg DeleteVersionParams) error {
+	_, err := q.db.Exec(ctx, deleteVersion, arg.SkillURI, arg.ID)
 	return err
 }
 
@@ -53,8 +58,13 @@ const labeled = `-- name: Labeled :many
 SELECT id FROM versions WHERE skill_uri = $1 AND label = $2::text
 `
 
-func (q *Queries) Labeled(ctx context.Context, skillURI string, column2 string) ([]string, error) {
-	rows, err := q.db.Query(ctx, labeled, skillURI, column2)
+type LabeledParams struct {
+	SkillURI string `db:"skill_uri"`
+	Label    string `db:"label"`
+}
+
+func (q *Queries) Labeled(ctx context.Context, arg LabeledParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, labeled, arg.SkillURI, arg.Label)
 	if err != nil {
 		return nil, err
 	}
@@ -81,10 +91,7 @@ SELECT v.skill_uri, v.id, coalesce(v.label, '')::text AS label, s.visibility, v.
 FROM versions v
 JOIN skills s ON s.uri = v.skill_uri
 WHERE v.state = 'review'
-  AND ((s.visibility <> 'public'
-      AND (s.owner = $1::text
-        OR $2::bool
-        OR EXISTS (SELECT 1 FROM unnest($3::text[]) AS p(path) WHERE starts_with(s.uri || '/', p.path))))
+  AND ((s.visibility <> 'public' AND visible(s, $1::text, '{}'::text[], $2::bool, $3::text[]))
     OR ($4::bool AND s.visibility = 'public'))
 ORDER BY v.created_at, v.skill_uri
 LIMIT 500
@@ -144,8 +151,14 @@ const setAnnotation = `-- name: SetAnnotation :exec
 UPDATE versions SET annotation = $3 WHERE skill_uri = $1 AND id = $2
 `
 
-func (q *Queries) SetAnnotation(ctx context.Context, skillURI string, iD string, annotation json.RawMessage) error {
-	_, err := q.db.Exec(ctx, setAnnotation, skillURI, iD, annotation)
+type SetAnnotationParams struct {
+	SkillURI   string          `db:"skill_uri"`
+	ID         string          `db:"id"`
+	Annotation json.RawMessage `db:"annotation"`
+}
+
+func (q *Queries) SetAnnotation(ctx context.Context, arg SetAnnotationParams) error {
+	_, err := q.db.Exec(ctx, setAnnotation, arg.SkillURI, arg.ID, arg.Annotation)
 	return err
 }
 
@@ -177,8 +190,13 @@ const shareVersion = `-- name: ShareVersion :one
 SELECT skill_uri, id, label, state, source, annotation, created_by, created_at FROM versions WHERE skill_uri = $1 AND id = $2 FOR SHARE
 `
 
-func (q *Queries) ShareVersion(ctx context.Context, skillURI string, iD string) (Version, error) {
-	row := q.db.QueryRow(ctx, shareVersion, skillURI, iD)
+type ShareVersionParams struct {
+	SkillURI string `db:"skill_uri"`
+	ID       string `db:"id"`
+}
+
+func (q *Queries) ShareVersion(ctx context.Context, arg ShareVersionParams) (Version, error) {
+	row := q.db.QueryRow(ctx, shareVersion, arg.SkillURI, arg.ID)
 	var i Version
 	err := row.Scan(
 		&i.SkillURI,
@@ -197,8 +215,13 @@ const version = `-- name: Version :one
 SELECT skill_uri, id, label, state, source, annotation, created_by, created_at FROM versions WHERE skill_uri = $1 AND id = $2
 `
 
-func (q *Queries) Version(ctx context.Context, skillURI string, iD string) (Version, error) {
-	row := q.db.QueryRow(ctx, version, skillURI, iD)
+type VersionParams struct {
+	SkillURI string `db:"skill_uri"`
+	ID       string `db:"id"`
+}
+
+func (q *Queries) Version(ctx context.Context, arg VersionParams) (Version, error) {
+	row := q.db.QueryRow(ctx, version, arg.SkillURI, arg.ID)
 	var i Version
 	err := row.Scan(
 		&i.SkillURI,

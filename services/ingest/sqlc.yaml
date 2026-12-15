@@ -9,7 +9,9 @@ sql:
         out: internal/schemas
         sql_package: pgx/v5
         emit_db_tags: true
-        query_parameter_limit: 3
+        query_parameter_limit: 1
+        rename:
+          uris: URIs
         initialisms: [id, uri, os]
         overrides:
           - db_type: jsonb

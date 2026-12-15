@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/yuin/goldmark"
@@ -8,15 +9,26 @@ import (
 	"github.com/yuin/goldmark/text"
 )
 
-var triggerPhrases = []string{"when to use", "use when", "trigger", "routing", "何时使用", "什么时候用", "使用场景", "适用场景", "触发"}
+var (
+	englishTriggers = []string{"when to use", "use when", "trigger", "routing"}
+	chineseTriggers = []string{"何时使用", "什么时候用", "使用场景", "适用场景", "触发"}
+	triggerPhrases  = slices.Concat(englishTriggers, chineseTriggers)
+)
 
-func Extract(description, body string) Excerpt {
-	source := []byte(body)
-	document := goldmark.DefaultParser().Parse(text.NewReader(source))
+func markdown(source []byte) ast.Node {
+	return goldmark.DefaultParser().Parse(text.NewReader(source))
+}
+
+func Extract(document Document) Excerpt {
+	source := []byte(document.Body)
+	tree := document.tree
+	if tree == nil {
+		tree = markdown(source)
+	}
 	var titles, triggers []string
 	summary := ""
 	state := "before"
-	for node := document.FirstChild(); node != nil; node = node.NextSibling() {
+	for node := tree.FirstChild(); node != nil; node = node.NextSibling() {
 		if heading, ok := node.(*ast.Heading); ok {
 			title := strings.Join(lines(heading, source), " ")
 			if heading.Level <= 4 {
@@ -45,11 +57,11 @@ func Extract(description, body string) Excerpt {
 		triggers = triggers[:8]
 	}
 	summary = truncate(summary, 500)
-	if summary == strings.TrimSpace(description) {
+	if summary == strings.TrimSpace(document.Description) {
 		summary = ""
 	}
 	return Excerpt{
-		Description: truncate(description, 600),
+		Description: truncate(document.Description, 600),
 		Headings:    truncate(strings.Join(titles, "; "), 600),
 		Triggers:    truncate(strings.Join(triggers, " "), 700),
 		Summary:     summary,
@@ -58,19 +70,19 @@ func Extract(description, body string) Excerpt {
 
 func lines(node ast.Node, source []byte) []string {
 	var out []string
-	_ = ast.Walk(node, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+	_ = ast.Walk(node, func(visited ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
 		}
-		switch n.Kind() {
+		switch visited.Kind() {
 		case ast.KindFencedCodeBlock, ast.KindCodeBlock, ast.KindHTMLBlock:
 			return ast.WalkSkipChildren, nil
 		}
-		if n.Type() != ast.TypeBlock || n.Lines().Len() == 0 {
+		if visited.Type() != ast.TypeBlock || visited.Lines().Len() == 0 {
 			return ast.WalkContinue, nil
 		}
-		for i := 0; i < n.Lines().Len(); i++ {
-			segment := n.Lines().At(i)
+		for i := 0; i < visited.Lines().Len(); i++ {
+			segment := visited.Lines().At(i)
 			if line := strings.TrimSpace(string(segment.Value(source))); line != "" {
 				out = append(out, line)
 			}

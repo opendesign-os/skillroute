@@ -1,5 +1,4 @@
 import asyncio
-import json
 
 import numpy as np
 from openai import AsyncOpenAI
@@ -17,6 +16,7 @@ class Model(BaseModel):
     timeout: float = 30.0
     retries: int = 2
     batch: int = 10
+    concurrency: int = 4
 
 
 class Embedder:
@@ -25,16 +25,15 @@ class Embedder:
         self.model = model.model or model.name
         self.query = model.query
         self.batch = model.batch
+        self.slots = asyncio.Semaphore(model.concurrency)
         self.client = AsyncOpenAI(
             base_url=model.url, api_key=model.key or "EMPTY", timeout=model.timeout, max_retries=model.retries
         )
 
     async def fetch(self, texts: list[str]) -> list[list[float]]:
-        raw = await self.client.embeddings.with_raw_response.create(
-            model=self.model, input=texts, encoding_format="float"
-        )
-        data = sorted(json.loads(raw.content)["data"], key=lambda item: item["index"])
-        return [item["embedding"] for item in data]
+        async with self.slots:
+            response = await self.client.embeddings.create(model=self.model, input=texts, encoding_format="float")
+        return [item.embedding for item in sorted(response.data, key=lambda item: item.index)]
 
     async def encode(self, texts: list[str]) -> np.ndarray:
         chunks = [texts[start : start + self.batch] for start in range(0, len(texts), self.batch)]

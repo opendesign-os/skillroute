@@ -55,42 +55,42 @@ type Document struct {
 }
 
 type Index struct {
-	db        *sql.DB
-	dir       string
+	database  *sql.DB
+	directory string
 	segmenter gse.Segmenter
-	mu        sync.RWMutex
+	mutex     sync.RWMutex
 	documents map[string]Document
 	rows      map[string]int64
 	common    map[string]int64
 	next      int64
 }
 
-func OpenIndex() (*Index, error) {
-	dir, err := os.MkdirTemp("", "router-index-")
+func OpenIndex(ctx context.Context) (*Index, error) {
+	directory, err := os.MkdirTemp("", "lexicon-")
 	if err != nil {
 		return nil, err
 	}
-	path := filepath.ToSlash(filepath.Join(dir, "index.db"))
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=synchronous(OFF)&_pragma=busy_timeout(5000)")
+	path := filepath.ToSlash(filepath.Join(directory, "index.db"))
+	database, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=synchronous(OFF)&_pragma=busy_timeout(5000)")
 	if err == nil {
-		_, err = db.Exec(schema)
+		_, err = database.ExecContext(ctx, schema)
 	}
-	x := &Index{db: db, dir: dir, documents: map[string]Document{}, rows: map[string]int64{}, common: map[string]int64{}}
+	index := &Index{database: database, directory: directory, documents: map[string]Document{}, rows: map[string]int64{}, common: map[string]int64{}}
 	if err == nil {
-		err = errors.Join(x.segmenter.LoadDictEmbed("zh"), x.segmenter.LoadStopEmbed())
+		err = errors.Join(index.segmenter.LoadDictEmbed("zh"), index.segmenter.LoadStopEmbed())
 	}
 	if err != nil {
-		return nil, errors.Join(fmt.Errorf("创建本地索引失败：%w", err), x.Close())
+		return nil, errors.Join(fmt.Errorf("create local index: %w", err), index.Close())
 	}
-	return x, nil
+	return index, nil
 }
 
 func (x *Index) Close() error {
 	var err error
-	if x.db != nil {
-		err = x.db.Close()
+	if x.database != nil {
+		err = x.database.Close()
 	}
-	return errors.Join(err, os.RemoveAll(x.dir))
+	return errors.Join(err, os.RemoveAll(x.directory))
 }
 
 func (x *Index) Terms(text string) []string {
@@ -117,50 +117,50 @@ func (x *Index) Terms(text string) []string {
 }
 
 func (x *Index) Document(uri string) (Document, bool) {
-	x.mu.RLock()
-	defer x.mu.RUnlock()
-	d, ok := x.documents[uri]
-	return d, ok
+	x.mutex.RLock()
+	defer x.mutex.RUnlock()
+	document, ok := x.documents[uri]
+	return document, ok
 }
 
 func (x *Index) Size() int {
-	x.mu.RLock()
-	defer x.mu.RUnlock()
+	x.mutex.RLock()
+	defer x.mutex.RUnlock()
 	return len(x.documents)
 }
 
-func (x *Index) Apply(put []Document, remove []string) error {
-	x.mu.Lock()
-	defer x.mu.Unlock()
-	tx, err := x.db.Begin()
+func (x *Index) Apply(ctx context.Context, put []Document, remove []string) error {
+	x.mutex.Lock()
+	defer x.mutex.Unlock()
+	tx, err := x.database.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
 	rows := map[string]int64{}
 	for _, uri := range remove {
-		if err := x.delete(tx, uri); err != nil {
+		if err := x.delete(ctx, tx, uri); err != nil {
 			return err
 		}
 	}
 	next := x.next
-	for _, d := range put {
-		if err := x.delete(tx, d.URI); err != nil {
+	for _, document := range put {
+		if err := x.delete(ctx, tx, document.URI); err != nil {
 			return err
 		}
 		next++
-		name := skill.Name(d.URI)
-		tags, questions := strings.Join(d.Tags, "\n"), strings.Join(d.Questions, "\n")
-		if _, err := tx.Exec(`INSERT INTO lexicon (rowid, uri, name, description, triggers, headings, summary, tags, questions) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			next, d.URI, x.join(name), x.join(d.Description), x.join(d.Triggers), x.join(d.Headings), x.join(d.Summary), x.join(tags), x.join(questions)); err != nil {
+		name := skill.Name(document.URI)
+		tags, questions := strings.Join(document.Tags, "\n"), strings.Join(document.Questions, "\n")
+		if _, err := tx.ExecContext(ctx, `INSERT INTO lexicon (rowid, uri, name, description, triggers, headings, summary, tags, questions) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			next, document.URI, x.join(name), x.join(document.Description), x.join(document.Triggers), x.join(document.Headings), x.join(document.Summary), x.join(tags), x.join(questions)); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`INSERT INTO grams (rowid, uri, text) VALUES (?, ?, ?)`, next, d.URI, strings.Join([]string{name, d.Description, d.Triggers, tags, questions}, "\n")); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO grams (rowid, uri, text) VALUES (?, ?, ?)`, next, document.URI, strings.Join([]string{name, document.Description, document.Triggers, tags, questions}, "\n")); err != nil {
 			return err
 		}
-		rows[d.URI] = next
+		rows[document.URI] = next
 	}
-	common, err := frequent(tx)
+	common, err := frequent(ctx, tx)
 	if err != nil {
 		return err
 	}
@@ -171,23 +171,23 @@ func (x *Index) Apply(put []Document, remove []string) error {
 		delete(x.rows, uri)
 		delete(x.documents, uri)
 	}
-	for _, d := range put {
-		d.Description, d.Headings, d.Triggers, d.Summary, d.Tags, d.Questions = "", "", "", "", nil, nil
-		x.documents[d.URI], x.rows[d.URI] = d, rows[d.URI]
+	for _, document := range put {
+		document.Description, document.Headings, document.Triggers, document.Summary, document.Tags, document.Questions = "", "", "", "", nil, nil
+		x.documents[document.URI], x.rows[document.URI] = document, rows[document.URI]
 	}
 	x.next, x.common = next, common
 	return nil
 }
 
-func (x *Index) delete(tx *sql.Tx, uri string) error {
+func (x *Index) delete(ctx context.Context, tx *sql.Tx, uri string) error {
 	row, ok := x.rows[uri]
 	if !ok {
 		return nil
 	}
-	if _, err := tx.Exec(`DELETE FROM lexicon WHERE rowid = ?`, row); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM lexicon WHERE rowid = ?`, row); err != nil {
 		return err
 	}
-	_, err := tx.Exec(`DELETE FROM grams WHERE rowid = ?`, row)
+	_, err := tx.ExecContext(ctx, `DELETE FROM grams WHERE rowid = ?`, row)
 	return err
 }
 
@@ -203,12 +203,12 @@ func (x *Index) join(text string) string {
 	return strings.Join(words, " ")
 }
 
-func frequent(tx *sql.Tx) (map[string]int64, error) {
+func frequent(ctx context.Context, tx *sql.Tx) (map[string]int64, error) {
 	var total float64
-	if err := tx.QueryRow(`SELECT count(*) FROM lexicon`).Scan(&total); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM lexicon`).Scan(&total); err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(`SELECT term, doc FROM vocab WHERE doc > ?`, max(total*share, floor))
+	rows, err := tx.QueryContext(ctx, `SELECT term, doc FROM vocab WHERE doc > ?`, max(total*share, floor))
 	if err != nil {
 		return nil, err
 	}
@@ -230,12 +230,12 @@ func (x *Index) Lexicon(ctx context.Context, query string, accept func(Document)
 	if len(words) == 0 {
 		return nil, nil
 	}
-	x.mu.RLock()
+	x.mutex.RLock()
 	common := x.common
-	x.mu.RUnlock()
-	useful := slices.DeleteFunc(slices.Clone(words), func(w string) bool { _, ok := common[w]; return ok })
+	x.mutex.RUnlock()
+	useful := slices.DeleteFunc(slices.Clone(words), func(word string) bool { _, ok := common[word]; return ok })
 	if len(useful) == 0 {
-		useful = []string{slices.MinFunc(words, func(a, b string) int { return int(common[a] - common[b]) })}
+		useful = []string{slices.MinFunc(words, func(first, second string) int { return int(common[first] - common[second]) })}
 	}
 	return x.search(ctx, `SELECT uri FROM lexicon WHERE lexicon MATCH ? ORDER BY bm25(lexicon, 0, 2.5, 2.0, 1.5, 1.2, 1.0, 1.2, 0.8)`, useful, accept, limit)
 }
@@ -261,7 +261,7 @@ func (x *Index) search(ctx context.Context, statement string, words []string, ac
 	for i, word := range words {
 		quoted[i] = `"` + strings.ReplaceAll(word, `"`, `""`) + `"`
 	}
-	rows, err := x.db.QueryContext(ctx, statement, strings.Join(quoted, " OR "))
+	rows, err := x.database.QueryContext(ctx, statement, strings.Join(quoted, " OR "))
 	if err != nil {
 		return nil, err
 	}
@@ -272,7 +272,7 @@ func (x *Index) search(ctx context.Context, statement string, words []string, ac
 		if err := rows.Scan(&uri); err != nil {
 			return nil, err
 		}
-		if d, ok := x.Document(uri); ok && accept(d) {
+		if document, ok := x.Document(uri); ok && accept(document) {
 			uris = append(uris, uri)
 		}
 	}

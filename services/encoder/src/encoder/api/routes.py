@@ -16,8 +16,8 @@ router.add_api_route(
     skills.put,
     methods=["PUT"],
     operation_id="set-skill",
-    tags=["技能"],
-    summary="写入技能：编码技能和扩展问法，保存向量和过滤字段",
+    tags=["Skills"],
+    summary="Write a skill: encode it with its expanded questions and store the vectors and filter fields",
     responses=problems(415, 422, 500, 502),
 )
 router.add_api_route(
@@ -26,8 +26,8 @@ router.add_api_route(
     methods=["PATCH"],
     status_code=204,
     operation_id="update-skill",
-    tags=["技能"],
-    summary="更新可见性",
+    tags=["Skills"],
+    summary="Update visibility",
     responses=problems(404, 415, 422, 500, 502),
 )
 router.add_api_route(
@@ -36,8 +36,8 @@ router.add_api_route(
     methods=["DELETE"],
     status_code=204,
     operation_id="delete-skill",
-    tags=["技能"],
-    summary="删除技能",
+    tags=["Skills"],
+    summary="Delete a skill",
     responses=problems(404, 422, 500, 502),
 )
 router.add_api_route(
@@ -45,8 +45,8 @@ router.add_api_route(
     search.duplicates,
     methods=["POST"],
     operation_id="find-duplicates",
-    tags=["检索"],
-    summary="查近似重复，只查不写",
+    tags=["Search"],
+    summary="Find near duplicates without writing",
     responses=problems(404, 415, 422, 500, 502),
 )
 router.add_api_route(
@@ -54,8 +54,8 @@ router.add_api_route(
     search.search,
     methods=["POST"],
     operation_id="search",
-    tags=["检索"],
-    summary="在调用方可见的范围内检索技能",
+    tags=["Search"],
+    summary="Search skills visible to the caller",
     responses=problems(404, 415, 422, 500, 502),
 )
 router.add_api_route(
@@ -63,8 +63,8 @@ router.add_api_route(
     search.similarity,
     methods=["POST"],
     operation_id="compare-skills",
-    tags=["检索"],
-    summary="候选技能两两之间的残差相似度",
+    tags=["Search"],
+    summary="Pairwise residual similarity between candidate skills",
     responses=problems(404, 415, 422, 500, 502),
 )
 router.add_api_route(
@@ -72,8 +72,8 @@ router.add_api_route(
     health.health,
     methods=["GET"],
     operation_id="health",
-    tags=["运维"],
-    summary="默认模型、有向量的模型和技能数",
+    tags=["Operations"],
+    summary="Default model, models with vectors and skill count",
     responses=problems(500, 502),
 )
 

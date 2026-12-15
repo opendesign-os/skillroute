@@ -14,21 +14,20 @@ import (
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
-	"golang.org/x/text/message/catalog"
 
 	"github.com/opendesign-os/skillroute/packages/go/skill"
 )
 
 //go:embed scripts.schema.json
-var ScriptsSchema []byte
+var scriptsSchema []byte
 
 var (
 	scriptsValidator = compile()
-	printer          = message.NewPrinter(language.Chinese, message.Catalog(translations()))
+	printer          = message.NewPrinter(language.English)
 )
 
 func compile() *jsonschema.Schema {
-	document, err := jsonschema.UnmarshalJSON(bytes.NewReader(ScriptsSchema))
+	document, err := jsonschema.UnmarshalJSON(bytes.NewReader(scriptsSchema))
 	if err != nil {
 		panic(err)
 	}
@@ -39,50 +38,25 @@ func compile() *jsonschema.Schema {
 	return compiler.MustCompile("scripts.schema.json")
 }
 
-func translations() catalog.Catalog {
-	builder := catalog.NewBuilder()
-	for key, text := range map[string]string{
-		"missing property %s":                  "缺少 %s",
-		"missing properties %s":                "缺少 %s",
-		"additional properties %s not allowed": "不支持字段 %s",
-		"got %s, want %s":                      "类型是 %s，应为 %s",
-		"value must be %s":                     "只能是 %s",
-		"items at %d and %d are equal":         "下标 %d 和 %d 的值重复",
-		"value must be one of %s":              "只能是 %s 之一",
-		"%s does not match pattern %s":         "%s 不符合格式 %s",
-		"minLength: got %d, want %d":           "长度 %d，至少 %d",
-		"maxLength: got %d, want %d":           "长度 %d，最多 %d",
-		"minimum: got %v, want %v":             "%v 小于下限 %v",
-		"maximum: got %v, want %v":             "%v 超过上限 %v",
-		"invalid propertyName %s":              "名称 %s 无效",
-		"jsonschema validation failed with %s": "不符合 %s",
-	} {
-		if err := builder.SetString(language.Chinese, key, text); err != nil {
-			panic(err)
-		}
-	}
-	return builder
-}
-
 func malformed(message string) []Finding {
 	return []Finding{{Severity: Error, Field: ScriptsFile, Message: message}}
 }
 
-func ParseScripts(data []byte, exists func(string) bool) (Scripts, []Finding) {
+func scripts(data []byte, listed func(string) bool) (Scripts, []Finding) {
 	var raw any
 	if err := yaml.Unmarshal(data, &raw); err != nil {
-		return nil, malformed("scripts.yaml 格式错误：" + err.Error())
+		return nil, malformed("scripts.yaml is not valid YAML: " + err.Error())
 	}
 	if raw == nil {
 		raw = map[string]any{}
 	}
 	encoded, err := json.Marshal(raw)
 	if err != nil {
-		return nil, malformed("scripts.yaml 只能包含字符串键和 JSON 能表示的值")
+		return nil, malformed("scripts.yaml may contain only string keys and JSON-compatible values")
 	}
 	value, err := jsonschema.UnmarshalJSON(bytes.NewReader(encoded))
 	if err != nil {
-		return nil, malformed("scripts.yaml 格式错误：" + err.Error())
+		return nil, malformed("scripts.yaml is not valid: " + err.Error())
 	}
 	if err := scriptsValidator.Validate(value); err != nil {
 		var invalid *jsonschema.ValidationError
@@ -92,40 +66,40 @@ func ParseScripts(data []byte, exists func(string) bool) (Scripts, []Finding) {
 		return nil, violations(invalid)
 	}
 	var file struct {
-		Scripts Scripts `yaml:"scripts"`
+		Scripts Scripts `json:"scripts"`
 	}
-	if err := yaml.Unmarshal(data, &file); err != nil {
-		return nil, malformed("scripts.yaml 格式错误：" + err.Error())
+	if err := json.Unmarshal(encoded, &file); err != nil {
+		return nil, malformed("scripts.yaml is not valid: " + err.Error())
 	}
 	var findings []Finding
 	for _, name := range slices.Sorted(maps.Keys(file.Scripts)) {
-		findings = append(findings, reference(name, file.Scripts[name].Path, exists)...)
+		findings = append(findings, reference(name, file.Scripts[name], listed)...)
 	}
 	return file.Scripts, findings
 }
 
-func violations(e *jsonschema.ValidationError) []Finding {
-	if len(e.Causes) == 0 {
+func violations(invalid *jsonschema.ValidationError) []Finding {
+	if len(invalid.Causes) == 0 {
 		where := ""
-		if len(e.InstanceLocation) > 0 {
-			where = strings.Join(e.InstanceLocation, ".") + "："
+		if len(invalid.InstanceLocation) > 0 {
+			where = " at " + strings.Join(invalid.InstanceLocation, ".")
 		}
-		return malformed("scripts.yaml 的 " + where + e.ErrorKind.LocalizedString(printer))
+		return malformed("scripts.yaml" + where + ": " + invalid.ErrorKind.LocalizedString(printer))
 	}
 	var findings []Finding
-	for _, cause := range e.Causes {
+	for _, cause := range invalid.Causes {
 		findings = append(findings, violations(cause)...)
 	}
 	return findings
 }
 
-func reference(name, value string, exists func(string) bool) []Finding {
-	path, err := skill.CheckPath(value, map[string]struct{}{})
+func reference(name string, script Script, listed func(string) bool) []Finding {
+	path, err := skill.CheckPath(script.Path)
 	switch {
 	case err != nil:
-		return malformed(fmt.Sprintf("脚本 %s 的 path：%v", name, err))
-	case !exists(path):
-		return malformed(fmt.Sprintf("脚本 %s 的 path 指向不存在的文件 %q", name, value))
+		return malformed(fmt.Sprintf("Path of script %s: %v", name, err))
+	case !listed(path):
+		return malformed(fmt.Sprintf("Path of script %s points to a missing file %q", name, script.Path))
 	}
 	return nil
 }

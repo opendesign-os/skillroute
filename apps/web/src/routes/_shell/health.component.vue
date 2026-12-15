@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import type { Diagnosis } from '../../composables'
-import { columnHelper, DataTable, Page, Panel, Strip } from '@skillroute/components'
+import { columnHelper, DataTable, Page, Panel, Segments, Strip, useDataTable } from '@skillroute/components'
 import { useOptions } from '@skillroute/composables'
 import { Symptom } from '@skillroute/models'
-import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
-import { Tabs, TabsList, TabsTrigger } from '@skillroute/shadcn/components/tabs'
 import { Link } from '@tanstack/vue-router'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -18,20 +16,6 @@ const { search, update } = useSearchParams('/_shell/health')
 const { t, n } = useI18n()
 const empty = useEmpty()
 const { skills, stats, diagnoses } = useCatalog()
-
-const tabs = useOptions('health.tabs', Symptom.options)
-const counts = computed(() => Object.fromEntries(Symptom.options.map((symptom) => [symptom, diagnoses.value.filter((item) => item.symptom === symptom).length])) as Record<Symptom, number>)
-
-const metrics = computed(() =>
-  Symptom.options.map((symptom) => ({
-    label: t(`health.tabs.${symptom}`),
-    value: n(counts.value[symptom], 'integer'),
-    hint: t(`health.rules.${symptom}`),
-    detail: t(`health.suggestions.${symptom}`),
-  })),
-)
-
-const rows = computed(() => diagnoses.value.filter((item) => item.symptom === search.value.tab))
 
 function finding(item: Diagnosis) {
   switch (item.symptom) {
@@ -59,12 +43,37 @@ const columns = column.columns([
   column.accessor('uri', { header: () => t('term.skill'), cell: ({ getValue }) => h(Uri, { uri: getValue() }) }),
   column.display({ id: 'namespace', header: () => t('term.namespace'), cell: ({ row }) => namespaceOf(row.original.uri), meta: { muted: true } }),
   column.display({ id: 'metric', header: () => t('term.metric'), cell: ({ row }) => measure(row.original) }),
-  column.display({ id: 'suggestion', header: () => t('term.suggestion'), cell: ({ row }) => t(`health.suggestions.${row.original.symptom}`), meta: { muted: true } }),
+  column.accessor('symptom', { header: () => t('term.suggestion'), cell: ({ getValue }) => t(`health.suggestions.${getValue()}`), filterFn: 'equals', meta: { muted: true } }),
   column.display({
     id: 'go',
     cell: ({ row }) => h('span', { class: 'flex justify-end gap-1.5' }, [go(row.original, 'overrides', 'outline'), go(row.original, 'settings', 'ghost')]),
   }),
 ])
+
+const columnFilters = computed<Array<{ id: string; value: unknown }>>({
+  get: () => [{ id: 'symptom', value: search.value.tab }],
+  set: (filters) => {
+    const tab = Symptom.safeParse(filters.find((filter) => filter.id === 'symptom')?.value)
+    if (tab.success) update({ tab: tab.data })
+  },
+})
+
+const table = useDataTable({ name: 'health', columns, data: diagnoses, columnFilters })
+
+const counts = computed(() => table.getColumn('symptom')?.getFacetedUniqueValues())
+const count = (symptom: Symptom): number => counts.value?.get(symptom) ?? 0
+
+const tabs = useOptions('health.tabs', Symptom.options)
+const segments = computed(() => tabs.value.map((tab) => ({ ...tab, count: count(tab.value) })))
+
+const metrics = computed(() =>
+  Symptom.options.map((symptom) => ({
+    label: t(`health.tabs.${symptom}`),
+    value: n(count(symptom), 'integer'),
+    hint: t(`health.rules.${symptom}`),
+    detail: t(`health.suggestions.${symptom}`),
+  })),
+)
 </script>
 
 <template>
@@ -72,19 +81,9 @@ const columns = column.columns([
     <Strip :items="metrics" />
 
     <Panel :title="t(`health.tabs.${search.tab}`)" :description="t(`health.rules.${search.tab}`)" flush>
-      <DataTable name="health" :columns="columns" :data="rows">
+      <DataTable :table="table" :message="empty(skills, stats)">
         <template #filters>
-          <Tabs :model-value="search.tab" @update:model-value="(tab) => update({ tab: tab as Symptom })">
-            <TabsList class="h-8">
-              <TabsTrigger v-for="tab in tabs" :key="tab.value" :value="tab.value" class="px-2.5 text-xs">
-                {{ tab.label }}
-                <Badge variant="count">{{ n(counts[tab.value], 'integer') }}</Badge>
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-        </template>
-        <template #empty>
-          {{ empty(skills, stats) }}
+          <Segments :model-value="search.tab" :options="segments" @update:model-value="(tab) => update({ tab })" />
         </template>
       </DataTable>
     </Panel>

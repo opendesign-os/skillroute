@@ -14,11 +14,16 @@ import (
 )
 
 const clearOverride = `-- name: ClearOverride :execrows
-UPDATE skills SET overrides = overrides - $2::text WHERE uri = $1 AND overrides -> $2::text IS NOT NULL
+UPDATE skills SET overrides = overrides - $1::text WHERE uri = $2 AND overrides -> $1::text IS NOT NULL
 `
 
-func (q *Queries) ClearOverride(ctx context.Context, uRI string, column2 string) (int64, error) {
-	result, err := q.db.Exec(ctx, clearOverride, uRI, column2)
+type ClearOverrideParams struct {
+	Field string `db:"field"`
+	URI   string `db:"uri"`
+}
+
+func (q *Queries) ClearOverride(ctx context.Context, arg ClearOverrideParams) (int64, error) {
+	result, err := q.db.Exec(ctx, clearOverride, arg.Field, arg.URI)
 	if err != nil {
 		return 0, err
 	}
@@ -47,11 +52,7 @@ LEFT JOIN channels c ON c.skill_uri = s.uri AND c.name = 'stable'
 LEFT JOIN versions v ON v.skill_uri = c.skill_uri AND v.id = c.version_id
 LEFT JOIN entries e ON e.skill_uri = s.uri
 WHERE s.uri > $1::text
-  AND (s.visibility = 'public'
-    OR s.owner = $2::text
-    OR (s.visibility = 'internal' AND s.owner = ANY($3::text[]))
-    OR $4::bool
-    OR EXISTS (SELECT 1 FROM unnest($5::text[]) AS p(path) WHERE starts_with(s.uri || '/', p.path)))
+  AND visible(s, $2::text, $3::text[], $4::bool, $5::text[])
   AND ($6::text = '' OR starts_with(s.uri, $6::text))
   AND ($7::text = '' OR strpos(lower(s.uri || ' ' || coalesce(e.description, '')), lower($7::text)) > 0)
   AND ($8::text = '' OR e.domain = $8::text)
@@ -212,11 +213,17 @@ func (q *Queries) Requested(ctx context.Context) ([]RequestedRow, error) {
 }
 
 const setOverride = `-- name: SetOverride :exec
-UPDATE skills SET overrides = overrides || jsonb_build_object($2::text, $3::jsonb) WHERE uri = $1
+UPDATE skills SET overrides = overrides || jsonb_build_object($1::text, $2::jsonb) WHERE uri = $3
 `
 
-func (q *Queries) SetOverride(ctx context.Context, uRI string, column2 string, column3 json.RawMessage) error {
-	_, err := q.db.Exec(ctx, setOverride, uRI, column2, column3)
+type SetOverrideParams struct {
+	Field string          `db:"field"`
+	Value json.RawMessage `db:"value"`
+	URI   string          `db:"uri"`
+}
+
+func (q *Queries) SetOverride(ctx context.Context, arg SetOverrideParams) error {
+	_, err := q.db.Exec(ctx, setOverride, arg.Field, arg.Value, arg.URI)
 	return err
 }
 

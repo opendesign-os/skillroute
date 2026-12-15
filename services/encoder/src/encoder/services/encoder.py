@@ -9,7 +9,10 @@ from encoder.repositories import Store
 
 
 class Missing(LookupError):
-    pass
+    def __init__(self, template: str, **params: object) -> None:
+        super().__init__(template.format(**params))
+        self.template = template
+        self.params = params
 
 
 class Encoder:
@@ -23,7 +26,7 @@ class Encoder:
         cache: int = 10000,
     ) -> None:
         if not embedders:
-            raise ValueError("至少要配置一个召回模型")
+            raise ValueError("at least one embedding model must be configured")
         self.store = store
         self.embedders = embedders
         self.default = default or next(iter(embedders))
@@ -34,7 +37,7 @@ class Encoder:
     def pick(self, name: str | None) -> str:
         name = name or self.default
         if name not in self.embedders:
-            raise Missing(f"未知模型：{name}")
+            raise Missing("Unknown model: {name}", name=name)
         return name
 
     async def live(self) -> list[str]:
@@ -59,14 +62,14 @@ class Encoder:
 
     async def patch(self, uri: str, data: models.Visibility) -> None:
         if not await self.store.has(self.default, uri):
-            raise Missing("技能不存在")
+            raise Missing("Skill not found")
         revision = uuid.uuid4().hex
         for name in await self.live():
             await self.store.patch(name, uri, data.visibility, revision)
 
     async def remove(self, uri: str) -> None:
         if not await self.store.has(self.default, uri):
-            raise Missing("技能不存在")
+            raise Missing("Skill not found")
         for name in await self.live():
             await self.store.remove(name, uri)
 
@@ -92,7 +95,7 @@ class Encoder:
 
     async def reencode(self, name: str) -> int:
         if self.pick(name) == self.default:
-            raise ValueError(f"{name} 是默认模型，不需要重新编码")
+            raise ValueError(f"{name} is the default model and needs no re-encoding")
         count = 0
         while True:
             source = await self.store.revisions(self.default)
@@ -111,9 +114,9 @@ class Encoder:
 
     async def drop(self, name: str) -> None:
         if name == self.default:
-            raise ValueError(f"{name} 是默认模型，不能删除")
+            raise ValueError(f"{name} is the default model and cannot be dropped")
         if not await self.store.drop(name):
-            raise Missing(f"没有 {name} 的向量")
+            raise Missing("No vectors for {name}", name=name)
 
     async def status(self) -> models.Health:
         live = await self.live()

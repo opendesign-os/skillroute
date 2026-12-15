@@ -13,9 +13,11 @@ import (
 
 	"github.com/opendesign-os/skillroute/packages/go/access"
 	"github.com/opendesign-os/skillroute/packages/go/content"
+	"github.com/opendesign-os/skillroute/packages/go/disk"
 	"github.com/opendesign-os/skillroute/packages/go/encoder"
 	"github.com/opendesign-os/skillroute/packages/go/lexicon"
 	"github.com/opendesign-os/skillroute/packages/go/rest"
+	"github.com/opendesign-os/skillroute/packages/go/telemetry"
 	"github.com/opendesign-os/skillroute/services/router/internal/api"
 	"github.com/opendesign-os/skillroute/services/router/internal/clients"
 	"github.com/opendesign-os/skillroute/services/router/internal/domain"
@@ -27,58 +29,69 @@ import (
 
 const interval = 2 * time.Second
 
+type Dataset struct {
+	Name      string
+	Tasks     string
+	Relevance string
+}
+
 type App struct {
 	Handler  http.Handler
 	Services *services.Services
-	log      *slog.Logger
+	Log      *slog.Logger
 	closers  []func() error
 }
 
 func Contract() ([]byte, error) {
-	server := api.New(api.Options{})
-	return json.MarshalIndent(server.API.OpenAPI(), "", "  ")
+	return json.MarshalIndent(api.New(api.Options{}).OpenAPI(), "", "  ")
 }
 
-func Open(ctx context.Context, c Config, log *slog.Logger) (*App, error) {
-	verifier, err := access.NewVerifier(ctx, *c.Identity)
+func Open(ctx context.Context, config Config) (*App, error) {
+	signals, err := telemetry.Start(ctx, "skillroute-router")
 	if err != nil {
 		return nil, err
 	}
-	a := &App{log: log}
+	app := &App{Log: signals.Log, closers: []func() error{signals.Close}}
 	fail := func(err error) (*App, error) {
-		_ = a.Close()
+		_ = app.Close()
 		return nil, err
 	}
-	pool, err := repositories.Connect(ctx, c.Database)
+	verifier, err := access.NewVerifier(ctx, access.Options{Identity: *config.Identity, Resources: api.Resources(config.URL)})
 	if err != nil {
 		return fail(err)
 	}
-	a.closers = append(a.closers, func() error { pool.Close(); return nil })
-	storage, err := content.Open(ctx, c.Storage)
+	pool, err := repositories.Connect(ctx, config.Database)
 	if err != nil {
 		return fail(err)
 	}
-	a.closers = append(a.closers, storage.Close)
-	index, err := lexicon.OpenIndex()
+	app.closers = append(app.closers, func() error { pool.Close(); return nil })
+	storage, err := content.Open(ctx, config.Storage)
 	if err != nil {
 		return fail(err)
 	}
-	a.closers = append(a.closers, index.Close)
-	o := services.Options{Store: repositories.New(pool), Index: index, Storage: storage, Policy: c.Policy, Retention: c.Retention, Redact: c.Redact, Log: log}
-	if c.Encoder != "" {
-		o.Encoder = encoder.New(c.Encoder)
-	}
-	if rerank := c.Rerank; rerank.URL != "" {
-		o.Reranker = clients.NewReranker(rerank.URL, rerank.Model, rerank.Key, rerank.Instruction)
-	}
-	if a.Services, err = services.New(o); err != nil {
+	app.closers = append(app.closers, storage.Close)
+	index, err := lexicon.OpenIndex(ctx)
+	if err != nil {
 		return fail(err)
 	}
-	if err := a.Services.Router.Build(ctx); err != nil {
+	app.closers = append(app.closers, index.Close)
+	options := services.Options{Store: repositories.New(pool), Index: index, Storage: storage, Policy: config.Policy, Retention: config.Retention, Redact: config.Redact, Log: signals.Log}
+	if config.Encoder != "" {
+		if options.Encoder, err = encoder.New(config.Encoder); err != nil {
+			return fail(err)
+		}
+	}
+	if rerank := config.Rerank; rerank.URL != "" {
+		options.Reranker = clients.NewReranker(rerank.Options)
+	}
+	if app.Services, err = services.New(options); err != nil {
 		return fail(err)
 	}
-	a.Handler = api.New(api.Options{Services: a.Services, Verifier: verifier, URL: c.URL, Issuer: c.Identity.Issuer, Ping: pool.Ping, Log: log}).Handler
-	return a, nil
+	if err := app.Services.Router.Build(ctx); err != nil {
+		return fail(err)
+	}
+	app.Handler = api.New(api.Options{Services: app.Services, Verifier: verifier, URL: config.URL, Issuer: config.Identity.Issuer, Ping: pool.Ping, Log: signals.Log})
+	return app, nil
 }
 
 func (a *App) Serve(ctx context.Context, listen string) error {
@@ -89,8 +102,8 @@ func (a *App) Serve(ctx context.Context, listen string) error {
 		defer close(done)
 		router.Run(work)
 	}()
-	go tasks.Sync(work, router, interval, a.log)
-	go tasks.Summarize(work, a.Services.Records, router, time.Hour, a.log)
+	go tasks.Sync(work, router, interval, a.Log)
+	go tasks.Summarize(work, a.Services.Records, router, time.Hour, a.Log)
 	err := rest.Serve(ctx, listen, a.Handler)
 	cancel()
 	<-done
@@ -105,50 +118,50 @@ func (a *App) Close() error {
 	return errors.Join(errs...)
 }
 
-func Evaluate(ctx context.Context, c Config, tasks, relevance, dataset string, log *slog.Logger) (models.Eval, error) {
-	tasksData, err := os.ReadFile(tasks)
+func Evaluate(ctx context.Context, config Config, source Dataset) (models.Eval, error) {
+	var dataset domain.Dataset
+	var err error
+	if dataset.Tasks, err = os.ReadFile(source.Tasks); err != nil {
+		return models.Eval{}, err
+	}
+	if dataset.Relevance, err = os.ReadFile(source.Relevance); err != nil {
+		return models.Eval{}, err
+	}
+	cases, err := dataset.Parse()
 	if err != nil {
 		return models.Eval{}, err
 	}
-	relevanceData, err := os.ReadFile(relevance)
+	app, err := Open(ctx, config)
 	if err != nil {
 		return models.Eval{}, err
 	}
-	cases, err := domain.ParseCases(tasksData, relevanceData)
-	if err != nil {
-		return models.Eval{}, err
-	}
-	a, err := Open(ctx, c, log)
-	if err != nil {
-		return models.Eval{}, err
-	}
-	defer func() { _ = a.Close() }()
-	return a.Services.Evals.Run(ctx, dataset, cases)
+	defer func() { _ = app.Close() }()
+	return app.Services.Evals.Run(ctx, source.Name, cases)
 }
 
-func Labels(ctx context.Context, c Config, days int, dir string, log *slog.Logger) (int, error) {
-	pool, err := repositories.Connect(ctx, c.Database)
+func Labels(ctx context.Context, config Config, days int, directory string) (int, error) {
+	pool, err := repositories.Connect(ctx, config.Database)
 	if err != nil {
 		return 0, err
 	}
 	defer pool.Close()
-	s, err := services.New(services.Options{Store: repositories.New(pool), Policy: c.Policy, Log: log})
+	service, err := services.New(services.Options{Store: repositories.New(pool), Policy: config.Policy})
 	if err != nil {
 		return 0, err
 	}
-	cases, err := s.Records.Labels(ctx, time.Now().AddDate(0, 0, -days))
+	cases, err := service.Records.Labels(ctx, time.Now().AddDate(0, 0, -days))
 	if err != nil {
 		return 0, err
 	}
-	tasks, relevance, err := domain.EncodeCases(cases)
+	dataset, err := domain.Encode(cases)
 	if err != nil {
 		return 0, err
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(directory, 0o750); err != nil {
 		return 0, err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "tasks.jsonl"), tasks, 0o644); err != nil {
+	if err := disk.Write(filepath.Join(directory, "tasks.jsonl"), dataset.Tasks, 0o600); err != nil {
 		return 0, err
 	}
-	return len(cases), os.WriteFile(filepath.Join(dir, "relevance.json"), relevance, 0o644)
+	return len(cases), disk.Write(filepath.Join(directory, "relevance.json"), dataset.Relevance, 0o600)
 }

@@ -3,12 +3,12 @@ import type { ChartConfig } from '@skillroute/shadcn/components/chart'
 import type { Dot, Group, Line, Point } from '../utils'
 import { Maximize, Minus, Plus } from '@lucide/vue'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, componentToString } from '@skillroute/shadcn/components/chart'
-import { Graph, GraphLayoutType, GraphLinkStyle } from '@unovis/ts'
+import { Graph, GraphLinkStyle } from '@unovis/ts'
 import { VisGraph, VisSingleContainer } from '@unovis/vue'
 import { useTimeoutFn } from '@vueuse/core'
-import { computed, useTemplateRef, watch } from 'vue'
+import { computed, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { alpha, defs, radial, sphere, tint, tip } from '../utils'
+import { mix, preset, radial, spheres, tip } from '../utils'
 import Stage from './Stage.vue'
 
 interface Node {
@@ -52,9 +52,10 @@ const props = defineProps<{
 const emit = defineEmits<{ select: [id: string] }>()
 
 const { t } = useI18n()
+const id = useId()
 
 const spread = 3.4
-const gold = '#f5c26b'
+const gold = 'var(--atlas-core)'
 const extent: [number, number] = [0.4, 1.6]
 const ids = {
   group: (key: string) => `group:${key}`,
@@ -115,20 +116,20 @@ const links = computed<Link[]>(() => {
     ]),
   )
   return [
-    ...props.groups.map((group) => ({ id: `spoke:${group.key}`, source: 'core', target: ids.group(group.key), color: graph ? alpha('#f59e0b', 0.18) : '#f59e0b', width: 1.6, flow: !graph, speed: 42, dashed: false, curve: 0 })),
-    ...props.dots.map((dot) => ({ id: `branch:${dot.id}`, source: ids.group(dot.group), target: ids.skill(dot.id), color: alpha(tint(dot.color, -0.25), graph ? 0.18 : 0.6), width: 0.8, flow: false, speed: 0, dashed: false, curve: 0 })),
+    ...props.groups.map((group) => ({ id: `spoke:${group.key}`, source: 'core', target: ids.group(group.key), color: graph ? mix('var(--atlas-accent)', 0.18, 'transparent') : 'var(--atlas-accent)', width: 1.6, flow: !graph, speed: 42, dashed: false, curve: 0 })),
+    ...props.dots.map((dot) => ({ id: `branch:${dot.id}`, source: ids.group(dot.group), target: ids.skill(dot.id), color: mix(mix(dot.color, 0.75, 'black'), graph ? 0.18 : 0.6, 'transparent'), width: 0.8, flow: false, speed: 0, dashed: false, curve: 0 })),
     ...[...relations].map(([id, link]) => ({ id, ...link })),
   ]
 })
 
 const data = computed(() => ({ nodes: nodes.value, links: links.value }))
-const svgDefs = computed(() => defs([gold, ...props.groups.map((group) => group.color)]))
+const sphere = computed(() => spheres(id, [gold, ...props.groups.map((group) => group.color)]))
 
 const size = (node: Node) => node.size
-const fill = (node: Node) => sphere(node.color)
-const stroke = (node: Node) => (node.kind === 'skill' ? 'rgba(255,255,255,0.85)' : '#ffffff')
+const fill = (node: Node) => sphere.value.fill(node.color)
+const stroke = (node: Node) => (node.kind === 'skill' ? mix('var(--card)', 0.85, 'transparent') : 'var(--card)')
 const ring = (node: Node) => (node.ring ? 100 : 0)
-const ringColor = (node: Node) => (node.kind === 'core' ? '#f59e0b' : '#06b6d4')
+const ringColor = (node: Node) => (node.kind === 'core' ? 'var(--atlas-accent)' : 'var(--atlas-focus)')
 const label = (node: Node) => (node.labeled ? node.label : '')
 const badges = (node: Node) => (node.kind === 'group' ? [{ text: String(node.count), color: node.color, radius: 9 }] : [])
 const faded = (node: Node) => node.faded
@@ -145,8 +146,8 @@ const config = computed(
   () =>
     ({
       group: { label: t('atlas.stats.groups') },
-      heat: { label: t('atlas.routed'), color: '#f59e0b' },
-      count: { label: t('atlas.stats.skills'), color: '#a5f3fc' },
+      heat: { label: t('atlas.routed'), color: 'var(--atlas-accent)' },
+      count: { label: t('atlas.stats.skills'), color: 'var(--atlas-focus)' },
     }) satisfies ChartConfig,
 )
 const tooltip = computed(() => componentToString(config.value, ChartTooltipContent, { labelKey: 'label', class: tip }))
@@ -189,20 +190,15 @@ useTimeoutFn(() => focused.value && aim(), 1100)
 <template>
   <Stage>
     <ChartContainer :config="config" class="absolute inset-0 aspect-auto">
-      <VisSingleContainer :data="data" :svg-defs="svgDefs" :duration="900">
+      <VisSingleContainer :data="data" :svg-defs="sphere.defs" :duration="900">
         <VisGraph
           ref="graph"
-          :layout-type="GraphLayoutType.Precalculated"
-          :layout-autofit="false"
+          v-bind="preset"
           :fit-view-padding="56"
           :zoom-scale-extent="extent"
-          :disable-drag="true"
-          :disable-brush="true"
-          :link-highlight-on-hover="false"
           :node-size="size"
           :node-fill="fill"
           :node-stroke="stroke"
-          :node-stroke-width="1.2"
           :node-gauge-value="ring"
           :node-gauge-fill="ringColor"
           :node-label="label"
@@ -210,8 +206,6 @@ useTimeoutFn(() => focused.value && aim(), 1100)
           :node-side-labels="badges"
           :node-disabled="faded"
           :node-enter-position="origin"
-          :node-enter-scale="0"
-          :node-exit-scale="0"
           :selected-node-id="focused ? ids.skill(focused.id) : undefined"
           :link-stroke="color"
           :link-width="width"

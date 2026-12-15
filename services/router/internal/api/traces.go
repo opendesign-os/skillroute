@@ -10,5 +10,10 @@ import (
 )
 
 func (h *handlers) CreateTrace(ctx context.Context, in *models.TraceInput) (*rest.Output[protocol.Trace], error) {
-	return rest.Respond(h.services.Router.Route(ctx, access.FromContext(ctx), in.Body, in.DryRun))
+	caller := access.FromContext(ctx)
+	if in.DryRun {
+		trace, _, err := h.services.Router.Replay(ctx, caller, in.Body)
+		return rest.Respond(trace, err)
+	}
+	return rest.Respond(h.services.Router.Route(ctx, caller, in.Body))
 }

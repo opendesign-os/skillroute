@@ -1,6 +1,6 @@
 import type { Tone } from '@skillroute/components'
 import type { Component } from 'vue'
-import type { Area, Screen } from '../../../composables'
+import type { Area } from '../../../composables'
 import {
   Boxes,
   Building2,
@@ -33,50 +33,50 @@ const areas = [
     key: 'library',
     icon: Library,
     pages: [
-      { key: 'overview', page: 'overview', icon: House, link: linkOptions({ to: '/', activeOptions: { exact: true, includeSearch: false } }) },
-      { key: 'skills', page: 'skills', icon: Boxes, link: linkOptions({ to: '/skills', activeOptions: loose }) },
-      { key: 'atlas', page: 'atlas', icon: Orbit, link: linkOptions({ to: '/atlas', activeOptions: loose }) },
-      { key: 'sources', page: 'sources', icon: GitBranch, link: linkOptions({ to: '/sources', activeOptions: loose }) },
-      { key: 'upload', page: 'upload', icon: Upload, link: linkOptions({ to: '/upload' }) },
+      { key: 'overview', icon: House, link: linkOptions({ to: '/', activeOptions: { exact: true, includeSearch: false } }) },
+      { key: 'skills', icon: Boxes, link: linkOptions({ to: '/skills', activeOptions: loose }) },
+      { key: 'atlas', icon: Orbit, link: linkOptions({ to: '/atlas', activeOptions: loose }) },
+      { key: 'sources', icon: GitBranch, link: linkOptions({ to: '/sources', activeOptions: loose }) },
+      { key: 'upload', icon: Upload, link: linkOptions({ to: '/upload' }) },
     ],
   },
   {
     key: 'review',
     icon: ClipboardCheck,
     pages: [
-      { key: 'versions', page: 'reviews', icon: ClipboardCheck, link: linkOptions({ to: '/reviews', search: { tab: 'versions' } }) },
-      { key: 'visibility', page: 'reviews', icon: Eye, link: linkOptions({ to: '/reviews', search: { tab: 'visibility' } }) },
+      { key: 'versions', icon: ClipboardCheck, link: linkOptions({ to: '/reviews', search: { tab: 'versions' } }) },
+      { key: 'visibility', icon: Eye, link: linkOptions({ to: '/reviews', search: { tab: 'visibility' } }) },
     ],
   },
   {
     key: 'governance',
     icon: Gauge,
     pages: [
-      { key: 'health', page: 'health', icon: HeartPulse, link: linkOptions({ to: '/health', activeOptions: loose }) },
-      { key: 'debug', page: 'debug', icon: Route, link: linkOptions({ to: '/debug' }) },
-      { key: 'evals', page: 'evals', icon: FlaskConical, link: linkOptions({ to: '/evals', activeOptions: loose }) },
+      { key: 'health', icon: HeartPulse, link: linkOptions({ to: '/health', activeOptions: loose }) },
+      { key: 'debug', icon: Route, link: linkOptions({ to: '/debug' }) },
+      { key: 'evals', icon: FlaskConical, link: linkOptions({ to: '/evals', activeOptions: loose }) },
     ],
   },
   {
     key: 'admin',
     icon: ShieldCheck,
     pages: [
-      { key: 'namespaces', page: 'namespaces', icon: Building2, link: linkOptions({ to: '/namespaces', activeOptions: loose }) },
-      { key: 'ops', page: 'ops', icon: Server, link: linkOptions({ to: '/ops' }) },
+      { key: 'namespaces', icon: Building2, link: linkOptions({ to: '/namespaces', activeOptions: loose }) },
+      { key: 'ops', icon: Server, link: linkOptions({ to: '/ops' }) },
     ],
   },
-] as const satisfies ReadonlyArray<{ key: Area; icon: Component; pages: ReadonlyArray<{ key: string; page: Screen; icon: Component; link: object }> }>
+] as const satisfies ReadonlyArray<{ key: Area; icon: Component; pages: ReadonlyArray<{ key: string; icon: Component; link: { to: string } }> }>
 
 const actions = [
-  { key: 'upload', page: 'upload', icon: Upload, link: linkOptions({ to: '/upload' }) },
-  { key: 'bind', page: 'sources', icon: GitBranch, link: linkOptions({ to: '/sources' }) },
-  { key: 'debug', page: 'debug', icon: Route, link: linkOptions({ to: '/debug' }) },
-] as const satisfies ReadonlyArray<{ key: string; page: Screen; icon: Component; link: object }>
+  { key: 'upload', icon: Upload, link: linkOptions({ to: '/upload' }) },
+  { key: 'bind', icon: GitBranch, link: linkOptions({ to: '/sources' }) },
+  { key: 'debug', icon: Route, link: linkOptions({ to: '/debug' }) },
+] as const satisfies ReadonlyArray<{ key: string; icon: Component; link: { to: string } }>
 
 export function useAreas() {
   const { t } = useI18n()
   const { allowed, owned, profile } = useViewer()
-  const reviews = useListReviews({ query: { enabled: () => allowed('reviews'), staleTime: 60_000 } })
+  const reviews = useListReviews({ query: { enabled: () => allowed('/reviews'), staleTime: 60_000 } })
   return computed(() => {
     const queue = reviews.data.value?.approvals ?? []
     const badges: Record<string, { count: number; tone: Tone }> = {
@@ -93,10 +93,10 @@ export function useAreas() {
     }))
     return areas
       .map((area) => {
-        const pages = area.pages.filter((item) => allowed(item.page)).map((item) => ({ key: item.key, label: t(`shell.pages.${item.key}`), icon: item.icon, link: item.link, badge: badges[item.key] }))
+        const pages = area.pages.filter((item) => allowed(item.link.to)).map((item) => ({ key: item.key, label: t(`shell.pages.${item.key}`), icon: item.icon, link: item.link, badge: badges[item.key] }))
         const sections = [
           { key: 'main', label: t('shell.sections.main'), entries: pages },
-          ...(area.key === 'library' && allowed('skills') ? [{ key: 'namespaces', label: t('shell.sections.namespaces'), entries: pinned }] : []),
+          ...(area.key === 'library' && allowed('/skills') ? [{ key: 'namespaces', label: t('shell.sections.namespaces'), entries: pinned }] : []),
         ]
         return { key: area.key, label: t(`shell.areas.${area.key}`), icon: area.icon, home: pages[0]?.link, sections }
       })
@@ -107,7 +107,7 @@ export function useAreas() {
 export function useActions() {
   const { t } = useI18n()
   const { allowed } = useViewer()
-  return computed(() => actions.filter((action) => allowed(action.page)).map((action) => ({ key: action.key, label: t(`shell.actions.${action.key}`), icon: action.icon, link: action.link })))
+  return computed(() => actions.filter((action) => allowed(action.link.to)).map((action) => ({ key: action.key, label: t(`shell.actions.${action.key}`), icon: action.icon, link: action.link })))
 }
 
 export function useArea() {

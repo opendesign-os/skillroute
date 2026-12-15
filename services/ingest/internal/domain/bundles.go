@@ -3,10 +3,7 @@ package domain
 import (
 	"archive/zip"
 	"bytes"
-	"errors"
 	"fmt"
-	"io"
-	"io/fs"
 	"maps"
 	"path"
 	"slices"
@@ -21,68 +18,53 @@ func Discover(entries []Entry, root string) []Bundle {
 		return []Bundle{{Dir: root, Entries: entries}}
 	}
 	groups := map[string][]Entry{}
-	for _, e := range entries {
-		if dir, rest, ok := strings.Cut(e.Path, "/"); ok {
-			groups[dir] = append(groups[dir], Entry{Path: rest, Data: e.Data})
+	for _, entry := range entries {
+		if directory, rest, ok := strings.Cut(entry.Path, "/"); ok {
+			groups[directory] = append(groups[directory], Entry{Path: rest, Data: entry.Data})
 		}
 	}
 	var bundles []Bundle
-	for _, dir := range slices.Sorted(maps.Keys(groups)) {
-		if Rooted(groups[dir]) {
-			bundles = append(bundles, Bundle{Dir: dir, Entries: groups[dir]})
+	for _, directory := range slices.Sorted(maps.Keys(groups)) {
+		if Rooted(groups[directory]) {
+			bundles = append(bundles, Bundle{Dir: directory, Entries: groups[directory]})
 		}
 	}
 	return bundles
 }
 
 func Rooted(entries []Entry) bool {
-	return slices.ContainsFunc(entries, func(e Entry) bool { return e.Path == skill.Filename })
+	return slices.ContainsFunc(entries, func(entry Entry) bool { return entry.Path == skill.Filename })
 }
 
-func problem(field, message string) Finding {
-	return Finding{Severity: Error, Field: field, Message: message}
-}
-
-func Inspect(b Bundle) (Content, error) {
+func Inspect(bundle Bundle) (Content, error) {
 	var findings []Finding
-	if len(b.Entries) > FileLimit {
-		findings = append(findings, problem("files", fmt.Sprintf("技能有 %d 个文件，最多 %d 个", len(b.Entries), FileLimit)))
+	if len(bundle.Entries) > fileLimit {
+		findings = append(findings, Finding{Severity: Error, Field: "files", Message: fmt.Sprintf("The skill has %d files; the limit is %d", len(bundle.Entries), fileLimit)})
 	}
-	seen := map[string]struct{}{}
+	paths := skill.Paths{}
 	content := Content{Data: map[string][]byte{}}
 	var total int64
-	for _, e := range b.Entries {
-		p, err := skill.CheckPath(e.Path, seen)
+	for _, entry := range bundle.Entries {
+		normalized, err := skill.CheckPath(entry.Path)
+		if err == nil {
+			err = paths.Add(normalized)
+		}
 		if err != nil {
-			findings = append(findings, problem("path", err.Error()))
+			findings = append(findings, Finding{Severity: Error, Field: "path", Message: err.Error()})
 			continue
 		}
-		if p != skill.Filename && skill.Fold(path.Base(p)) == skill.Fold(skill.Filename) {
-			findings = append(findings, problem("path", fmt.Sprintf("不支持嵌套技能：%s", p)))
+		if normalized != skill.Filename && skill.Fold(path.Base(normalized)) == skill.Fold(skill.Filename) {
+			findings = append(findings, Finding{Severity: Error, Field: "path", Message: fmt.Sprintf("Nested skills are not supported: %s", normalized)})
 		}
-		total += int64(len(e.Data))
-		content.Files = append(content.Files, skill.File{Path: p, Digest: skill.Digest(e.Data), Size: int64(len(e.Data))})
-		content.Data[p] = e.Data
+		total += int64(len(entry.Data))
+		content.Files = append(content.Files, skill.File{Path: normalized, Digest: skill.Digest(entry.Data), Size: int64(len(entry.Data))})
+		content.Data[normalized] = entry.Data
 	}
-	if total > SizeLimit {
-		findings = append(findings, problem("files", fmt.Sprintf("技能共 %d 字节，最多 %d 字节（16 MiB）", total, SizeLimit)))
+	if total > sizeLimit {
+		findings = append(findings, Finding{Severity: Error, Field: "files", Message: fmt.Sprintf("The skill has %d bytes; the limit is %d (16 MiB)", total, sizeLimit)})
 	}
-	document, ok := content.Data[skill.Filename]
-	switch {
-	case !ok:
-		findings = append(findings, problem(skill.Filename, "缺少 SKILL.md"))
-	case !utf8.Valid(document):
-		findings = append(findings, problem(skill.Filename, "SKILL.md 必须是 UTF-8 编码"))
-	default:
-		doc, more := Parse(document, b.Dir)
-		findings = append(findings, more...)
-		content.Document = doc
-	}
-	if raw, ok := content.Data[ScriptsFile]; ok {
-		scripts, more := ParseScripts(raw, func(p string) bool { _, ok := content.Data[p]; return ok })
-		findings = append(findings, more...)
-		content.Scripts = scripts
-	}
+	content, more := Parse(content, bundle.Dir)
+	findings = append(findings, more...)
 	if Severe(findings) {
 		return Content{}, &Invalid{Findings: findings}
 	}
@@ -92,62 +74,41 @@ func Inspect(b Bundle) (Content, error) {
 	return content, nil
 }
 
-func Unzip(data []byte) ([]Entry, error) {
-	reader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
-	if err != nil && !errors.Is(err, zip.ErrInsecurePath) {
-		return nil, fmt.Errorf("不是有效的 zip：%w", err)
+func Parse(content Content, directory string) (Content, []Finding) {
+	var findings []Finding
+	data, ok := content.Data[skill.Filename]
+	switch {
+	case !ok:
+		findings = append(findings, Finding{Severity: Error, Field: skill.Filename, Message: "SKILL.md is missing"})
+	case !utf8.Valid(data):
+		findings = append(findings, Finding{Severity: Error, Field: skill.Filename, Message: "SKILL.md must be UTF-8"})
+	default:
+		var more []Finding
+		content.Document, more = document(data, directory)
+		findings = append(findings, more...)
 	}
-	var entries []Entry
-	var total int64
-	for _, f := range reader.File {
-		name := f.Name
-		mode := f.Mode()
-		switch {
-		case strings.HasPrefix(name, "__MACOSX/") || path.Base(name) == ".DS_Store":
-			continue
-		case mode.IsDir() || strings.HasSuffix(name, "/"):
-			continue
-		case mode&fs.ModeSymlink != 0:
-			return nil, fmt.Errorf("不支持软链接：%s", name)
-		case !mode.IsRegular():
-			return nil, fmt.Errorf("不支持特殊文件：%s", name)
-		case f.Flags&0x1 != 0:
-			return nil, fmt.Errorf("不支持加密文件：%s", name)
-		case len(entries) == ArchiveEntries:
-			return nil, fmt.Errorf("zip 最多 %d 个文件", ArchiveEntries)
-		}
-		body, err := f.Open()
-		if err != nil {
-			return nil, fmt.Errorf("读取 %s 失败：%w", name, err)
-		}
-		content, err := io.ReadAll(io.LimitReader(body, ArchiveLimit-total+1))
-		_ = body.Close()
-		if err != nil {
-			return nil, fmt.Errorf("读取 %s 失败：%w", name, err)
-		}
-		total += int64(len(content))
-		if total > ArchiveLimit {
-			return nil, fmt.Errorf("zip 解压后超过 %d MiB", ArchiveLimit>>20)
-		}
-		entries = append(entries, Entry{Path: name, Data: content})
+	if data, ok := content.Data[ScriptsFile]; ok {
+		var more []Finding
+		content.Scripts, more = scripts(data, content.listed)
+		findings = append(findings, more...)
 	}
-	return entries, nil
+	return content, findings
 }
 
 func Zip(entries []Entry) ([]byte, error) {
-	var buf bytes.Buffer
-	writer := zip.NewWriter(&buf)
-	for _, e := range entries {
-		file, err := writer.Create(e.Path)
+	var buffer bytes.Buffer
+	writer := zip.NewWriter(&buffer)
+	for _, entry := range entries {
+		file, err := writer.Create(entry.Path)
 		if err != nil {
 			return nil, err
 		}
-		if _, err := file.Write(e.Data); err != nil {
+		if _, err := file.Write(entry.Data); err != nil {
 			return nil, err
 		}
 	}
 	if err := writer.Close(); err != nil {
 		return nil, err
 	}
-	return buf.Bytes(), nil
+	return buffer.Bytes(), nil
 }

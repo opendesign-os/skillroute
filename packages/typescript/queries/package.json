@@ -14,10 +14,10 @@
   },
   "dependencies": {
     "@skillroute/models": "workspace:*",
-    "@tanstack/vue-query": "^5.108.4",
-    "vue": "^3.5.46"
+    "@tanstack/vue-query": "5.108.4",
+    "vue": "3.5.46"
   },
   "devDependencies": {
-    "typescript": "~7.0.2"
+    "typescript": "7.0.2"
   }
 }

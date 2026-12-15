@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Event } from '@skillroute/models/ingest'
-import { useAgo } from '@skillroute/composables'
+import { useTime } from '@skillroute/composables'
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@skillroute/shadcn/components/item'
 import { Link } from '@tanstack/vue-router'
 import { createReusableTemplate } from '@vueuse/core'
@@ -10,7 +10,7 @@ import { short, subject, versionOf } from '../utils'
 defineProps<{ events: Event[] }>()
 
 const { t } = useI18n()
-const ago = useAgo()
+const time = useTime()
 const [Define, Reuse] = createReusableTemplate<{ event: Event }>()
 </script>
 
@@ -24,7 +24,7 @@ const [Define, Reuse] = createReusableTemplate<{ event: Event }>()
           <span v-if="event.version" class="shrink-0 font-mono text-xs text-muted-foreground" :title="event.version">{{ versionOf({ id: event.version, label: event.label }) }}</span>
         </ItemTitle>
         <ItemDescription class="truncate text-xs">
-          {{ event.actor }} · {{ ago(event.at) }}
+          {{ event.actor }} · {{ time(event.at) }}
         </ItemDescription>
       </ItemContent>
     </Define>

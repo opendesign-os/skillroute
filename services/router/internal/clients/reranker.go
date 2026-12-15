@@ -9,18 +9,26 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
+	"github.com/opendesign-os/skillroute/packages/go/telemetry"
 )
 
-type Reranker struct {
-	url         string
-	model       string
-	key         string
-	instruction string
-	http        *http.Client
+type Options struct {
+	URL         string `yaml:"url" json:"url"`
+	Model       string `yaml:"model" json:"model"`
+	Key         string `yaml:"key" json:"-"`
+	Instruction string `yaml:"instruction" json:"instruction"`
 }
 
-func NewReranker(url, model, key, instruction string) *Reranker {
-	return &Reranker{url: url, model: model, key: key, instruction: instruction, http: &http.Client{Timeout: time.Minute}}
+type Reranker struct {
+	options Options
+	http    *http.Client
+}
+
+func NewReranker(options Options) *Reranker {
+	return &Reranker{options: options, http: &http.Client{Timeout: time.Minute, Transport: otelhttp.NewTransport(nil)}}
 }
 
 type rerank struct {
@@ -38,43 +46,45 @@ type ranked struct {
 	} `json:"results"`
 }
 
-func (r *Reranker) Score(ctx context.Context, query string, documents []string) ([]float64, error) {
-	body, err := json.Marshal(rerank{Model: r.model, Query: query, Documents: documents, TopN: len(documents), Instruction: r.instruction})
+func (r *Reranker) Score(ctx context.Context, query string, documents []string) (scores []float64, err error) {
+	ctx, span := telemetry.Model{Operation: "rerank", Provider: "cohere", Name: r.options.Model}.Start(ctx)
+	defer func() { telemetry.End(span, err) }()
+	body, err := json.Marshal(rerank{Model: r.options.Model, Query: query, Documents: documents, TopN: len(documents), Instruction: r.options.Instruction})
 	if err != nil {
 		return nil, err
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, r.url, bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, r.options.URL, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	request.Header.Set("Content-Type", "application/json")
-	if r.key != "" {
-		request.Header.Set("Authorization", "Bearer "+r.key)
+	if r.options.Key != "" {
+		request.Header.Set("Authorization", "Bearer "+r.options.Key)
 	}
 	response, err := r.http.Do(request)
 	if err != nil {
-		return nil, fmt.Errorf("调用重排模型失败：%w", err)
+		return nil, fmt.Errorf("call rerank model: %w", err)
 	}
 	defer func() { _ = response.Body.Close() }()
 	data, _ := io.ReadAll(io.LimitReader(response.Body, 1<<20))
 	if response.StatusCode >= 300 {
-		return nil, fmt.Errorf("重排模型返回 %d：%s", response.StatusCode, strings.TrimSpace(string(data)))
+		return nil, fmt.Errorf("rerank model returned %d: %s", response.StatusCode, strings.TrimSpace(string(data)))
 	}
 	var out ranked
 	if err := json.Unmarshal(data, &out); err != nil {
-		return nil, fmt.Errorf("重排模型的响应无法解析：%w", err)
+		return nil, fmt.Errorf("parse rerank response: %w", err)
 	}
-	scores := make([]float64, len(documents))
+	scores = make([]float64, len(documents))
 	seen := make([]bool, len(documents))
 	for _, item := range out.Results {
 		if item.Index < 0 || item.Index >= len(documents) {
-			return nil, fmt.Errorf("重排模型返回了不存在的序号 %d", item.Index)
+			return nil, fmt.Errorf("rerank model returned unknown index %d", item.Index)
 		}
 		scores[item.Index], seen[item.Index] = item.Score, true
 	}
 	for i, ok := range seen {
 		if !ok {
-			return nil, fmt.Errorf("重排模型没有返回第 %d 个文档的分数", i)
+			return nil, fmt.Errorf("rerank model returned no score for document %d", i)
 		}
 	}
 	return scores, nil

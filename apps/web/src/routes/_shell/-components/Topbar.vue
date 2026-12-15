@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Languages, LogOut, Moon, PanelLeftOpen, Search, ShieldCheck, Zap } from '@lucide/vue'
-import { useLanguage } from '@skillroute/composables'
+import { Languages, LogOut, Moon, PanelLeftOpen, Search, ShieldCheck, Sun, Zap } from '@lucide/vue'
+import { useLanguage, useTheme } from '@skillroute/composables'
 import { Avatar, AvatarFallback } from '@skillroute/shadcn/components/avatar'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@skillroute/shadcn/components/breadcrumb'
 import { Button } from '@skillroute/shadcn/components/button'
@@ -31,6 +31,8 @@ const area = useArea()
 const page = usePage()
 const actions = useActions()
 const { language, languages } = useLanguage()
+const theme = useTheme()
+const toggle = () => (theme.value = theme.value === 'dark' ? 'light' : 'dark')
 const { profile, platform, reviewer, owned } = useViewer()
 const persona = computed(() => {
   if (platform.value) return 'platform'
@@ -95,7 +97,7 @@ const persona = computed(() => {
         <DropdownMenuTrigger as-child>
           <button type="button" class="rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50" :aria-label="t('shell.account')">
             <Avatar class="size-8 border">
-              <AvatarFallback class="bg-[#eaf0ff] text-xs font-semibold text-[#1d4ed8]">
+              <AvatarFallback class="bg-tone-blue text-xs font-semibold text-tone-blue-foreground">
                 {{ [...profile.name][0] ?? '?' }}
               </AvatarFallback>
             </Avatar>
@@ -118,8 +120,9 @@ const persona = computed(() => {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Button variant="ghost" size="icon-sm" :aria-label="t('shell.theme')">
-        <Moon />
+      <Button variant="ghost" size="icon-sm" :aria-label="t('shell.theme')" @click="toggle">
+        <Sun v-if="theme === 'dark'" />
+        <Moon v-else />
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger as-child>

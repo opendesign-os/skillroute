@@ -5,12 +5,13 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype/zeronull"
 
+	"github.com/opendesign-os/skillroute/packages/go/access"
+	"github.com/opendesign-os/skillroute/packages/go/problem"
+	"github.com/opendesign-os/skillroute/packages/go/skill"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/domain"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/models"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/repositories"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/schemas"
-	"github.com/opendesign-os/skillroute/packages/go/access"
-	"github.com/opendesign-os/skillroute/packages/go/skill"
 )
 
 type Catalog struct {
@@ -35,8 +36,8 @@ func (s *Catalog) List(ctx context.Context, caller access.Caller, query models.S
 		return models.Skills{}, err
 	}
 	page := models.Skills{Skills: make([]models.Listing, len(rows))}
-	for i, r := range rows {
-		page.Skills[i] = models.Listing{Skill: skillOf(r.Skill), Stable: r.Stable, Label: r.Label, Description: r.Description, Domain: r.Domain, Tags: r.Tags, Trigger: r.Trigger}
+	for i, row := range rows {
+		page.Skills[i] = models.Listing{Skill: skillOf(row.Skill), Stable: row.Stable, Label: row.Label, Description: row.Description, Domain: row.Domain, Tags: row.Tags, Trigger: row.Trigger}
 	}
 	if len(rows) == int(query.Limit) {
 		page.Next = rows[len(rows)-1].Skill.URI
@@ -55,14 +56,14 @@ func (s *Catalog) Get(ctx context.Context, caller access.Caller, in models.Skill
 		return models.SkillDetail{}, err
 	}
 	channels := make([]models.Channel, len(rows))
-	for i, c := range rows {
-		channels[i] = models.Channel{Name: c.Name, Version: c.VersionID}
+	for i, channel := range rows {
+		channels[i] = models.Channel{Name: channel.Name, Version: channel.VersionID}
 	}
 	certified, err := s.store.Certified(ctx, uri)
 	if err != nil {
 		return models.SkillDetail{}, err
 	}
-	return models.SkillDetail{Skill: skillOf(found), Role: role.String(), Channels: channels, Certified: append([]string{}, certified...), Overrides: overrides(found)}, nil
+	return models.SkillDetail{Skill: skillOf(found), Role: role.String(), Channels: channels, Certified: certified, Overrides: overrides(found)}, nil
 }
 
 func (s *Catalog) Update(ctx context.Context, caller access.Caller, in models.UpdateSkillInput) (models.Skill, error) {
@@ -72,7 +73,7 @@ func (s *Catalog) Update(ctx context.Context, caller access.Caller, in models.Up
 	}
 	if target := change.Successor; target != nil && *target != "" {
 		if *target == uri {
-			return models.Skill{}, unprocessable("successor 不能指向自己")
+			return models.Skill{}, problem.Invalid("successor cannot point to the skill itself")
 		}
 		if _, _, err := s.visible(ctx, caller, *target); err != nil {
 			return models.Skill{}, err
@@ -104,8 +105,8 @@ func (s *Catalog) Update(ctx context.Context, caller access.Caller, in models.Up
 		if err := save(ctx, tx, next); err != nil {
 			return err
 		}
-		for _, e := range events {
-			if err := tx.Emit(ctx, e); err != nil {
+		for _, event := range events {
+			if err := tx.Emit(ctx, event); err != nil {
 				return err
 			}
 		}
@@ -129,10 +130,10 @@ func (s *Catalog) Versions(ctx context.Context, caller access.Caller, in models.
 		return models.Versions{}, err
 	}
 	inspector := caller.Inspects(found.Visibility, string(found.Requested))
-	list := models.Versions{Versions: []models.Version{}}
-	for _, v := range rows {
-		if access.Readable(v.State, role, inspector) {
-			list.Versions = append(list.Versions, versionOf(v))
+	list := models.Versions{}
+	for _, version := range rows {
+		if inspector || access.Readable(version.State, role) {
+			list.Versions = append(list.Versions, versionOf(version))
 		}
 	}
 	return list, nil
@@ -144,18 +145,18 @@ func (s *Catalog) Version(ctx context.Context, caller access.Caller, in models.V
 	if err != nil {
 		return models.VersionDetail{}, err
 	}
-	v, err := s.version(ctx, s.store.Queries, uri, in.Version)
-	if err == nil && !access.Readable(v.State, role, caller.Inspects(found.Visibility, string(found.Requested))) {
-		err = missing("技能 %s 没有版本 %s", uri, in.Version)
+	version, err := s.version(ctx, s.store.Queries, schemas.VersionParams{SkillURI: uri, ID: in.Version})
+	if err == nil && !caller.Inspects(found.Visibility, string(found.Requested)) && !access.Readable(version.State, role) {
+		err = problem.NotFound("Skill %s has no version %s", uri, in.Version)
 	}
 	if err != nil {
 		return models.VersionDetail{}, err
 	}
-	files, err := s.files(ctx, uri, v.ID)
+	files, err := s.files(ctx, schemas.FilesParams{SkillURI: uri, VersionID: version.ID})
 	if err != nil {
 		return models.VersionDetail{}, err
 	}
-	spec, err := s.spec(ctx, uri, v.ID)
+	spec, err := s.spec(ctx, uri, files)
 	if err != nil {
 		return models.VersionDetail{}, err
 	}
@@ -163,15 +164,15 @@ func (s *Catalog) Version(ctx context.Context, caller access.Caller, in models.V
 	if err != nil {
 		return models.VersionDetail{}, err
 	}
-	reviews, err := s.store.Reviews(ctx, uri, zeronull.Text(v.ID))
+	reviews, err := s.store.Reviews(ctx, schemas.ReviewsParams{SkillURI: uri, VersionID: zeronull.Text(version.ID)})
 	if err != nil {
 		return models.VersionDetail{}, err
 	}
-	detail := models.VersionDetail{Version: versionOf(v), Frontmatter: spec.Document.Frontmatter, Manifest: files,
-		Channels: []string{}, Annotation: annotation(v), Conflicts: []string{}, Reviews: make([]models.Review, len(reviews))}
-	for _, c := range channels {
-		if c.VersionID == v.ID {
-			detail.Channels = append(detail.Channels, c.Name)
+	detail := models.VersionDetail{Version: versionOf(version), Frontmatter: spec.Document.Frontmatter, Manifest: files,
+		Annotation: annotation(version), Reviews: make([]models.Review, len(reviews))}
+	for _, channel := range channels {
+		if channel.VersionID == version.ID {
+			detail.Channels = append(detail.Channels, channel.Name)
 		}
 	}
 	corrections := overrides(found)
@@ -181,8 +182,8 @@ func (s *Catalog) Version(ctx context.Context, caller access.Caller, in models.V
 		detail.Conflicts = domain.Conflicts(generated, corrections)
 	}
 	detail.Effective = domain.Effect(generated, corrections)
-	for i, r := range reviews {
-		detail.Reviews[i] = models.Review{Kind: r.Kind, Verdict: r.Verdict, Detail: r.Detail, Actor: r.Actor, At: r.At}
+	for i, review := range reviews {
+		detail.Reviews[i] = models.Review{Kind: review.Kind, Verdict: review.Verdict, Detail: review.Detail, Actor: review.Actor, At: review.At}
 	}
 	return detail, nil
 }
@@ -192,7 +193,7 @@ func (s *Catalog) Events(ctx context.Context, caller access.Caller, in models.Ev
 	if _, err := s.permit(ctx, caller, uri, access.Write); err != nil {
 		return models.Events{}, err
 	}
-	rows, err := s.store.Events(ctx, uri, in.After, int64(in.Limit))
+	rows, err := s.store.Events(ctx, schemas.EventsParams{URI: uri, After: in.After, Count: int64(in.Limit)})
 	return events(rows, in.Limit), err
 }
 
@@ -209,9 +210,9 @@ func (s *Catalog) Feed(ctx context.Context, caller access.Caller, in models.Even
 func events[T schemas.EventsRow | schemas.FeedRow](rows []T, limit int32) models.Events {
 	list := models.Events{Events: make([]models.Event, len(rows))}
 	for i, row := range rows {
-		r := schemas.EventsRow(row)
-		e := r.Event
-		list.Events[i] = models.Event{ID: e.ID, At: e.At, Actor: e.Actor, Action: e.Action, URI: string(e.SkillURI), Version: string(e.VersionID), Label: r.Label, Detail: e.Detail}
+		entry := schemas.EventsRow(row)
+		event := entry.Event
+		list.Events[i] = models.Event{ID: event.ID, At: event.At, Actor: event.Actor, Action: event.Action, URI: string(event.SkillURI), Version: string(event.VersionID), Label: entry.Label, Detail: event.Detail}
 	}
 	if len(rows) == int(limit) {
 		list.Next = list.Events[len(rows)-1].ID

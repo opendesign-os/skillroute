@@ -7,6 +7,7 @@ import (
 	"github.com/opendesign-os/skillroute/packages/go/access"
 	"github.com/opendesign-os/skillroute/packages/go/content"
 	"github.com/opendesign-os/skillroute/packages/go/postgres"
+	"github.com/opendesign-os/skillroute/packages/go/problem"
 	"github.com/opendesign-os/skillroute/packages/go/protocol"
 	"github.com/opendesign-os/skillroute/packages/go/skill"
 	"github.com/opendesign-os/skillroute/services/router/internal/repositories"
@@ -18,46 +19,43 @@ type Catalog struct {
 	storage *content.Storage
 }
 
-func (s *Catalog) List(ctx context.Context, caller access.Caller, q protocol.SkillQuery) (protocol.Skills, error) {
-	scope, err := s.scope(ctx, caller)
+func (s *Catalog) List(ctx context.Context, caller access.Caller, query protocol.SkillQuery) (protocol.Skills, error) {
+	scope, err := newScope(ctx, s.store, caller)
 	if err != nil {
 		return protocol.Skills{}, err
 	}
-	rows, err := s.store.Listed(ctx, schemas.ListedParams{After: q.After, Caller: caller.User, Orgs: caller.Orgs, Everything: scope.everything, Paths: scope.paths, Count: int64(q.Limit)})
+	rows, err := s.store.Listed(ctx, schemas.ListedParams{After: query.After, Caller: caller.User, Orgs: caller.Orgs, Everything: scope.everything, Paths: scope.paths, Count: int64(query.Limit)})
 	if err != nil {
 		return protocol.Skills{}, err
 	}
-	page := protocol.Skills{Skills: make([]protocol.Skill, len(rows))}
-	for i, r := range rows {
-		page.Skills[i] = protocol.Skill{URI: r.URI, Name: skill.Name(r.URI), Description: r.Description, Version: r.VersionID}
-	}
-	if len(rows) == int(q.Limit) {
-		page.Next = rows[len(rows)-1].URI
+	page := protocol.Skills{Skills: make([]protocol.Skill, len(rows)), Next: next(rows, query.Limit, func(row schemas.ListedRow) string { return row.URI })}
+	for i, row := range rows {
+		page.Skills[i] = protocol.Skill{URI: row.URI, Name: skill.Name(row.URI), Description: row.Description, Version: row.VersionID}
 	}
 	return page, nil
 }
 
 func (s *Catalog) Get(ctx context.Context, caller access.Caller, in protocol.SkillPath) (protocol.Manifest, error) {
-	found, version, err := s.resolve(ctx, caller, in.URI(), []string{in.URI()}, in.Version)
+	found, version, err := s.resolve(ctx, caller, []string{in.URI()}, in.Version)
 	if err != nil {
 		return protocol.Manifest{}, err
 	}
-	rows, err := s.store.Files(ctx, found.URI, version)
+	rows, err := s.store.Files(ctx, schemas.FilesParams{SkillURI: found.URI, VersionID: version})
 	if err != nil {
 		return protocol.Manifest{}, err
 	}
 	manifest := protocol.Manifest{URI: found.URI, Version: version, Frontmatter: map[string]any{}, Files: make([]protocol.File, len(rows))}
-	for i, f := range rows {
-		manifest.Files[i] = protocol.File{URI: found.URI + "/" + f.Path, Digest: f.Digest, Size: f.Size}
-		if f.Path != skill.Filename {
+	for i, file := range rows {
+		manifest.Files[i] = protocol.File{URI: found.URI + "/" + file.Path, Digest: file.Digest, Size: file.Size}
+		if file.Path != skill.Filename {
 			continue
 		}
-		data, err := s.storage.Read(ctx, found.Owner, skill.File(f))
+		data, err := s.load(ctx, found.Owner, skill.File(file))
 		if err != nil {
-			return protocol.Manifest{}, unavailable("%v", err)
+			return protocol.Manifest{}, err
 		}
-		if meta, _, err := skill.Frontmatter(data); err == nil {
-			manifest.Frontmatter = meta
+		if frontmatter, _, err := skill.Frontmatter(data); err == nil {
+			manifest.Frontmatter = frontmatter
 		}
 	}
 	return manifest, nil
@@ -70,101 +68,90 @@ func (s *Catalog) Read(ctx context.Context, caller access.Caller, in protocol.Fi
 	for i, prefix := range prefixes {
 		uris[i] = skill.URI(prefix)
 	}
-	found, version, err := s.resolve(ctx, caller, uri, uris, in.Version)
+	found, version, err := s.resolve(ctx, caller, uris, in.Version)
 	if err != nil {
 		return skill.Content{}, err
 	}
 	name, ok := strings.CutPrefix(uri, found.URI+"/")
 	if !ok {
-		return skill.Content{}, missing("文件 %s 不存在", uri)
+		return skill.Content{}, problem.NotFound("File %s not found", uri)
 	}
-	f, err := s.store.File(ctx, found.URI, version, name)
+	file, err := s.store.File(ctx, schemas.FileParams{SkillURI: found.URI, VersionID: version, Path: name})
 	if postgres.Missing(err) {
-		return skill.Content{}, missing("文件 %s 不存在", uri)
+		return skill.Content{}, problem.NotFound("File %s not found", uri)
 	}
 	if err != nil {
 		return skill.Content{}, err
 	}
-	data, err := s.storage.Read(ctx, found.Owner, skill.File(f))
+	data, err := s.load(ctx, found.Owner, skill.File(file))
 	if err != nil {
-		return skill.Content{}, unavailable("%v", err)
+		return skill.Content{}, err
 	}
-	return skill.Content{URI: uri, Version: version, Digest: f.Digest, Type: skill.Media(name), Public: found.Visibility == skill.Public, Data: data}, nil
+	return skill.Content{URI: uri, Version: version, Digest: file.Digest, Type: skill.Media(name), Public: found.Visibility == skill.Public, Data: data}, nil
 }
 
 func (s *Catalog) Commands(ctx context.Context, caller access.Caller) (protocol.Commands, error) {
-	scope, err := s.scope(ctx, caller)
+	scope, err := newScope(ctx, s.store, caller)
 	if err != nil {
 		return protocol.Commands{}, err
 	}
 	rows, err := s.store.Commands(ctx, schemas.CommandsParams{Caller: caller.User, Orgs: caller.Orgs, Everything: scope.everything, Paths: scope.paths})
-	if rows == nil {
-		rows = []string{}
-	}
 	return protocol.Commands{Commands: rows}, err
 }
 
-func (s *Catalog) Events(ctx context.Context, caller access.Caller, q protocol.EventQuery) (protocol.Events, error) {
-	scope, err := s.scope(ctx, caller)
+func (s *Catalog) Events(ctx context.Context, caller access.Caller, query protocol.EventQuery) (protocol.Events, error) {
+	scope, err := newScope(ctx, s.store, caller)
 	if err != nil {
 		return protocol.Events{}, err
 	}
-	rows, err := s.store.Events(ctx, schemas.EventsParams{After: q.After, Caller: caller.User, Orgs: caller.Orgs, Everything: scope.everything, Paths: scope.paths, Count: int64(q.Limit)})
+	rows, err := s.store.Events(ctx, schemas.EventsParams{After: query.After, Caller: caller.User, Orgs: caller.Orgs, Everything: scope.everything, Paths: scope.paths, Count: int64(query.Limit)})
 	if err != nil {
 		return protocol.Events{}, err
 	}
-	page := protocol.Events{Events: make([]protocol.Event, len(rows))}
-	for i, r := range rows {
-		page.Events[i] = protocol.Event{ID: r.ID, At: r.At, Action: r.Action, URI: r.URI, Version: r.Version}
-	}
-	if len(rows) == int(q.Limit) {
-		page.Next = rows[len(rows)-1].ID
+	page := protocol.Events{Events: make([]protocol.Event, len(rows)), Next: next(rows, query.Limit, func(row schemas.EventsRow) int64 { return row.ID })}
+	for i, row := range rows {
+		page.Events[i] = protocol.Event{ID: row.ID, At: row.At, Action: row.Action, URI: row.URI, Version: row.Version}
 	}
 	return page, nil
 }
 
-type scope struct {
-	everything bool
-	paths      []string
-}
-
-func (s *Catalog) scope(ctx context.Context, caller access.Caller) (scope, error) {
-	granted, err := grants(ctx, s.store, caller)
+func (s *Catalog) load(ctx context.Context, owner string, file skill.File) ([]byte, error) {
+	data, err := s.storage.Read(ctx, owner, file)
 	if err != nil {
-		return scope{}, err
+		return nil, problem.BadGateway("Content storage unavailable: %v", err)
 	}
-	everything, paths := access.Coverage(caller.Prefixes(granted, access.Read))
-	return scope{everything: everything, paths: paths}, nil
+	return data, nil
 }
 
-func (s *Catalog) resolve(ctx context.Context, caller access.Caller, label string, uris []string, version string) (schemas.SkillRow, string, error) {
+func (s *Catalog) resolve(ctx context.Context, caller access.Caller, uris []string, version string) (schemas.SkillRow, string, error) {
+	requested := uris[len(uris)-1]
 	found, err := s.store.Skill(ctx, uris)
 	if postgres.Missing(err) {
-		return found, "", missing("%s 不存在", label)
+		return found, "", problem.NotFound("%s not found", requested)
 	}
 	if err != nil {
 		return found, "", err
 	}
-	granted, err := grants(ctx, s.store, caller)
+	granted, err := s.store.Grants(ctx, caller.Principals())
 	if err != nil {
 		return found, "", err
 	}
-	role, visible := sees(caller, granted, found.URI, found.Owner, found.Visibility)
+	role, visible := sees(caller, granted, resource{uri: found.URI, visibility: found.Visibility})
 	inspector := caller.Inspects(found.Visibility, found.Requested)
 	if !visible && !inspector {
-		return found, "", missing("%s 不存在", label)
+		return found, "", problem.NotFound("%s not found", requested)
 	}
 	if version == "" {
-		if version, err = s.store.Channel(ctx, found.URI, skill.Stable); err != nil {
+		if version, err = s.store.Channel(ctx, schemas.ChannelParams{SkillURI: found.URI, Name: skill.Stable}); err != nil {
 			return found, "", err
 		}
 		if version == "" {
-			return found, "", missing("技能 %s 没有已发布的版本", found.URI)
+			return found, "", problem.NotFound("Skill %s has no published version", found.URI)
 		}
 	}
-	state, err := s.store.State(ctx, found.URI, version)
-	if postgres.Missing(err) || err == nil && (state == skill.Revoked || !access.Readable(state, role, inspector)) {
-		return found, "", missing("技能 %s 没有版本 %s", found.URI, version)
+	state, err := s.store.State(ctx, schemas.StateParams{Skill: found.URI, Version: version})
+	if postgres.Missing(err) || err == nil && (state == skill.Revoked || !inspector && !access.Readable(state, role)) {
+		return found, "", problem.NotFound("Skill %s has no version %s", found.URI, version)
 	}
 	return found, version, err
 }

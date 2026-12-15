@@ -5,7 +5,6 @@ import * as encoder from '@skillroute/queries/encoder'
 import * as ingest from '@skillroute/queries/ingest'
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { toast } from 'vue-sonner'
 import { Confirm } from '../../components'
 import { useSkills } from '../../composables'
 
@@ -32,15 +31,10 @@ const metrics = computed(() => [
 ])
 
 const confirming = ref(false)
-const rebuild = reactive(ingest.useRebuild())
+const rebuild = reactive(ingest.useRebuild({ mutation: { meta: { success: (result: { skills: number }) => ({ key: 'ops.rebuild.started', params: { n: result.skills } }) } } }))
 
 function start() {
-  rebuild.mutate(undefined, {
-    onSuccess: (result) => {
-      confirming.value = false
-      toast.success(t('ops.rebuild.started', { n: result.skills }))
-    },
-  })
+  rebuild.mutate(undefined, { onSuccess: () => (confirming.value = false) })
 }
 </script>
 
@@ -50,7 +44,7 @@ function start() {
 
     <Panel :title="t('ops.rebuild.title')" :description="t('ops.rebuild.description')">
       <template #actions>
-        <Confirm v-model:open="confirming" :title="t('ops.rebuild.confirm')" :detail="t('ops.rebuild.confirmDetail')" :action="t('ops.rebuild.button')" :busy="rebuild.isPending" @confirm="start">
+        <Confirm v-model:open="confirming" :title="t('ops.rebuild.confirm')" :description="t('ops.rebuild.confirmDetail')" :action="t('ops.rebuild.button')" :busy="rebuild.isPending" @confirm="start">
           <Button variant="outline" size="sm" class="border-bad/30 text-bad hover:bg-bad/5 hover:text-bad">
             {{ t('ops.rebuild.button') }}
           </Button>

@@ -4,16 +4,16 @@ import (
 	"errors"
 	"fmt"
 	"path"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/yuin/goldmark/ast"
 
 	"github.com/opendesign-os/skillroute/packages/go/skill"
 )
 
 const (
-	nameLimit          = 64
 	descriptionLimit   = 1024
 	descriptionShort   = 50
 	compatibilityLimit = 500
@@ -21,53 +21,39 @@ const (
 	bodyTokens         = 5000
 )
 
-var (
-	linkPattern     = regexp.MustCompile(`\[[^\]]+\]\(([^)]+)\)`)
-	specNamePattern = regexp.MustCompile(`^[a-z0-9-]+$`)
-)
-
-func Parse(data []byte, dir string) (Document, []Finding) {
+func document(data []byte, directory string) (Document, []Finding) {
 	var findings []Finding
-	meta, body, err := skill.Frontmatter(data)
+	frontmatter, body, err := skill.Frontmatter(data)
 	switch {
 	case errors.Is(err, skill.ErrFrontmatter):
-		findings = append(findings, Finding{Severity: Error, Field: "frontmatter", Message: "SKILL.md 必须以 YAML frontmatter（--- … ---）开头，至少声明 name 和 description"})
+		findings = append(findings, Finding{Severity: Error, Field: "frontmatter", Message: "SKILL.md must start with YAML frontmatter (--- … ---) that declares at least name and description"})
 	case err != nil:
 		findings = append(findings, Finding{Severity: Error, Field: "frontmatter", Message: err.Error()})
 	}
-	doc := Document{Frontmatter: meta, Body: body}
-	doc.Name, findings = checkName(meta["name"], dir, findings)
-	doc.Description, findings = checkDescription(meta["description"], findings)
-	findings = checkCompatibility(meta["compatibility"], findings)
-	doc.Label, findings = checkMetadata(meta["metadata"], findings)
-	findings = checkAllowedTools(meta["allowed-tools"], findings)
-	findings = checkBody(doc.Body, findings)
-	return doc, findings
+	parsed := Document{Frontmatter: frontmatter, Body: body, tree: markdown([]byte(body))}
+	parsed.Name, findings = checkName(frontmatter["name"], directory, findings)
+	parsed.Description, findings = checkDescription(frontmatter["description"], findings)
+	findings = checkCompatibility(frontmatter["compatibility"], findings)
+	parsed.Label, findings = checkMetadata(frontmatter["metadata"], findings)
+	findings = checkAllowedTools(frontmatter["allowed-tools"], findings)
+	findings = checkBody(parsed, findings)
+	return parsed, findings
 }
 
-func checkName(value any, dir string, findings []Finding) (string, []Finding) {
+func checkName(value any, directory string, findings []Finding) (string, []Finding) {
 	text, ok := value.(string)
 	if value == nil || ok && strings.TrimSpace(text) == "" {
-		return "", append(findings, Finding{Severity: Error, Field: "name", Message: "缺少 name"})
+		return "", append(findings, Finding{Severity: Error, Field: "name", Message: "name is missing"})
 	}
 	if !ok {
-		return "", append(findings, Finding{Severity: Error, Field: "name", Message: fmt.Sprintf("name 必须是字符串，实际是 %s", kind(value))})
+		return "", append(findings, Finding{Severity: Error, Field: "name", Message: fmt.Sprintf("name must be a string, not %s", kind(value))})
 	}
 	name := strings.TrimSpace(text)
-	if n := utf8.RuneCountInString(name); n > nameLimit {
-		findings = append(findings, Finding{Severity: Error, Field: "name", Message: fmt.Sprintf("name 有 %d 个字符，最多 %d 个", n, nameLimit)})
+	if err := skill.CheckName(name); err != nil {
+		findings = append(findings, Finding{Severity: Error, Field: "name", Message: err.Error()})
 	}
-	if !specNamePattern.MatchString(name) {
-		findings = append(findings, Finding{Severity: Error, Field: "name", Message: "name 只能包含小写字母、数字和连字符"})
-	}
-	if strings.HasPrefix(name, "-") || strings.HasSuffix(name, "-") {
-		findings = append(findings, Finding{Severity: Error, Field: "name", Message: "name 不能以连字符开头或结尾"})
-	}
-	if strings.Contains(name, "--") {
-		findings = append(findings, Finding{Severity: Error, Field: "name", Message: "name 不能包含连续的连字符"})
-	}
-	if dir != "" && name != dir {
-		findings = append(findings, Finding{Severity: Error, Field: "name", Message: fmt.Sprintf("name %q 必须与目录名 %q 一致", name, dir)})
+	if directory != "" && name != directory {
+		findings = append(findings, Finding{Severity: Error, Field: "name", Message: fmt.Sprintf("name %q must match the directory name %q", name, directory)})
 	}
 	return name, findings
 }
@@ -75,18 +61,18 @@ func checkName(value any, dir string, findings []Finding) (string, []Finding) {
 func checkDescription(value any, findings []Finding) (string, []Finding) {
 	text, ok := value.(string)
 	if value == nil || ok && strings.TrimSpace(text) == "" {
-		return "", append(findings, Finding{Severity: Error, Field: "description", Message: "缺少 description"})
+		return "", append(findings, Finding{Severity: Error, Field: "description", Message: "description is missing"})
 	}
 	if !ok {
-		return "", append(findings, Finding{Severity: Error, Field: "description", Message: fmt.Sprintf("description 必须是字符串，实际是 %s", kind(value))})
+		return "", append(findings, Finding{Severity: Error, Field: "description", Message: fmt.Sprintf("description must be a string, not %s", kind(value))})
 	}
 	description := strings.TrimSpace(text)
-	n := utf8.RuneCountInString(description)
-	if n > descriptionLimit {
-		findings = append(findings, Finding{Severity: Error, Field: "description", Message: fmt.Sprintf("description 有 %d 个字符，最多 %d 个", n, descriptionLimit)})
+	length := utf8.RuneCountInString(description)
+	if length > descriptionLimit {
+		findings = append(findings, Finding{Severity: Error, Field: "description", Message: fmt.Sprintf("description has %d characters; the limit is %d", length, descriptionLimit)})
 	}
-	if n < descriptionShort {
-		findings = append(findings, Finding{Severity: Warning, Field: "description", Message: "description 偏短：规范建议写清做什么、什么时候用，并带上便于匹配的关键词"})
+	if length < descriptionShort {
+		findings = append(findings, Finding{Severity: Warning, Field: "description", Message: "description is short: the specification recommends saying what the skill does and when to use it, with keywords that help matching"})
 	}
 	return description, findings
 }
@@ -97,10 +83,10 @@ func checkCompatibility(value any, findings []Finding) []Finding {
 	}
 	text, ok := value.(string)
 	if !ok {
-		return append(findings, Finding{Severity: Error, Field: "compatibility", Message: fmt.Sprintf("compatibility 必须是字符串，实际是 %s", kind(value))})
+		return append(findings, Finding{Severity: Error, Field: "compatibility", Message: fmt.Sprintf("compatibility must be a string, not %s", kind(value))})
 	}
-	if n := utf8.RuneCountInString(strings.TrimSpace(text)); n > compatibilityLimit {
-		return append(findings, Finding{Severity: Error, Field: "compatibility", Message: fmt.Sprintf("compatibility 有 %d 个字符，最多 %d 个", n, compatibilityLimit)})
+	if length := utf8.RuneCountInString(strings.TrimSpace(text)); length > compatibilityLimit {
+		return append(findings, Finding{Severity: Error, Field: "compatibility", Message: fmt.Sprintf("compatibility has %d characters; the limit is %d", length, compatibilityLimit)})
 	}
 	return findings
 }
@@ -111,7 +97,7 @@ func checkMetadata(value any, findings []Finding) (string, []Finding) {
 	}
 	items, ok := value.(map[string]any)
 	if !ok {
-		return "", append(findings, Finding{Severity: Error, Field: "metadata", Message: fmt.Sprintf("metadata 必须是键值映射，实际是 %s", kind(value))})
+		return "", append(findings, Finding{Severity: Error, Field: "metadata", Message: fmt.Sprintf("metadata must be a mapping, not %s", kind(value))})
 	}
 	keys := make([]string, 0, len(items))
 	for key := range items {
@@ -120,7 +106,7 @@ func checkMetadata(value any, findings []Finding) (string, []Finding) {
 	slices.Sort(keys)
 	for _, key := range keys {
 		if _, ok := items[key].(string); !ok {
-			findings = append(findings, Finding{Severity: Error, Field: "metadata", Message: fmt.Sprintf("metadata.%s 的值必须是字符串，请加引号", key)})
+			findings = append(findings, Finding{Severity: Error, Field: "metadata", Message: fmt.Sprintf("metadata.%s must be a string; quote the value", key)})
 		}
 	}
 	label, _ := items["version"].(string)
@@ -132,30 +118,30 @@ func checkAllowedTools(value any, findings []Finding) []Finding {
 		return findings
 	}
 	if _, ok := value.(string); !ok {
-		return append(findings, Finding{Severity: Error, Field: "allowed-tools", Message: "allowed-tools 必须是空格分隔的字符串（如 'Bash(git:*) Read'），不能是 YAML 列表"})
+		return append(findings, Finding{Severity: Error, Field: "allowed-tools", Message: "allowed-tools must be a space-separated string such as 'Bash(git:*) Read', not a YAML list"})
 	}
 	return findings
 }
 
-func checkBody(body string, findings []Finding) []Finding {
-	if lines := len(strings.Split(strings.TrimRight(body, "\r\n"), "\n")); lines > bodyLines {
-		findings = append(findings, Finding{Severity: Warning, Field: "body", Message: fmt.Sprintf("SKILL.md 正文有 %d 行，规范建议不超过 %d 行，细节可移到引用的文件里", lines, bodyLines)})
+func checkBody(document Document, findings []Finding) []Finding {
+	if lines := len(strings.Split(strings.TrimRight(document.Body, "\r\n"), "\n")); lines > bodyLines {
+		findings = append(findings, Finding{Severity: Warning, Field: "body", Message: fmt.Sprintf("SKILL.md body has %d lines; the specification recommends at most %d, so move details into referenced files", lines, bodyLines)})
 	}
-	if tokens := utf8.RuneCountInString(body) / 4; tokens > bodyTokens {
-		findings = append(findings, Finding{Severity: Warning, Field: "body", Message: fmt.Sprintf("SKILL.md 正文约 %d 个 token（估算），规范建议加载后不超过 %d 个", tokens, bodyTokens)})
+	if tokens := utf8.RuneCountInString(document.Body) / 4; tokens > bodyTokens {
+		findings = append(findings, Finding{Severity: Warning, Field: "body", Message: fmt.Sprintf("SKILL.md body has about %d tokens (estimated); the specification recommends at most %d once loaded", tokens, bodyTokens)})
 	}
 	var messages []string
-	for _, match := range linkPattern.FindAllStringSubmatch(body, -1) {
-		target, _, _ := strings.Cut(match[1], "#")
+	for _, destination := range destinations(document.tree) {
+		target, _, _ := strings.Cut(destination, "#")
 		target = strings.TrimSpace(target)
 		var message string
 		switch {
 		case target == "" || strings.Contains(target, "://") || strings.HasPrefix(target, "mailto:"):
 			continue
 		case strings.HasPrefix(target, "/") || strings.HasPrefix(target, ".."):
-			message = fmt.Sprintf("引用 %q 指向技能目录之外", target)
+			message = fmt.Sprintf("Reference %q points outside the skill directory", target)
 		case strings.Count(path.Clean(target), "/") > 1:
-			message = fmt.Sprintf("引用 %q 超过一层目录，规范建议引用的文件离 SKILL.md 只隔一层", target)
+			message = fmt.Sprintf("Reference %q is more than one directory deep; the specification recommends keeping referenced files one level from SKILL.md", target)
 		default:
 			continue
 		}
@@ -170,16 +156,33 @@ func checkBody(body string, findings []Finding) []Finding {
 	return findings
 }
 
+func destinations(tree ast.Node) []string {
+	var out []string
+	_ = ast.Walk(tree, func(visited ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch node := visited.(type) {
+		case *ast.Link:
+			out = append(out, string(node.Destination))
+		case *ast.Image:
+			out = append(out, string(node.Destination))
+		}
+		return ast.WalkContinue, nil
+	})
+	return out
+}
+
 func kind(value any) string {
 	switch value.(type) {
 	case bool:
-		return "布尔值"
+		return "a boolean"
 	case int, int64, uint64, float64:
-		return "数字"
+		return "a number"
 	case []any:
-		return "列表"
+		return "a list"
 	case map[string]any:
-		return "映射"
+		return "a mapping"
 	}
 	return fmt.Sprintf("%T", value)
 }

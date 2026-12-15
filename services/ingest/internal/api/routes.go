@@ -7,62 +7,51 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/opendesign-os/skillroute/services/ingest/internal/domain"
-	"github.com/opendesign-os/skillroute/packages/go/rest"
 )
 
-func register(public, secured huma.API, h *handlers) {
-	huma.Register(public, rest.Operation("health", http.MethodGet, "/health", "数据库状态", "运维", 503), h.Health)
-	push := rest.Operation("push", http.MethodPost, "/webhooks/git", "git push webhook：校验签名后同步绑定了该分支的来源", "来源", 401, 413, 415, 503)
-	push.DefaultStatus, push.MaxBodyBytes, push.SkipValidateBody = http.StatusAccepted, 25<<20, true
-	huma.Register(public, push, h.Push)
+func register(public, secured huma.API, handler *handlers) {
+	huma.Register(public, huma.Operation{OperationID: "health", Method: http.MethodGet, Path: "/health", Summary: "Database status", Tags: []string{"Operations"}, Errors: []int{503}}, handler.Health)
+	huma.Register(public, huma.Operation{OperationID: "push", Method: http.MethodPost, Path: "/webhooks/{kind}", Summary: "Push webhook of a source kind: after verifying the signature, sync the sources it affects", Description: "The source kind verifies the request with the signature headers of the sending platform, such as X-Hub-Signature-256 or X-Gitlab-Token for git.", Tags: []string{"Sources"}, Errors: []int{401, 404, 413, 415, 503}, DefaultStatus: http.StatusAccepted, MaxBodyBytes: 25 << 20, SkipValidateBody: true}, handler.Push)
 
-	skills := "技能"
-	huma.Register(secured, rest.Operation("list-skills", http.MethodGet, "/skills", "浏览调用方可见的技能", skills, 401), h.ListSkills)
-	huma.Register(secured, rest.Operation("get-skill", http.MethodGet, "/skills/{skill}", "技能详情：通道、人工修正和调用方的角色", skills, 401, 404), h.GetSkill)
-	huma.Register(secured, rest.Operation("update-skill", http.MethodPatch, "/skills/{skill}", "停用、列出和改名指向（admin）", skills, 401, 403, 404, 415), h.UpdateSkill)
-	huma.Register(secured, rest.Operation("list-skill-events", http.MethodGet, "/skills/{skill}/events", "技能的变更历史，按时间倒序（write）", skills, 401, 403, 404), h.ListSkillEvents)
-	huma.Register(secured, rest.Operation("list-events", http.MethodGet, "/events", "调用方可见范围内的变更，按时间倒序：技能的变更，以及调用方能看到的命名空间上的授权、审核策略和来源绑定", skills, 401), h.ListEvents)
-	huma.Register(secured, rest.Operation("list-versions", http.MethodGet, "/skills/{skill}/versions", "版本列表；未审核、被拒和撤回的版本只对 write 可见", skills, 401, 404), h.ListVersions)
-	huma.Register(secured, rest.Operation("get-version", http.MethodGet, "/skills/{skill}/versions/{version}", "版本详情：frontmatter、文件清单、元数据、生效值和审核记录", skills, 401, 404, 502), h.GetVersion)
-	huma.Register(secured, rest.Operation("set-override", http.MethodPut, "/skills/{skill}/overrides/{field}", "修正领域、标签、依赖或扩展问法，换版本后继续生效（write）", skills, 401, 403, 404, 415), h.SetOverride)
-	huma.Register(secured, rest.Operation("remove-override", http.MethodDelete, "/skills/{skill}/overrides/{field}", "取消修正，恢复生成的值（write）", skills, 401, 403, 404), h.RemoveOverride)
+	skills := "Skills"
+	huma.Register(secured, huma.Operation{OperationID: "list-skills", Method: http.MethodGet, Path: "/skills", Summary: "Browse skills visible to the caller", Tags: []string{skills}, Errors: []int{401}}, handler.ListSkills)
+	huma.Register(secured, huma.Operation{OperationID: "get-skill", Method: http.MethodGet, Path: "/skills/{skill}", Summary: "Skill detail: channels, overrides and the caller's role", Tags: []string{skills}, Errors: []int{401, 404}}, handler.GetSkill)
+	huma.Register(secured, huma.Operation{OperationID: "update-skill", Method: http.MethodPatch, Path: "/skills/{skill}", Summary: "Deprecate, list or set a successor (admin)", Tags: []string{skills}, Errors: []int{401, 403, 404, 415}}, handler.UpdateSkill)
+	huma.Register(secured, huma.Operation{OperationID: "list-skill-events", Method: http.MethodGet, Path: "/skills/{skill}/events", Summary: "Change history of a skill, newest first (write)", Tags: []string{skills}, Errors: []int{401, 403, 404}}, handler.ListSkillEvents)
+	huma.Register(secured, huma.Operation{OperationID: "list-events", Method: http.MethodGet, Path: "/events", Summary: "Changes visible to the caller, newest first: skill changes plus grants, review policies and source bindings on namespaces the caller can see", Tags: []string{skills}, Errors: []int{401}}, handler.ListEvents)
+	huma.Register(secured, huma.Operation{OperationID: "list-versions", Method: http.MethodGet, Path: "/skills/{skill}/versions", Summary: "Versions; unreviewed, rejected and revoked versions are visible only with write", Tags: []string{skills}, Errors: []int{401, 404}}, handler.ListVersions)
+	huma.Register(secured, huma.Operation{OperationID: "get-version", Method: http.MethodGet, Path: "/skills/{skill}/versions/{version}", Summary: "Version detail: frontmatter, file manifest, metadata, effective values and reviews", Tags: []string{skills}, Errors: []int{401, 404, 502}}, handler.GetVersion)
+	huma.Register(secured, huma.Operation{OperationID: "set-override", Method: http.MethodPut, Path: "/skills/{skill}/overrides/{field}", Summary: "Override the domain, tags, requires or expanded questions; overrides stay in effect across versions (write)", Tags: []string{skills}, Errors: []int{401, 403, 404, 415}}, handler.SetOverride)
+	huma.Register(secured, huma.Operation{OperationID: "remove-override", Method: http.MethodDelete, Path: "/skills/{skill}/overrides/{field}", Summary: "Remove an override and fall back to the generated value (write)", Tags: []string{skills}, Errors: []int{401, 403, 404}}, handler.RemoveOverride)
 
-	review := "审核"
-	huma.Register(secured, rest.Operation("list-reviews", http.MethodGet, "/reviews", "等待调用方审批的版本和 public 请求", review, 401), h.ListReviews)
-	huma.Register(secured, rest.Operation("review-version", http.MethodPost, "/skills/{skill}/versions/{version}/reviews", "审批待审核的版本，或给 public 技能还没经平台审核的已发布版本补做平台审核：public 技能由平台审核员，其他由命名空间 admin", review, 401, 403, 404, 409, 415), h.ReviewVersion)
-	huma.Register(secured, rest.Operation("set-visibility", http.MethodPut, "/skills/{skill}/visibility", "修改可见性；设为 public 由 admin 发起、平台审核员审批（admin）", review, 401, 403, 404, 415), h.SetVisibility)
-	huma.Register(secured, rest.Operation("review-visibility", http.MethodPost, "/skills/{skill}/reviews", "审批设为 public 的请求，通过时列出审核过的版本（平台审核员）", review, 401, 403, 404, 409, 415), h.DecideVisibility)
+	review := "Reviews"
+	huma.Register(secured, huma.Operation{OperationID: "list-reviews", Method: http.MethodGet, Path: "/reviews", Summary: "Versions and public requests awaiting the caller's decision", Tags: []string{review}, Errors: []int{401}}, handler.ListReviews)
+	huma.Register(secured, huma.Operation{OperationID: "review-version", Method: http.MethodPost, Path: "/skills/{skill}/versions/{version}/reviews", Summary: "Decide on a version awaiting review, or give platform review to a published version of a public skill that lacks it; platform reviewers decide for public skills, namespace admins for the rest", Tags: []string{review}, Errors: []int{401, 403, 404, 409, 415}}, handler.ReviewVersion)
+	huma.Register(secured, huma.Operation{OperationID: "set-visibility", Method: http.MethodPut, Path: "/skills/{skill}/visibility", Summary: "Change visibility; making a skill public is requested by an admin and decided by a platform reviewer (admin)", Tags: []string{review}, Errors: []int{401, 403, 404, 415}}, handler.SetVisibility)
+	huma.Register(secured, huma.Operation{OperationID: "review-visibility", Method: http.MethodPost, Path: "/skills/{skill}/reviews", Summary: "Decide on a request to make a skill public, listing the reviewed versions when approving (platform reviewer)", Tags: []string{review}, Errors: []int{401, 403, 404, 409, 415}}, handler.DecideVisibility)
 
-	publish := "发布"
-	huma.Register(secured, rest.Operation("move-channel", http.MethodPut, "/skills/{skill}/channels/{channel}", "把通道指向已发布的版本，用于发布和回滚（write）", publish, 401, 403, 404, 409, 415), h.MoveChannel)
-	huma.Register(secured, rest.Operation("remove-channel", http.MethodDelete, "/skills/{skill}/channels/{channel}", "删除通道（write）", publish, 401, 403, 404), h.RemoveChannel)
-	huma.Register(secured, rest.Operation("withdraw-version", http.MethodPatch, "/skills/{skill}/versions/{version}", "下架或撤回版本", publish, 401, 403, 404, 409, 415), h.WithdrawVersion)
-	huma.Register(secured, rest.Operation("delete-version", http.MethodDelete, "/skills/{skill}/versions/{version}", "删除 draft 或 rejected 版本（write）", publish, 401, 403, 404, 409), h.DeleteVersion)
+	publish := "Publishing"
+	huma.Register(secured, huma.Operation{OperationID: "move-channel", Method: http.MethodPut, Path: "/skills/{skill}/channels/{channel}", Summary: "Point a channel to a published version to release or roll back (write)", Tags: []string{publish}, Errors: []int{401, 403, 404, 409, 415}}, handler.MoveChannel)
+	huma.Register(secured, huma.Operation{OperationID: "remove-channel", Method: http.MethodDelete, Path: "/skills/{skill}/channels/{channel}", Summary: "Delete a channel (write)", Tags: []string{publish}, Errors: []int{401, 403, 404}}, handler.RemoveChannel)
+	huma.Register(secured, huma.Operation{OperationID: "withdraw-version", Method: http.MethodPatch, Path: "/skills/{skill}/versions/{version}", Summary: "Yank or revoke a version", Tags: []string{publish}, Errors: []int{401, 403, 404, 409, 415}}, handler.WithdrawVersion)
+	huma.Register(secured, huma.Operation{OperationID: "delete-version", Method: http.MethodDelete, Path: "/skills/{skill}/versions/{version}", Summary: "Delete a draft or rejected version (write)", Tags: []string{publish}, Errors: []int{401, 403, 404, 409}}, handler.DeleteVersion)
 
-	upload := rest.Operation("upload", http.MethodPost, "/uploads", "上传 zip 入库，命名空间需要 write；同样的内容返回已有版本", "入库", 401, 403, 413, 415)
-	upload.MaxBodyBytes, upload.BodyReadTimeout = domain.ArchiveLimit, 2*time.Minute
-	huma.Register(secured, upload, h.Upload)
+	huma.Register(secured, huma.Operation{OperationID: "upload", Method: http.MethodPost, Path: "/uploads", Summary: "Upload a zip to ingest, which needs write on the namespace; the same content returns the existing version", Tags: []string{"Ingestion"}, Errors: []int{401, 403, 413, 415}, MaxBodyBytes: domain.ArchiveLimit, BodyReadTimeout: 2 * time.Minute}, handler.Upload)
 
-	sources := "来源"
-	huma.Register(secured, rest.Operation("list-sources", http.MethodGet, "/sources", "调用方有 write 的来源绑定", sources, 401), h.ListSources)
-	bind := rest.Operation("bind-source", http.MethodPost, "/sources", "把 git 仓库的分支和目录绑定到命名空间（write）", sources, 401, 403, 409, 415)
-	bind.DefaultStatus = http.StatusCreated
-	huma.Register(secured, bind, h.BindSource)
-	huma.Register(secured, rest.Operation("unbind-source", http.MethodDelete, "/sources/{id}", "解除绑定，已入库的版本保留（write）", sources, 401, 403, 404), h.UnbindSource)
-	huma.Register(secured, rest.Operation("sync-source", http.MethodPost, "/sources/{id}/sync", "立即拉取来源的最新内容并入库；来源正在同步时返回 409（write）", sources, 401, 403, 404, 409, 502), h.SyncSource)
+	sources := "Sources"
+	huma.Register(secured, huma.Operation{OperationID: "list-sources", Method: http.MethodGet, Path: "/sources", Summary: "Source bindings the caller has write on", Tags: []string{sources}, Errors: []int{401}}, handler.ListSources)
+	huma.Register(secured, huma.Operation{OperationID: "bind-source", Method: http.MethodPost, Path: "/sources", Summary: "Bind a branch and directory of a git repository to a namespace (write)", Tags: []string{sources}, Errors: []int{401, 403, 409, 415}, DefaultStatus: http.StatusCreated}, handler.BindSource)
+	huma.Register(secured, huma.Operation{OperationID: "unbind-source", Method: http.MethodDelete, Path: "/sources/{id}", Summary: "Unbind a source; ingested versions stay (write)", Tags: []string{sources}, Errors: []int{401, 403, 404}}, handler.UnbindSource)
+	huma.Register(secured, huma.Operation{OperationID: "sync-source", Method: http.MethodPost, Path: "/sources/{id}/sync", Summary: "Fetch the latest content of a source and ingest it now; 409 while the source is syncing (write)", Tags: []string{sources}, Errors: []int{401, 403, 404, 409, 502}}, handler.SyncSource)
 
-	namespaces := "命名空间"
-	huma.Register(secured, rest.Operation("get-caller", http.MethodGet, "/caller", "当前调用方：用户、组织、团队、admin 前缀和是否平台审核员；控制台据此决定显示哪些入口", namespaces, 401), h.GetCaller)
-	huma.Register(secured, rest.Operation("list-namespaces", http.MethodGet, "/namespaces", "调用方有 write 或 admin 的命名空间，带技能数、授权数和生效的审核策略", namespaces, 401), h.ListNamespaces)
-	huma.Register(secured, rest.Operation("list-grants", http.MethodGet, "/namespaces/{namespace}/grants", "前缀上、上级和下级的授权（admin）", namespaces, 401, 403), h.ListGrants)
-	huma.Register(secured, rest.Operation("grant", http.MethodPut, "/namespaces/{namespace}/grants/{principal}", "把前缀授给用户或团队（admin）", namespaces, 401, 403, 415), h.Grant)
-	huma.Register(secured, rest.Operation("remove-grant", http.MethodDelete, "/namespaces/{namespace}/grants/{principal}", "收回授权（admin）", namespaces, 401, 403, 404), h.RemoveGrant)
-	huma.Register(secured, rest.Operation("get-policy", http.MethodGet, "/namespaces/{namespace}/policy", "前缀生效的审核策略（write）", namespaces, 401, 403), h.GetPolicy)
-	huma.Register(secured, rest.Operation("set-policy", http.MethodPut, "/namespaces/{namespace}/policy", "设置 private、internal 技能的版本是否需要人工审批（admin）", namespaces, 401, 403, 415), h.SetPolicy)
+	namespaces := "Namespaces"
+	huma.Register(secured, huma.Operation{OperationID: "get-caller", Method: http.MethodGet, Path: "/caller", Summary: "Current caller: user, organizations, teams, admin prefixes and whether a platform reviewer; the console decides which entries to show from it", Tags: []string{namespaces}, Errors: []int{401}}, handler.GetCaller)
+	huma.Register(secured, huma.Operation{OperationID: "list-namespaces", Method: http.MethodGet, Path: "/namespaces", Summary: "Namespaces the caller has write or admin on, with skill and grant counts and the effective review policy", Tags: []string{namespaces}, Errors: []int{401}}, handler.ListNamespaces)
+	huma.Register(secured, huma.Operation{OperationID: "list-grants", Method: http.MethodGet, Path: "/namespaces/{namespace}/grants", Summary: "Grants on the prefix, its parents and its children (admin)", Tags: []string{namespaces}, Errors: []int{401, 403}}, handler.ListGrants)
+	huma.Register(secured, huma.Operation{OperationID: "grant", Method: http.MethodPut, Path: "/namespaces/{namespace}/grants/{principal}", Summary: "Grant a prefix to a user or team (admin)", Tags: []string{namespaces}, Errors: []int{401, 403, 415}}, handler.Grant)
+	huma.Register(secured, huma.Operation{OperationID: "remove-grant", Method: http.MethodDelete, Path: "/namespaces/{namespace}/grants/{principal}", Summary: "Remove a grant (admin)", Tags: []string{namespaces}, Errors: []int{401, 403, 404}}, handler.RemoveGrant)
+	huma.Register(secured, huma.Operation{OperationID: "get-policy", Method: http.MethodGet, Path: "/namespaces/{namespace}/policy", Summary: "Effective review policy of a prefix (write)", Tags: []string{namespaces}, Errors: []int{401, 403}}, handler.GetPolicy)
+	huma.Register(secured, huma.Operation{OperationID: "set-policy", Method: http.MethodPut, Path: "/namespaces/{namespace}/policy", Summary: "Set whether versions of private and internal skills need manual approval (admin)", Tags: []string{namespaces}, Errors: []int{401, 403, 415}}, handler.SetPolicy)
 
-	rebuild := rest.Operation("rebuild", http.MethodPost, "/rebuild", "按元数据和内容层重建全部派生数据和向量（admin:*）", "运维", 401, 403)
-	rebuild.DefaultStatus = http.StatusAccepted
-	huma.Register(secured, rebuild, h.Rebuild)
-
-	rest.Describe(public.OpenAPI())
+	huma.Register(secured, huma.Operation{OperationID: "rebuild", Method: http.MethodPost, Path: "/rebuild", Summary: "Rebuild all derived data and vectors from metadata and content (admin:*)", Tags: []string{"Operations"}, Errors: []int{401, 403}, DefaultStatus: http.StatusAccepted}, handler.Rebuild)
 }

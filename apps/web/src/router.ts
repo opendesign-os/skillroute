@@ -1,4 +1,4 @@
-import type { Area, Screen } from './composables'
+import type { Area, Role, Screen } from './composables'
 import { createRouter } from '@tanstack/vue-router'
 import { routeTree } from './routeTree.gen'
 
@@ -16,5 +16,6 @@ declare module '@tanstack/vue-router' {
   interface StaticDataRouteOption {
     area?: Area
     page?: Screen
+    role?: Role
   }
 }

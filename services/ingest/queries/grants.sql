@@ -1,9 +1,9 @@
 -- name: GrantsFor :many
-SELECT * FROM grants WHERE principal = ANY($1::text[]) ORDER BY prefix, principal;
+SELECT * FROM grants WHERE principal = ANY(@principals::text[]) ORDER BY prefix, principal;
 
 -- name: GrantsAround :many
 SELECT * FROM grants
-WHERE starts_with(prefix || '/', $1::text || '/') OR starts_with($1::text || '/', prefix || '/')
+WHERE starts_with(prefix || '/', @prefix::text || '/') OR starts_with(@prefix::text || '/', prefix || '/')
 ORDER BY prefix, principal;
 
 -- name: SetGrant :exec

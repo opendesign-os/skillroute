@@ -4,27 +4,23 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
-
-	"github.com/opendesign-os/skillroute/packages/go/rest"
 )
 
-func register(public, secured huma.API, h *handlers) {
-	huma.Register(public, rest.Operation("health", http.MethodGet, "/health", "数据库和本地索引状态", "运维", 503), h.Health)
+func register(public, secured huma.API, handler *handlers) {
+	huma.Register(public, huma.Operation{OperationID: "health", Method: http.MethodGet, Path: "/health", Summary: "Database and local index status", Tags: []string{"Operations"}, Errors: []int{503}}, handler.Health)
 
-	routing := "路由"
-	huma.Register(secured, rest.Operation("create-trace", http.MethodPost, "/traces", "路由一次任务请求：推荐、反问或不推荐，并写入路由记录", routing, 401, 415, 422), h.CreateTrace)
-	huma.Register(secured, rest.Operation("create-outcome", http.MethodPost, "/outcomes", "记录推荐的技能是否用了、有没有帮助", routing, 401, 415, 422), h.CreateOutcome)
+	routing := "Routing"
+	huma.Register(secured, huma.Operation{OperationID: "create-trace", Method: http.MethodPost, Path: "/traces", Summary: "Route a task request: recommend, ask or recommend nothing, and write a route record", Tags: []string{routing}, Errors: []int{401, 415, 422}}, handler.CreateTrace)
+	huma.Register(secured, huma.Operation{OperationID: "create-outcome", Method: http.MethodPost, Path: "/outcomes", Summary: "Record whether a recommended skill was used and whether it helped", Tags: []string{routing}, Errors: []int{401, 415, 422}}, handler.CreateOutcome)
 
-	skills := "技能"
-	huma.Register(secured, rest.Operation("list-skills", http.MethodGet, "/skills", "调用方可见、标记为 listed 的已发布技能", skills, 401), h.ListSkills)
-	huma.Register(secured, rest.Operation("get-skill", http.MethodGet, "/skills/{skill}", "技能的文件清单和原样的 frontmatter", skills, 401, 404, 502), h.GetSkill)
-	huma.Register(secured, rest.Operation("read-file", http.MethodGet, "/files/{file}", "按文件 URI 读取原始字节；只能读到技能目录下、调用方可见的文件", skills, 401, 404, 502), h.ReadFile)
-	public.OpenAPI().Paths["/files/{file}"].Get.Responses["200"].Content = map[string]*huma.MediaType{"application/octet-stream": {Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"}}}
-	huma.Register(secured, rest.Operation("list-events", http.MethodGet, "/events", "调用方可见的技能的变更事件，按 id 增量读取", skills, 401), h.ListEvents)
-	huma.Register(secured, rest.Operation("get-stats", http.MethodGet, "/stats", "近 30 天调用方可见的技能的推荐、加载和反馈次数，以及技能之间的依赖、后继、近似重复和互相抢推荐", "运行统计", 401), h.GetStats)
-	huma.Register(secured, rest.Operation("list-evals", http.MethodGet, "/evals", "评测运行列表，按时间倒序（admin:*）", "评测", 401, 403), h.ListEvals)
-	huma.Register(secured, rest.Operation("get-eval", http.MethodGet, "/evals/{id}", "一次评测的指标、混淆矩阵、可靠性曲线、门禁结论和拟合的校准参数（admin:*）", "评测", 401, 403, 404), h.GetEval)
-	huma.Register(secured, rest.Operation("list-commands", http.MethodGet, "/commands", "调用方可见的技能声明的全部命令，Edge 据此探测本机有哪些命令", skills, 401), h.ListCommands)
-
-	rest.Describe(public.OpenAPI())
+	skills := "Skills"
+	huma.Register(secured, huma.Operation{OperationID: "list-skills", Method: http.MethodGet, Path: "/skills", Summary: "Published skills that are visible to the caller and listed", Tags: []string{skills}, Errors: []int{401}}, handler.ListSkills)
+	huma.Register(secured, huma.Operation{OperationID: "get-skill", Method: http.MethodGet, Path: "/skills/{skill}", Summary: "File list and frontmatter of a skill", Tags: []string{skills}, Errors: []int{401, 404, 502}}, handler.GetSkill)
+	huma.Register(secured, huma.Operation{OperationID: "read-file", Method: http.MethodGet, Path: "/files/{file}", Summary: "Read the raw bytes of a file by URI; only files in skill directories visible to the caller", Tags: []string{skills}, Errors: []int{401, 404, 502},
+		Responses: map[string]*huma.Response{"200": {Content: map[string]*huma.MediaType{"application/octet-stream": {Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"}}}}}}, handler.ReadFile)
+	huma.Register(secured, huma.Operation{OperationID: "list-events", Method: http.MethodGet, Path: "/events", Summary: "Change events of skills visible to the caller, read incrementally by id", Tags: []string{skills}, Errors: []int{401}}, handler.ListEvents)
+	huma.Register(secured, huma.Operation{OperationID: "get-stats", Method: http.MethodGet, Path: "/stats", Summary: "Recommendation, load and feedback counts over the last 30 days for skills visible to the caller, plus requires, successor, duplicate and rival pairs", Tags: []string{"Stats"}, Errors: []int{401}}, handler.GetStats)
+	huma.Register(secured, huma.Operation{OperationID: "list-evals", Method: http.MethodGet, Path: "/evals", Summary: "Evaluation runs, newest first (admin:*)", Tags: []string{"Evaluations"}, Errors: []int{401, 403}}, handler.ListEvals)
+	huma.Register(secured, huma.Operation{OperationID: "get-eval", Method: http.MethodGet, Path: "/evals/{id}", Summary: "Metrics, confusion matrix, reliability curve, release gate and fitted calibration of an evaluation run (admin:*)", Tags: []string{"Evaluations"}, Errors: []int{401, 403, 404}}, handler.GetEval)
+	huma.Register(secured, huma.Operation{OperationID: "list-commands", Method: http.MethodGet, Path: "/commands", Summary: "All commands declared by skills visible to the caller; Edge probes the local machine for them", Tags: []string{skills}, Errors: []int{401}}, handler.ListCommands)
 }

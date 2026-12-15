@@ -1,0 +1,52 @@
+version: "2"
+
+run:
+  relative-path-mode: cfg
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - gosec
+    - misspell
+    - noctx
+    - unconvert
+    - usestdlibvars
+  settings:
+    govet:
+      settings:
+        printf:
+          funcs:
+            - github.com/opendesign-os/skillroute/packages/go/locale.Errorf
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      - linters:
+          - gosec
+        text: G304
+      - path: (services/ingest/internal/clients/git|clients/edge/internal/clients/hosts|clients/edge/internal/app/app)\.go
+        linters:
+          - gosec
+        text: G204
+      - path: clients/edge/internal/clients/router/client\.go
+        linters:
+          - bodyclose
+      - path: packages/go/content/storage\.go
+        linters:
+          - gosec
+        text: G401|G501
+      - path: services/ingest/internal/services/sources\.go
+        linters:
+          - gosec
+        text: G404
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/opendesign-os/skillroute

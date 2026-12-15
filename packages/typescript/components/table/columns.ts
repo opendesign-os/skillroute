@@ -1,11 +1,18 @@
-import type { ColumnFiltersState, RowData, SortingState } from '@tanstack/vue-table'
+import type { RowData } from '@tanstack/vue-table'
 import {
+  columnFacetingFeature,
   columnFilteringFeature,
   columnVisibilityFeature,
   createColumnHelper,
+  createFacetedRowModel,
+  createFacetedUniqueValues,
+  createFilteredRowModel,
   createSortedRowModel,
+  filterFn_arrIncludesSome,
+  filterFn_equals,
+  filterFn_includesString,
+  globalFilteringFeature,
   metaHelper,
-  rowSelectionFeature,
   rowSortingFeature,
   sortFn_alphanumeric,
   sortFn_basic,
@@ -21,28 +28,16 @@ export const features = tableFeatures({
   sortedRowModel: createSortedRowModel(),
   sortFns: { alphanumeric: sortFn_alphanumeric, basic: sortFn_basic, datetime: sortFn_datetime, text: sortFn_text },
   columnFilteringFeature,
+  globalFilteringFeature,
+  filteredRowModel: createFilteredRowModel(),
+  filterFns: { includesString: filterFn_includesString, arrIncludesSome: filterFn_arrIncludesSome, equals: filterFn_equals },
+  columnFacetingFeature,
+  facetedRowModel: createFacetedRowModel(),
+  facetedUniqueValues: createFacetedUniqueValues(),
   columnVisibilityFeature,
-  rowSelectionFeature,
-  columnMeta: metaHelper<{ align?: 'start' | 'end'; muted?: boolean; class?: string; facet?: (value: string) => string; hidden?: boolean; from?: Width }>(),
+  columnMeta: metaHelper<{ align?: 'start' | 'end'; muted?: boolean; class?: string; from?: Width }>(),
 })
 
 export type Features = typeof features
-
-export type Facets = Record<string, Record<string, number>>
-
-export interface Remote<T> {
-  items: T[]
-  sorting: SortingState
-  filters: ColumnFiltersState
-  search: string
-  total: number | undefined
-  facets: Facets
-  more: boolean
-  loading: boolean
-  pending: boolean
-  error: unknown
-  next: () => void
-  download?: () => void
-}
 
 export const columnHelper = <T extends RowData>() => createColumnHelper<Features, T>()

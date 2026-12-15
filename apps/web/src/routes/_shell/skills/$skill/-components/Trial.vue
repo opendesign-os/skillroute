@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { Copy } from '@lucide/vue'
-import { useAgo, useCopy } from '@skillroute/composables'
-import { Badge } from '@skillroute/shadcn/components/badge'
+import { Enum } from '@skillroute/components'
+import { useCopy, useTime } from '@skillroute/composables'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from '@skillroute/shadcn/components/item'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Modal } from '../../../../../components'
-import { states, uriOf, versionOf } from '../../../../../utils'
+import { uriOf, versionOf } from '../../../../../utils'
 import { useSkill } from './skill'
 
 const props = defineProps<{ skill: string }>()
@@ -15,7 +15,7 @@ const props = defineProps<{ skill: string }>()
 const open = defineModel<boolean>('open', { required: true })
 
 const { t } = useI18n()
-const ago = useAgo()
+const time = useTime()
 const copy = useCopy()
 const { path, versions } = useSkill(() => props.skill)
 
@@ -31,12 +31,10 @@ const uri = computed(() => uriOf(path.value))
           <ItemTitle class="font-mono">
             {{ versionOf(version) }}
           </ItemTitle>
-          <Badge :variant="states[version.state]" dot>
-            {{ t(`state.${version.state}`) }}
-          </Badge>
+          <Enum kind="state" :value="version.state" dot />
         </ItemContent>
         <ItemActions class="text-xs text-muted-foreground">
-          {{ version.created_by }} · {{ ago(version.created_at) }}
+          {{ version.created_by }} · {{ time(version.created_at) }}
         </ItemActions>
       </Item>
     </ItemGroup>

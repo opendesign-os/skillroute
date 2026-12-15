@@ -1,2 +1,2 @@
 -- name: Lock :exec
-SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0));
+SELECT pg_advisory_xact_lock(hashtextextended(@key::text, 0));

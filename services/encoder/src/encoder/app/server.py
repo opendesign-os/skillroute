@@ -1,4 +1,6 @@
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from importlib.metadata import version
 from pathlib import Path
 
@@ -6,6 +8,7 @@ from fastapi import FastAPI
 from qdrant_client import AsyncQdrantClient
 
 from encoder import api
+from encoder.app import telemetry
 from encoder.app.config import load
 from encoder.clients import Embedder
 from encoder.repositories import Store
@@ -22,12 +25,23 @@ def build(path: Path) -> Encoder:
     return Encoder(store, embedders, default=settings.model, duplicate=settings.duplicate, cache=settings.cache)
 
 
-def create(encoder: Encoder | None) -> FastAPI:
-    app = FastAPI(title="skillroute encoder", version=version("skillroute-encoder"))
-    app.state.encoder = encoder
+def create(path: Path) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        telemetry.instrument()
+        app.state.encoder = build(path)
+        yield
+
+    app = FastAPI(
+        title="skillroute encoder",
+        version=version("skillroute-encoder"),
+        lifespan=lifespan,
+        telemetry={"auto_configure": True},
+    )
     api.install(app)
     return app
 
 
 def application() -> FastAPI:
-    return create(build(Path(os.environ.get(CONFIG, DEFAULT))))
+    os.environ.setdefault("OTEL_SERVICE_NAME", telemetry.SERVICE)
+    return create(Path(os.environ.get(CONFIG, DEFAULT)))

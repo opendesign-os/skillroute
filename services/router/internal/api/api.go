@@ -2,11 +2,11 @@ package api
 
 import (
 	"context"
+	"embed"
 	"fmt"
 	"log/slog"
 	"net/http"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
@@ -19,16 +19,23 @@ import (
 	"github.com/opendesign-os/skillroute/services/router/internal/services"
 )
 
+//go:embed locales
+var locales embed.FS
+
 const (
 	version  = "0.1.0"
 	metadata = "/.well-known/oauth-protected-resource"
+	endpoint = "/mcp"
 )
 
-const description = `skillroute 路由服务的接口：路由、技能与文件读取、使用反馈、变更事件。MCP 适配层和 Edge 都建立在这套接口上。
+var protected = []string{"", endpoint}
 
-- 路径里的 {skill} 是去掉 skill:// 的技能 URI，整体 URL 编码，如 acme%2Fbilling%2Frefunds；{file} 是去掉 skill:// 的文件 URI，同样整体编码。
-- 除 /health 外都需要身份提供方签发的 Bearer 令牌；令牌从哪个身份提供方取见 /.well-known/oauth-protected-resource（RFC 9728）。
-- MCP（Streamable HTTP，无状态）在 /mcp。`
+const description = `API of the skillroute router: routing, skill and file reads, usage feedback and change events. The MCP adapter and Edge are both built on it.
+
+- {skill} in a path is the skill URI without skill://, URL-encoded as a whole, such as acme%2Fbilling%2Frefunds; {file} is the file URI without skill://, encoded the same way.
+- Every endpoint except /health needs a Bearer token issued by the identity provider; /.well-known/oauth-protected-resource (RFC 9728) names the provider.
+- Error messages follow Accept-Language: en-US (default) or zh-CN.
+- MCP (Streamable HTTP, stateless) is at /mcp.`
 
 type Options struct {
 	Services *services.Services
@@ -39,32 +46,33 @@ type Options struct {
 	Log      *slog.Logger
 }
 
-type Server struct {
-	API     huma.API
-	Handler http.Handler
+func Resources(url string) []string {
+	resources := make([]string, len(protected))
+	for i, path := range protected {
+		resources[i] = url + path
+	}
+	return resources
 }
 
-func New(o Options) *Server {
-	if o.Log == nil {
-		o.Log = slog.Default()
+func New(options Options) *rest.Server {
+	if options.Log == nil {
+		options.Log = slog.Default()
 	}
-	mux := http.NewServeMux()
-	public := rest.New(mux, rest.Config("skillroute router", version, description), o.Log)
-	register(public, access.Secure(public, o.Verifier, challenge(o.URL+metadata)), &handlers{services: o.Services, ping: o.Ping})
-	mux.Handle("GET "+metadata, auth.ProtectedResourceMetadataHandler(resource(o.URL, o.Issuer)))
-	mux.Handle("GET "+metadata+"/mcp", auth.ProtectedResourceMetadataHandler(resource(o.URL+"/mcp", o.Issuer)))
-	server := adapter.NewServer(service{o.Services}, version)
-	transport := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, Logger: o.Log})
-	mux.Handle("/mcp", access.Require(o.Verifier, challenge(o.URL+metadata+"/mcp"), transport))
-	return &Server{API: public, Handler: rest.Handler(mux)}
+	public := rest.NewServer(rest.Options{Title: "skillroute router", Version: version, Description: description, Locales: locales, Log: options.Log})
+	register(public, access.Secure(public, options.Verifier, challenge(options.URL+metadata)), &handlers{services: options.Services, ping: options.Ping})
+	for _, path := range protected {
+		public.Handle("GET "+metadata+path, auth.ProtectedResourceMetadataHandler(&oauthex.ProtectedResourceMetadata{
+			Resource: options.URL + path, AuthorizationServers: []string{options.Issuer}, BearerMethodsSupported: []string{"header"}, ResourceName: adapter.Name,
+		}))
+	}
+	server := adapter.NewServer(service{options.Services}, version)
+	transport := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, Logger: options.Log})
+	public.Handle(endpoint, access.Require(options.Verifier, challenge(options.URL+metadata+endpoint), transport))
+	return public
 }
 
 func challenge(url string) string {
 	return fmt.Sprintf("Bearer resource_metadata=%q", url)
-}
-
-func resource(url, issuer string) *oauthex.ProtectedResourceMetadata {
-	return &oauthex.ProtectedResourceMetadata{Resource: url, AuthorizationServers: []string{issuer}, BearerMethodsSupported: []string{"header"}, ResourceName: adapter.Name}
 }
 
 type service struct {
@@ -72,11 +80,11 @@ type service struct {
 }
 
 func (s service) Route(ctx context.Context, task protocol.Task) (protocol.Trace, error) {
-	return s.services.Router.Route(ctx, access.FromContext(ctx), task, false)
+	return s.services.Router.Route(ctx, access.FromContext(ctx), task)
 }
 
-func (s service) List(ctx context.Context, q protocol.SkillQuery) (protocol.Skills, error) {
-	return s.services.Catalog.List(ctx, access.FromContext(ctx), q)
+func (s service) List(ctx context.Context, query protocol.SkillQuery) (protocol.Skills, error) {
+	return s.services.Catalog.List(ctx, access.FromContext(ctx), query)
 }
 
 func (s service) Get(ctx context.Context, in protocol.SkillPath) (protocol.Manifest, error) {
@@ -87,6 +95,6 @@ func (s service) Read(ctx context.Context, in protocol.FilePath) (skill.Content,
 	return s.services.Catalog.Read(ctx, access.FromContext(ctx), in)
 }
 
-func (s service) Feedback(ctx context.Context, o protocol.Outcome) error {
-	return s.services.Router.Feedback(ctx, o)
+func (s service) Feedback(ctx context.Context, outcome protocol.Outcome) error {
+	return s.services.Router.Feedback(ctx, outcome)
 }

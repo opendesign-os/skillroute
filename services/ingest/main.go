@@ -4,8 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"log/slog"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -16,15 +17,17 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/opendesign-os/skillroute/packages/go/rest"
+	"github.com/opendesign-os/skillroute/packages/go/problem"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/app"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/clients"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/models"
 )
 
+const tokenVariable = "SKILLROUTE_TOKEN"
+
 func main() {
-	root := &cobra.Command{Use: "ingest", Short: "skillroute 入库服务", SilenceUsage: true}
-	root.AddCommand(serve(), upload("import", "把本地目录做成快照，上传到入库服务"), upload("watch", "上传后持续监视目录，变化时上传新快照"), contract())
+	root := &cobra.Command{Use: "ingest", Short: "skillroute ingest service", SilenceUsage: true}
+	root.AddCommand(serve(), upload(), watch(), contract())
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := root.ExecuteContext(ctx); err != nil {
@@ -34,72 +37,85 @@ func main() {
 
 func serve() *cobra.Command {
 	var path string
-	command := &cobra.Command{Use: "serve", Short: "启动管理接口和后台任务", Args: cobra.NoArgs,
+	command := &cobra.Command{Use: "serve", Short: "Start the management API and background jobs", Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			config, err := app.Load(path)
 			if err != nil {
 				return err
 			}
-			log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-			service, err := app.Open(command.Context(), config, log)
+			service, err := app.Open(command.Context(), config)
 			if err != nil {
 				return err
 			}
 			defer func() { _ = service.Close() }()
-			log.Info("入库服务已启动", "address", config.Listen)
+			service.Log.Info("ingest service started", "address", config.Listen)
 			return service.Serve(command.Context(), config.Listen)
 		}}
-	command.Flags().StringVar(&path, "config", "ingest.yaml", "配置文件")
+	command.Flags().StringVar(&path, "config", "ingest.yaml", "Configuration file")
 	return command
 }
 
 func contract() *cobra.Command {
-	return &cobra.Command{Use: "openapi", Short: "输出接口契约", Args: cobra.NoArgs,
+	return &cobra.Command{Use: "openapi", Short: "Print the API contract", Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
-			spec, err := app.Contract()
+			document, err := app.Contract()
 			if err != nil {
 				return err
 			}
-			_, err = fmt.Fprintln(command.OutOrStdout(), string(spec))
+			_, err = fmt.Fprintln(command.OutOrStdout(), string(document))
 			return err
 		}}
 }
 
-type target struct {
-	server    string
-	token     string
-	namespace string
-	channel   string
-}
-
-func upload(name, summary string) *cobra.Command {
-	var t target
-	command := &cobra.Command{Use: name + " <目录>", Short: summary, Args: cobra.ExactArgs(1),
-		RunE: func(command *cobra.Command, args []string) error {
-			ctx, dir := command.Context(), args[0]
-			if err := t.send(ctx, dir); err != nil {
-				return err
-			}
-			if name != "watch" {
-				return nil
-			}
-			fmt.Printf("正在监视 %s，按 Ctrl+C 退出\n", dir)
-			return clients.Watch(ctx, dir, time.Second, func() {
-				if err := t.send(ctx, dir); err != nil {
-					fmt.Fprintln(os.Stderr, err)
-				}
-			})
-		}}
-	command.Flags().StringVar(&t.server, "server", "http://127.0.0.1:8200", "入库服务地址")
-	command.Flags().StringVar(&t.token, "token", "", "身份提供方签发的 Bearer 令牌")
-	_ = command.MarkFlagRequired("token")
-	command.Flags().StringVar(&t.namespace, "namespace", "", "目标命名空间，默认是调用方自己的命名空间")
-	command.Flags().StringVar(&t.channel, "channel", "stable", "审核通过后移动的通道")
+func upload() *cobra.Command {
+	command := &cobra.Command{Use: "import <directory>", Short: "Snapshot a local directory and upload it to the ingest service", Args: cobra.ExactArgs(1)}
+	destination := uploader(command)
+	command.RunE = func(command *cobra.Command, args []string) error {
+		return destination.send(command.Context(), args[0])
+	}
 	return command
 }
 
-func (t target) send(ctx context.Context, dir string) error {
-	archive, err := clients.Pack(dir)
+func watch() *cobra.Command {
+	command := &cobra.Command{Use: "watch <directory>", Short: "Upload a directory, then watch it and upload a new snapshot on every change", Args: cobra.ExactArgs(1)}
+	destination := uploader(command)
+	command.RunE = func(command *cobra.Command, args []string) error {
+		ctx, directory := command.Context(), args[0]
+		if err := destination.send(ctx, directory); err != nil {
+			return err
+		}
+		_, _ = fmt.Fprintf(destination.out, "Watching %s; press Ctrl+C to stop\n", directory)
+		return clients.Watch(ctx, directory, time.Second, func() {
+			if err := destination.send(ctx, directory); err != nil {
+				_, _ = fmt.Fprintln(command.ErrOrStderr(), err)
+			}
+		})
+	}
+	return command
+}
+
+type target struct {
+	server    string
+	namespace string
+	channel   string
+	client    *http.Client
+	out       io.Writer
+}
+
+func uploader(command *cobra.Command) *target {
+	destination := &target{client: &http.Client{Timeout: 5 * time.Minute}, out: command.OutOrStdout()}
+	command.Flags().StringVar(&destination.server, "server", "http://127.0.0.1:8200", "Address of the ingest service")
+	command.Flags().StringVar(&destination.namespace, "namespace", "", "Target namespace; defaults to the caller's own namespace")
+	command.Flags().StringVar(&destination.channel, "channel", "stable", "Channel moved after approval")
+	return destination
+}
+
+func (t *target) send(ctx context.Context, directory string) error {
+	token := os.Getenv(tokenVariable)
+	if token == "" {
+		return errors.New(tokenVariable + " is not set: export the bearer token issued by the identity provider")
+	}
+	archive, err := clients.Pack(directory)
 	if err != nil {
 		return err
 	}
@@ -112,32 +128,30 @@ func (t target) send(ctx context.Context, dir string) error {
 		return err
 	}
 	request.Header.Set("Content-Type", "application/zip")
-	request.Header.Set("Authorization", "Bearer "+t.token)
-	response, err := http.DefaultClient.Do(request)
+	request.Header.Set("Authorization", "Bearer "+token)
+	response, err := t.client.Do(request)
 	if err != nil {
-		return fmt.Errorf("连接入库服务失败：%w", err)
+		return fmt.Errorf("connect to the ingest service: %w", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode >= 300 {
-		var problem rest.ErrorModel
-		_ = json.NewDecoder(response.Body).Decode(&problem)
-		return fmt.Errorf("上传失败（%d）：%s", response.StatusCode, problem.Detail)
+		return fmt.Errorf("upload failed (%d): %w", response.StatusCode, problem.Decode(response))
 	}
 	var out models.Results
 	if err := json.NewDecoder(response.Body).Decode(&out); err != nil {
 		return err
 	}
-	for _, o := range out.Results {
+	for _, result := range out.Results {
 		switch {
-		case o.Error != "":
-			fmt.Printf("失败  %s：%s\n", o.URI, o.Error)
-		case o.Created:
-			fmt.Printf("新版本  %s  %s\n", o.URI, o.Version)
+		case result.Error != "":
+			_, _ = fmt.Fprintf(t.out, "failed     %s: %s\n", result.URI, result.Error)
+		case result.Created:
+			_, _ = fmt.Fprintf(t.out, "created    %s  %s\n", result.URI, result.Version)
 		default:
-			fmt.Printf("未变化  %s  %s（%s）\n", o.URI, o.Version, o.State)
+			_, _ = fmt.Fprintf(t.out, "unchanged  %s  %s (%s)\n", result.URI, result.Version, result.State)
 		}
-		for _, f := range o.Findings {
-			fmt.Printf("    %s[%s] %s\n", f.Severity, f.Field, f.Message)
+		for _, finding := range result.Findings {
+			_, _ = fmt.Fprintf(t.out, "    %s[%s] %s\n", finding.Severity, finding.Field, finding.Message)
 		}
 	}
 	return nil

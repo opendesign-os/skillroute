@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import type { Tone } from '@skillroute/components'
 import { Command, HeartPulse, PanelLeftClose, Search } from '@lucide/vue'
-import { tones } from '@skillroute/components'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Kbd } from '@skillroute/shadcn/components/kbd'
 import {
@@ -28,6 +28,15 @@ const emit = defineEmits<{ command: [] }>()
 const { t, n } = useI18n()
 const { open, setOpen } = useSidebar()
 const area = useArea()
+
+const tones: Record<Tone, string> = {
+  gray: 'bg-tone-gray text-tone-gray-foreground',
+  orange: 'bg-tone-orange text-tone-orange-foreground',
+  blue: 'bg-tone-blue text-tone-blue-foreground',
+  green: 'bg-tone-green text-tone-green-foreground',
+  red: 'bg-tone-red text-tone-red-foreground',
+}
+
 const actions = useActions()
 
 const { allowed } = useViewer()
@@ -105,7 +114,7 @@ const heading = 'h-6 px-2 text-[11px] font-medium tracking-wider text-muted-fore
         </SidebarMenu>
       </SidebarGroup>
     </SidebarContent>
-    <SidebarFooter v-if="allowed('health')" class="p-3">
+    <SidebarFooter v-if="allowed('/health')" class="p-3">
       <div class="space-y-2.5 rounded-xl bg-muted p-3">
         <div class="flex items-center gap-2">
           <span class="grid size-6 shrink-0 place-items-center rounded-md bg-card text-bad shadow-xs" aria-hidden="true">

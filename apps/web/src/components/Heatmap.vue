@@ -6,7 +6,7 @@ import { Heatmap, HeatmapLayoutType } from '@unovis/ts'
 import { VisHeatmap, VisSingleContainer } from '@unovis/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ramp, stops, tint, tip } from '../utils'
+import { mix, ramp, stops, tip } from '../utils'
 import Stage from './Stage.vue'
 
 interface Cell {
@@ -35,7 +35,7 @@ const shade = (cell: Cell) => ramp(Math.sqrt(cell.amount / peak.value))
 const amount = (cell: Cell) => cell.amount || undefined
 const color = computed(() => {
   const chosen = props.selected
-  return (cell: Cell) => (cell.amount ? (chosen && chosen !== `${cell.row}|${cell.column}` ? tint(shade(cell), 0.65) : shade(cell)) : undefined)
+  return (cell: Cell) => (cell.amount ? (chosen && chosen !== `${cell.row}|${cell.column}` ? mix(shade(cell), 0.35, 'var(--card)') : shade(cell)) : undefined)
 })
 const rowLabel = computed(() => (index: number) => props.rows[index]?.label)
 const columnLabel = computed(() => (index: number) => props.columns[index]?.label)

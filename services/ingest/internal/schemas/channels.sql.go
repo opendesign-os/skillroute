@@ -13,8 +13,13 @@ const channel = `-- name: Channel :one
 SELECT coalesce((SELECT version_id FROM channels WHERE skill_uri = $1 AND name = $2), '')::text
 `
 
-func (q *Queries) Channel(ctx context.Context, skillURI string, name string) (string, error) {
-	row := q.db.QueryRow(ctx, channel, skillURI, name)
+type ChannelParams struct {
+	SkillURI string `db:"skill_uri"`
+	Name     string `db:"name"`
+}
+
+func (q *Queries) Channel(ctx context.Context, arg ChannelParams) (string, error) {
+	row := q.db.QueryRow(ctx, channel, arg.SkillURI, arg.Name)
 	var column_1 string
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -53,8 +58,13 @@ const deleteChannel = `-- name: DeleteChannel :execrows
 DELETE FROM channels WHERE skill_uri = $1 AND name = $2
 `
 
-func (q *Queries) DeleteChannel(ctx context.Context, skillURI string, name string) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteChannel, skillURI, name)
+type DeleteChannelParams struct {
+	SkillURI string `db:"skill_uri"`
+	Name     string `db:"name"`
+}
+
+func (q *Queries) DeleteChannel(ctx context.Context, arg DeleteChannelParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteChannel, arg.SkillURI, arg.Name)
 	if err != nil {
 		return 0, err
 	}
@@ -66,7 +76,13 @@ INSERT INTO channels (skill_uri, name, version_id) VALUES ($1, $2, $3)
 ON CONFLICT (skill_uri, name) DO UPDATE SET version_id = excluded.version_id
 `
 
-func (q *Queries) SetChannel(ctx context.Context, skillURI string, name string, versionID string) error {
-	_, err := q.db.Exec(ctx, setChannel, skillURI, name, versionID)
+type SetChannelParams struct {
+	SkillURI  string `db:"skill_uri"`
+	Name      string `db:"name"`
+	VersionID string `db:"version_id"`
+}
+
+func (q *Queries) SetChannel(ctx context.Context, arg SetChannelParams) error {
+	_, err := q.db.Exec(ctx, setChannel, arg.SkillURI, arg.Name, arg.VersionID)
 	return err
 }

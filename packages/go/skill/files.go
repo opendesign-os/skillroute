@@ -22,10 +22,10 @@ func Digest(data []byte) string {
 
 func Canonical(files []File) []byte {
 	rows := slices.Clone(files)
-	slices.SortFunc(rows, func(a, b File) int { return strings.Compare(a.Path, b.Path) })
-	var b bytes.Buffer
-	for _, f := range rows {
-		fmt.Fprintf(&b, "%s\t%d\t%s\n", f.Path, f.Size, f.Digest)
+	slices.SortFunc(rows, func(first, second File) int { return strings.Compare(first.Path, second.Path) })
+	var buffer bytes.Buffer
+	for _, file := range rows {
+		fmt.Fprintf(&buffer, "%s\t%d\t%s\n", file.Path, file.Size, file.Digest)
 	}
-	return b.Bytes()
+	return buffer.Bytes()
 }

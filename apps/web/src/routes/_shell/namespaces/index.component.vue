@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import type { Namespace } from '@skillroute/models/ingest'
-import { columnHelper, DataTable, Page, Panel, Strip } from '@skillroute/components'
-import { Badge } from '@skillroute/shadcn/components/badge'
+import { columnHelper, DataTable, Enum, Page, Panel, Strip, useDataTable } from '@skillroute/components'
 import { Link } from '@tanstack/vue-router'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useViewer } from '../../../composables'
-import { modes } from '../../../utils'
 
 const { t, n } = useI18n()
 const { owned, ready } = useViewer()
@@ -31,11 +29,13 @@ const columns = column.columns([
     header: () => t('term.review'),
     cell: ({ row }) =>
       h('span', { class: 'flex items-center gap-2' }, [
-        h(Badge, { variant: modes[row.original.review], dot: true }, () => t(`mode.${row.original.review}`)),
+        h(Enum, { kind: 'mode', value: row.original.review, dot: true }),
         row.original.inherited ? h('span', { class: 'text-xs text-muted-foreground' }, t('namespaces.inheritedPolicy')) : null,
       ]),
   }),
 ])
+
+const table = useDataTable({ columns, data: rows })
 </script>
 
 <template>
@@ -43,11 +43,7 @@ const columns = column.columns([
     <Strip :items="metrics" />
 
     <Panel :title="t('namespaces.list')" :description="t('namespaces.note')" flush>
-      <DataTable :columns="columns" :data="rows">
-        <template #empty>
-          {{ ready ? t('ui.empty') : t('ui.loading') }}
-        </template>
-      </DataTable>
+      <DataTable :table="table" :message="ready ? t('ui.empty') : t('ui.loading')" />
     </Panel>
   </Page>
 </template>

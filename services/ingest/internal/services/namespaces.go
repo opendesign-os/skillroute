@@ -1,20 +1,22 @@
 package services
 
 import (
+	"cmp"
 	"context"
 	"slices"
 
+	"github.com/opendesign-os/skillroute/packages/go/access"
+	"github.com/opendesign-os/skillroute/packages/go/problem"
+	"github.com/opendesign-os/skillroute/packages/go/skill"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/domain"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/models"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/repositories"
-	"github.com/opendesign-os/skillroute/packages/go/access"
-	"github.com/opendesign-os/skillroute/packages/go/postgres"
-	"github.com/opendesign-os/skillroute/packages/go/skill"
+	"github.com/opendesign-os/skillroute/services/ingest/internal/schemas"
 )
 
 const (
-	Manual    = "manual"
-	Automatic = "auto"
+	manual    = "manual"
+	automatic = "auto"
 )
 
 type Namespaces struct {
@@ -23,21 +25,33 @@ type Namespaces struct {
 
 func (s *Namespaces) check(ctx context.Context, caller access.Caller, namespace string, need access.Role) error {
 	if err := skill.CheckNamespace(namespace); err != nil {
-		return Invalid(err)
+		return problem.Invalid("%v", err)
 	}
 	return s.require(ctx, caller, namespace, need)
 }
 
-func (s *Namespaces) policy(ctx context.Context, path string) (models.Policy, error) {
-	found, err := s.store.Policy(ctx, skill.Path(path))
-	if postgres.Missing(err) {
-		return models.Policy{Review: Manual}, nil
+func (s *Namespaces) policies(ctx context.Context, paths []string) ([]models.Policy, error) {
+	rows, err := s.store.Policies(ctx, paths)
+	if err != nil {
+		return nil, err
 	}
-	return models.Policy(found), err
+	policies := make([]models.Policy, len(rows))
+	for i, row := range rows {
+		policies[i] = models.Policy{Prefix: row.Prefix, Review: cmp.Or(row.Review, manual)}
+	}
+	return policies, nil
+}
+
+func (s *Namespaces) policy(ctx context.Context, path string) (models.Policy, error) {
+	policies, err := s.policies(ctx, []string{skill.Path(path)})
+	if err != nil {
+		return models.Policy{}, err
+	}
+	return policies[0], nil
 }
 
 func (s *Namespaces) List(ctx context.Context, caller access.Caller) (models.Namespaces, error) {
-	grants, err := s.grants(ctx, caller)
+	grants, err := s.store.GrantsFor(ctx, caller.Principals())
 	if err != nil {
 		return models.Namespaces{}, err
 	}
@@ -54,13 +68,18 @@ func (s *Namespaces) List(ctx context.Context, caller access.Caller) (models.Nam
 	if err != nil {
 		return models.Namespaces{}, err
 	}
+	paths := make([]string, len(counts))
+	for i, count := range counts {
+		paths[i] = count.Prefix
+	}
+	policies, err := s.policies(ctx, paths)
+	if err != nil {
+		return models.Namespaces{}, err
+	}
 	list := models.Namespaces{Namespaces: make([]models.Namespace, len(counts))}
-	for i, c := range counts {
-		policy, err := s.policy(ctx, c.Prefix)
-		if err != nil {
-			return models.Namespaces{}, err
-		}
-		list.Namespaces[i] = models.Namespace{Prefix: c.Prefix, Role: caller.RoleOf(c.Prefix, grants).String(), Skills: c.Skills, Grants: c.Grants, Review: policy.Review, Inherited: policy.Prefix != c.Prefix}
+	for i, count := range counts {
+		policy := policies[i]
+		list.Namespaces[i] = models.Namespace{Prefix: count.Prefix, Role: caller.RoleOf(count.Prefix, grants).String(), Skills: count.Skills, Grants: count.Grants, Review: policy.Review, Inherited: policy.Prefix != count.Prefix}
 	}
 	return list, nil
 }
@@ -69,24 +88,20 @@ func (s *Namespaces) Grants(ctx context.Context, caller access.Caller, in models
 	if err := s.check(ctx, caller, in.Namespace, access.Admin); err != nil {
 		return models.Grants{}, err
 	}
-	rows, err := s.store.GrantsAround(ctx, in.Namespace)
-	list := models.Grants{Grants: make([]access.Grant, len(rows))}
-	for i, g := range rows {
-		list.Grants[i] = access.Grant(g)
-	}
-	return list, err
+	grants, err := s.store.GrantsAround(ctx, in.Namespace)
+	return models.Grants{Grants: grants}, err
 }
 
 func (s *Namespaces) Grant(ctx context.Context, caller access.Caller, in models.GrantInput) error {
 	grant := access.Grant{Prefix: in.Namespace, Principal: in.Principal, Role: in.Body.Role}
 	if err := skill.CheckPrincipal(grant.Principal); err != nil {
-		return Invalid(err)
+		return problem.Invalid("%v", err)
 	}
 	if err := s.check(ctx, caller, grant.Prefix, access.Admin); err != nil {
 		return err
 	}
 	return s.store.Tx(ctx, func(tx *repositories.Tx) error {
-		if err := tx.SetGrant(ctx, grant.Prefix, grant.Principal, grant.Role); err != nil {
+		if err := tx.SetGrant(ctx, schemas.SetGrantParams(grant)); err != nil {
 			return err
 		}
 		return tx.Emit(ctx, domain.Event{Actor: caller.User, Action: "grant", Detail: grant})
@@ -98,12 +113,12 @@ func (s *Namespaces) Revoke(ctx context.Context, caller access.Caller, in models
 		return err
 	}
 	return s.store.Tx(ctx, func(tx *repositories.Tx) error {
-		removed, err := tx.DeleteGrant(ctx, in.Namespace, in.Principal)
+		removed, err := tx.DeleteGrant(ctx, schemas.DeleteGrantParams{Prefix: in.Namespace, Principal: in.Principal})
 		if err != nil {
 			return err
 		}
 		if removed == 0 {
-			return missing("%s 在 %s 上没有授权", in.Principal, in.Namespace)
+			return problem.NotFound("%s has no grant on %s", in.Principal, in.Namespace)
 		}
 		return tx.Emit(ctx, domain.Event{Actor: caller.User, Action: "grant", Detail: access.Grant{Prefix: in.Namespace, Principal: in.Principal}})
 	})
@@ -122,7 +137,7 @@ func (s *Namespaces) SetPolicy(ctx context.Context, caller access.Caller, in mod
 	}
 	policy := models.Policy{Prefix: in.Namespace, Review: in.Body.Review}
 	return policy, s.store.Tx(ctx, func(tx *repositories.Tx) error {
-		if err := tx.SetPolicy(ctx, policy.Prefix, policy.Review); err != nil {
+		if err := tx.SetPolicy(ctx, schemas.SetPolicyParams(policy)); err != nil {
 			return err
 		}
 		return tx.Emit(ctx, domain.Event{Actor: caller.User, Action: "policy", Detail: policy})

@@ -44,11 +44,7 @@ SELECT s.uri, e.version_id, e.description
 FROM skills s
 JOIN entries e ON e.skill_uri = s.uri
 WHERE s.listed AND s.status = 'active' AND s.uri > @after::text
-  AND (s.visibility = 'public'
-    OR s.owner = @caller::text
-    OR (s.visibility = 'internal' AND s.owner = ANY(@orgs::text[]))
-    OR @everything::bool
-    OR EXISTS (SELECT 1 FROM unnest(@paths::text[]) AS p(path) WHERE starts_with(s.uri || '/', p.path)))
+  AND visible(s, @caller::text, @orgs::text[], @everything::bool, @paths::text[])
 ORDER BY s.uri
 LIMIT @count::bigint;
 
@@ -57,11 +53,7 @@ SELECT e.id, e.at, e.action, s.uri, coalesce(e.version_id, '')::text AS version
 FROM events e
 JOIN skills s ON s.uri = e.skill_uri
 WHERE e.id > @after::bigint
-  AND (s.visibility = 'public'
-    OR s.owner = @caller::text
-    OR (s.visibility = 'internal' AND s.owner = ANY(@orgs::text[]))
-    OR @everything::bool
-    OR EXISTS (SELECT 1 FROM unnest(@paths::text[]) AS p(path) WHERE starts_with(s.uri || '/', p.path)))
+  AND visible(s, @caller::text, @orgs::text[], @everything::bool, @paths::text[])
 ORDER BY e.id
 LIMIT @count::bigint;
 
@@ -71,9 +63,5 @@ FROM skills s
 JOIN entries e ON e.skill_uri = s.uri
 CROSS JOIN unnest(e.commands) AS c(command)
 WHERE s.status = 'active'
-  AND (s.visibility = 'public'
-    OR s.owner = @caller::text
-    OR (s.visibility = 'internal' AND s.owner = ANY(@orgs::text[]))
-    OR @everything::bool
-    OR EXISTS (SELECT 1 FROM unnest(@paths::text[]) AS p(path) WHERE starts_with(s.uri || '/', p.path)))
+  AND visible(s, @caller::text, @orgs::text[], @everything::bool, @paths::text[])
 ORDER BY 1;

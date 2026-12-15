@@ -1,10 +1,10 @@
 [project]
 name = "skillroute-encoder"
 version = "0.1.0"
-description = "skillroute 编码服务：向量的编码、存储、检索、相似度、近似重复、换模型"
+description = "skillroute encoder: vector encoding, storage, search, similarity, near duplicates and model changes"
 requires-python = ">=3.12"
 dependencies = [
-  "fastapi>=0.115",
+  "fastapi[opentelemetry]>=0.165.2",
   "uvicorn[standard]>=0.32",
   "pydantic>=2.9",
   "pyyaml>=6.0",
@@ -14,6 +14,12 @@ dependencies = [
   "numpy>=2.1",
   "async-lru>=2.4.0",
   "grpcio>=1.60",
+  "opentelemetry-instrumentation-httpx>=0.67b1",
+  "opentelemetry-instrumentation-grpc>=0.67b1",
+  "opentelemetry-instrumentation-openai-v2>=2.4b0",
+  "opentelemetry-instrumentation-logging>=0.67b1",
+  "opentelemetry-util-genai>=1.0b0,<1.2",
+  "werkzeug>=3.1.9",
 ]
 
 [project.scripts]

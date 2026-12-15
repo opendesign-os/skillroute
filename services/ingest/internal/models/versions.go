@@ -4,18 +4,18 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/opendesign-os/skillroute/services/ingest/internal/domain"
 	"github.com/opendesign-os/skillroute/packages/go/skill"
+	"github.com/opendesign-os/skillroute/services/ingest/internal/domain"
 )
 
 type VersionPath struct {
 	SkillPath
-	Version string `path:"version" doc:"版本号" example:"sha256:91ab0c…"`
+	Version string `path:"version" doc:"Version" example:"sha256:91ab0c…"`
 }
 
 type Version struct {
-	ID        string        `json:"id" doc:"版本号：文件清单的 sha256"`
-	Label     string        `json:"label,omitempty" doc:"frontmatter 的 metadata.version，只用于展示"`
+	ID        string        `json:"id" doc:"Version: sha256 of the file manifest"`
+	Label     string        `json:"label,omitempty" doc:"metadata.version from the frontmatter, for display only"`
 	State     string        `json:"state" enum:"draft,review,published,rejected,yanked,revoked"`
 	Source    domain.Origin `json:"source"`
 	CreatedBy string        `json:"created_by"`
@@ -36,17 +36,17 @@ type Review struct {
 
 type VersionDetail struct {
 	Version
-	Frontmatter map[string]any     `json:"frontmatter" doc:"原样的 frontmatter"`
+	Frontmatter map[string]any     `json:"frontmatter" doc:"Frontmatter as written"`
 	Manifest    []skill.File       `json:"manifest"`
-	Channels    []string           `json:"channels" doc:"指向这个版本的通道"`
-	Annotation  *domain.Annotation `json:"annotation,omitempty" doc:"作者声明、规则推断和模型生成合并后的领域、标签、依赖和扩展问法；还没生成时为空"`
-	Effective   domain.Effective   `json:"effective" doc:"生效值：有人工修正用修正，否则用合并的结果"`
-	Conflicts   []string           `json:"conflicts" doc:"人工修正与本版本生成结果不一致的字段，需要复核"`
+	Channels    []string           `json:"channels" doc:"Channels pointing to this version"`
+	Annotation  *domain.Annotation `json:"annotation,omitempty" doc:"Domain, tags, requires and expanded questions merged from author declarations, rule inference and model generation; empty until generated"`
+	Effective   domain.Effective   `json:"effective" doc:"Effective values: the override when present, otherwise the merged result"`
+	Conflicts   []string           `json:"conflicts" doc:"Fields whose override differs from what this version generated; they need another look"`
 	Reviews     []Review           `json:"reviews"`
 }
 
 type Withdrawal struct {
-	State string `json:"state" enum:"yanked,revoked" doc:"yanked 下架（write）：离开通道和路由，按版本号仍可读取；revoked 撤回（admin）：任何读取都拒绝"`
+	State string `json:"state" enum:"yanked,revoked" doc:"yanked (write): leaves channels and routing but stays readable by version; revoked (admin): every read is refused"`
 }
 
 type WithdrawInput struct {
@@ -67,7 +67,7 @@ type DecideVersionInput struct {
 type Clearance struct {
 	Decision string   `json:"decision" enum:"approved,rejected"`
 	Comment  string   `json:"comment,omitempty" maxLength:"2000"`
-	Versions []string `json:"versions,omitempty" maxItems:"100" doc:"审核过、随请求一并通过平台审核的已发布版本；通过时每个通道指向的版本都要在里面，否则返回 409，需要重新查看后再审批"`
+	Versions []string `json:"versions,omitempty" maxItems:"100" doc:"Reviewed published versions that pass platform review with the request; when approving, the version of every channel must be listed, otherwise 409 asks for another look"`
 }
 
 type DecideSkillInput struct {
@@ -77,12 +77,12 @@ type DecideSkillInput struct {
 
 type Approval struct {
 	URI        string    `json:"uri"`
-	Version    string    `json:"version,omitempty" doc:"待审核的版本；为空表示把技能设为 public 的请求"`
-	Label      string    `json:"label,omitempty" doc:"待审核版本的版本号"`
-	Visibility string    `json:"visibility" enum:"public,internal,private" doc:"版本所属技能的可见性，或请求的可见性"`
-	Scan       string    `json:"scan,omitempty" enum:"pass,warn,fail" doc:"待审核版本的扫描结论"`
-	CreatedBy  string    `json:"created_by" doc:"提交版本或请求的人"`
-	CreatedAt  time.Time `json:"created_at" doc:"提交时间"`
+	Version    string    `json:"version,omitempty" doc:"Version awaiting review; empty for a request to make the skill public"`
+	Label      string    `json:"label,omitempty" doc:"Label of the version awaiting review"`
+	Visibility string    `json:"visibility" enum:"public,internal,private" doc:"Visibility of the version's skill, or the requested visibility"`
+	Scan       string    `json:"scan,omitempty" enum:"pass,warn,fail" doc:"Scan verdict of the version awaiting review"`
+	CreatedBy  string    `json:"created_by" doc:"Who submitted the version or request"`
+	CreatedAt  time.Time `json:"created_at" doc:"When it was submitted"`
 }
 
 type Approvals struct {
@@ -95,7 +95,7 @@ type ChannelPath struct {
 }
 
 type Target struct {
-	Version string `json:"version" doc:"已发布的版本号"`
+	Version string `json:"version" doc:"Published version"`
 }
 
 type ChannelInput struct {

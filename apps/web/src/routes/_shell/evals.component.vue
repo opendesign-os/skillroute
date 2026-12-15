@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { Choice } from '@skillroute/models'
 import type { Eval, Scores } from '@skillroute/models/router'
-import { Board, Chart, columnHelper, DataTable, Metric, Page, Panel } from '@skillroute/components'
+import { Board, Chart, columnHelper, DataTable, Metric, Page, Panel, useDataTable } from '@skillroute/components'
 import { Choice as Choices } from '@skillroute/models'
 import { useGetEval, useListEvals } from '@skillroute/queries/router'
 import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
+import { Card } from '@skillroute/shadcn/components/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@skillroute/shadcn/components/table'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -102,6 +103,8 @@ const columns = column.columns([
         : h(Button, { variant: 'outline', size: 'xs', onClick: () => update({ run: row.original.id }) }, () => t('evals.open')),
   }),
 ])
+
+const table = useDataTable({ columns, data: runs })
 </script>
 
 <template>
@@ -119,7 +122,9 @@ const columns = column.columns([
 
     <template v-else>
     <Board class="sm:grid-cols-2 xl:grid-cols-5">
-      <Metric v-for="metric in metrics" :key="metric.label" v-bind="metric" />
+      <Card v-for="metric in metrics" :key="metric.label" class="gap-0 py-0">
+        <Metric v-bind="metric" />
+      </Card>
     </Board>
 
     <div class="grid items-start gap-4 xl:grid-cols-[1.55fr_1fr]">
@@ -134,7 +139,7 @@ const columns = column.columns([
           </p>
         </Panel>
         <Panel :title="t('evals.runs')" flush>
-          <DataTable :columns="columns" :data="runs" />
+          <DataTable :table="table" />
         </Panel>
       </div>
       <div class="flex min-w-0 flex-col gap-4">

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -30,62 +31,71 @@ type Case struct {
 	Decision string
 }
 
-func ParseCases(tasks, relevance []byte) ([]Case, error) {
-	var labels map[string]struct {
-		Expected []string           `json:"gt_skill_ids"`
-		Grades   map[string]float64 `json:"relevance"`
-		Decision string             `json:"expected_decision"`
-	}
-	if err := json.Unmarshal(relevance, &labels); err != nil {
-		return nil, fmt.Errorf("relevance.json 格式错误：%w", err)
+type Dataset struct {
+	Tasks     []byte
+	Relevance []byte
+}
+
+type task struct {
+	ID      string   `json:"task_id"`
+	Request string   `json:"instruction_text"`
+	Active  []string `json:"active,omitempty"`
+}
+
+type label struct {
+	Expected []string           `json:"gt_skill_ids"`
+	Grades   map[string]float64 `json:"relevance"`
+	Decision string             `json:"expected_decision"`
+}
+
+func (d Dataset) Parse() ([]Case, error) {
+	var labels map[string]label
+	if err := json.Unmarshal(d.Relevance, &labels); err != nil {
+		return nil, fmt.Errorf("parse relevance.json: %w", err)
 	}
 	var cases []Case
-	scanner := bufio.NewScanner(bytes.NewReader(tasks))
+	scanner := bufio.NewScanner(bytes.NewReader(d.Tasks))
 	scanner.Buffer(make([]byte, 0, 1<<20), 1<<24)
 	for line := 1; scanner.Scan(); line++ {
 		text := strings.TrimSpace(scanner.Text())
 		if text == "" {
 			continue
 		}
-		var task struct {
-			ID      string   `json:"task_id"`
-			Request string   `json:"instruction_text"`
-			Active  []string `json:"active"`
+		var parsed task
+		if err := json.Unmarshal([]byte(text), &parsed); err != nil || parsed.ID == "" || parsed.Request == "" {
+			return nil, fmt.Errorf("tasks.jsonl line %d needs task_id and instruction_text", line)
 		}
-		if err := json.Unmarshal([]byte(text), &task); err != nil || task.ID == "" || task.Request == "" {
-			return nil, fmt.Errorf("tasks.jsonl 第 %d 行要有 task_id 和 instruction_text", line)
-		}
-		label := labels[task.ID]
-		c := Case{ID: task.ID, Request: task.Request, Active: task.Active, Expected: label.Expected, Grades: label.Grades, Decision: label.Decision}
-		for _, uri := range c.Expected {
-			if !strings.HasPrefix(uri, skill.Scheme) {
-				return nil, fmt.Errorf("任务 %s 的 gt_skill_ids 要是技能 URI：%q", c.ID, uri)
+		labeled := labels[parsed.ID]
+		example := Case{ID: parsed.ID, Request: parsed.Request, Active: parsed.Active, Expected: labeled.Expected, Grades: labeled.Grades, Decision: labeled.Decision}
+		for _, uri := range example.Expected {
+			if _, _, err := skill.Split(uri); err != nil {
+				return nil, fmt.Errorf("task %s: gt_skill_ids: %w", example.ID, err)
 			}
 		}
-		if c.Decision == "" {
-			c.Decision = protocol.Route
-			if len(c.Expected) == 0 {
-				c.Decision = protocol.NoRoute
+		if example.Decision == "" {
+			example.Decision = protocol.Route
+			if len(example.Expected) == 0 {
+				example.Decision = protocol.NoRoute
 			}
 		}
-		if !slices.Contains([]string{protocol.Route, protocol.Ambiguous, protocol.NoRoute}, c.Decision) {
-			return nil, fmt.Errorf("任务 %s 的 expected_decision 只能是 route、ambiguous 或 no_route", c.ID)
+		if !slices.Contains(protocol.Decisions, example.Decision) {
+			return nil, fmt.Errorf("task %s: expected_decision must be one of %s", example.ID, strings.Join(protocol.Decisions, ", "))
 		}
-		cases = append(cases, c)
+		cases = append(cases, example)
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, err
 	}
 	if len(cases) == 0 {
-		return nil, fmt.Errorf("tasks.jsonl 里没有任务")
+		return nil, errors.New("tasks.jsonl has no tasks")
 	}
 	return cases, nil
 }
 
 type Point struct {
-	P        *float64
-	Score    *float64
-	Relevant bool
+	Probability *float64
+	Score       *float64
+	Relevant    bool
 }
 
 type Run struct {
@@ -121,43 +131,44 @@ type Bin struct {
 func Measure(runs []Run, cost Cost) (Scores, map[string]map[string]int, []Bin) {
 	var scores Scores
 	confusion := map[string]map[string]int{}
-	for _, expected := range []string{protocol.Route, protocol.Ambiguous, protocol.NoRoute} {
-		confusion[expected] = map[string]int{protocol.Route: 0, protocol.Ambiguous: 0, protocol.NoRoute: 0}
+	for _, expected := range protocol.Decisions {
+		confusion[expected] = map[string]int{}
 	}
 	bins := make([]Bin, Bins)
 	var positives, negatives, asks, successes, misplaced float64
 	var latencies []float64
 	for _, run := range runs {
-		c := run.Case
-		confusion[c.Decision][run.Decision]++
+		example := run.Case
+		confusion[example.Decision][run.Decision]++
 		latencies = append(latencies, run.Latency)
 		if run.Decision == protocol.Ambiguous {
 			asks++
 		}
-		top := len(run.Ranking) > 0 && slices.Contains(c.Expected, run.Ranking[0])
+		top := run.top()
 		switch {
-		case len(c.Expected) == 0:
+		case len(example.Expected) == 0:
 			negatives++
 			if run.Decision == protocol.Route {
 				misplaced++
 			}
 		default:
 			positives++
-			scores.Recall += hits(run.Recalled, c.Expected, RecallDepth, false)
-			scores.Full += hits(run.Recalled, c.Expected, RecallDepth, true)
+			recalled, ranked := example.hits(run.Recalled, RecallDepth), example.hits(run.Ranking, RankingDepth)
+			scores.Recall += flag(recalled > 0)
+			scores.Full += flag(recalled == len(example.Expected))
 			scores.Hit += flag(top)
-			scores.NDCG += ndcg(run.Ranking, c, RankingDepth)
-			scores.Coverage += hits(run.Ranking, c.Expected, RankingDepth, true)
+			scores.NDCG += example.ndcg(run.Ranking, RankingDepth)
+			scores.Coverage += flag(ranked == len(example.Expected))
 		}
-		scores.Cost += spend(run.Decision, len(c.Expected) > 0, top, cost)
-		successes += flag(len(c.Expected) == 0 && run.Decision == protocol.NoRoute || len(c.Expected) > 0 && run.Decision == protocol.Route && top)
+		scores.Cost += run.spend(cost)
+		successes += flag(len(example.Expected) == 0 && run.Decision == protocol.NoRoute || len(example.Expected) > 0 && run.Decision == protocol.Route && top)
 		for _, point := range run.Points {
-			if point.P == nil {
+			if point.Probability == nil {
 				continue
 			}
-			i := min(int(*point.P*Bins), Bins-1)
+			i := min(int(*point.Probability*Bins), Bins-1)
 			bins[i].Count++
-			bins[i].Confidence += *point.P
+			bins[i].Confidence += *point.Probability
 			bins[i].Accuracy += flag(point.Relevant)
 		}
 	}
@@ -197,115 +208,117 @@ func Gate(current Scores, baseline *Scores) (bool, []Check) {
 	compare := func(name string, value float64, base func(Scores) float64, ok func(value, base float64) bool) Check {
 		check := Check{Name: name, Passed: true, Current: value}
 		if baseline != nil {
-			b := base(*baseline)
-			check.Baseline, check.Passed = &b, ok(value, b)
+			reference := base(*baseline)
+			check.Baseline, check.Passed = &reference, ok(value, reference)
 		}
 		return check
 	}
 	checks := []Check{
-		compare("recall", current.Recall, func(s Scores) float64 { return s.Recall }, func(v, b float64) bool { return v >= b }),
-		compare("hit", current.Hit, func(s Scores) float64 { return s.Hit }, func(v, b float64) bool { return v >= b-0.01 }),
-		compare("negative", current.Negative, func(s Scores) float64 { return s.Negative }, func(v, b float64) bool { return v <= b }),
+		compare("recall", current.Recall, func(scores Scores) float64 { return scores.Recall }, func(value, base float64) bool { return value >= base }),
+		compare("hit", current.Hit, func(scores Scores) float64 { return scores.Hit }, func(value, base float64) bool { return value >= base-0.01 }),
+		compare("negative", current.Negative, func(scores Scores) float64 { return scores.Negative }, func(value, base float64) bool { return value <= base }),
 		{Name: "latency", Passed: current.Latency <= LatencyBudget, Current: current.Latency},
 	}
-	return !slices.ContainsFunc(checks, func(c Check) bool { return !c.Passed }), checks
+	return !slices.ContainsFunc(checks, func(check Check) bool { return !check.Passed }), checks
 }
 
 func Fit(points []Point) (Calibration, bool) {
-	var xs, ys []float64
+	var scores, outcomes []float64
 	for _, point := range points {
 		if point.Score != nil {
-			xs, ys = append(xs, *point.Score), append(ys, flag(point.Relevant))
+			scores, outcomes = append(scores, *point.Score), append(outcomes, flag(point.Relevant))
 		}
 	}
-	if len(xs) < 2 || !slices.Contains(ys, 0) || !slices.Contains(ys, 1) {
+	if len(scores) < 2 || !slices.Contains(outcomes, 0) || !slices.Contains(outcomes, 1) {
 		return Calibration{}, false
 	}
-	a, b := 1.0, 0.0
+	slope, intercept := 1.0, 0.0
 	const ridge = 1e-3
 	for range 50 {
-		var ga, gb, haa, hab, hbb float64
-		for i, x := range xs {
-			p := 1 / (1 + math.Exp(-(a*x + b)))
-			w := p * (1 - p)
-			ga += (p - ys[i]) * x
-			gb += p - ys[i]
-			haa += w * x * x
-			hab += w * x
-			hbb += w
+		var gradientSlope, gradientIntercept, hessianSlope, hessianCross, hessianIntercept float64
+		for i, score := range scores {
+			probability := 1 / (1 + math.Exp(-(slope*score + intercept)))
+			weight := probability * (1 - probability)
+			gradientSlope += (probability - outcomes[i]) * score
+			gradientIntercept += probability - outcomes[i]
+			hessianSlope += weight * score * score
+			hessianCross += weight * score
+			hessianIntercept += weight
 		}
-		ga, haa, hbb = ga+ridge*a, haa+ridge, hbb+ridge
-		det := haa*hbb - hab*hab
-		if det <= 0 {
+		gradientSlope, hessianSlope, hessianIntercept = gradientSlope+ridge*slope, hessianSlope+ridge, hessianIntercept+ridge
+		determinant := hessianSlope*hessianIntercept - hessianCross*hessianCross
+		if determinant <= 0 {
 			break
 		}
-		da, db := (hbb*ga-hab*gb)/det, (haa*gb-hab*ga)/det
-		a, b = a-da, b-db
-		if math.Abs(da)+math.Abs(db) < 1e-9 {
+		stepSlope, stepIntercept := (hessianIntercept*gradientSlope-hessianCross*gradientIntercept)/determinant, (hessianSlope*gradientIntercept-hessianCross*gradientSlope)/determinant
+		slope, intercept = slope-stepSlope, intercept-stepIntercept
+		if math.Abs(stepSlope)+math.Abs(stepIntercept) < 1e-9 {
 			break
 		}
 	}
-	return Calibration{A: a, B: b}, true
+	return Calibration{A: slope, B: intercept}, true
 }
 
-func hits(ranking, expected []string, depth int, all bool) float64 {
+func (c Case) hits(ranking []string, depth int) int {
 	top := ranking[:min(depth, len(ranking))]
 	found := 0
-	for _, uri := range expected {
+	for _, uri := range c.Expected {
 		if slices.Contains(top, uri) {
 			found++
 		}
 	}
-	if all {
-		return flag(found == len(expected))
-	}
-	return flag(found > 0)
+	return found
 }
 
-func ndcg(ranking []string, c Case, depth int) float64 {
+func (c Case) ndcg(ranking []string, depth int) float64 {
 	grade := func(uri string) float64 {
-		if g, ok := c.Grades[uri]; ok {
-			return g
+		if value, ok := c.Grades[uri]; ok {
+			return value
 		}
 		return flag(slices.Contains(c.Expected, uri))
 	}
-	var dcg float64
+	var gain float64
 	for i, uri := range ranking[:min(depth, len(ranking))] {
-		dcg += grade(uri) / math.Log2(float64(i)+2)
+		gain += grade(uri) / math.Log2(float64(i)+2)
 	}
-	ideal := make([]float64, 0, len(c.Expected))
+	grades := make([]float64, 0, len(c.Expected))
 	for _, uri := range c.Expected {
-		ideal = append(ideal, grade(uri))
+		grades = append(grades, grade(uri))
 	}
-	slices.SortFunc(ideal, func(x, y float64) int { return cmp.Compare(y, x) })
-	var idcg float64
-	for i, g := range ideal[:min(depth, len(ideal))] {
-		idcg += g / math.Log2(float64(i)+2)
+	slices.SortFunc(grades, func(left, right float64) int { return cmp.Compare(right, left) })
+	var best float64
+	for i, value := range grades[:min(depth, len(grades))] {
+		best += value / math.Log2(float64(i)+2)
 	}
-	if idcg == 0 {
+	if best == 0 {
 		return 0
 	}
-	return dcg / idcg
+	return gain / best
 }
 
-func spend(decision string, positive, top bool, cost Cost) float64 {
+func (r Run) top() bool {
+	return len(r.Ranking) > 0 && slices.Contains(r.Case.Expected, r.Ranking[0])
+}
+
+func (r Run) spend(cost Cost) float64 {
+	positive := len(r.Case.Expected) > 0
 	switch {
-	case decision == protocol.Ambiguous:
+	case r.Decision == protocol.Ambiguous:
 		return cost.Ask
-	case decision == protocol.Route && (!positive || !top):
+	case r.Decision == protocol.Route && (!positive || !r.top()):
 		return cost.Wrong
-	case decision == protocol.NoRoute && positive:
+	case r.Decision == protocol.NoRoute && positive:
 		return cost.Miss
 	}
 	return 0
 }
 
-func percentile(values []float64, q float64) float64 {
+func percentile(values []float64, quantile float64) float64 {
 	if len(values) == 0 {
 		return 0
 	}
 	sorted := slices.Sorted(slices.Values(values))
-	return sorted[min(int(math.Ceil(q*float64(len(sorted))))-1, len(sorted)-1)]
+	return sorted[min(int(math.Ceil(quantile*float64(len(sorted))))-1, len(sorted)-1)]
 }
 
 func flag(ok bool) float64 {
@@ -341,27 +354,17 @@ func Labels(rows []Labeled) []Case {
 	return cases
 }
 
-func EncodeCases(cases []Case) ([]byte, []byte, error) {
-	type label struct {
-		Expected []string           `json:"gt_skill_ids"`
-		Grades   map[string]float64 `json:"relevance"`
-		Decision string             `json:"expected_decision"`
-	}
+func Encode(cases []Case) (Dataset, error) {
 	var tasks bytes.Buffer
 	labels := map[string]label{}
 	encoder := json.NewEncoder(&tasks)
 	encoder.SetEscapeHTML(false)
-	for _, c := range cases {
-		task := struct {
-			ID      string   `json:"task_id"`
-			Request string   `json:"instruction_text"`
-			Active  []string `json:"active,omitempty"`
-		}{c.ID, c.Request, c.Active}
-		if err := encoder.Encode(task); err != nil {
-			return nil, nil, err
+	for _, example := range cases {
+		if err := encoder.Encode(task{ID: example.ID, Request: example.Request, Active: example.Active}); err != nil {
+			return Dataset{}, err
 		}
-		labels[c.ID] = label{Expected: c.Expected, Grades: c.Grades, Decision: c.Decision}
+		labels[example.ID] = label{Expected: example.Expected, Grades: example.Grades, Decision: example.Decision}
 	}
 	relevance, err := json.MarshalIndent(labels, "", "  ")
-	return tasks.Bytes(), relevance, err
+	return Dataset{Tasks: tasks.Bytes(), Relevance: relevance}, err
 }

@@ -1,8 +1,9 @@
 package skill
 
 import (
-	"fmt"
 	"slices"
+
+	"github.com/opendesign-os/skillroute/packages/go/locale"
 )
 
 const (
@@ -25,7 +26,7 @@ const (
 
 func CheckVisibility(visibility string) error {
 	if !slices.Contains([]string{Public, Internal, Private}, visibility) {
-		return fmt.Errorf("可见性只能是 public、internal、private，不能是 %q", visibility)
+		return locale.Errorf("Visibility must be public, internal or private, not %q", visibility)
 	}
 	return nil
 }

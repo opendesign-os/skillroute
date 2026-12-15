@@ -13,7 +13,7 @@ import { Button } from '@skillroute/shadcn/components/button'
 import { Spinner } from '@skillroute/shadcn/components/spinner'
 import { useI18n } from 'vue-i18n'
 
-withDefaults(defineProps<{ title: string; detail: string; action: string; busy?: boolean }>(), { busy: false })
+withDefaults(defineProps<{ title: string; description: string; action: string; busy?: boolean }>(), { busy: false })
 
 const emit = defineEmits<{ confirm: [] }>()
 
@@ -30,7 +30,7 @@ const { t } = useI18n()
     <AlertDialogContent>
       <AlertDialogHeader>
         <AlertDialogTitle>{{ title }}</AlertDialogTitle>
-        <AlertDialogDescription>{{ detail }}</AlertDialogDescription>
+        <AlertDialogDescription>{{ description }}</AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogCancel :disabled="busy">

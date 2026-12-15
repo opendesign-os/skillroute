@@ -9,22 +9,53 @@ import (
 	"context"
 )
 
-const policy = `-- name: Policy :one
-SELECT prefix, review FROM policies WHERE starts_with($1::text || '/', prefix || '/') ORDER BY char_length(prefix) DESC LIMIT 1
+const policies = `-- name: Policies :many
+SELECT coalesce(r.prefix, '')::text AS prefix, coalesce(r.review, '')::text AS review
+FROM unnest($1::text[]) WITH ORDINALITY AS p(path, position)
+LEFT JOIN LATERAL (
+  SELECT prefix, review FROM policies
+  WHERE starts_with(p.path || '/', policies.prefix || '/')
+  ORDER BY char_length(policies.prefix) DESC
+  LIMIT 1
+) r ON true
+ORDER BY p.position
 `
 
-func (q *Queries) Policy(ctx context.Context, dollar_1 string) (Policy, error) {
-	row := q.db.QueryRow(ctx, policy, dollar_1)
-	var i Policy
-	err := row.Scan(&i.Prefix, &i.Review)
-	return i, err
+type PoliciesRow struct {
+	Prefix string `db:"prefix"`
+	Review string `db:"review"`
+}
+
+func (q *Queries) Policies(ctx context.Context, paths []string) ([]PoliciesRow, error) {
+	rows, err := q.db.Query(ctx, policies, paths)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PoliciesRow
+	for rows.Next() {
+		var i PoliciesRow
+		if err := rows.Scan(&i.Prefix, &i.Review); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setPolicy = `-- name: SetPolicy :exec
 INSERT INTO policies (prefix, review) VALUES ($1, $2) ON CONFLICT (prefix) DO UPDATE SET review = excluded.review
 `
 
-func (q *Queries) SetPolicy(ctx context.Context, prefix string, review string) error {
-	_, err := q.db.Exec(ctx, setPolicy, prefix, review)
+type SetPolicyParams struct {
+	Prefix string `db:"prefix"`
+	Review string `db:"review"`
+}
+
+func (q *Queries) SetPolicy(ctx context.Context, arg SetPolicyParams) error {
+	_, err := q.db.Exec(ctx, setPolicy, arg.Prefix, arg.Review)
 	return err
 }

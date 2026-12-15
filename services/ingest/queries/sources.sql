@@ -11,13 +11,13 @@ INSERT INTO sources (kind, location, namespace, channel) VALUES ($1, $2, $3, $4)
 DELETE FROM sources WHERE id = $1;
 
 -- name: RequestSync :exec
-UPDATE sources SET requested_at = now() WHERE id = ANY($1::bigint[]);
+UPDATE sources SET requested_at = now() WHERE id = ANY(@ids::bigint[]);
 
 -- name: StartSync :one
 UPDATE sources SET started_at = now()
-WHERE id = $1
+WHERE id = @id
   AND coalesce(synced_at, '-infinity') < requested_at
-  AND (started_at IS NULL OR started_at < now() - make_interval(secs => $2::float8))
+  AND (started_at IS NULL OR started_at < now() - make_interval(secs => @seconds::float8))
 RETURNING *;
 
 -- name: FinishSync :exec

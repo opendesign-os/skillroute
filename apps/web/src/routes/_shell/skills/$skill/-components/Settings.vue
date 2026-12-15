@@ -2,8 +2,8 @@
 import { CircleCheck, CircleOff } from '@lucide/vue'
 import { Panel } from '@skillroute/components'
 import { useOptions } from '@skillroute/composables'
-import { Visibility } from '@skillroute/models/ingest'
-import { invalid } from '@skillroute/queries'
+import { SkillChange, Visibility } from '@skillroute/models/ingest'
+import { violations } from '@skillroute/queries'
 import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from '@skillroute/shadcn/components/field'
@@ -13,11 +13,11 @@ import { Spinner } from '@skillroute/shadcn/components/spinner'
 import { Switch } from '@skillroute/shadcn/components/switch'
 import { ToggleGroup, ToggleGroupItem } from '@skillroute/shadcn/components/toggle-group'
 import { useSetVisibility, useUpdateSkill } from '@skillroute/queries/ingest'
-import { computed, reactive, ref } from 'vue'
+import { useForm } from '@tanstack/vue-form'
+import { reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { toast } from 'vue-sonner'
 import { Confirm } from '../../../../../components'
-import { isUri, refresh, short, uriOf } from '../../../../../utils'
+import { affected, isUri, short, uriOf } from '../../../../../utils'
 import { useSkill } from './skill'
 
 const props = defineProps<{ skill: string }>()
@@ -26,47 +26,66 @@ const { t } = useI18n()
 const { path, key, detail } = useSkill(() => props.skill)
 
 const visibilities = useOptions('visibility', Visibility.shape.visibility.options)
-const visibility = reactive(useSetVisibility({ mutation: { onSuccess: refresh } }))
+const visibility = reactive(useSetVisibility({
+  mutation: {
+    meta: {
+      invalidates: affected,
+      success: (_result: unknown, { data }: { data: Visibility }) => {
+        if (data.visibility === detail.value?.visibility) return { key: 'skill.settings.cancelled' }
+        if (data.visibility === 'public') return { key: 'skill.settings.submitted' }
+        return { key: 'skill.settings.changed', params: { visibility: t(`visibility.${data.visibility}`) } }
+      },
+    },
+  },
+}))
 const publicizing = ref(false)
 
-function apply(value: Visibility['visibility'], message: string) {
-  visibility.mutate({ skill: key.value, data: { visibility: value } }, { onSuccess: () => toast.success(message) })
+function apply(value: Visibility['visibility']) {
+  visibility.mutate({ skill: key.value, data: { visibility: value } })
 }
 
 function choose(value: Visibility['visibility']) {
   if (value === detail.value?.visibility) return
   if (value === 'public') publicizing.value = true
-  else apply(value, t('skill.settings.changed', { visibility: value }))
+  else apply(value)
 }
 
 function publicize() {
-  visibility.mutate({ skill: key.value, data: { visibility: 'public' } }, {
-    onSuccess: () => {
-      toast.success(t('skill.settings.submitted'))
-      publicizing.value = false
-    },
-  })
+  visibility.mutate({ skill: key.value, data: { visibility: 'public' } }, { onSuccess: () => (publicizing.value = false) })
 }
 
-const update = reactive(useUpdateSkill({ mutation: { onSuccess: refresh } }))
-const successor = ref(detail.value?.successor ? short(detail.value.successor) : '')
+const update = reactive(useUpdateSkill({
+  mutation: {
+    meta: {
+      invalidates: affected,
+      success: (_result: unknown, { data }: { data: SkillChange }) => {
+        if (data.status === 'deprecated') return { key: 'skill.settings.deprecated' }
+        if (data.status === 'active') return { key: 'skill.settings.reactivated' }
+        return { key: data.listed ? 'skill.settings.shown' : 'skill.settings.hidden' }
+      },
+    },
+  },
+}))
 const deprecating = ref(false)
-const malformed = computed(() => !!successor.value.trim() && !isUri(successor.value))
+const form = useForm({
+  defaultValues: { successor: detail.value?.successor ? short(detail.value.successor) : '' },
+  onSubmit: ({ value }) => {
+    const target = value.successor.trim()
+    update.mutate({ skill: key.value, data: { status: 'deprecated', successor: target ? uriOf(target) : undefined } }, {
+      onError: (error) => form.setErrorMap({ onSubmit: { fields: violations(error) } }),
+      onSettled: () => (deprecating.value = false),
+    })
+  },
+})
+const ready = form.useStore((state) => state.canSubmit)
+const malformed = ({ value }: { value: string }) => (value.trim() && !isUri(value) ? t('skill.settings.malformed') : undefined)
 
 function list(listed: boolean) {
-  update.mutate({ skill: key.value, data: { listed } }, { onSuccess: () => toast.success(t(listed ? 'skill.settings.shown' : 'skill.settings.hidden')) })
-}
-
-function deprecate() {
-  const target = successor.value.trim()
-  update.mutate({ skill: key.value, data: { status: 'deprecated', successor: target ? uriOf(target) : undefined } }, {
-    onSuccess: () => toast.success(t('skill.settings.deprecated')),
-    onSettled: () => (deprecating.value = false),
-  })
+  update.mutate({ skill: key.value, data: { listed } })
 }
 
 function reactivate() {
-  update.mutate({ skill: key.value, data: { status: 'active', successor: '' } }, { onSuccess: () => toast.success(t('skill.settings.reactivated')) })
+  update.mutate({ skill: key.value, data: { status: 'active', successor: '' } })
 }
 </script>
 
@@ -90,7 +109,7 @@ function reactivate() {
           <Badge variant="blue" dot>
             {{ t('skill.settings.pending') }}
           </Badge>
-          <Button variant="ghost" size="xs" :disabled="visibility.isPending" @click="apply(detail.visibility, t('skill.settings.cancelled'))">
+          <Button variant="ghost" size="xs" :disabled="visibility.isPending" @click="apply(detail.visibility)">
             {{ t('skill.settings.cancel') }}
           </Button>
         </div>
@@ -119,18 +138,21 @@ function reactivate() {
         <ItemDescription>{{ t('skill.settings.deprecateNote') }}</ItemDescription>
       </ItemContent>
       <ItemActions class="items-start">
-        <Field class="w-64">
-          <Input
-            v-model="successor"
-            class="h-8 text-[13px] shadow-none"
-            :placeholder="t('skill.settings.successorHint')"
-            :aria-label="t('skill.settings.successor')"
-            :aria-invalid="malformed || !!invalid(update.error)['body.successor']"
-          />
-          <FieldError v-if="malformed" :errors="[t('skill.settings.malformed')]" />
-          <FieldError v-else-if="invalid(update.error)['body.successor']" :errors="[invalid(update.error)['body.successor']]" />
-        </Field>
-        <Button variant="outline" size="sm" class="border-bad/30 text-bad hover:bg-bad/5 hover:text-bad" :disabled="malformed" @click="deprecating = true">
+        <form.Field v-slot="{ field }" name="successor" :validators="{ onChange: malformed }">
+          <Field class="w-64" :data-invalid="field.state.meta.errors.length > 0 || undefined">
+            <Input
+              :model-value="field.state.value"
+              class="h-8 text-[13px] shadow-none"
+              :placeholder="t('skill.settings.successorHint')"
+              :aria-label="t('skill.settings.successor')"
+              :aria-invalid="field.state.meta.errors.length > 0"
+              @update:model-value="(value) => field.handleChange(String(value))"
+              @blur="field.handleBlur"
+            />
+            <FieldError v-if="field.state.meta.errors.length" :errors="field.state.meta.errors" />
+          </Field>
+        </form.Field>
+        <Button variant="outline" size="sm" class="border-bad/30 text-bad hover:bg-bad/5 hover:text-bad" :disabled="!ready" @click="deprecating = true">
           {{ t('skill.settings.deprecate') }}
         </Button>
       </ItemActions>
@@ -156,7 +178,7 @@ function reactivate() {
     <Confirm
       v-model:open="publicizing"
       :title="t('skill.settings.public', { uri: path })"
-      :detail="t('skill.settings.publicDetail')"
+      :description="t('skill.settings.publicDetail')"
       :action="t('skill.settings.submit')"
       :busy="visibility.isPending"
       @confirm="publicize"
@@ -164,10 +186,10 @@ function reactivate() {
     <Confirm
       v-model:open="deprecating"
       :title="t('skill.settings.confirm', { uri: path })"
-      :detail="t('skill.settings.confirmDetail')"
+      :description="t('skill.settings.confirmDetail')"
       :action="t('skill.settings.deprecate')"
       :busy="update.isPending"
-      @confirm="deprecate"
+      @confirm="form.handleSubmit()"
     />
   </div>
 </template>

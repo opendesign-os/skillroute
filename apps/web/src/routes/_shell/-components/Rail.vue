@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Bell, BookOpen, CircleHelp, Command, LifeBuoy } from '@lucide/vue'
-import { useAgo } from '@skillroute/composables'
+import { useTime } from '@skillroute/composables'
 import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
 import {
@@ -26,7 +26,7 @@ import { useArea, useAreas } from './menu'
 const emit = defineEmits<{ command: [] }>()
 
 const { t } = useI18n()
-const ago = useAgo()
+const time = useTime()
 const area = useArea()
 const areas = useAreas()
 
@@ -38,7 +38,7 @@ const notifications = computed(() =>
   events.value.slice(0, 4).map((event) => ({
     id: event.id,
     title: [event.actor, t(`action.${event.action}`), subject(event), event.version && versionOf({ id: event.version, label: event.label })].filter(Boolean).join(' · '),
-    meta: ago(event.at),
+    meta: time(event.at),
   })),
 )
 const read = () => {

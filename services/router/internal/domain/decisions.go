@@ -27,26 +27,28 @@ type Usage struct {
 	Loaded      int64
 }
 
-func (p Prior) Shifts(usage []Usage) map[string]float64 {
+type Shifts map[string]float64
+
+func (p Prior) Shifts(usage []Usage) Shifts {
 	var recommended, loaded int64
-	for _, u := range usage {
-		recommended, loaded = recommended+u.Recommended, loaded+u.Loaded
+	for _, entry := range usage {
+		recommended, loaded = recommended+entry.Recommended, loaded+entry.Loaded
 	}
-	shifts := map[string]float64{}
+	shifts := Shifts{}
 	if recommended == 0 || p.Cap == 0 {
 		return shifts
 	}
 	overall := float64(loaded) / float64(recommended)
-	for _, u := range usage {
-		if u.Recommended >= p.Samples {
-			shifts[u.URI] = math.Max(-p.Cap, math.Min(p.Cap, float64(u.Loaded)/float64(u.Recommended)-overall))
+	for _, entry := range usage {
+		if entry.Recommended >= p.Samples {
+			shifts[entry.URI] = math.Max(-p.Cap, math.Min(p.Cap, float64(entry.Loaded)/float64(entry.Recommended)-overall))
 		}
 	}
 	return shifts
 }
 
-func Shift(p, shift float64) float64 {
-	return math.Max(0, math.Min(1, p+shift))
+func (s Shifts) Apply(uri string, probability float64) float64 {
+	return math.Max(0, math.Min(1, probability+s[uri]))
 }
 
 type Cost struct {
@@ -67,55 +69,62 @@ type Selection struct {
 	Gap     float64 `yaml:"gap" json:"gap"`
 }
 
-func Choose(p float64, cost Cost, interactive bool) string {
-	decision, least := protocol.Route, (1-p)*cost.Wrong
-	if miss := p * cost.Miss; miss < least {
-		decision, least = protocol.NoRoute, miss
+func (c Cost) Cheapest(probability float64) (string, float64) {
+	wrong, miss := (1-probability)*c.Wrong, probability*c.Miss
+	if miss < wrong {
+		return protocol.NoRoute, miss
 	}
-	if interactive && cost.Ask < least {
-		decision = protocol.Ambiguous
-	}
-	return decision
+	return protocol.Route, wrong
 }
 
-func Decide(candidates []Candidate, overlap [][]float64, interactive bool, cost Cost, selection Selection) (string, []int, []int) {
-	if len(candidates) == 0 || candidates[0].P == nil {
+type Choice struct {
+	Candidates  []Candidate
+	Overlap     [][]float64
+	Interactive bool
+	Cost        Cost
+	Selection   Selection
+}
+
+func Decide(choice Choice) (string, []int, []int) {
+	candidates, selection := choice.Candidates, choice.Selection
+	if len(candidates) == 0 || candidates[0].Probability == nil {
 		return protocol.NoRoute, nil, nil
 	}
-	first := *candidates[0].P
-	switch Choose(first, cost, interactive) {
-	case protocol.NoRoute:
-		return protocol.NoRoute, nil, nil
-	case protocol.Ambiguous:
+	first := *candidates[0].Probability
+	decision, least := choice.Cost.Cheapest(first)
+	switch {
+	case choice.Interactive && choice.Cost.Ask < least:
 		return protocol.Ambiguous, options(len(candidates)), nil
+	case decision == protocol.NoRoute:
+		return protocol.NoRoute, nil, nil
 	}
 	chosen := []int{0}
-	if overlap == nil {
+	if choice.Overlap == nil {
 		return protocol.Route, chosen, nil
 	}
 	var substitutes []int
-	for i := 1; i < len(candidates) && candidates[i].P != nil; i++ {
-		p := *candidates[i].P
+	for i := 1; i < len(candidates) && candidates[i].Probability != nil; i++ {
+		probability := *candidates[i].Probability
 		similar := math.Inf(-1)
 		for _, j := range chosen {
-			similar = max(similar, overlap[i][j])
+			similar = max(similar, choice.Overlap[i][j])
 		}
 		if similar > selection.Alike {
-			if i == 1 && interactive && first-p < selection.Gap {
+			if i == 1 && choice.Interactive && first-probability < selection.Gap {
 				return protocol.Ambiguous, []int{0, 1}, nil
 			}
 			substitutes = append(substitutes, i)
 			continue
 		}
-		if len(chosen) < selection.Cap && p-selection.Penalty*max(similar, 0) >= selection.Add {
+		if len(chosen) < selection.Cap && probability-selection.Penalty*max(similar, 0) >= selection.Add {
 			chosen = append(chosen, i)
 		}
 	}
 	return protocol.Route, chosen, substitutes
 }
 
-func options(n int) []int {
-	out := make([]int, min(n, 3))
+func options(count int) []int {
+	out := make([]int, min(count, 3))
 	for i := range out {
 		out[i] = i
 	}
@@ -126,7 +135,7 @@ func Order(chosen []Candidate) []Candidate {
 	ordered := make([]Candidate, 0, len(chosen))
 	placed := map[string]bool{}
 	for len(ordered) < len(chosen) {
-		next := slices.IndexFunc(chosen, func(c Candidate) bool { return !placed[c.URI] && ready(c, chosen, placed) })
+		next := slices.IndexFunc(chosen, func(candidate Candidate) bool { return !placed[candidate.URI] && ready(candidate, chosen, placed) })
 		if next < 0 {
 			return chosen
 		}
@@ -136,9 +145,9 @@ func Order(chosen []Candidate) []Candidate {
 	return ordered
 }
 
-func ready(c Candidate, chosen []Candidate, placed map[string]bool) bool {
+func ready(candidate Candidate, chosen []Candidate, placed map[string]bool) bool {
 	for _, other := range chosen {
-		if other.URI != c.URI && !placed[other.URI] && slices.Contains(c.Requires, other.URI) {
+		if other.URI != candidate.URI && !placed[other.URI] && slices.Contains(candidate.Requires, other.URI) {
 			return false
 		}
 	}

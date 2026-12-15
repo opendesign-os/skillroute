@@ -81,8 +81,8 @@ const requestSync = `-- name: RequestSync :exec
 UPDATE sources SET requested_at = now() WHERE id = ANY($1::bigint[])
 `
 
-func (q *Queries) RequestSync(ctx context.Context, dollar_1 []int64) error {
-	_, err := q.db.Exec(ctx, requestSync, dollar_1)
+func (q *Queries) RequestSync(ctx context.Context, ids []int64) error {
+	_, err := q.db.Exec(ctx, requestSync, ids)
 	return err
 }
 
@@ -151,8 +151,13 @@ WHERE id = $1
 RETURNING id, kind, location, namespace, channel, revision, error, synced_at, requested_at, started_at
 `
 
-func (q *Queries) StartSync(ctx context.Context, iD int64, column2 float64) (Source, error) {
-	row := q.db.QueryRow(ctx, startSync, iD, column2)
+type StartSyncParams struct {
+	ID      int64   `db:"id"`
+	Seconds float64 `db:"seconds"`
+}
+
+func (q *Queries) StartSync(ctx context.Context, arg StartSyncParams) (Source, error) {
+	row := q.db.QueryRow(ctx, startSync, arg.ID, arg.Seconds)
 	var i Source
 	err := row.Scan(
 		&i.ID,

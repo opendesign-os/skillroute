@@ -8,7 +8,7 @@ SELECT * FROM versions WHERE skill_uri = $1 AND id = $2 FOR SHARE;
 SELECT * FROM versions WHERE skill_uri = $1 ORDER BY created_at DESC, id;
 
 -- name: Labeled :many
-SELECT id FROM versions WHERE skill_uri = $1 AND label = $2::text;
+SELECT id FROM versions WHERE skill_uri = @skill_uri AND label = @label::text;
 
 -- name: Pending :many
 SELECT v.skill_uri, v.id, coalesce(v.label, '')::text AS label, s.visibility, v.created_by, v.created_at,
@@ -18,10 +18,7 @@ SELECT v.skill_uri, v.id, coalesce(v.label, '')::text AS label, s.visibility, v.
 FROM versions v
 JOIN skills s ON s.uri = v.skill_uri
 WHERE v.state = 'review'
-  AND ((s.visibility <> 'public'
-      AND (s.owner = @caller::text
-        OR @everything::bool
-        OR EXISTS (SELECT 1 FROM unnest(@paths::text[]) AS p(path) WHERE starts_with(s.uri || '/', p.path))))
+  AND ((s.visibility <> 'public' AND visible(s, @caller::text, '{}'::text[], @everything::bool, @paths::text[]))
     OR (@reviewer::bool AND s.visibility = 'public'))
 ORDER BY v.created_at, v.skill_uri
 LIMIT 500;

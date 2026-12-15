@@ -1,8 +1,8 @@
 -- name: KnownBlobs :many
-SELECT digest FROM blobs WHERE owner = $1 AND digest = ANY($2::text[]);
+SELECT digest FROM blobs WHERE owner = @owner AND digest = ANY(@digests::text[]);
 
 -- name: TouchBlobs :exec
-INSERT INTO blobs (owner, digest) SELECT $1::text, unnest($2::text[])
+INSERT INTO blobs (owner, digest) SELECT @owner::text, unnest(@digests::text[])
 ON CONFLICT (owner, digest) DO UPDATE SET used_at = now();
 
 -- name: Orphan :one

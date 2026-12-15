@@ -11,16 +11,16 @@ import (
 )
 
 type InsertCandidatesParams struct {
-	TraceID   string          `db:"trace_id"`
-	Position  int32           `db:"position"`
-	SkillURI  string          `db:"skill_uri"`
-	VersionID string          `db:"version_id"`
-	Reason    string          `db:"reason"`
-	Ranks     json.RawMessage `db:"ranks"`
-	Fused     float32         `db:"fused"`
-	Score     *float32        `db:"score"`
-	P         *float32        `db:"p"`
-	Selected  bool            `db:"selected"`
+	TraceID     string          `db:"trace_id"`
+	Position    int32           `db:"position"`
+	SkillURI    string          `db:"skill_uri"`
+	VersionID   string          `db:"version_id"`
+	Reason      string          `db:"reason"`
+	Ranks       json.RawMessage `db:"ranks"`
+	Fused       float32         `db:"fused"`
+	Score       *float32        `db:"score"`
+	Probability *float32        `db:"probability"`
+	Selected    bool            `db:"selected"`
 }
 
 const insertOutcome = `-- name: InsertOutcome :exec

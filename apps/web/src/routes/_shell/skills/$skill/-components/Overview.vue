@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowRight, ArrowRightLeft } from '@lucide/vue'
-import { Panel } from '@skillroute/components'
-import { useAgo } from '@skillroute/composables'
+import { Enum, Panel } from '@skillroute/components'
+import { useTime } from '@skillroute/composables'
 import { useGetVersion, useListSkillEvents } from '@skillroute/queries/ingest'
 import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
@@ -10,7 +10,7 @@ import { Link } from '@tanstack/vue-router'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Uri } from '../../../../../components'
-import { actions, digest, fields, versionOf } from '../../../../../utils'
+import { digest, fields, versionOf } from '../../../../../utils'
 import { list, useSkill } from './skill'
 
 const props = defineProps<{ skill: string }>()
@@ -18,7 +18,7 @@ const props = defineProps<{ skill: string }>()
 const emit = defineEmits<{ move: [] }>()
 
 const { t } = useI18n()
-const ago = useAgo()
+const time = useTime()
 const { path, key, detail, access, stable, pointers } = useSkill(() => props.skill)
 
 const version = useGetVersion(key, () => stable.value ?? '', { query: { enabled: () => Boolean(stable.value) } })
@@ -97,9 +97,7 @@ const history = computed(() => events.data.value?.events ?? [])
           <Item v-for="pointer in pointers" :key="pointer.name" size="sm" class="px-2 py-2.5" as-child>
             <Link to="/skills/$skill/versions/$version" :params="{ skill: path, version: pointer.version }">
               <ItemContent class="flex-row items-center gap-3">
-                <Badge variant="blue">
-                  {{ pointer.name }}
-                </Badge>
+                <Enum kind="channel" :value="pointer.name" />
                 <ArrowRight class="size-3.5 text-muted-foreground" aria-hidden="true" />
                 <span class="font-mono font-medium">{{ pointer.label }}</span>
               </ItemContent>
@@ -116,12 +114,10 @@ const history = computed(() => events.data.value?.events ?? [])
       <Panel v-if="access.can('write')" :title="t('skill.history')">
         <ul class="space-y-3">
           <li v-for="event in history" :key="event.id" class="flex items-start gap-3">
-            <Badge :variant="actions[event.action] ?? 'gray'">
-              {{ t(`action.${event.action}`) }}
-            </Badge>
+            <Enum kind="action" :value="event.action" />
             <span class="min-w-0 flex-1">
               <span class="block truncate font-mono text-xs" :title="event.version">{{ event.version ? versionOf({ id: event.version, label: event.label }) : '—' }}</span>
-              <span class="block truncate text-xs text-muted-foreground">{{ event.actor }} · {{ ago(event.at) }}</span>
+              <span class="block truncate text-xs text-muted-foreground">{{ event.actor }} · {{ time(event.at) }}</span>
             </span>
           </li>
         </ul>

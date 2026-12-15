@@ -73,8 +73,13 @@ ORDER BY id DESC
 LIMIT $2::bigint
 `
 
-func (q *Queries) Evals(ctx context.Context, after int64, count int64) ([]Eval, error) {
-	rows, err := q.db.Query(ctx, evals, after, count)
+type EvalsParams struct {
+	After int64 `db:"after"`
+	Count int64 `db:"count"`
+}
+
+func (q *Queries) Evals(ctx context.Context, arg EvalsParams) ([]Eval, error) {
+	rows, err := q.db.Query(ctx, evals, arg.After, arg.Count)
 	if err != nil {
 		return nil, err
 	}
@@ -105,13 +110,13 @@ func (q *Queries) Evals(ctx context.Context, after int64, count int64) ([]Eval, 
 
 const insertEval = `-- name: InsertEval :one
 INSERT INTO evals (dataset, cases, config, catalog, model, passed, report)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+VALUES ($1, $2::bigint, $3, $4, $5, $6, $7)
 RETURNING id, at, dataset, cases, config, catalog, model, passed, report
 `
 
 type InsertEvalParams struct {
 	Dataset string          `db:"dataset"`
-	Cases   int32           `db:"cases"`
+	Cases   int64           `db:"cases"`
 	Config  string          `db:"config"`
 	Catalog int64           `db:"catalog"`
 	Model   string          `db:"model"`

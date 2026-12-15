@@ -2,7 +2,7 @@
 import type { Listing } from '@skillroute/models/ingest'
 import type { Branch, Dot, Group, Line } from '../../utils'
 import { ArrowUpRight, Search, Shapes } from '@lucide/vue'
-import { Page, Panel, Picker } from '@skillroute/components'
+import { columnHelper, Enum, Page, Panel, Picker, useDataTable } from '@skillroute/components'
 import { useOptions } from '@skillroute/composables'
 import { Facet, Heat, Relation, View } from '@skillroute/models'
 import { Badge } from '@skillroute/shadcn/components/badge'
@@ -16,7 +16,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Branches, Heatmap, Network } from '../../components'
 import { useCatalog, useSearchParams } from '../../composables'
-import { hues, other, palette, ranking, relations, short, statuses, visibilities } from '../../utils'
+import { hues, other, ranking, relations, short, swatches } from '../../utils'
 
 const { search, update } = useSearchParams('/_shell/atlas')
 const keyword = computed({ get: () => search.value.q, set: (q: string) => update({ q }) })
@@ -40,13 +40,6 @@ const leaders = computed(() => ranking(skills.value).slice(0, 12).map(([tag]) =>
 
 const groupOf = (skill: Listing) => (search.value.facet === 'domain' ? domainOf(skill) : (skill.tags.find((tag) => leaders.value.includes(tag)) ?? other))
 
-const groups = computed<Group[]>(() =>
-  (search.value.facet === 'domain' ? domains.value : [...leaders.value, other])
-    .map((key, index) => ({ key, label: named(key), color: palette[index % palette.length]!, count: skills.value.filter((skill) => groupOf(skill) === key).length }))
-    .filter((group) => group.count),
-)
-const colorOf = (key: string) => groups.value.find((group) => group.key === key)?.color ?? palette.at(-1)!
-
 const all = computed(() => relations(pairs.value, new Set(skills.value.map((skill) => short(skill.uri)))))
 const enabled = computed(() => all.value.filter((line) => search.value.relations.includes(line.kind)))
 const degree = computed(() => {
@@ -58,20 +51,50 @@ const degree = computed(() => {
   return map
 })
 const rivalry = computed(() => new Set(all.value.filter((line) => line.kind === 'rivals').flatMap((line) => [line.source, line.target])))
-const orphans = computed(() => skills.value.filter((skill) => !degree.value.get(short(skill.uri))).length)
+
+interface Row {
+  skill: Listing
+  group: string
+  orphan: boolean
+  rival: boolean
+}
+
+const data = computed<Row[]>(() =>
+  skills.value.map((skill) => ({ skill, group: groupOf(skill), orphan: !degree.value.get(short(skill.uri)), rival: rivalry.value.has(short(skill.uri)) })),
+)
+const column = columnHelper<Row>()
+const columnFilters = computed<Array<{ id: string; value: unknown }>>({
+  get: () => [
+    ...(search.value.hidden.length ? [{ id: 'group', value: search.value.hidden }] : []),
+    ...(search.value.orphans ? [{ id: 'orphan', value: true }] : []),
+    ...(search.value.rivals ? [{ id: 'rival', value: true }] : []),
+  ],
+  set: (filters) => {
+    const find = (id: string) => filters.find((filter) => filter.id === id)?.value
+    update({ hidden: (find('group') as string[] | undefined) ?? [], orphans: find('orphan') === true, rivals: find('rival') === true })
+  },
+})
+const table = useDataTable({
+  columns: column.columns([
+    column.accessor('group', { filterFn: (row, id, hidden: string[]) => !hidden.includes(row.getValue<string>(id)) }),
+    column.accessor('orphan', { filterFn: 'equals' }),
+    column.accessor('rival', { filterFn: 'equals' }),
+  ]),
+  data,
+  columnFilters,
+})
+const count = (id: string, value: unknown) => table.getColumn(id)?.getFacetedUniqueValues().get(value) ?? 0
+const orphans = computed(() => count('orphan', true))
+const rivals = computed(() => count('rival', true))
+
+const keys = computed(() => (search.value.facet === 'domain' ? domains.value : [...leaders.value, other]))
+const colorOf = (key: string) => swatches[keys.value.indexOf(key) % swatches.length] ?? swatches.at(-1)!
+const groups = computed<Group[]>(() => keys.value.map((key) => ({ key, label: named(key), color: colorOf(key), count: count('group', key) })).filter((group) => group.count))
 
 const query = computed(() => search.value.q.trim().toLowerCase())
 const matches = (skill: Listing) => !query.value || `${short(skill.uri)} ${skill.description} ${skill.domain} ${skill.tags.join(' ')}`.toLowerCase().includes(query.value)
 
-const visible = computed(() =>
-  skills.value.filter((skill) => {
-    const path = short(skill.uri)
-    if (search.value.hidden.includes(groupOf(skill))) return false
-    if (search.value.orphans && degree.value.get(path)) return false
-    if (search.value.rivals && !rivalry.value.has(path)) return false
-    return true
-  }),
-)
+const visible = computed(() => table.getFilteredRowModel().rows.map((row) => row.original.skill))
 
 const dots = computed<Dot[]>(() =>
   visible.value.map((skill) => ({
@@ -130,7 +153,7 @@ const tree = computed(() => {
   const id = short(skill.uri)
   const leaf = (other: string) => {
     const found = find(other)
-    return { id: other, label: other, color: found ? colorOf(groupOf(found)) : palette.at(-1)! }
+    return { id: other, label: other, color: found ? colorOf(groupOf(found)) : swatches.at(-1)! }
   }
   const pick = (kind: Line['kind'], side: 'source' | 'target') => all.value.filter((line) => line.kind === kind && line[side] === id).map((line) => leaf(side === 'source' ? line.target : line.source))
   const pairs = (kind: Line['kind']) => all.value.filter((line) => line.kind === kind && (line.source === id || line.target === id)).map((line) => leaf(line.source === id ? line.target : line.source))
@@ -172,7 +195,7 @@ const tree = computed(() => {
       </ToggleGroup>
     </template>
 
-    <div class="grid gap-4" :class="search.view === 'matrix' ? 'xl:grid-cols-[minmax(0,1fr)_19rem]' : 'xl:grid-cols-[14rem_minmax(0,1fr)_19rem]'">
+    <div class="grid flex-1 gap-4" :class="search.view === 'matrix' ? 'xl:grid-cols-[minmax(0,1fr)_19rem]' : 'xl:grid-cols-[14rem_minmax(0,1fr)_19rem]'">
       <aside v-if="search.view !== 'matrix'" class="relative -ml-2 min-w-0">
         <div class="flex flex-col gap-4 xl:absolute xl:inset-0">
           <h2 class="flex min-h-14 shrink-0 items-center pt-1 pr-3.5 pl-2 text-[15px] font-semibold tracking-tight">
@@ -244,7 +267,7 @@ const tree = computed(() => {
             <div class="flex items-center gap-2.5">
               <Switch id="rivals" :model-value="search.rivals" @update:model-value="(rivals) => update({ rivals })" />
               <Label for="rivals" class="flex-1 text-[13px] font-normal">{{ t('atlas.rivalsOnly') }}</Label>
-              <span class="text-xs text-muted-foreground tabular-nums">{{ rivalry.size }}</span>
+              <span class="text-xs text-muted-foreground tabular-nums">{{ rivals }}</span>
             </div>
           </section>
         </div>
@@ -275,7 +298,7 @@ const tree = computed(() => {
             @select="(id) => update({ focus: id })"
           />
           <Branches v-else-if="search.view === 'tree' && tree" key="tree" :root="tree.root" :branches="tree.branches" @select="(id) => update({ focus: id })" />
-          <div v-else key="matrix">
+          <div v-else key="matrix" class="flex flex-1 flex-col">
             <p class="border-b px-5 py-2.5 text-xs text-muted-foreground">
               {{ t(`atlas.matrixNote.${search.heat}`) }}
             </p>
@@ -301,12 +324,8 @@ const tree = computed(() => {
                   {{ focus.description }}
                 </p>
                 <div class="flex flex-wrap gap-1">
-                  <Badge :variant="visibilities[focus.visibility]">
-                    {{ t(`visibility.${focus.visibility}`) }}
-                  </Badge>
-                  <Badge :variant="statuses[focus.status]" dot>
-                    {{ t(`status.${focus.status}`) }}
-                  </Badge>
+                  <Enum kind="visibility" :value="focus.visibility" />
+                  <Enum kind="status" :value="focus.status" dot />
                   <Badge v-if="focus.domain" variant="blue">
                     {{ focus.domain }}
                   </Badge>

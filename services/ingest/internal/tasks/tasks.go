@@ -7,72 +7,79 @@ import (
 
 	"github.com/riverqueue/river"
 
-	"github.com/opendesign-os/skillroute/services/ingest/internal/domain"
-	"github.com/opendesign-os/skillroute/services/ingest/internal/services"
 	"github.com/opendesign-os/skillroute/packages/go/content"
 	"github.com/opendesign-os/skillroute/packages/go/encoder"
+	"github.com/opendesign-os/skillroute/packages/go/problem"
+	"github.com/opendesign-os/skillroute/services/ingest/internal/domain"
+	"github.com/opendesign-os/skillroute/services/ingest/internal/services"
 )
 
-type Annotate struct {
+type annotate struct {
 	river.WorkerDefaults[domain.Annotate]
 	review *services.Review
 }
 
-func (w *Annotate) Timeout(*river.Job[domain.Annotate]) time.Duration {
+func (w *annotate) Timeout(*river.Job[domain.Annotate]) time.Duration {
 	return 10 * time.Minute
 }
 
-func (w *Annotate) Work(ctx context.Context, job *river.Job[domain.Annotate]) error {
+func (w *annotate) Work(ctx context.Context, job *river.Job[domain.Annotate]) error {
 	return settle(w.review.Annotate(ctx, job.Args))
 }
 
-type Derive struct {
+type derive struct {
 	river.WorkerDefaults[domain.Derive]
 	derive *services.Derive
 }
 
-func (w *Derive) Timeout(*river.Job[domain.Derive]) time.Duration {
+func (w *derive) Timeout(*river.Job[domain.Derive]) time.Duration {
 	return 2 * time.Minute
 }
 
-func (w *Derive) Work(ctx context.Context, job *river.Job[domain.Derive]) error {
+func (w *derive) Work(ctx context.Context, job *river.Job[domain.Derive]) error {
 	err := w.derive.Reconcile(ctx, job.Args)
-	var status *encoder.StatusError
-	if errors.As(err, &status) && !encoder.Temporary(err) {
+	if problem.Status(err) != 0 && !encoder.Temporary(err) {
 		return river.JobCancel(err)
 	}
 	return settle(err)
 }
 
-type Sync struct {
+type sync struct {
 	river.WorkerDefaults[domain.Sync]
 	sources *services.Sources
 }
 
-func (w *Sync) Timeout(*river.Job[domain.Sync]) time.Duration {
+func (w *sync) Timeout(*river.Job[domain.Sync]) time.Duration {
 	return w.sources.Timeout()
 }
 
-func (w *Sync) Work(ctx context.Context, job *river.Job[domain.Sync]) error {
+func (w *sync) Work(ctx context.Context, job *river.Job[domain.Sync]) error {
 	err := w.sources.Sync(ctx, job.Args)
 	switch {
 	case errors.Is(err, services.ErrBusy):
 		return river.JobSnooze(10 * time.Second)
-	case services.Expected(err):
+	case problem.Status(err) != 0:
 		return river.JobCancel(err)
 	}
 	return err
 }
 
-type Collect struct {
-	river.WorkerDefaults[domain.Collect]
-	ingest *services.Ingest
-	grace  time.Duration
+type poll struct {
+	river.WorkerDefaults[domain.Poll]
+	sources *services.Sources
 }
 
-func (w *Collect) Work(ctx context.Context, _ *river.Job[domain.Collect]) error {
-	_, err := w.ingest.Collect(ctx, time.Now().Add(-w.grace))
-	return err
+func (w *poll) Work(ctx context.Context, _ *river.Job[domain.Poll]) error {
+	return w.sources.Poll(ctx)
+}
+
+type collect struct {
+	river.WorkerDefaults[domain.Collect]
+	ingest *services.Ingest
+}
+
+func (w *collect) Work(ctx context.Context, job *river.Job[domain.Collect]) error {
+	return w.ingest.Collect(ctx, job.Args)
 }
 
 func settle(err error) error {
@@ -82,9 +89,10 @@ func settle(err error) error {
 	return err
 }
 
-func Register(workers *river.Workers, s *services.Services, grace time.Duration) {
-	river.AddWorker[domain.Annotate](workers, &Annotate{review: s.Review})
-	river.AddWorker[domain.Derive](workers, &Derive{derive: s.Derive})
-	river.AddWorker[domain.Sync](workers, &Sync{sources: s.Sources})
-	river.AddWorker[domain.Collect](workers, &Collect{ingest: s.Ingest, grace: grace})
+func Register(workers *river.Workers, service *services.Services) {
+	river.AddWorker[domain.Annotate](workers, &annotate{review: service.Review})
+	river.AddWorker[domain.Derive](workers, &derive{derive: service.Derive})
+	river.AddWorker[domain.Sync](workers, &sync{sources: service.Sources})
+	river.AddWorker[domain.Poll](workers, &poll{sources: service.Sources})
+	river.AddWorker[domain.Collect](workers, &collect{ingest: service.Ingest})
 }

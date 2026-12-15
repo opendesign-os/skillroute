@@ -11,8 +11,9 @@ skillroute 的中心服务：路由、技能与文件读取、使用反馈、变
 | 编码服务 | 向量召回 `/search`、残差相似度 `/similarity`；不配置时只用关键词召回 |
 | 重排模型 | `/rerank` 格式的 HTTP 接口，如硅基流动、Jina、Cohere、自部署的 vLLM；不配置时按召回排名决策 |
 | 身份提供方 | 校验 Bearer 令牌，把分组映射成组织、团队和角色。本地开发用测试身份提供方 |
+| OpenTelemetry 后端 | 可选：Collector 或兼容 OTLP 的后端（如 Langfuse），接收链路、指标和日志，见[可观测.md](../../docs/layers/可观测.md) |
 
-主要的库：huma（路由和 OpenAPI）、pgx、sqlc、goose、golang-lru（重排分缓存）、cobra。共享代码在 [packages/go](../../packages/go)：`protocol`（和 Edge 共用的接口数据结构）、`adapter`（MCP 适配，用 MCP 官方 Go SDK `github.com/modelcontextprotocol/go-sdk` v1.9.0）、`lexicon`（本地索引：modernc.org/sqlite 的 FTS5，不需要 cgo；gse 中文分词）、`access`、`rest`、`skill`、`content`、`encoder`、`postgres`、`config`。
+主要的库：huma（路由和 OpenAPI）、golang.org/x/text（按 `Accept-Language` 协商语言、按语言格式化错误信息）、pgx、sqlc、goose、golang-lru（重排分缓存）、cobra、OpenTelemetry（otelhttp、otelpgx、otelslog、autoexport）。共享代码在 [packages/go](../../packages/go)：`protocol`（和 Edge 共用的接口数据结构）、`adapter`（MCP 适配，用 MCP 官方 Go SDK `github.com/modelcontextprotocol/go-sdk` v1.9.0）、`lexicon`（本地索引：modernc.org/sqlite 的 FTS5，不需要 cgo；gse 中文分词）、`access`（Bearer 令牌校验：go-oidc 验签，受众按配置的 audience 和服务传入的受保护资源地址比较）、`rest`（huma 的接入：响应用 encoding/json/v2 确定性编码、错误本地化）、`problem`（RFC 9457 错误和其他服务错误响应的解码）、`locale`（可翻译的错误和语言协商）、`skill`、`content`、`encoder`（编码服务客户端，oapi-codegen v2.9.0 从编码服务契约生成）、`disk`（原子写文件）、`postgres`、`config`（配置文件和与入库服务共用的配置项）、`telemetry`（遥测的初始化和模型调用的 span）。
 
 ## 代码结构
 
@@ -21,7 +22,7 @@ skillroute 的中心服务：路由、技能与文件读取、使用反馈、变
 ```
 main.go                      命令行：serve、openapi、eval、labels
 internal/
-├── api/                     HTTP 接口的登记和处理函数；/mcp 挂 packages/go/adapter 的 MCP 适配；认证和错误格式用 packages/go 的 access、rest
+├── api/                     HTTP 接口的登记和处理函数；/mcp 挂 packages/go/adapter 的 MCP 适配；认证用 packages/go 的 access，服务器和错误格式用 rest、problem；locales/ 是本服务错误信息的语言包，共用的文案在 packages/go/rest/locales/
 ├── models/                  本服务独有的请求与响应（评测、统计、请求体包装）；和 Edge 共用的在 packages/go/protocol
 ├── services/                应用服务：路由（召回、重排、决策、写路由记录、同步本地索引）、技能与文件读取、变更事件
 ├── domain/                  规范化和显式引用、RRF 融合、校准、代价决策、多技能选择、依赖排序、重排文档和依据
@@ -54,7 +55,8 @@ docs/openapi.json            接口契约，从代码生成
 | `POST /mcp` | MCP（Streamable HTTP，无状态，JSON 响应），工具和方法见[协议层.md](../../docs/layers/协议层.md) |
 | `GET /.well-known/oauth-protected-resource`、`…/mcp` | RFC 9728 资源元数据：令牌由哪个身份提供方签发 |
 
-- 除 `/health` 和资源元数据外都需要身份提供方签发的 Bearer 令牌；没带或无效时返回 401，`WWW-Authenticate` 里的 `resource_metadata` 指向资源元数据。
+- 除 `/health` 和资源元数据外都需要身份提供方签发的 Bearer 令牌；没带或无效时返回 401，`WWW-Authenticate` 里的 `resource_metadata` 指向资源元数据，令牌无效时另带 `error="invalid_token"`。
+- 令牌的 `aud` 必须写明路由服务，两种都接受：包含 `identity.audience`（控制台的 REST 令牌），或等于路由服务自己的受保护资源地址 `<url>`、`<url>/mcp`（Edge 和 Web Agent 按 RFC 8707 用 `resource` 请求令牌，身份提供方把这个地址写进 `aud`）。地址比较用 go-sdk 的 `oauthex.MatchesResource`（v1.9.0），只容忍末尾的 `/`。
 - 看不到的技能和不存在的一样返回 404，撤回的版本一律 404；在 MCP 里对应 -32602。
 
 ## 配置
@@ -62,9 +64,10 @@ docs/openapi.json            接口契约，从代码生成
 配置文件默认是当前目录的 `router.yaml`（`--config` 指定其他文件），写错的字段名会报错。文件里有数据库地址和 API key，部署时按密钥文件挂载。
 
 ```yaml
-url: https://skills.example.com
-database: postgres://router:…@postgres:5432/skillroute
-storage: s3://skillroute-content?region=cn-north-1
+listen: 0.0.0.0:8300
+url: https://skills.example.com/router
+database: postgres://skillroute:…@postgres:5432/skillroute
+storage: file:///var/lib/skillroute/content?create_dir=true&no_tmp_dir=true&metadata=skip
 encoder: http://encoder:8100
 identity:
   issuer: https://login.example.com
@@ -80,18 +83,22 @@ rerank:
 | 字段 | 默认值 | 说明 |
 |---|---|---|
 | `listen` | `127.0.0.1:8300` | 监听地址 |
-| `url` | `http://<listen>` | 对外地址，写进资源元数据和 401 的 `resource_metadata`；部署在网关后面时必须填 |
+| `url` | `http://<listen>` | 对外地址，写进资源元数据和 401 的 `resource_metadata`；`<url>` 和 `<url>/mcp` 也是令牌 `aud` 可以写的受保护资源地址。部署在网关后面时写网关上的地址，带 `/router` 前缀，和 Edge 登录时的 `resource` 一致 |
 | `database` | 无，必填 | 入库服务用的 Postgres 地址；数据库密码可以不写进地址，改用 libpq 约定的 `PGPASSWORD` |
 | `storage` | 无，必填 | 内容层的 [gocloud.dev 地址](https://gocloud.dev/howto/blob/)，和入库服务的 `storage` 指向同一处：`file://` 本地目录，或 `s3://` S3 协议的对象存储，凭据用 `AWS_ACCESS_KEY_ID` 等标准环境变量 |
 | `encoder` | 空 | 编码服务地址；不填时只用关键词召回 |
-| `identity` | 无，必填 | 身份提供方，字段和入库服务的 `identity` 相同 |
+| `identity` | 无，必填 | 身份提供方，字段和入库服务的 `identity` 相同；`audience` 必填，是控制台令牌的受众，令牌按[接口](#接口)里的规则校验 `aud` |
 | `retention` | `720h` | 路由记录和反馈的保留期，不少于 `24h`；按天汇总的统计长期保留 |
 | `redact` | 空 | 对隐私敏感的组织：这些组织成员的请求只存关键词，原文换成 sha256 |
 | `recall`、`rerank`、`calibration`、`cost`、`select`、`prior` | 见[路由层.md](../../docs/layers/路由层.md#配置) | 路由参数、重排模型和单技能先验修正；没写的项取默认值 |
 
+`listen`、`database`、`storage`、`encoder`、`identity` 和入库服务共用 `packages/go/config` 里的同一份定义和必填检查。
+
+遥测不写在配置文件里，只读 OpenTelemetry 的标准环境变量：设了 `OTEL_EXPORTER_OTLP_ENDPOINT` 或某种信号专用的导出地址才导出这种信号，服务名默认 `skillroute-router`，规则见[可观测.md](../../docs/layers/可观测.md#配置)。日志写到 stderr，在链路里时带 `trace_id`、`span_id`。
+
 ## 运行
 
-Go 1.26.10 以上。入库服务要先启动过一次，完成数据库迁移。本地开发和入库服务用同一个测试身份提供方，`identity` 的写法和取令牌的方法见[入库服务的运行](../ingest/README.md#运行)。
+Go 1.27.5 以上。入库服务要先启动过一次，完成数据库迁移（本服务的可见性查询调用入库服务迁移里的 SQL 函数 `visible`）。本地开发和入库服务用同一个测试身份提供方，`identity` 的写法和取令牌的方法见[入库服务的运行](../ingest/README.md#运行)。
 
 ```bash
 cd services/router
@@ -105,7 +112,7 @@ go build -o router .
 ./router eval --tasks evals/core/tasks.jsonl --relevance evals/core/relevance.json   # 评测集名称默认取目录名 core
 ```
 
-结果写进运行记录并输出到 stdout；门禁不通过时退出码非 0。`./router labels --days 30 --out labels` 把线上标签导出成同样的格式，人工复核后补进评测集。
+结果写进运行记录并输出到 stdout；门禁不通过时退出码非 0。`./router labels --days 30 --out labels` 把线上标签导出成同样的格式（目录权限 0750，文件 0600），人工复核后补进评测集。
 
 Web Agent 等没有本地环境的宿主直接连 `https://<url>/mcp`，按 MCP 的授权流程从资源元数据找到身份提供方；开发机上的宿主经 Edge 接入，见 [clients/edge](../../clients/edge/README.md)。
 
@@ -115,6 +122,7 @@ Web Agent 等没有本地环境的宿主直接连 `https://<url>/mcp`，按 MCP 
 - 实例之间不共享状态，可以开多个实例放在负载均衡后面；`/mcp` 是无状态的 Streamable HTTP，不需要会话粘滞。
 - 路由记录异步写入，队列满时丢弃并记日志，不影响路由响应；退出时先写完队列里的记录。
 - 每小时汇总一次运行记录并清理过期的记录；多实例之间用 advisory lock，同一时间只有一个实例在做。
+- 镜像：在仓库根目录 `docker build -f services/router/Dockerfile .`，运行镜像是 distroless 的 static，以 nonroot 运行。用 [docker/compose.yaml](../../docker/compose.yaml) 部署时，配置文件是 `docker/router.yaml`，按[配置](#配置)的示例写：`url` 是 `http://localhost:8400/router`，`storage` 和入库服务相同，内容层的卷只读挂载。
 
 ## 开发
 

@@ -70,8 +70,13 @@ SELECT EXISTS (
 )
 `
 
-func (q *Queries) PlatformApproved(ctx context.Context, skillURI string, column2 string) (bool, error) {
-	row := q.db.QueryRow(ctx, platformApproved, skillURI, column2)
+type PlatformApprovedParams struct {
+	SkillURI  string `db:"skill_uri"`
+	VersionID string `db:"version_id"`
+}
+
+func (q *Queries) PlatformApproved(ctx context.Context, arg PlatformApprovedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, platformApproved, arg.SkillURI, arg.VersionID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -81,8 +86,13 @@ const reviews = `-- name: Reviews :many
 SELECT id, skill_uri, version_id, kind, verdict, detail, actor, at FROM reviews WHERE skill_uri = $1 AND version_id IS NOT DISTINCT FROM $2 ORDER BY id
 `
 
-func (q *Queries) Reviews(ctx context.Context, skillURI string, versionID zeronull.Text) ([]Review, error) {
-	rows, err := q.db.Query(ctx, reviews, skillURI, versionID)
+type ReviewsParams struct {
+	SkillURI  string        `db:"skill_uri"`
+	VersionID zeronull.Text `db:"version_id"`
+}
+
+func (q *Queries) Reviews(ctx context.Context, arg ReviewsParams) ([]Review, error) {
+	rows, err := q.db.Query(ctx, reviews, arg.SkillURI, arg.VersionID)
 	if err != nil {
 		return nil, err
 	}

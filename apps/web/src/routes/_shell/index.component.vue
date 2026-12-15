@@ -2,10 +2,9 @@
 import type { Symptom } from '@skillroute/models'
 import type { Listing } from '@skillroute/models/ingest'
 import { ChevronRight } from '@lucide/vue'
-import { Board, Page, Panel, Strip } from '@skillroute/components'
-import { useAgo } from '@skillroute/composables'
+import { Board, Enum, Page, Panel, Strip } from '@skillroute/components'
+import { useTime } from '@skillroute/composables'
 import { useListReviews } from '@skillroute/queries/ingest'
-import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@skillroute/shadcn/components/item'
 import { Link, linkOptions } from '@tanstack/vue-router'
@@ -13,17 +12,17 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Activity } from '../../components'
 import { useCatalog, useFeed, useRecent, useViewer } from '../../composables'
-import { short, verdicts, versionOf } from '../../utils'
+import { short, versionOf } from '../../utils'
 
 const { t, n } = useI18n()
-const ago = useAgo()
+const time = useTime()
 const { allowed } = useViewer()
 const { skills, find, diagnoses } = useCatalog()
 const recent = useRecent()
 const week = useFeed(7)
 
-const reviewer = computed(() => allowed('reviews'))
-const maintainer = computed(() => allowed('health'))
+const reviewer = computed(() => allowed('/reviews'))
+const maintainer = computed(() => allowed('/health'))
 const reviews = useListReviews({ query: { enabled: reviewer } })
 const approvals = computed(() => (reviewer.value ? (reviews.data.value?.approvals ?? []) : []))
 const waiting = computed(() => approvals.value.filter((item) => item.version))
@@ -76,22 +75,26 @@ const metrics = computed(() => [
   },
 ])
 
+const label = (visibility?: Listing['visibility']) => (visibility ? t(`visibility.${visibility}`) : '')
+
 const queue = computed(() =>
   [
     ...waiting.value.map((item) => ({
       key: `${item.uri}@${item.version}`,
       uri: item.uri,
       title: versionOf({ id: item.version!, label: item.label }),
-      tag: item.scan ? { tone: verdicts[item.scan], text: `${t('term.scan')} ${t(`verdict.${item.scan}`)}` } : { tone: 'orange' as const, text: t('state.review') },
-      meta: `${item.created_by} · ${ago(item.created_at)}`,
+      version: item.version,
+      scan: item.scan,
+      meta: `${item.created_by} · ${time(item.created_at)}`,
       link: linkOptions({ to: '/skills/$skill/versions/$version', params: { skill: short(item.uri), version: item.version! } }),
     })),
     ...asking.value.map((item) => ({
       key: `${item.uri}:${item.visibility}`,
       uri: item.uri,
-      title: t('reviews.change', { from: find(item.uri)?.visibility ?? '', to: item.visibility }),
-      tag: { tone: 'blue' as const, text: t('kind.visibility') },
-      meta: `${item.created_by} · ${ago(item.created_at)}`,
+      title: t('reviews.change', { from: label(find(item.uri)?.visibility), to: label(item.visibility) }),
+      version: undefined,
+      scan: undefined,
+      meta: `${item.created_by} · ${time(item.created_at)}`,
       link: linkOptions({ to: '/reviews', search: { tab: 'visibility' } }),
     })),
   ].slice(0, 5),
@@ -127,9 +130,10 @@ const symptoms = computed(() => (['silent', 'rivals', 'duplicates', 'short'] as 
               </ItemContent>
               <ItemActions>
                 <span class="font-mono text-xs text-foreground/80">{{ item.title }}</span>
-                <Badge :variant="item.tag.tone" dot>
-                  {{ item.tag.text }}
-                </Badge>
+                <span v-if="item.scan" class="text-xs text-muted-foreground">{{ t('term.scan') }}</span>
+                <Enum v-if="item.scan" kind="verdict" :value="item.scan" dot />
+                <Enum v-else-if="item.version" kind="state" value="review" dot />
+                <Enum v-else kind="kind" value="visibility" dot />
               </ItemActions>
             </Link>
           </Item>

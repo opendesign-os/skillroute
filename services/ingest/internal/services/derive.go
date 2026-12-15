@@ -2,21 +2,23 @@ package services
 
 import (
 	"context"
+	"net/http"
 	"reflect"
 
+	"github.com/opendesign-os/skillroute/packages/go/access"
+	"github.com/opendesign-os/skillroute/packages/go/encoder"
+	"github.com/opendesign-os/skillroute/packages/go/postgres"
+	"github.com/opendesign-os/skillroute/packages/go/problem"
+	"github.com/opendesign-os/skillroute/packages/go/skill"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/domain"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/models"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/repositories"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/schemas"
-	"github.com/opendesign-os/skillroute/packages/go/access"
-	"github.com/opendesign-os/skillroute/packages/go/encoder"
-	"github.com/opendesign-os/skillroute/packages/go/postgres"
-	"github.com/opendesign-os/skillroute/packages/go/skill"
 )
 
 type Derive struct {
 	*base
-	encoder *encoder.Client
+	encoder *encoder.ClientWithResponses
 }
 
 func (s *Derive) Rebuild(ctx context.Context, caller access.Caller) (models.Rebuild, error) {
@@ -48,22 +50,26 @@ func (s *Derive) Reconcile(ctx context.Context, in domain.Derive) error {
 		if err != nil {
 			return err
 		}
-		stable, err := tx.Channel(ctx, uri, skill.Stable)
+		stable, err := tx.Channel(ctx, schemas.ChannelParams{SkillURI: uri, Name: skill.Stable})
 		if err != nil {
 			return err
 		}
 		if stable == "" {
 			return s.forget(ctx, tx, uri)
 		}
-		v, err := tx.Version(ctx, uri, stable)
+		version, err := tx.Version(ctx, schemas.VersionParams{SkillURI: uri, ID: stable})
 		if err != nil {
 			return err
 		}
-		c, err := s.spec(ctx, uri, v.ID)
+		files, err := s.files(ctx, schemas.FilesParams{SkillURI: uri, VersionID: version.ID})
 		if err != nil {
 			return err
 		}
-		entry := build(found, v, c)
+		parsed, err := s.spec(ctx, uri, files)
+		if err != nil {
+			return err
+		}
+		entry := build(found, version, parsed)
 		current, err := tx.Entry(ctx, uri)
 		if err != nil && !postgres.Missing(err) {
 			return err
@@ -74,28 +80,48 @@ func (s *Derive) Reconcile(ctx context.Context, in domain.Derive) error {
 				return err
 			}
 		}
-		if err := s.encode(ctx, found, v, c.Document, entry, changed); err != nil || !changed {
+		document := encoder.Skill{
+			Version: version.ID, Name: parsed.Document.Name, Description: parsed.Document.Description, Body: parsed.Document.Body, Questions: entry.Questions,
+			Visibility: encoder.SkillVisibility(found.Visibility), OS: entry.OS, Commands: entry.Commands,
+		}
+		if !changed {
+			return s.refresh(ctx, found, document)
+		}
+		if err := s.encode(ctx, found, document); err != nil {
 			return err
 		}
-		return tx.Emit(ctx, domain.Event{Actor: domain.System, Action: "derive", URI: uri, Version: v.ID})
+		return tx.Emit(ctx, domain.Event{Actor: domain.System, Action: "derive", URI: uri, Version: version.ID})
 	})
 }
 
-func (s *Derive) encode(ctx context.Context, found schemas.Skill, v schemas.Version, doc domain.Document, entry schemas.Entry, changed bool) error {
+func (s *Derive) encode(ctx context.Context, found schemas.Skill, document encoder.Skill) error {
 	switch {
 	case s.encoder == nil:
 		return nil
 	case found.Status != skill.Active:
-		return s.encoder.Delete(ctx, found.URI)
-	case !changed:
-		if patched, err := s.encoder.Patch(ctx, found.URI, found.Visibility); err != nil || patched {
-			return err
-		}
+		return s.remove(ctx, found.URI)
 	}
-	return s.encoder.Put(ctx, found.URI, encoder.Skill{
-		Version: v.ID, Name: doc.Name, Description: doc.Description, Body: doc.Body, Questions: entry.Questions,
-		Visibility: found.Visibility, OS: entry.OS, Commands: entry.Commands,
-	})
+	_, err := s.encoder.SetSkillWithResponse(ctx, skill.Path(found.URI), document)
+	return err
+}
+
+func (s *Derive) refresh(ctx context.Context, found schemas.Skill, document encoder.Skill) error {
+	if s.encoder == nil || found.Status != skill.Active {
+		return s.encode(ctx, found, document)
+	}
+	_, err := s.encoder.UpdateSkillWithResponse(ctx, skill.Path(found.URI), encoder.Visibility{Visibility: encoder.VisibilityVisibility(found.Visibility)})
+	if problem.Status(err) != http.StatusNotFound {
+		return err
+	}
+	return s.encode(ctx, found, document)
+}
+
+func (s *Derive) remove(ctx context.Context, uri string) error {
+	_, err := s.encoder.DeleteSkillWithResponse(ctx, skill.Path(uri))
+	if problem.Status(err) == http.StatusNotFound {
+		return nil
+	}
+	return err
 }
 
 func (s *Derive) forget(ctx context.Context, tx *repositories.Tx, uri string) error {
@@ -104,7 +130,7 @@ func (s *Derive) forget(ctx context.Context, tx *repositories.Tx, uri string) er
 		return err
 	}
 	if s.encoder != nil {
-		if err := s.encoder.Delete(ctx, uri); err != nil {
+		if err := s.remove(ctx, uri); err != nil {
 			return err
 		}
 	}
@@ -114,17 +140,17 @@ func (s *Derive) forget(ctx context.Context, tx *repositories.Tx, uri string) er
 	return tx.Emit(ctx, domain.Event{Actor: domain.System, Action: "derive", URI: uri})
 }
 
-func build(found schemas.Skill, v schemas.Version, c domain.Content) schemas.Entry {
+func build(found schemas.Skill, version schemas.Version, parsed domain.Content) schemas.Entry {
 	generated := domain.Annotation{}
-	if a := annotation(v); a != nil {
-		generated = *a
+	if stored := annotation(version); stored != nil {
+		generated = *stored
 	}
 	effective := domain.Effect(generated, overrides(found))
-	platforms, commands := c.Scripts.Environment()
-	excerpt := domain.Extract(c.Document.Description, c.Document.Body)
+	platforms, commands := parsed.Scripts.Environment()
+	excerpt := domain.Extract(parsed.Document)
 	return schemas.Entry{
-		SkillURI: found.URI, VersionID: v.ID, Description: excerpt.Description, Headings: excerpt.Headings,
-		Triggers: excerpt.Triggers, Summary: excerpt.Summary, Body: c.Document.Body, Domain: effective.Domain,
+		SkillURI: found.URI, VersionID: version.ID, Description: excerpt.Description, Headings: excerpt.Headings,
+		Triggers: excerpt.Triggers, Summary: excerpt.Summary, Body: parsed.Document.Body, Domain: effective.Domain,
 		Tags: effective.Tags, Requires: effective.Requires, Questions: effective.Questions, OS: platforms, Commands: commands,
 	}
 }

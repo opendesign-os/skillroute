@@ -2,31 +2,36 @@ package rest
 
 import (
 	"net/http"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
+	"github.com/opendesign-os/skillroute/packages/go/problem"
 )
 
-func unmatched(mux *http.ServeMux) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		handler, pattern := mux.Handler(r)
+func unmatched(multiplexer *http.ServeMux) http.Handler {
+	routed := otelhttp.RouteMiddleware(multiplexer)
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		handler, pattern := multiplexer.Handler(request)
 		if pattern != "" {
-			mux.ServeHTTP(w, r)
+			routed.ServeHTTP(writer, request)
 			return
 		}
-		handler.ServeHTTP(&rewriter{ResponseWriter: w, method: r.Method}, r)
+		handler.ServeHTTP(&rewriter{ResponseWriter: writer, request: request}, request)
 	})
 }
 
 type rewriter struct {
 	http.ResponseWriter
-	method  string
+	request *http.Request
 	refused bool
 }
 
 func (u *rewriter) WriteHeader(status int) {
 	switch status {
 	case http.StatusNotFound:
-		Refuse(u.ResponseWriter, status, "接口不存在")
+		Refuse(u.ResponseWriter, u.request, problem.NotFound("Endpoint not found"))
 	case http.StatusMethodNotAllowed:
-		Refuse(u.ResponseWriter, status, "接口不支持 "+u.method+" 方法")
+		Refuse(u.ResponseWriter, u.request, problem.Fail(status, "Method %s not allowed", u.request.Method))
 	default:
 		u.ResponseWriter.WriteHeader(status)
 		return

@@ -5,40 +5,65 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype/zeronull"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
 
-	"github.com/opendesign-os/skillroute/services/ingest/internal/clients"
+	"github.com/opendesign-os/skillroute/packages/go/access"
+	"github.com/opendesign-os/skillroute/packages/go/postgres"
+	"github.com/opendesign-os/skillroute/packages/go/problem"
+	"github.com/opendesign-os/skillroute/packages/go/skill"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/domain"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/models"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/repositories"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/schemas"
-	"github.com/opendesign-os/skillroute/packages/go/access"
-	"github.com/opendesign-os/skillroute/packages/go/postgres"
-	"github.com/opendesign-os/skillroute/packages/go/skill"
 )
 
 type Sources struct {
 	*base
-	ingest  *Ingest
-	remotes map[string]domain.Remote
-	secret  string
+	ingest   *Ingest
+	remotes  map[string]domain.Remote
+	interval time.Duration
 }
 
-func sourceOf(s schemas.Source) models.Source {
-	return models.Source{ID: s.ID, Kind: s.Kind, Location: located(s), Namespace: s.Namespace, Channel: s.Channel,
-		Revision: string(s.Revision), Error: string(s.Error), SyncedAt: time.Time(s.SyncedAt)}
+func sourceOf(source schemas.Source) models.Source {
+	return models.Source{ID: source.ID, Kind: source.Kind, Location: located(source), Namespace: source.Namespace, Channel: source.Channel,
+		Revision: string(source.Revision), Error: string(source.Error), SyncedAt: time.Time(source.SyncedAt)}
 }
 
-func located(s schemas.Source) domain.Location {
+func located(source schemas.Source) domain.Location {
 	location := domain.Location{}
-	_ = json.Unmarshal(s.Location, &location)
+	_ = json.Unmarshal(source.Location, &location)
 	return location
 }
 
-var ErrBusy = conflict("来源正在同步，稍后在来源列表里查看结果")
+var ErrBusy = problem.Conflict("Source is syncing; check the source list for the result later")
+
+func (s *Sources) Observe() error {
+	meter := otel.Meter("github.com/opendesign-os/skillroute/services/ingest/internal/services")
+	_, err := meter.Float64ObservableGauge("skillroute.source.lag", metric.WithUnit("s"), metric.WithDescription("Time since the least recently synced source last synced"),
+		metric.WithFloat64Callback(func(ctx context.Context, observer metric.Float64Observer) error {
+			rows, err := s.store.Sources(ctx)
+			if err != nil {
+				return err
+			}
+			var oldest time.Time
+			for _, row := range rows {
+				if synced := time.Time(row.SyncedAt); !synced.IsZero() && (oldest.IsZero() || synced.Before(oldest)) {
+					oldest = synced
+				}
+			}
+			if !oldest.IsZero() {
+				observer.Observe(time.Since(oldest).Seconds())
+			}
+			return nil
+		}))
+	return err
+}
 
 func (s *Sources) Timeout() time.Duration {
 	var longest time.Duration
@@ -49,26 +74,26 @@ func (s *Sources) Timeout() time.Duration {
 }
 
 func (s *Sources) Bind(ctx context.Context, caller access.Caller, in models.BindInput) (models.Source, error) {
-	b := in.Body
-	remote, ok := s.remotes[b.Kind]
+	binding := in.Body
+	remote, ok := s.remotes[binding.Kind]
 	if !ok {
-		return models.Source{}, unprocessable("不支持 %s 来源", b.Kind)
+		return models.Source{}, problem.Invalid("Unsupported source kind: %s", binding.Kind)
 	}
-	location, err := remote.Locate(b.Location)
+	location, err := remote.Locate(binding.Location)
 	if err != nil {
-		return models.Source{}, Invalid(err)
+		return models.Source{}, problem.Invalid("%v", err)
 	}
-	if err := skill.CheckNamespace(b.Namespace); err != nil {
-		return models.Source{}, Invalid(err)
+	if err := skill.CheckNamespace(binding.Namespace); err != nil {
+		return models.Source{}, problem.Invalid("%v", err)
 	}
-	if err := skill.CheckChannel(b.Channel); err != nil {
-		return models.Source{}, Invalid(err)
+	if err := skill.CheckChannel(binding.Channel); err != nil {
+		return models.Source{}, problem.Invalid("%v", err)
 	}
-	if err := s.require(ctx, caller, b.Namespace, access.Write); err != nil {
+	if err := s.require(ctx, caller, binding.Namespace, access.Write); err != nil {
 		return models.Source{}, err
 	}
-	if err := remote.Allow(b.Namespace, location); err != nil {
-		return models.Source{}, forbidden("%v", err)
+	if err := remote.Allow(binding.Namespace, location); err != nil {
+		return models.Source{}, problem.Forbidden("%v", err)
 	}
 	encoded, err := json.Marshal(location)
 	if err != nil {
@@ -77,9 +102,9 @@ func (s *Sources) Bind(ctx context.Context, caller access.Caller, in models.Bind
 	var bound schemas.Source
 	err = s.store.Tx(ctx, func(tx *repositories.Tx) error {
 		var err error
-		bound, err = tx.InsertSource(ctx, schemas.InsertSourceParams{Kind: b.Kind, Location: encoded, Namespace: b.Namespace, Channel: b.Channel})
+		bound, err = tx.InsertSource(ctx, schemas.InsertSourceParams{Kind: binding.Kind, Location: encoded, Namespace: binding.Namespace, Channel: binding.Channel})
 		if postgres.Duplicate(err) {
-			return conflict("%s 来源 %s 已经绑定", b.Kind, encoded)
+			return problem.Conflict("%s source %s is already bound", binding.Kind, encoded)
 		}
 		if err != nil {
 			return err
@@ -94,16 +119,16 @@ func (s *Sources) List(ctx context.Context, caller access.Caller, in models.Sour
 	if err != nil {
 		return models.Sources{}, err
 	}
-	list := models.Sources{Sources: []models.Source{}}
+	grants, err := s.store.GrantsFor(ctx, caller.Principals())
+	if err != nil {
+		return models.Sources{}, err
+	}
+	list := models.Sources{}
 	for _, row := range rows {
 		if in.Namespace != "" && !skill.Covers(in.Namespace, row.Namespace) {
 			continue
 		}
-		role, err := s.role(ctx, caller, row.Namespace)
-		if err != nil {
-			return models.Sources{}, err
-		}
-		if role >= access.Write {
+		if caller.RoleOf(row.Namespace, grants) >= access.Write {
 			list.Sources = append(list.Sources, sourceOf(row))
 		}
 	}
@@ -113,7 +138,7 @@ func (s *Sources) List(ctx context.Context, caller access.Caller, in models.Sour
 func (s *Sources) find(ctx context.Context, caller access.Caller, id int64) (schemas.Source, error) {
 	found, err := s.store.Source(ctx, id)
 	if postgres.Missing(err) {
-		return found, missing("来源 %d 不存在", id)
+		return found, problem.NotFound("Source %d not found", id)
 	}
 	if err != nil {
 		return found, err
@@ -144,7 +169,7 @@ func (s *Sources) SyncNow(ctx context.Context, caller access.Caller, in models.S
 			return err
 		}
 		var err error
-		started, err = tx.StartSync(ctx, in.ID, s.Timeout().Seconds())
+		started, err = tx.StartSync(ctx, schemas.StartSyncParams{ID: in.ID, Seconds: s.Timeout().Seconds()})
 		if postgres.Missing(err) {
 			return ErrBusy
 		}
@@ -156,26 +181,63 @@ func (s *Sources) SyncNow(ctx context.Context, caller access.Caller, in models.S
 	return s.run(ctx, started)
 }
 
+func (s *Sources) Poll(ctx context.Context) error {
+	rows, err := s.store.Sources(ctx)
+	if err != nil || len(rows) == 0 {
+		return err
+	}
+	ids := make([]int64, len(rows))
+	for i, row := range rows {
+		ids[i] = row.ID
+	}
+	return s.store.Tx(ctx, func(tx *repositories.Tx) error {
+		if err := tx.RequestSync(ctx, ids); err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if err := tx.Schedule(ctx, domain.Sync{Source: id}, time.Now().Add(rand.N(s.interval/3))); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 func (s *Sources) Sync(ctx context.Context, in domain.Sync) error {
-	started, err := s.store.StartSync(ctx, in.Source, s.Timeout().Seconds())
+	started, err := s.store.StartSync(ctx, schemas.StartSyncParams{ID: in.Source, Seconds: s.Timeout().Seconds()})
 	if postgres.Missing(err) {
 		return s.blocked(ctx, in.Source)
 	}
 	if err != nil {
 		return err
 	}
+	head, err := s.head(ctx, started)
+	if err != nil {
+		return errors.Join(err, s.finish(ctx, started, outcome{revision: string(started.Revision), failure: err.Error()}))
+	}
+	if head == string(started.Revision) && started.Error == "" {
+		return s.finish(ctx, started, outcome{revision: head})
+	}
 	_, err = s.run(ctx, started)
 	return err
 }
 
 func (s *Sources) run(ctx context.Context, started schemas.Source) (models.Results, error) {
-	results, revision, problem := s.fetch(ctx, started)
-	started.Revision, started.Error = zeronull.Text(revision), zeronull.Text(failures(results))
-	if problem != nil {
-		started.Error = zeronull.Text(problem.Error())
+	results, revision, failure := s.fetch(ctx, started)
+	text := failures(results)
+	if failure != nil {
+		text = failure.Error()
 	}
-	finished := schemas.FinishSyncParams{ID: started.ID, Revision: started.Revision, Error: started.Error, StartedAt: started.StartedAt}
-	return models.Results{Results: append([]models.Result{}, results...)}, errors.Join(problem, s.store.FinishSync(ctx, finished))
+	return models.Results{Results: results}, errors.Join(failure, s.finish(ctx, started, outcome{revision: revision, failure: text}))
+}
+
+type outcome struct {
+	revision string
+	failure  string
+}
+
+func (s *Sources) finish(ctx context.Context, started schemas.Source, result outcome) error {
+	return s.store.FinishSync(ctx, schemas.FinishSyncParams{ID: started.ID, Revision: zeronull.Text(result.revision), Error: zeronull.Text(result.failure), StartedAt: started.StartedAt})
 }
 
 func (s *Sources) blocked(ctx context.Context, id int64) error {
@@ -191,62 +253,82 @@ func (s *Sources) blocked(ctx context.Context, id int64) error {
 	return nil
 }
 
-func pending(s schemas.Source) bool {
-	return time.Time(s.SyncedAt).Before(time.Time(s.RequestedAt))
+func pending(source schemas.Source) bool {
+	return time.Time(source.SyncedAt).Before(time.Time(source.RequestedAt))
+}
+
+func (s *Sources) remote(found schemas.Source) (domain.Remote, domain.Location, error) {
+	remote, ok := s.remotes[found.Kind]
+	if !ok {
+		return nil, nil, problem.Invalid("Unsupported source kind: %s", found.Kind)
+	}
+	location := located(found)
+	if err := remote.Allow(found.Namespace, location); err != nil {
+		return nil, nil, problem.Forbidden("%v", err)
+	}
+	return remote, location, nil
+}
+
+func (s *Sources) head(ctx context.Context, found schemas.Source) (string, error) {
+	remote, location, err := s.remote(found)
+	if err != nil {
+		return "", err
+	}
+	revision, err := remote.Revision(ctx, location)
+	if err != nil {
+		return "", problem.BadGateway("%v", err)
+	}
+	return revision, nil
 }
 
 func (s *Sources) fetch(ctx context.Context, found schemas.Source) ([]models.Result, string, error) {
 	revision := string(found.Revision)
-	remote, ok := s.remotes[found.Kind]
-	if !ok {
-		return nil, revision, unprocessable("不支持 %s 来源", found.Kind)
-	}
-	location := located(found)
-	if err := remote.Allow(found.Namespace, location); err != nil {
-		return nil, revision, forbidden("%v", err)
+	remote, location, err := s.remote(found)
+	if err != nil {
+		return nil, revision, err
 	}
 	snapshot, err := remote.Read(ctx, domain.Request{Location: location})
 	if err != nil {
-		return nil, revision, unavailable("%v", err)
+		return nil, revision, problem.BadGateway("%v", err)
 	}
-	results := s.ingest.Receive(ctx, Delivery{Actor: fmt.Sprintf("source:%d", found.ID), Namespace: found.Namespace, Channel: found.Channel, Source: found.ID, Snapshot: snapshot})
+	results := s.ingest.receive(ctx, delivery{Actor: fmt.Sprintf("source:%d", found.ID), Namespace: found.Namespace, Channel: found.Channel, Source: found.ID, Snapshot: snapshot})
 	return results, snapshot.Origin.Revision, nil
 }
 
 func failures(results []models.Result) string {
 	if len(results) == 0 {
-		return "目录下没有 SKILL.md"
+		return "No SKILL.md under the directory"
 	}
 	var lines []string
 	for _, result := range results {
 		if result.Error != "" {
-			lines = append(lines, result.URI+"："+result.Error)
+			lines = append(lines, result.URI+": "+result.Error)
 		}
 	}
 	return strings.Join(lines, "\n")
 }
 
 func (s *Sources) Push(ctx context.Context, in models.PushInput) (models.Push, error) {
-	pushed := models.Push{Sources: []int64{}}
-	switch err := clients.Verify(s.secret, in.Signature, in.Token, in.RawBody); {
-	case errors.Is(err, clients.ErrSecret):
-		return pushed, disabled("%v", err)
-	case err != nil:
-		return pushed, Unauthorized("%v", err)
-	}
-	push, ok, err := clients.ParsePush(in.RawBody)
-	if err != nil {
-		return pushed, unprocessable("%v", err)
-	}
+	pushed := models.Push{}
+	hook, ok := s.remotes[in.Kind].(domain.Hook)
 	if !ok {
-		return pushed, nil
+		return pushed, problem.NotFound("Source kind %s does not accept webhooks", in.Kind)
+	}
+	change, err := hook.Verify(domain.Webhook{Header: in.Header, Body: in.RawBody})
+	switch {
+	case errors.Is(err, domain.ErrSecret):
+		return pushed, problem.Unavailable("%v", err)
+	case errors.Is(err, domain.ErrSignature), errors.Is(err, domain.ErrUnsigned):
+		return pushed, problem.Unauthorized("%v", err)
+	case err != nil:
+		return pushed, problem.Invalid("%v", err)
 	}
 	rows, err := s.store.Sources(ctx)
 	if err != nil {
 		return pushed, err
 	}
 	for _, row := range rows {
-		if row.Kind == "git" && push.Matches(located(row)) {
+		if row.Kind == in.Kind && change.Matches(located(row)) {
 			pushed.Sources = append(pushed.Sources, row.ID)
 		}
 	}

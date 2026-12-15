@@ -5,4 +5,7 @@ command:
   install: [claude, mcp, add, --scope, user, skillroute, --, "{edge}", serve]
   remove: [claude, mcp, remove, --scope, user, skillroute]
   check: [claude, mcp, get, skillroute]
-hook: ~/.claude/settings.json
+hook:
+  path: ~/.claude/settings.json
+  event: UserPromptSubmit
+  timeout: 5
