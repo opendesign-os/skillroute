@@ -11,6 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
 	"github.com/opendesign-os/skillroute/packages/go/config"
+	"github.com/opendesign-os/skillroute/packages/go/locale"
 	"github.com/opendesign-os/skillroute/packages/go/skill"
 )
 
@@ -60,7 +61,7 @@ func (v *Verifier) Verify(ctx context.Context, raw string) (Caller, error) {
 		return Caller{}, err
 	}
 	if !v.accepts(token.Audience) {
-		return Caller{}, fmt.Errorf("token audience %q names neither %q nor a resource URL of this service", token.Audience, v.identity.Audience)
+		return Caller{}, locale.Errorf("token audience %q names neither %q nor a resource URL of this service", token.Audience, v.identity.Audience)
 	}
 	var claims map[string]any
 	if err := token.Claims(&claims); err != nil {
@@ -68,7 +69,7 @@ func (v *Verifier) Verify(ctx context.Context, raw string) (Caller, error) {
 	}
 	user, _ := claims[v.identity.User].(string)
 	if user == "" {
-		return Caller{}, fmt.Errorf("token has no %s claim", v.identity.User)
+		return Caller{}, locale.Errorf("token has no %s claim", v.identity.User)
 	}
 	caller := Caller{User: user}
 	for _, group := range groups(claims[v.identity.Groups]) {

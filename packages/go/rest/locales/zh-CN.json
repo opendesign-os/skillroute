@@ -6,6 +6,8 @@
   "Internal error; see the service logs": "内部错误，详见服务日志",
   "Bearer token required": "需要 Bearer 令牌",
   "Invalid token: %v": "令牌无效：%v",
+  "token audience %q names neither %q nor a resource URL of this service": "令牌的受众 %q 既不是 %q，也不是本服务的资源地址",
+  "token has no %s claim": "令牌缺少 %s 声明",
   "request body read timeout": "读取请求体超时",
   "cannot read request body": "读取请求体失败",
   "unable to marshal response": "无法按请求的格式返回响应",
