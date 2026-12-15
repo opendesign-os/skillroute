@@ -877,7 +877,7 @@ wheels = [
 [[package]]
 name = "skillroute-encoder"
 version = "0.1.0"
-source = { editable = "apps/encoder" }
+source = { editable = "services/encoder" }
 dependencies = [
     { name = "async-lru" },
     { name = "fastapi" },

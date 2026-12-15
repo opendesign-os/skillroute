@@ -8,8 +8,8 @@
   preferredstrategy: pseudoelements;
 }
 
-@source "../../../packages/shadcn";
-@source "../../../packages/components";
+@source "../../../packages/typescript/shadcn";
+@source "../../../packages/typescript/components";
 
 @layer base {
   html,

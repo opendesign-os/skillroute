@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { Result } from '@skillroute/models/ingest'
 import { FileArchive, FileUp, Upload, X } from '@lucide/vue'
-import { columnHelper, DataTable, Page, Panel, Picker, Tag } from '@skillroute/components'
+import { columnHelper, DataTable, Page, Panel, Picker } from '@skillroute/components'
+import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@skillroute/shadcn/components/field'
 import { useUpload } from '@skillroute/queries/ingest'
@@ -69,19 +70,19 @@ const rules = computed(() => (['files', 'paths', 'links', 'nested', 'name'] as c
 const column = columnHelper<Result>()
 const columns = column.columns([
   column.accessor('uri', { header: () => t('term.skill'), cell: ({ row }) => h(Uri, { uri: row.original.uri, link: !row.original.error }) }),
-  column.accessor('version', { header: () => t('term.version'), cell: ({ row }) => (row.original.version ? versionOf({ id: row.original.version, label: row.original.label }) : '—'), meta: { mono: true } }),
+  column.accessor('version', { header: () => t('term.version'), cell: ({ row }) => (row.original.version ? versionOf({ id: row.original.version, label: row.original.label }) : '—'), meta: { class: 'font-mono text-xs' } }),
   column.accessor('created', {
     header: () => t('upload.status'),
     cell: ({ row }) => {
-      if (row.original.error) return h(Tag, { tone: 'red', dot: true }, () => t('upload.failed'))
-      return row.original.created ? h(Tag, { tone: 'green', dot: true }, () => t('upload.created')) : h(Tag, { dot: true }, () => t('upload.existing'))
+      if (row.original.error) return h(Badge, { variant: 'red', dot: true }, () => t('upload.failed'))
+      return row.original.created ? h(Badge, { variant: 'green', dot: true }, () => t('upload.created')) : h(Badge, { variant: 'gray', dot: true }, () => t('upload.existing'))
     },
   }),
   column.accessor('state', {
     header: () => t('term.status'),
     cell: ({ getValue }) => {
       const state = getValue() as keyof typeof states
-      return state ? h(Tag, { tone: states[state] }, () => t(`state.${state}`)) : '—'
+      return state ? h(Badge, { variant: states[state] }, () => t(`state.${state}`)) : '—'
     },
   }),
   column.accessor('findings', {
@@ -91,7 +92,7 @@ const columns = column.columns([
         row.original.error ? h('li', { class: 'text-bad' }, row.original.error) : null,
         ...row.original.findings.map((finding) =>
           h('li', { class: 'flex items-start gap-2' }, [
-            h(Tag, { tone: severities[finding.severity] }, () => t(`severity.${finding.severity}`)),
+            h(Badge, { variant: severities[finding.severity] }, () => t(`severity.${finding.severity}`)),
             h('span', { class: 'font-mono text-xs text-muted-foreground' }, finding.field),
             h('span', { class: 'min-w-0' }, finding.message),
           ]),
@@ -112,13 +113,13 @@ const columns = column.columns([
               <FieldLabel for="namespace">
                 {{ t('term.namespace') }}
               </FieldLabel>
-              <Picker id="namespace" v-model="namespace" :options="prefixes" class="w-full" />
+              <Picker id="namespace" v-model="namespace" :options="prefixes" :label="t('term.namespace')" class="w-full" />
             </Field>
             <Field>
               <FieldLabel for="channel">
                 {{ t('term.channel') }}
               </FieldLabel>
-              <Picker id="channel" v-model="channel" :options="channelOptions" class="w-full" />
+              <Picker id="channel" v-model="channel" :options="channelOptions" :label="t('term.channel')" class="w-full" />
               <FieldDescription>{{ t('upload.channel') }}</FieldDescription>
             </Field>
           </div>
@@ -173,10 +174,7 @@ const columns = column.columns([
       </Panel>
     </div>
 
-    <Panel :title="t('upload.result')" flush>
-      <template #actions>
-        <span class="text-xs text-muted-foreground">{{ t('upload.resultNote') }}</span>
-      </template>
+    <Panel :title="t('upload.result')" :description="t('upload.resultNote')" flush>
       <DataTable :columns="columns" :data="results" />
     </Panel>
   </Page>

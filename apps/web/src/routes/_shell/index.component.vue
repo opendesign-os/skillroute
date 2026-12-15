@@ -1,27 +1,11 @@
 <script setup lang="ts">
 import type { Symptom } from '@skillroute/models'
 import type { Listing } from '@skillroute/models/ingest'
-import {
-  Boxes,
-  Building2,
-  ChevronRight,
-  CircleCheck,
-  CircleX,
-  ClipboardCheck,
-  Copy,
-  Eye,
-  GitBranch,
-  GitCommitHorizontal,
-  Globe,
-  HeartPulse,
-  Lock,
-  Megaphone,
-  ShieldAlert,
-  Swords,
-} from '@lucide/vue'
-import { Metric, Page, Panel, Tag } from '@skillroute/components'
+import { ChevronRight } from '@lucide/vue'
+import { Board, Page, Panel, Strip } from '@skillroute/components'
 import { useAgo } from '@skillroute/composables'
 import { useListReviews } from '@skillroute/queries/ingest'
+import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@skillroute/shadcn/components/item'
 import { Link, linkOptions } from '@tanstack/vue-router'
@@ -49,53 +33,46 @@ const listings = computed(() => skills.data.value ?? [])
 const latest = computed(() => recent.data.value?.events.slice(0, 6) ?? [])
 const happened = (action: string) => (week.data.value ?? []).filter((event) => event.action === action).length
 
-const visible = (visibility: Listing['visibility']) => n(listings.value.filter((skill) => skill.visibility === visibility).length, 'integer')
+const visible = (visibility: Listing['visibility']) => listings.value.filter((skill) => skill.visibility === visibility).length
 const diagnosed = (symptom: Symptom) => issues.value.filter((item) => item.symptom === symptom).length
+const parts = (items: Array<[string, number]>) => items.map(([label, value]) => ({ label, value, detail: n(value, 'integer') }))
 
 const metrics = computed(() => [
   {
-    link: linkOptions({ to: '/skills' }),
     label: t('overview.metrics.skills'),
-    icon: Boxes,
     value: n(listings.value.length, 'integer'),
-    rows: [
-      { label: t('visibility.public'), value: visible('public'), icon: Globe },
-      { label: t('visibility.internal'), value: visible('internal'), icon: Building2 },
-      { label: t('visibility.private'), value: visible('private'), icon: Lock },
-    ],
+    parts: parts([
+      [t('visibility.public'), visible('public')],
+      [t('visibility.internal'), visible('internal')],
+      [t('visibility.private'), visible('private')],
+    ]),
   },
   {
-    link: undefined,
     label: t('overview.metrics.versions'),
-    icon: GitCommitHorizontal,
     value: n(happened('ingest'), 'integer'),
-    rows: [
-      { label: t('action.approve'), value: n(happened('approve'), 'integer'), icon: CircleCheck },
-      { label: t('action.reject'), value: n(happened('reject'), 'integer'), icon: CircleX },
-      { label: t('action.channel'), value: n(happened('channel'), 'integer'), icon: GitBranch },
-    ],
+    parts: parts([
+      [t('action.approve'), happened('approve')],
+      [t('action.reject'), happened('reject')],
+      [t('action.channel'), happened('channel')],
+    ]),
   },
   {
-    link: reviewer.value ? linkOptions({ to: '/reviews' }) : undefined,
     label: t('overview.metrics.pending'),
-    icon: ClipboardCheck,
     value: n(approvals.value.length, 'integer'),
-    rows: [
-      { label: t('reviews.tabs.versions'), value: n(waiting.value.length, 'integer'), icon: ClipboardCheck },
-      { label: t('reviews.tabs.visibility'), value: n(asking.value.length, 'integer'), icon: Eye },
-      { label: t('overview.failed'), value: n(waiting.value.filter((item) => item.scan === 'fail').length, 'integer'), icon: ShieldAlert },
-    ],
+    parts: parts([
+      [t('reviews.tabs.versions'), waiting.value.length],
+      [t('reviews.tabs.visibility'), asking.value.length],
+      [t('overview.failed'), waiting.value.filter((item) => item.scan === 'fail').length],
+    ]),
   },
   {
-    link: maintainer.value ? linkOptions({ to: '/health' }) : undefined,
     label: t('overview.metrics.issues'),
-    icon: HeartPulse,
     value: n(issues.value.length, 'integer'),
-    rows: [
-      { label: t('health.tabs.silent'), value: n(diagnosed('silent'), 'integer'), icon: Megaphone },
-      { label: t('health.tabs.rivals'), value: n(diagnosed('rivals'), 'integer'), icon: Swords },
-      { label: t('health.tabs.duplicates'), value: n(diagnosed('duplicates'), 'integer'), icon: Copy },
-    ],
+    parts: parts([
+      [t('health.tabs.silent'), diagnosed('silent')],
+      [t('health.tabs.rivals'), diagnosed('rivals')],
+      [t('health.tabs.duplicates'), diagnosed('duplicates')],
+    ]),
   },
 ])
 
@@ -125,17 +102,10 @@ const symptoms = computed(() => (['silent', 'rivals', 'duplicates', 'short'] as 
 
 <template>
   <Page :title="t('overview.title')" :description="t('overview.description')">
-    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <template v-for="metric in metrics" :key="metric.label">
-        <Link v-if="metric.link" v-bind="metric.link" class="rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&>*]:transition-colors hover:[&>*]:border-foreground/20">
-          <Metric :label="metric.label" :icon="metric.icon" :value="metric.value" :rows="metric.rows" />
-        </Link>
-        <Metric v-else :label="metric.label" :icon="metric.icon" :value="metric.value" :rows="metric.rows" />
-      </template>
-    </div>
+    <Strip :items="metrics" />
 
-    <div class="grid items-start gap-4 xl:grid-cols-[1.4fr_1fr]">
-      <Panel :title="t('overview.pending')">
+    <Board class="items-stretch lg:grid-cols-3">
+      <Panel class="lg:col-span-2" :title="t('overview.pending')" :message="queue.length ? undefined : t('overview.idle')">
         <template v-if="reviewer" #actions>
           <Button variant="ghost" size="xs" class="text-muted-foreground" as-child>
             <Link to="/reviews">
@@ -144,7 +114,7 @@ const symptoms = computed(() => (['silent', 'rivals', 'duplicates', 'short'] as 
             </Link>
           </Button>
         </template>
-        <ItemGroup v-if="queue.length" class="-mx-2 gap-0.5">
+        <ItemGroup class="-mx-2 gap-0.5">
           <Item v-for="item in queue" :key="item.key" size="sm" class="px-2 py-2.5" as-child>
             <Link v-bind="item.link">
               <ItemContent class="min-w-0 gap-0.5">
@@ -157,21 +127,18 @@ const symptoms = computed(() => (['silent', 'rivals', 'duplicates', 'short'] as 
               </ItemContent>
               <ItemActions>
                 <span class="font-mono text-xs text-foreground/80">{{ item.title }}</span>
-                <Tag :tone="item.tag.tone" dot>
+                <Badge :variant="item.tag.tone" dot>
                   {{ item.tag.text }}
-                </Tag>
+                </Badge>
               </ItemActions>
             </Link>
           </Item>
         </ItemGroup>
-        <p v-else class="py-6 text-center text-muted-foreground">
-          {{ t('overview.idle') }}
-        </p>
       </Panel>
-      <Panel :title="t('overview.recent')">
+      <Panel :title="t('overview.recent')" :message="latest.length ? undefined : t('ui.quiet')">
         <Activity :events="latest" class="-mx-2" />
       </Panel>
-    </div>
+    </Board>
 
     <Panel v-if="maintainer" :title="t('overview.health')">
       <template #actions>
@@ -183,7 +150,7 @@ const symptoms = computed(() => (['silent', 'rivals', 'duplicates', 'short'] as 
         </Button>
       </template>
       <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Item v-for="item in symptoms" :key="item.symptom" variant="outline" size="sm" class="items-start" as-child>
+        <Item v-for="item in symptoms" :key="item.symptom" size="sm" class="items-start rounded-lg bg-muted/60 hover:bg-muted" as-child>
           <Link to="/health" :search="{ tab: item.symptom }">
             <ItemContent class="gap-1.5">
               <ItemTitle class="w-full justify-between">

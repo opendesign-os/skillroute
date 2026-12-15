@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Namespace } from '@skillroute/models/ingest'
-import { Building2, KeyRound, ShieldCheck } from '@lucide/vue'
-import { columnHelper, DataTable, Metric, Page, Panel, Tag } from '@skillroute/components'
+import { columnHelper, DataTable, Page, Panel, Strip } from '@skillroute/components'
+import { Badge } from '@skillroute/shadcn/components/badge'
 import { Link } from '@tanstack/vue-router'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -14,9 +14,9 @@ const { owned, ready } = useViewer()
 const rows = computed(() => owned.value.filter((item) => item.role === 'admin'))
 
 const metrics = computed(() => [
-  { label: t('namespaces.metrics.total'), icon: Building2, value: n(rows.value.length, 'integer') },
-  { label: t('namespaces.metrics.grants'), icon: KeyRound, value: n(rows.value.reduce((sum, item) => sum + item.grants, 0), 'integer') },
-  { label: t('namespaces.metrics.manual'), icon: ShieldCheck, value: n(rows.value.filter((item) => item.review === 'manual').length, 'integer') },
+  { label: t('namespaces.metrics.total'), value: n(rows.value.length, 'integer') },
+  { label: t('namespaces.metrics.grants'), value: n(rows.value.reduce((sum, item) => sum + item.grants, 0), 'integer') },
+  { label: t('namespaces.metrics.manual'), value: n(rows.value.filter((item) => item.review === 'manual').length, 'integer') },
 ])
 
 const column = columnHelper<Namespace>()
@@ -31,7 +31,7 @@ const columns = column.columns([
     header: () => t('term.review'),
     cell: ({ row }) =>
       h('span', { class: 'flex items-center gap-2' }, [
-        h(Tag, { tone: modes[row.original.review], dot: true }, () => t(`mode.${row.original.review}`)),
+        h(Badge, { variant: modes[row.original.review], dot: true }, () => t(`mode.${row.original.review}`)),
         row.original.inherited ? h('span', { class: 'text-xs text-muted-foreground' }, t('namespaces.inheritedPolicy')) : null,
       ]),
   }),
@@ -40,14 +40,9 @@ const columns = column.columns([
 
 <template>
   <Page :title="t('namespaces.title')" :description="t('namespaces.description')">
-    <div class="grid gap-4 sm:grid-cols-3">
-      <Metric v-for="metric in metrics" :key="metric.label" v-bind="metric" />
-    </div>
+    <Strip :items="metrics" />
 
-    <Panel :title="t('namespaces.list')" flush>
-      <template #actions>
-        <span class="hidden text-xs text-muted-foreground lg:inline">{{ t('namespaces.note') }}</span>
-      </template>
+    <Panel :title="t('namespaces.list')" :description="t('namespaces.note')" flush>
       <DataTable :columns="columns" :data="rows">
         <template #empty>
           {{ ready ? t('ui.empty') : t('ui.loading') }}

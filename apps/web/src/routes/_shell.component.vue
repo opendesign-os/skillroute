@@ -21,13 +21,14 @@ useTitle(computed(() => (page.value ? `${t(`shell.pages.${page.value}`)} · ${t(
 </script>
 
 <template>
-  <SidebarProvider class="h-svh bg-background">
+  <SidebarProvider class="relative h-svh overflow-hidden bg-muted">
+    <a href="#main" class="sr-only z-50 rounded-md bg-card px-3 py-2 text-sm shadow-card focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:ring-2 focus:ring-ring/50">{{ t('shell.skip') }}</a>
     <Rail @command="palette = true" />
     <div class="my-2 mr-2 flex min-w-0 flex-1 overflow-hidden rounded-2xl border bg-card shadow-xs">
       <Navigation @command="palette = true" />
       <div class="flex min-w-0 flex-1 flex-col">
         <Topbar @search="palette = true" />
-        <main class="min-h-0 flex-1 overflow-y-auto" data-scroll-restoration-id="main">
+        <main id="main" tabindex="-1" class="relative min-h-0 flex-1 overflow-y-auto bg-canvas outline-none" data-scroll-restoration-id="main">
           <Outlet v-if="permitted" />
           <Notice v-else :icon="ShieldOff" :title="t('forbidden.title')" :detail="t('forbidden.detail')" class="m-6">
             <Button variant="outline" size="sm" as-child>

@@ -199,22 +199,22 @@ importers:
         version: 1.84.0(vue@3.5.46(typescript@6.0.3))
       '@skillroute/components':
         specifier: workspace:*
-        version: link:../../packages/components
+        version: link:../../packages/typescript/components
       '@skillroute/composables':
         specifier: workspace:*
-        version: link:../../packages/composables
+        version: link:../../packages/typescript/composables
       '@skillroute/i18n':
         specifier: workspace:*
-        version: link:../../packages/i18n
+        version: link:../../packages/typescript/i18n
       '@skillroute/models':
         specifier: workspace:*
-        version: link:../../packages/models
+        version: link:../../packages/typescript/models
       '@skillroute/queries':
         specifier: workspace:*
-        version: link:../../packages/queries
+        version: link:../../packages/typescript/queries
       '@skillroute/shadcn':
         specifier: workspace:*
-        version: link:../../packages/shadcn
+        version: link:../../packages/typescript/shadcn
       '@tanstack/vue-query':
         specifier: ^5.108.4
         version: 5.108.4(vue@3.5.46(typescript@6.0.3))
@@ -242,9 +242,6 @@ importers:
       vue-sonner:
         specifier: ^2.0.9
         version: 2.0.9
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
     devDependencies:
       '@tailwindcss/vite':
         specifier: ^4.3.5
@@ -277,38 +274,62 @@ importers:
         specifier: ^3.3.14
         version: 3.3.14(typescript@6.0.3)
 
-  packages/components:
+  packages/typescript/components:
     dependencies:
       '@lucide/vue':
-        specifier: ^1.84.0
+        specifier: 1.84.0
         version: 1.84.0(vue@3.5.46(typescript@6.0.3))
       '@skillroute/shadcn':
         specifier: workspace:*
         version: link:../shadcn
       '@tanstack/vue-table':
-        specifier: ^9.3.1
+        specifier: 9.3.1
         version: 9.3.1(vue@3.5.46(typescript@6.0.3))
+      '@tanstack/vue-virtual':
+        specifier: 3.13.54
+        version: 3.13.54(vue@3.5.46(typescript@6.0.3))
+      '@unovis/ts':
+        specifier: 1.8.1
+        version: 1.8.1(react@19.3.1)
       '@unovis/vue':
-        specifier: ^1.8.1
+        specifier: 1.8.1
         version: 1.8.1(@unovis/ts@1.8.1(react@19.3.1))(vue@3.5.46(typescript@6.0.3))
+      '@vueuse/core':
+        specifier: 15.1.0
+        version: 15.1.0(vue@3.5.46(typescript@6.0.3))
       cn:
-        specifier: ^0.5.2
+        specifier: 0.5.2
         version: 0.5.2
+      d3-array:
+        specifier: 3.2.5
+        version: 3.2.5
+      d3-scale:
+        specifier: 4.0.3
+        version: 4.0.3
+      reka-ui:
+        specifier: 2.12.0
+        version: 2.12.0(vue@3.5.46(typescript@6.0.3))
       vue:
-        specifier: ^3.5.46
+        specifier: 3.5.46
         version: 3.5.46(typescript@6.0.3)
       vue-i18n:
-        specifier: ^11.4.24
+        specifier: 11.4.24
         version: 11.4.24(vue@3.5.46(typescript@6.0.3))
     devDependencies:
+      '@types/d3-array':
+        specifier: 3.2.2
+        version: 3.2.2
+      '@types/d3-scale':
+        specifier: 4.0.9
+        version: 4.0.9
       typescript:
-        specifier: ~6.0.3
+        specifier: 6.0.3
         version: 6.0.3
       vue-tsc:
-        specifier: ^3.3.14
+        specifier: 3.3.14
         version: 3.3.14(typescript@6.0.3)
 
-  packages/composables:
+  packages/typescript/composables:
     dependencies:
       '@skillroute/i18n':
         specifier: workspace:*
@@ -330,13 +351,13 @@ importers:
         specifier: ~7.0.2
         version: 7.0.2
 
-  packages/i18n:
+  packages/typescript/i18n:
     devDependencies:
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
 
-  packages/models:
+  packages/typescript/models:
     dependencies:
       zod:
         specifier: ^4.6.7
@@ -346,7 +367,7 @@ importers:
         specifier: ~7.0.2
         version: 7.0.2
 
-  packages/queries:
+  packages/typescript/queries:
     dependencies:
       '@skillroute/models':
         specifier: workspace:*
@@ -362,38 +383,41 @@ importers:
         specifier: ~7.0.2
         version: 7.0.2
 
-  packages/shadcn:
+  packages/typescript/shadcn:
     dependencies:
       '@lucide/vue':
-        specifier: ^1.84.0
+        specifier: 1.84.0
         version: 1.84.0(vue@3.5.46(typescript@6.0.3))
+      '@unovis/ts':
+        specifier: 1.8.1
+        version: 1.8.1(react@19.3.1)
       '@unovis/vue':
-        specifier: ^1.8.1
+        specifier: 1.8.1
         version: 1.8.1(@unovis/ts@1.8.1(react@19.3.1))(vue@3.5.46(typescript@6.0.3))
       '@vueuse/core':
-        specifier: ^15.1.0
+        specifier: 15.1.0
         version: 15.1.0(vue@3.5.46(typescript@6.0.3))
       class-variance-authority:
-        specifier: ^0.7.1
+        specifier: 0.7.1
         version: 0.7.1
       cn:
-        specifier: ^0.5.2
+        specifier: 0.5.2
         version: 0.5.2
       reka-ui:
-        specifier: ^2.12.0
+        specifier: 2.12.0
         version: 2.12.0(vue@3.5.46(typescript@6.0.3))
       vue:
-        specifier: ^3.5.46
+        specifier: 3.5.46
         version: 3.5.46(typescript@6.0.3)
       vue-sonner:
-        specifier: ^2.0.9
+        specifier: 2.0.9
         version: 2.0.9
     devDependencies:
       typescript:
-        specifier: ~6.0.3
+        specifier: 6.0.3
         version: 6.0.3
       vue-tsc:
-        specifier: ^3.3.14
+        specifier: 3.3.14
         version: 3.3.14(typescript@6.0.3)
 
 packages:
@@ -1264,8 +1288,8 @@ packages:
     resolution: {integrity: sha512-zQvlxSNi2qGM3L4jh85Z6hqMfdIR5qOfD9KHOU32nuKFJGN0RlJ7UvV1lsPb1fPVhpFYI0VP3jJGxLdLDpTKjQ==}
     engines: {node: '>=20'}
 
-  '@tanstack/virtual-core@3.19.14':
-    resolution: {integrity: sha512-3z6q1IVEwPqkXJCOGkfpGKrGCFUDgQFHFlKCOxHJZ59+fuHOBfEgY6RDD+1RrqWRrhKnKTafby6r9QoH8AWaNA==}
+  '@tanstack/virtual-core@3.19.13':
+    resolution: {integrity: sha512-CyCvMm7m5JuvPW6eMPZkZBZk6diySrlUQNNRpQPiEnh2vakyghx82Hw3wW2THFUsl6xJ6uM4lSUaiA2T0oYW8w==}
 
   '@tanstack/virtual-file-routes@1.162.0':
     resolution: {integrity: sha512-uhOeFyxLcU41HzvrxsGpiWdcMbScY1EDgbZ5K7DVRMYInbLYWAC0EA/kx9wXAoSM8q82bUG2hRl8+EAjE6XAbA==}
@@ -1312,8 +1336,8 @@ packages:
     peerDependencies:
       vue: '>=3.2'
 
-  '@tanstack/vue-virtual@3.13.55':
-    resolution: {integrity: sha512-JMukt47sddpwvALoChtntOXhiZ62lvrHzSOQQJwLGxkgxNU7ONZu0C79IfjJ5F5rZZLHVFxf9d+arYQ1OSR9mA==}
+  '@tanstack/vue-virtual@3.13.54':
+    resolution: {integrity: sha512-KIZR3xG56QORaFAUOg0oZzhOlxtaLwRw8W6WEeHUtzJ556tgcI2KuaSHy+GHe/tRi5/XOjn4c9BUYDI2zq2XxA==}
     peerDependencies:
       vue: ^2.7.0 || ^3.0.0
 
@@ -3327,7 +3351,7 @@ snapshots:
     dependencies:
       '@tanstack/store': 0.11.3
 
-  '@tanstack/virtual-core@3.19.14': {}
+  '@tanstack/virtual-core@3.19.13': {}
 
   '@tanstack/virtual-file-routes@1.162.0': {}
 
@@ -3393,9 +3417,9 @@ snapshots:
       '@tanstack/table-core': 9.3.1
       vue: 3.5.46(typescript@6.0.3)
 
-  '@tanstack/vue-virtual@3.13.55(vue@3.5.46(typescript@6.0.3))':
+  '@tanstack/vue-virtual@3.13.54(vue@3.5.46(typescript@6.0.3))':
     dependencies:
-      '@tanstack/virtual-core': 3.19.14
+      '@tanstack/virtual-core': 3.19.13
       vue: 3.5.46(typescript@6.0.3)
 
   '@types/d3-array@3.2.2': {}
@@ -4388,7 +4412,7 @@ snapshots:
       '@floating-ui/vue': 2.0.1(vue@3.5.46(typescript@6.0.3))
       '@internationalized/date': 3.12.4
       '@internationalized/number': 3.6.9
-      '@tanstack/vue-virtual': 3.13.55(vue@3.5.46(typescript@6.0.3))
+      '@tanstack/vue-virtual': 3.13.54(vue@3.5.46(typescript@6.0.3))
       '@vueuse/core': 14.4.0(vue@3.5.46(typescript@6.0.3))
       '@vueuse/shared': 14.4.0(vue@3.5.46(typescript@6.0.3))
       aria-hidden: 1.2.6

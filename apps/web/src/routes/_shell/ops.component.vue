@@ -1,10 +1,8 @@
 <script setup lang="ts">
-import { Binary, Boxes, RotateCcw, Server, Waypoints } from '@lucide/vue'
-import { Metric, Page } from '@skillroute/components'
+import { Page, Panel, Strip } from '@skillroute/components'
 import { Button } from '@skillroute/shadcn/components/button'
 import * as encoder from '@skillroute/queries/encoder'
 import * as ingest from '@skillroute/queries/ingest'
-import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@skillroute/shadcn/components/item'
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
@@ -24,17 +22,12 @@ const status = (query: typeof store | typeof index, value: () => string) => {
 const metrics = computed(() => [
   {
     label: `${t('ops.ingest')} · ${t('ops.database')}`,
-    icon: Server,
     value: status(store, () => (store.data.value?.database === 'ok' ? t('ops.ok') : (store.data.value?.database ?? ''))),
   },
   {
     label: `${t('ops.encoder')} · ${t('ops.model')}`,
-    icon: Binary,
     value: status(index, () => index.data.value?.model ?? ''),
-    rows: [
-      { label: t('ops.models'), value: index.data.value?.models.join(', ') || '—', icon: Waypoints },
-      { label: t('ops.skills'), value: `${n(index.data.value?.skills ?? 0, 'integer')}/${n(catalog.data.value?.length ?? 0, 'integer')}`, icon: Boxes },
-    ],
+    detail: `${t('ops.models')} ${index.data.value?.models.join(', ') || '—'} · ${t('ops.skills')} ${n(index.data.value?.skills ?? 0, 'integer')}/${n(catalog.data.value?.length ?? 0, 'integer')}`,
   },
 ])
 
@@ -53,30 +46,19 @@ function start() {
 
 <template>
   <Page :title="t('ops.title')" :description="t('ops.description')">
-    <div class="grid gap-4 sm:grid-cols-2">
-      <Metric v-for="metric in metrics" :key="metric.label" v-bind="metric" />
-    </div>
+    <Strip :items="metrics" />
 
-    <Item variant="outline" class="border-bad/25 bg-bad/3">
-      <ItemMedia class="grid size-9 place-items-center rounded-full bg-bad/10 text-bad">
-        <RotateCcw class="size-4" />
-      </ItemMedia>
-      <ItemContent>
-        <ItemTitle class="text-[15px] font-semibold">
-          {{ t('ops.rebuild.title') }}
-        </ItemTitle>
-        <ItemDescription>{{ t('ops.rebuild.description') }}</ItemDescription>
-        <p v-if="rebuild.data" class="text-xs font-medium text-primary">
-          {{ t('ops.rebuild.last', { n: rebuild.data.skills }) }}
-        </p>
-      </ItemContent>
-      <ItemActions>
+    <Panel :title="t('ops.rebuild.title')" :description="t('ops.rebuild.description')">
+      <template #actions>
         <Confirm v-model:open="confirming" :title="t('ops.rebuild.confirm')" :detail="t('ops.rebuild.confirmDetail')" :action="t('ops.rebuild.button')" :busy="rebuild.isPending" @confirm="start">
           <Button variant="outline" size="sm" class="border-bad/30 text-bad hover:bg-bad/5 hover:text-bad">
             {{ t('ops.rebuild.button') }}
           </Button>
         </Confirm>
-      </ItemActions>
-    </Item>
+      </template>
+      <p class="text-muted-foreground">
+        {{ rebuild.data ? t('ops.rebuild.last', { n: rebuild.data.skills }) : t('ops.rebuild.idle') }}
+      </p>
+    </Panel>
   </Page>
 </template>

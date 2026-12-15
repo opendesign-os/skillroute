@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Bell, BookOpen, CircleHelp, Command, LifeBuoy } from '@lucide/vue'
-import { Tag } from '@skillroute/components'
 import { useAgo } from '@skillroute/composables'
+import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
 import {
   DropdownMenu,
@@ -103,9 +103,9 @@ const button = 'size-9 rounded-xl text-foreground/60 hover:bg-card hover:text-fo
           <div class="flex items-center justify-between gap-2 border-b px-4 py-3">
             <span class="flex items-center gap-2 font-semibold">
               {{ t('shell.notifications') }}
-              <Tag v-if="unread" tone="blue">
+              <Badge v-if="unread" variant="blue">
                 {{ t('shell.unread', { n: unread }) }}
-              </Tag>
+              </Badge>
             </span>
             <Button variant="ghost" size="xs" :disabled="!unread" @click="read">
               {{ t('shell.read') }}

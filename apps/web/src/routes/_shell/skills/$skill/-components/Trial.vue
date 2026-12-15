@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Copy } from '@lucide/vue'
-import { Tag } from '@skillroute/components'
 import { useAgo, useCopy } from '@skillroute/composables'
+import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from '@skillroute/shadcn/components/item'
 import { computed } from 'vue'
@@ -31,9 +31,9 @@ const uri = computed(() => uriOf(path.value))
           <ItemTitle class="font-mono">
             {{ versionOf(version) }}
           </ItemTitle>
-          <Tag :tone="states[version.state]" dot>
+          <Badge :variant="states[version.state]" dot>
             {{ t(`state.${version.state}`) }}
-          </Tag>
+          </Badge>
         </ItemContent>
         <ItemActions class="text-xs text-muted-foreground">
           {{ version.created_by }} · {{ ago(version.created_at) }}

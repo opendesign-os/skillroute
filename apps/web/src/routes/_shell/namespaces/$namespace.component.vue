@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import type { Grant } from '@skillroute/models/ingest'
 import { ArrowLeft, Plus, SearchX } from '@lucide/vue'
-import { columnHelper, DataTable, Page, Panel, Picker, Segment, Tag } from '@skillroute/components'
+import { columnHelper, DataTable, Page, Panel, Picker } from '@skillroute/components'
 import { useOptions } from '@skillroute/composables'
 import { Assignment, Policy } from '@skillroute/models/ingest'
 import { invalid, invalidate } from '@skillroute/queries'
 import { useGetPolicy, useGrant, useListGrants, useRemoveGrant, useSetPolicy } from '@skillroute/queries/ingest'
+import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@skillroute/shadcn/components/field'
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@skillroute/shadcn/components/input-group'
 import { Spinner } from '@skillroute/shadcn/components/spinner'
+import { ToggleGroup, ToggleGroupItem } from '@skillroute/shadcn/components/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@skillroute/shadcn/components/tooltip'
 import { getRouteApi, Link } from '@tanstack/vue-router'
 import { computed, h, reactive, ref } from 'vue'
@@ -114,12 +116,12 @@ const changing = (item: Grant) => grant.isPending && grant.variables?.principal 
 
 const column = columnHelper<Grant>()
 const columns = column.columns([
-  column.accessor('principal', { header: () => t('term.principal'), meta: { mono: true } }),
+  column.accessor('principal', { header: () => t('term.principal'), meta: { class: 'font-mono text-xs' } }),
   column.accessor('role', {
     header: () => t('term.role'),
     cell: ({ row }) =>
       scopeOf(row.original) !== 'self'
-        ? h(Tag, () => row.original.role)
+        ? h(Badge, { variant: 'gray' }, () => row.original.role)
         : h('span', { class: 'flex items-center gap-2' }, [
             h(Picker<Grant['role']>, {
               'modelValue': row.original.role,
@@ -132,8 +134,8 @@ const columns = column.columns([
             changing(row.original) ? h(Spinner, { class: 'text-muted-foreground' }) : null,
           ]),
   }),
-  column.accessor('prefix', { header: () => t('term.prefix'), meta: { mono: true } }),
-  column.display({ id: 'scope', header: () => t('term.scope'), cell: ({ row }) => h(Tag, { tone: scopes[scopeOf(row.original)] }, () => t(`scope.${scopeOf(row.original)}`)) }),
+  column.accessor('prefix', { header: () => t('term.prefix'), meta: { class: 'font-mono text-xs' } }),
+  column.display({ id: 'scope', header: () => t('term.scope'), cell: ({ row }) => h(Badge, { variant: scopes[scopeOf(row.original)] }, () => t(`scope.${scopeOf(row.original)}`)) }),
   column.display({
     id: 'revoke',
     cell: ({ row }) =>
@@ -177,10 +179,7 @@ const columns = column.columns([
     </template>
 
     <div class="grid items-start gap-4 xl:grid-cols-[1.55fr_1fr]">
-      <Panel :title="t('namespaces.grants')" flush>
-        <template #actions>
-          <span class="hidden text-xs text-muted-foreground lg:inline">{{ t('namespaces.inherited') }}</span>
-        </template>
+      <Panel :title="t('namespaces.grants')" :description="t('namespaces.inherited')" flush>
         <DataTable :columns="columns" :data="grants">
           <template #empty>
             {{ listed.isLoading.value || listed.isError.value ? empty(listed) : t('namespaces.empty') }}
@@ -189,10 +188,14 @@ const columns = column.columns([
       </Panel>
       <Panel :title="t('namespaces.policy')">
         <template #actions>
-          <Tag>{{ policy.prefix ? t('namespaces.effective', { prefix: policy.prefix }) : t('namespaces.fallback') }}</Tag>
+          <Badge variant="gray">{{ policy.prefix ? t('namespaces.effective', { prefix: policy.prefix }) : t('namespaces.fallback') }}</Badge>
         </template>
         <div class="flex items-center gap-2">
-          <Segment :model-value="policy.review" :options="modes" :label="t('namespaces.policy')" @update:model-value="choose" />
+          <ToggleGroup type="single" variant="segment" :spacing="1" :model-value="policy.review" :aria-label="t('namespaces.policy')" @update:model-value="(value) => value && choose(value as Policy['review'])">
+            <ToggleGroupItem v-for="option in modes" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </ToggleGroupItem>
+          </ToggleGroup>
           <Spinner v-if="configure.isPending" class="text-muted-foreground" />
         </div>
         <p class="text-muted-foreground">
@@ -218,7 +221,11 @@ const columns = column.columns([
       <FieldGroup>
         <Field>
           <FieldLabel>{{ t('namespaces.dialog.kind') }}</FieldLabel>
-          <Segment v-model="form.kind" :options="kinds" :label="t('namespaces.dialog.kind')" />
+          <ToggleGroup type="single" variant="segment" :spacing="1" :model-value="form.kind" :aria-label="t('namespaces.dialog.kind')" @update:model-value="(value) => value && (form.kind = value as typeof form.kind)">
+            <ToggleGroupItem v-for="option in kinds" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </ToggleGroupItem>
+          </ToggleGroup>
         </Field>
         <Field :data-invalid="!!problem || undefined">
           <FieldLabel for="principal">
@@ -239,7 +246,11 @@ const columns = column.columns([
         </Field>
         <Field>
           <FieldLabel>{{ t('term.role') }}</FieldLabel>
-          <Segment v-model="form.role" :options="roles" :label="t('term.role')" />
+          <ToggleGroup type="single" variant="segment" :spacing="1" :model-value="form.role" :aria-label="t('term.role')" @update:model-value="(value) => value && (form.role = value as typeof form.role)">
+            <ToggleGroupItem v-for="option in roles" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </ToggleGroupItem>
+          </ToggleGroup>
           <FieldDescription>{{ t(`namespaces.roles.${form.role}`) }}</FieldDescription>
         </Field>
       </FieldGroup>

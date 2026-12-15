@@ -2,13 +2,15 @@
 import type { Listing } from '@skillroute/models/ingest'
 import type { Branch, Dot, Group, Line } from '../../utils'
 import { ArrowUpRight, Search, Shapes } from '@lucide/vue'
-import { Page, Panel, Picker, Segment, Tag } from '@skillroute/components'
+import { Page, Panel, Picker } from '@skillroute/components'
 import { useOptions } from '@skillroute/composables'
 import { Facet, Heat, Relation, View } from '@skillroute/models'
+import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@skillroute/shadcn/components/input-group'
 import { Label } from '@skillroute/shadcn/components/label'
 import { Switch } from '@skillroute/shadcn/components/switch'
+import { ToggleGroup, ToggleGroupItem } from '@skillroute/shadcn/components/toggle-group'
 import { Link } from '@tanstack/vue-router'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -162,8 +164,12 @@ const tree = computed(() => {
         </InputGroupAddon>
         <InputGroupInput v-model="keyword" class="text-[13px]" :placeholder="t('atlas.search')" :aria-label="t('atlas.search')" />
       </InputGroup>
-      <Picker v-if="search.view !== 'matrix'" :model-value="search.facet" :options="facets" :label="t('atlas.facet')" :icon="Shapes" size="sm" @update:model-value="(facet) => facet && update({ facet, hidden: [] })" />
-      <Segment :model-value="search.view" :options="views" :label="t('atlas.view')" @update:model-value="(view) => update({ view })" />
+      <Picker v-if="search.view !== 'matrix'" :model-value="search.facet" :options="facets" :label="t('atlas.facet')" :icon="Shapes" @update:model-value="(facet) => facet && update({ facet, hidden: [] })" />
+      <ToggleGroup type="single" variant="segment" :spacing="1" :model-value="search.view" :aria-label="t('atlas.view')" @update:model-value="(value) => value && update({ view: value as View })">
+        <ToggleGroupItem v-for="option in views" :key="option.value" :value="option.value">
+          {{ option.label }}
+        </ToggleGroupItem>
+      </ToggleGroup>
     </template>
 
     <div class="grid gap-4" :class="search.view === 'matrix' ? 'xl:grid-cols-[minmax(0,1fr)_19rem]' : 'xl:grid-cols-[14rem_minmax(0,1fr)_19rem]'">
@@ -249,7 +255,11 @@ const tree = computed(() => {
           <span v-if="search.view !== 'matrix' && query" class="text-xs text-muted-foreground">{{ t('atlas.found', { n: found }) }}</span>
           <span v-if="search.view === 'tree' && tree" class="text-xs text-muted-foreground">{{ t('atlas.treeRoot', { uri: tree.root.id }) }}</span>
           <span v-else-if="search.view !== 'matrix'" class="text-xs text-muted-foreground">{{ t('atlas.shown', { n: dots.length, lines: lines.length }) }}</span>
-          <Segment v-else :model-value="search.heat" :options="heats" :label="t('atlas.heat')" @update:model-value="(value) => update({ heat: value })" />
+          <ToggleGroup v-else type="single" variant="segment" :spacing="1" :model-value="search.heat" :aria-label="t('atlas.heat')" @update:model-value="(value) => value && update({ heat: value as Heat })">
+            <ToggleGroupItem v-for="option in heats" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </ToggleGroupItem>
+          </ToggleGroup>
         </template>
         <Transition mode="out-in" enter-active-class="animate-in fade-in zoom-in-95 duration-500" leave-active-class="animate-out fade-out duration-200">
           <Network
@@ -291,18 +301,18 @@ const tree = computed(() => {
                   {{ focus.description }}
                 </p>
                 <div class="flex flex-wrap gap-1">
-                  <Tag :tone="visibilities[focus.visibility]">
+                  <Badge :variant="visibilities[focus.visibility]">
                     {{ t(`visibility.${focus.visibility}`) }}
-                  </Tag>
-                  <Tag :tone="statuses[focus.status]" dot>
+                  </Badge>
+                  <Badge :variant="statuses[focus.status]" dot>
                     {{ t(`status.${focus.status}`) }}
-                  </Tag>
-                  <Tag v-if="focus.domain" tone="blue">
+                  </Badge>
+                  <Badge v-if="focus.domain" variant="blue">
                     {{ focus.domain }}
-                  </Tag>
-                  <Tag v-for="tag in focus.tags" :key="tag">
+                  </Badge>
+                  <Badge variant="gray" v-for="tag in focus.tags" :key="tag">
                     {{ tag }}
-                  </Tag>
+                  </Badge>
                 </div>
                 <dl class="grid grid-cols-2 gap-3">
                   <div class="rounded-lg bg-muted/60 p-3">

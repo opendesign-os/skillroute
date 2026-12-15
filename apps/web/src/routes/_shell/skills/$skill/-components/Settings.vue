@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { CircleCheck, CircleOff } from '@lucide/vue'
-import { Panel, Segment, Tag } from '@skillroute/components'
+import { Panel } from '@skillroute/components'
 import { useOptions } from '@skillroute/composables'
 import { Visibility } from '@skillroute/models/ingest'
 import { invalid } from '@skillroute/queries'
+import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from '@skillroute/shadcn/components/field'
 import { Input } from '@skillroute/shadcn/components/input'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@skillroute/shadcn/components/item'
 import { Spinner } from '@skillroute/shadcn/components/spinner'
 import { Switch } from '@skillroute/shadcn/components/switch'
+import { ToggleGroup, ToggleGroupItem } from '@skillroute/shadcn/components/toggle-group'
 import { useSetVisibility, useUpdateSkill } from '@skillroute/queries/ingest'
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -75,15 +77,19 @@ function reactivate() {
         <Field>
           <FieldLabel>{{ t('term.visibility') }}</FieldLabel>
           <div class="flex items-center gap-2">
-            <Segment :model-value="detail.visibility" :options="visibilities" :label="t('term.visibility')" @update:model-value="choose" />
+            <ToggleGroup type="single" variant="segment" :spacing="1" :model-value="detail.visibility" :aria-label="t('term.visibility')" @update:model-value="(value) => value && choose(value as Visibility['visibility'])">
+              <ToggleGroupItem v-for="option in visibilities" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </ToggleGroupItem>
+            </ToggleGroup>
             <Spinner v-if="visibility.isPending" class="text-muted-foreground" />
           </div>
           <FieldDescription>{{ t('skill.settings.visibilityNote') }}</FieldDescription>
         </Field>
         <div v-if="detail.requested" class="flex flex-wrap items-center gap-2">
-          <Tag tone="blue" dot>
+          <Badge variant="blue" dot>
             {{ t('skill.settings.pending') }}
-          </Tag>
+          </Badge>
           <Button variant="ghost" size="xs" :disabled="visibility.isPending" @click="apply(detail.visibility, t('skill.settings.cancelled'))">
             {{ t('skill.settings.cancel') }}
           </Button>

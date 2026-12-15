@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import type { Approval } from '@skillroute/models/ingest'
-import { ClipboardCheck, Eye, Hourglass, ShieldAlert } from '@lucide/vue'
-import { columnHelper, DataTable, Metric, Page, Panel, Person, Segment, Tag } from '@skillroute/components'
+import { columnHelper, DataTable, Page, Panel, Person, Strip } from '@skillroute/components'
 import { useAgo, useOptions } from '@skillroute/composables'
 import { ReviewTab } from '@skillroute/models'
 import { invalid } from '@skillroute/queries'
 import { useGetSkill, useGetVersion, useListReviews, useListVersions, useReviewVersion, useReviewVisibility } from '@skillroute/queries/ingest'
+import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@skillroute/shadcn/components/field'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@skillroute/shadcn/components/sheet'
 import { Spinner } from '@skillroute/shadcn/components/spinner'
+import { Tabs, TabsList, TabsTrigger } from '@skillroute/shadcn/components/tabs'
 import { Textarea } from '@skillroute/shadcn/components/textarea'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -38,11 +39,13 @@ const waited = computed(() => {
   return times.length ? Math.max(0, Math.floor((Date.now() - Math.min(...times)) / 86400000)) : 0
 })
 
+const counts = computed<Record<ReviewTab, number>>(() => ({ versions: pending.value.length, visibility: proposals.value.length }))
+
 const metrics = computed(() => [
-  { label: t('reviews.metrics.versions'), icon: ClipboardCheck, value: n(pending.value.length, 'integer') },
-  { label: t('reviews.metrics.visibility'), icon: Eye, value: n(proposals.value.length, 'integer') },
-  { label: t('reviews.metrics.failed'), icon: ShieldAlert, value: n(pending.value.filter((item) => item.scan === 'fail').length, 'integer') },
-  { label: t('reviews.metrics.oldest'), icon: Hourglass, value: n(waited.value, 'integer'), suffix: t('reviews.days') },
+  { label: t('reviews.metrics.versions'), value: n(pending.value.length, 'integer') },
+  { label: t('reviews.metrics.visibility'), value: n(proposals.value.length, 'integer') },
+  { label: t('reviews.metrics.failed'), value: n(pending.value.filter((item) => item.scan === 'fail').length, 'integer') },
+  { label: t('reviews.metrics.oldest'), value: `${n(waited.value, 'integer')} ${t('reviews.days')}` },
 ])
 
 const selected = ref<Approval | null>(null)
@@ -94,11 +97,11 @@ const review = (item: Approval) => h(Button, { variant: 'outline', size: 'xs', o
 const column = columnHelper<Approval>()
 const versionColumns = column.columns([
   column.accessor('uri', { header: () => t('term.skill'), cell: ({ getValue }) => h(Uri, { uri: getValue() }) }),
-  column.accessor('version', { header: () => t('term.version'), cell: ({ row }) => h('span', { title: row.original.version }, title(row.original)), meta: { mono: true } }),
-  column.accessor('visibility', { header: () => t('term.visibility'), cell: ({ getValue }) => h(Tag, { tone: visibilities[getValue()] }, () => getValue()) }),
+  column.accessor('version', { header: () => t('term.version'), cell: ({ row }) => h('span', { title: row.original.version }, title(row.original)), meta: { class: 'font-mono text-xs' } }),
+  column.accessor('visibility', { header: () => t('term.visibility'), cell: ({ getValue }) => h(Badge, { variant: visibilities[getValue()] }, () => getValue()) }),
   column.accessor('created_by', { header: () => t('term.author'), cell: ({ getValue }) => h(Person, { name: getValue() }) }),
   column.accessor('created_at', { header: () => t('term.submitted'), cell: ({ getValue }) => ago(getValue()), meta: { muted: true } }),
-  column.accessor('scan', { header: () => t('term.scan'), cell: ({ getValue }) => (getValue() ? h(Tag, { tone: verdicts[getValue()!], dot: true }, () => t(`verdict.${getValue()}`)) : '—') }),
+  column.accessor('scan', { header: () => t('term.scan'), cell: ({ getValue }) => (getValue() ? h(Badge, { variant: verdicts[getValue()!], dot: true }, () => t(`verdict.${getValue()}`)) : '—') }),
   column.display({ id: 'review', cell: ({ row }) => review(row.original) }),
 ])
 
@@ -109,9 +112,9 @@ const proposalColumns = column.columns([
     cell: ({ row }) => {
       const from = current(row.original.uri)
       return h('span', { class: 'flex items-center gap-1.5' }, [
-        from ? h(Tag, { tone: visibilities[from] }, () => from) : null,
+        from ? h(Badge, { variant: visibilities[from] }, () => from) : null,
         h('span', { class: 'text-muted-foreground' }, '→'),
-        h(Tag, { tone: visibilities[row.original.visibility] }, () => row.original.visibility),
+        h(Badge, { variant: visibilities[row.original.visibility] }, () => row.original.visibility),
       ])
     },
   }),
@@ -123,21 +126,35 @@ const proposalColumns = column.columns([
 
 <template>
   <Page :title="t('reviews.title')" :description="t('reviews.description')">
-    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <Metric v-for="metric in metrics" :key="metric.label" v-bind="metric" />
-    </div>
+    <Strip :items="metrics" />
 
-    <Panel :title="t(`shell.pages.${search.tab}`)" flush>
-      <template #actions>
-        <span class="hidden text-xs text-muted-foreground lg:inline">{{ t(`reviews.notes.${search.tab}`) }}</span>
-        <Segment :model-value="search.tab" :options="tabs" :label="t('term.kind')" @update:model-value="(tab) => update({ tab })" />
-      </template>
-      <DataTable v-if="search.tab === 'versions'" :columns="versionColumns" :data="pending">
+    <Panel :title="t(`shell.pages.${search.tab}`)" :description="t(`reviews.notes.${search.tab}`)" flush>
+      <DataTable v-if="search.tab === 'versions'" name="reviews.versions" :columns="versionColumns" :data="pending">
+        <template #filters>
+          <Tabs :model-value="search.tab" @update:model-value="(tab) => update({ tab: tab as ReviewTab })">
+            <TabsList class="h-8">
+              <TabsTrigger v-for="tab in tabs" :key="tab.value" :value="tab.value" class="px-2.5 text-xs">
+                {{ tab.label }}
+                <Badge variant="count">{{ n(counts[tab.value], 'integer') }}</Badge>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </template>
         <template #empty>
           {{ queue.isLoading.value || queue.isError.value ? empty(queue) : t('reviews.empty') }}
         </template>
       </DataTable>
-      <DataTable v-else :columns="proposalColumns" :data="proposals">
+      <DataTable v-else name="reviews.visibility" :columns="proposalColumns" :data="proposals">
+        <template #filters>
+          <Tabs :model-value="search.tab" @update:model-value="(tab) => update({ tab: tab as ReviewTab })">
+            <TabsList class="h-8">
+              <TabsTrigger v-for="tab in tabs" :key="tab.value" :value="tab.value" class="px-2.5 text-xs">
+                {{ tab.label }}
+                <Badge variant="count">{{ n(counts[tab.value], 'integer') }}</Badge>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </template>
         <template #empty>
           {{ queue.isLoading.value || queue.isError.value ? empty(queue) : t('reviews.empty') }}
         </template>
@@ -184,9 +201,9 @@ const proposalColumns = column.columns([
             </p>
             <ul v-else-if="certifying.length" class="divide-y rounded-lg border">
               <li v-for="channel in certifying" :key="channel.name" class="flex items-center gap-3 px-3 py-2">
-                <Tag tone="blue">
+                <Badge variant="blue">
                   {{ channel.name }}
-                </Tag>
+                </Badge>
                 <span class="min-w-0 flex-1 truncate font-mono text-xs">{{ channel.label }}</span>
                 <span class="font-mono text-xs text-muted-foreground" :title="channel.version">{{ digest(channel.version) }}</span>
               </li>

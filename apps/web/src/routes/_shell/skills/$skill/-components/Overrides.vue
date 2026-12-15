@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { Field } from '../../../../../utils'
 import { Pencil, TriangleAlert } from '@lucide/vue'
-import { Panel, Tag } from '@skillroute/components'
+import { Panel } from '@skillroute/components'
 import { invalid } from '@skillroute/queries'
 import { useGetVersion, useRemoveOverride, useSetOverride } from '@skillroute/queries/ingest'
 import { Alert, AlertDescription, AlertTitle } from '@skillroute/shadcn/components/alert'
+import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
 import { FieldDescription, FieldError } from '@skillroute/shadcn/components/field'
 import { Input } from '@skillroute/shadcn/components/input'
@@ -86,10 +87,7 @@ const lines = computed(() => draft.value.split('\n').filter((line) => line.trim(
         </Link>
       </AlertDescription>
     </Alert>
-    <Panel :title="t('skill.tabs.overrides')">
-      <template #actions>
-        <span class="text-xs text-muted-foreground">{{ t('skill.overrideNote', { model: latest?.annotation?.model ?? '' }) }}</span>
-      </template>
+    <Panel :title="t('skill.tabs.overrides')" :description="t('skill.overrideNote', { model: latest?.annotation?.model ?? '' })">
       <div class="divide-y">
         <div class="hidden grid-cols-[7rem_1fr_1fr_10rem] gap-4 pb-2 text-xs text-muted-foreground lg:grid">
           <span>{{ t('version.field') }}</span>
@@ -100,18 +98,18 @@ const lines = computed(() => draft.value.split('\n').filter((line) => line.trim(
         <div v-for="field in fields" :key="field" class="grid gap-x-4 gap-y-2 py-3.5 last:pb-0 lg:grid-cols-[7rem_1fr_1fr_10rem]">
           <span class="flex flex-col items-start gap-1 font-medium">
             {{ t(`field.${field}`) }}
-            <Tag v-if="latest?.conflicts.includes(field)" tone="orange">
+            <Badge v-if="latest?.conflicts.includes(field)" variant="orange">
               {{ t('version.conflict') }}
-            </Tag>
+            </Badge>
           </span>
           <div class="min-w-0">
             <ul v-if="field === 'requires'" class="space-y-1.5">
               <li v-for="item in generated?.requires" :key="item.ref" class="flex items-center gap-2">
                 <Uri v-if="item.uri" :uri="item.uri" />
                 <span v-else class="text-muted-foreground">{{ item.ref }}</span>
-                <Tag :tone="bases[item.from]" :title="item.from === 'model' ? t('skill.recheck') : undefined">
+                <Badge :variant="bases[item.from]" :title="item.from === 'model' ? t('skill.recheck') : undefined">
                   {{ t(`basis.${item.from}`) }}
-                </Tag>
+                </Badge>
               </li>
               <li v-if="!generated?.requires.length" class="text-muted-foreground">
                 {{ t('ui.none') }}
@@ -119,7 +117,7 @@ const lines = computed(() => draft.value.split('\n').filter((line) => line.trim(
             </ul>
             <span v-else-if="field === 'domain'">{{ generated?.domain }}</span>
             <span v-else-if="field === 'tags'" class="flex flex-wrap gap-1">
-              <Tag v-for="value in generated?.tags" :key="value">{{ value }}</Tag>
+              <Badge variant="gray" v-for="value in generated?.tags" :key="value">{{ value }}</Badge>
             </span>
             <ul v-else class="space-y-1 text-[13px]">
               <li v-for="value in generated?.questions" :key="value" class="truncate">
@@ -130,7 +128,7 @@ const lines = computed(() => draft.value.split('\n').filter((line) => line.trim(
           <div class="min-w-0">
             <span v-if="!overridden(field)" class="text-muted-foreground">{{ t('skill.unset') }}</span>
             <span v-else class="flex flex-wrap gap-1">
-              <Tag v-for="value in list(detail?.overrides[field])" :key="value" tone="blue">{{ value }}</Tag>
+              <Badge v-for="value in list(detail?.overrides[field])" :key="value" variant="blue">{{ value }}</Badge>
               <span v-if="!list(detail?.overrides[field]).length" class="text-muted-foreground">{{ t('skill.emptied') }}</span>
             </span>
           </div>

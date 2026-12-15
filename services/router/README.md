@@ -1,0 +1,126 @@
+# 路由服务
+
+skillroute 的中心服务：路由、技能与文件读取、使用反馈、变更事件。技能数据只读，由入库服务写入；路由记录和反馈由它自己写。MCP 是这套接口之上的适配层（见 [协议层.md](../../docs/layers/协议层.md)）：路由服务在 `/mcp` 直接提供；开发机上的 [Edge](../../clients/edge/README.md) 是单独的程序，和路由服务共用 [packages/go](../../packages/go) 里的接口数据结构（`protocol`）、MCP 适配（`adapter`）和关键词索引（`lexicon`）。设计见 [路由层.md](../../docs/layers/路由层.md) 和 [检索与模型层.md](../../docs/layers/检索与模型层.md#本地索引)。
+
+## 依赖
+
+| 依赖 | 用途 |
+|---|---|
+| Postgres | 入库服务的数据库：读技能、版本、文件、通道、授权、派生层和事件；写路由记录和反馈 |
+| 内容层 | 和入库服务同一个存储（本地目录或 S3 协议的对象存储），读技能文件 |
+| 编码服务 | 向量召回 `/search`、残差相似度 `/similarity`；不配置时只用关键词召回 |
+| 重排模型 | `/rerank` 格式的 HTTP 接口，如硅基流动、Jina、Cohere、自部署的 vLLM；不配置时按召回排名决策 |
+| 身份提供方 | 校验 Bearer 令牌，把分组映射成组织、团队和角色。本地开发用测试身份提供方 |
+
+主要的库：huma（路由和 OpenAPI）、pgx、sqlc、goose、golang-lru（重排分缓存）、cobra。共享代码在 [packages/go](../../packages/go)：`protocol`（和 Edge 共用的接口数据结构）、`adapter`（MCP 适配，用 MCP 官方 Go SDK `github.com/modelcontextprotocol/go-sdk` v1.9.0）、`lexicon`（本地索引：modernc.org/sqlite 的 FTS5，不需要 cgo；gse 中文分词）、`access`、`rest`、`skill`、`content`、`encoder`、`postgres`、`config`。
+
+## 代码结构
+
+遵循仓库的[服务目录结构](../../AGENTS.md#服务与客户端程序)：
+
+```
+main.go                      命令行：serve、openapi、eval、labels
+internal/
+├── api/                     HTTP 接口的登记和处理函数；/mcp 挂 packages/go/adapter 的 MCP 适配；认证和错误格式用 packages/go 的 access、rest
+├── models/                  本服务独有的请求与响应（评测、统计、请求体包装）；和 Edge 共用的在 packages/go/protocol
+├── services/                应用服务：路由（召回、重排、决策、写路由记录、同步本地索引）、技能与文件读取、变更事件
+├── domain/                  规范化和显式引用、RRF 融合、校准、代价决策、多技能选择、依赖排序、重排文档和依据
+├── schemas/                 表和查询，由 sqlc 从入库服务和本服务的 migrations/、本服务的 queries/ 生成
+├── repositories/            数据库读写
+├── clients/                 重排模型
+├── tasks/                   按事件同步本地索引
+└── app/                     配置文件、组装、启动
+migrations/                  goose 迁移：traces、trace_candidates、outcomes、usage、rivals、evals
+queries/                     sqlc 的查询
+docs/openapi.json            接口契约，从代码生成
+```
+
+## 接口
+
+契约见 [docs/openapi.json](docs/openapi.json)；服务运行时可在 `/docs` 在线调试。
+
+| 接口 | 作用 |
+|---|---|
+| `GET /health` | 数据库、技能库版本、本地索引里的技能数 |
+| `POST /traces` | 路由一次任务请求并写入路由记录；`dry_run=true` 只返回结果，用于调试和回放 |
+| `POST /outcomes` | 记录推荐的技能是否用了、有没有帮助 |
+| `GET /skills` | 调用方可见、标记为 listed 的已发布技能，按 URI 分页 |
+| `GET /skills/{skill}` | 技能的文件清单和原样的 frontmatter；不传 `version` 时取 stable |
+| `GET /files/{file}` | 按文件 URI 读取原始字节，带 ETag 和 Cache-Control |
+| `GET /events` | 调用方可见的技能的变更事件，按 id 增量读取 |
+| `GET /commands` | 调用方可见的技能在 scripts.yaml 里声明的全部命令，Edge 据此探测本机有哪些命令 |
+| `GET /evals`、`GET /evals/{id}` | 评测运行的指标、混淆矩阵、可靠性曲线、门禁结论和拟合的校准参数（admin:*） |
+| `GET /stats?namespace=` | 近 30 天调用方可见的技能的推荐、加载和反馈次数，以及依赖、后继、近似重复、互相抢推荐的技能对 |
+| `POST /mcp` | MCP（Streamable HTTP，无状态，JSON 响应），工具和方法见[协议层.md](../../docs/layers/协议层.md) |
+| `GET /.well-known/oauth-protected-resource`、`…/mcp` | RFC 9728 资源元数据：令牌由哪个身份提供方签发 |
+
+- 除 `/health` 和资源元数据外都需要身份提供方签发的 Bearer 令牌；没带或无效时返回 401，`WWW-Authenticate` 里的 `resource_metadata` 指向资源元数据。
+- 看不到的技能和不存在的一样返回 404，撤回的版本一律 404；在 MCP 里对应 -32602。
+
+## 配置
+
+配置文件默认是当前目录的 `router.yaml`（`--config` 指定其他文件），写错的字段名会报错。文件里有数据库地址和 API key，部署时按密钥文件挂载。
+
+```yaml
+url: https://skills.example.com
+database: postgres://router:…@postgres:5432/skillroute
+storage: s3://skillroute-content?region=cn-north-1
+encoder: http://encoder:8100
+identity:
+  issuer: https://login.example.com
+  audience: skillroute
+  roles:
+    acme-staff: [org:acme]
+rerank:
+  url: https://api.siliconflow.cn/v1/rerank
+  model: SkillRouter-Reranker-0.6B
+  key: sk-…
+```
+
+| 字段 | 默认值 | 说明 |
+|---|---|---|
+| `listen` | `127.0.0.1:8300` | 监听地址 |
+| `url` | `http://<listen>` | 对外地址，写进资源元数据和 401 的 `resource_metadata`；部署在网关后面时必须填 |
+| `database` | 无，必填 | 入库服务用的 Postgres 地址；数据库密码可以不写进地址，改用 libpq 约定的 `PGPASSWORD` |
+| `storage` | 无，必填 | 内容层的 [gocloud.dev 地址](https://gocloud.dev/howto/blob/)，和入库服务的 `storage` 指向同一处：`file://` 本地目录，或 `s3://` S3 协议的对象存储，凭据用 `AWS_ACCESS_KEY_ID` 等标准环境变量 |
+| `encoder` | 空 | 编码服务地址；不填时只用关键词召回 |
+| `identity` | 无，必填 | 身份提供方，字段和入库服务的 `identity` 相同 |
+| `retention` | `720h` | 路由记录和反馈的保留期，不少于 `24h`；按天汇总的统计长期保留 |
+| `redact` | 空 | 对隐私敏感的组织：这些组织成员的请求只存关键词，原文换成 sha256 |
+| `recall`、`rerank`、`calibration`、`cost`、`select`、`prior` | 见[路由层.md](../../docs/layers/路由层.md#配置) | 路由参数、重排模型和单技能先验修正；没写的项取默认值 |
+
+## 运行
+
+Go 1.26.10 以上。入库服务要先启动过一次，完成数据库迁移。本地开发和入库服务用同一个测试身份提供方，`identity` 的写法和取令牌的方法见[入库服务的运行](../ingest/README.md#运行)。
+
+```bash
+cd services/router
+go build -o router .
+./router serve
+```
+
+评测（数据格式、指标和门禁见[路由层.md](../../docs/layers/路由层.md#评测与门禁)）：
+
+```bash
+./router eval --tasks evals/core/tasks.jsonl --relevance evals/core/relevance.json   # 评测集名称默认取目录名 core
+```
+
+结果写进运行记录并输出到 stdout；门禁不通过时退出码非 0。`./router labels --days 30 --out labels` 把线上标签导出成同样的格式，人工复核后补进评测集。
+
+Web Agent 等没有本地环境的宿主直接连 `https://<url>/mcp`，按 MCP 的授权流程从资源元数据找到身份提供方；开发机上的宿主经 Edge 接入，见 [clients/edge](../../clients/edge/README.md)。
+
+## 部署
+
+- 启动时迁移路由服务自己的表（版本记在 `router_migrations`，和入库服务的迁移互不干扰，迁移期间用 advisory lock 防止并发），再从派生层建本地索引，之后每 2 秒按事件增量更新。索引在临时目录里，每次启动重建，建完才开始接受请求。
+- 实例之间不共享状态，可以开多个实例放在负载均衡后面；`/mcp` 是无状态的 Streamable HTTP，不需要会话粘滞。
+- 路由记录异步写入，队列满时丢弃并记日志，不影响路由响应；退出时先写完队列里的记录。
+- 每小时汇总一次运行记录并清理过期的记录；多实例之间用 advisory lock，同一时间只有一个实例在做。
+
+## 开发
+
+```bash
+cd services/router
+golangci-lint run ./...
+sqlc generate                          # 改了查询，或入库服务、本服务的迁移后
+go run . openapi > docs/openapi.json   # 改了接口后，再在仓库根目录运行 pnpm generate
+```

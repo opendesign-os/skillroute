@@ -34,7 +34,7 @@ function blocked(version: Version) {
   return ''
 }
 
-const options = computed(() => versions.value.map((version) => ({ value: version.id, label: versionOf(version), disabled: !!blocked(version), hint: blocked(version) })))
+const options = computed(() => versions.value.map((version) => ({ value: version.id, label: versionOf(version), disabled: !!blocked(version), detail: blocked(version) })))
 const pointed = computed(() => detail.value?.channels.some((item) => item.name === channel.value) ?? false)
 
 const move = reactive(useMoveChannel({ mutation: { onSuccess: refresh } }))
@@ -75,13 +75,13 @@ function empty() {
         <FieldLabel for="channel">
           {{ t('term.channel') }}
         </FieldLabel>
-        <Picker id="channel" v-model="channel" :options="channelOptions" class="w-full" />
+        <Picker id="channel" v-model="channel" :options="channelOptions" :label="t('term.channel')" class="w-full" />
       </Field>
       <Field>
         <FieldLabel for="version">
           {{ t('term.version') }}
         </FieldLabel>
-        <Picker id="version" v-model="target" :options="options" :placeholder="t('skill.move.pick')" class="w-full" />
+        <Picker id="version" v-model="target" :options="options" :label="t('skill.move.pick')" class="w-full" />
         <FieldDescription>{{ detail?.visibility === 'public' ? t('skill.move.public') : t('skill.move.note') }}</FieldDescription>
       </Field>
     </FieldGroup>

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ArrowRight, ArrowRightLeft, CircleOff, ClipboardCheck, Copy, Ellipsis, FlaskConical, SearchX, ShieldX, Undo2 } from '@lucide/vue'
-import { Menu, Page, Tag } from '@skillroute/components'
+import { Menu, Page } from '@skillroute/components'
 import type { ApiError } from '@skillroute/queries'
 import { useCopy, useOptions } from '@skillroute/composables'
 import { SkillTab } from '@skillroute/models'
 import { Alert, AlertDescription, AlertTitle } from '@skillroute/shadcn/components/alert'
+import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@skillroute/shadcn/components/tabs'
 import { getRouteApi, Link } from '@tanstack/vue-router'
@@ -66,18 +67,18 @@ const menu = computed(() => [
   </Page>
   <Page v-else :title="path" :description="listing?.description">
     <template #actions>
-      <Tag :tone="visibilities[detail.visibility]">
+      <Badge :variant="visibilities[detail.visibility]">
         {{ t(`visibility.${detail.visibility}`) }}
-      </Tag>
-      <Tag v-if="detail.requested" tone="blue" dot>
+      </Badge>
+      <Badge v-if="detail.requested" variant="blue" dot>
         {{ t('visibility.requested') }}
-      </Tag>
-      <Tag :tone="statuses[detail.status]" dot>
+      </Badge>
+      <Badge :variant="statuses[detail.status]" dot>
         {{ t(`status.${detail.status}`) }}
-      </Tag>
-      <Tag v-if="!detail.listed">
+      </Badge>
+      <Badge variant="gray" v-if="!detail.listed">
         {{ t('status.unlisted') }}
-      </Tag>
+      </Badge>
       <Button v-for="pointer in pointers" :key="pointer.name" variant="outline" size="sm" class="font-normal shadow-none" :title="pointer.version" as-child>
         <Link to="/skills/$skill/versions/$version" :params="{ skill: path, version: pointer.version }">
           <span class="text-muted-foreground">{{ pointer.name }}</span>

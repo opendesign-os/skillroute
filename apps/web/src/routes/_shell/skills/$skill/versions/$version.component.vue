@@ -2,11 +2,12 @@
 import type { File } from '@skillroute/models/ingest'
 import type { ApiError } from '@skillroute/queries'
 import { ArrowDownToLine, ArrowLeft, Check, Copy, Ellipsis, Eye, SearchX, ShieldX, Trash2, X } from '@lucide/vue'
-import { columnHelper, DataTable, Menu, Page, Panel, Tag } from '@skillroute/components'
+import { columnHelper, DataTable, Menu, Page, Panel } from '@skillroute/components'
 import { useAccess, useAgo, useCopy } from '@skillroute/composables'
 import { invalid, reason } from '@skillroute/queries'
 import { useDeleteVersion, useGetSkill, useGetVersion, useReviewVersion, useWithdrawVersion } from '@skillroute/queries/ingest'
 import { readFile } from '@skillroute/queries/router'
+import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@skillroute/shadcn/components/field'
 import { Textarea } from '@skillroute/shadcn/components/textarea'
@@ -129,9 +130,9 @@ const content = computed(() => {
 
 const column = columnHelper<File>()
 const columns = column.columns([
-  column.accessor('path', { header: () => t('term.file'), meta: { mono: true } }),
+  column.accessor('path', { header: () => t('term.file'), meta: { class: 'font-mono text-xs' } }),
   column.accessor('size', { header: () => t('term.size'), cell: ({ getValue }) => size(getValue()), meta: { muted: true, align: 'end' } }),
-  column.accessor('digest', { header: () => t('term.digest'), cell: ({ getValue }) => h('span', { title: getValue() }, digest(getValue())), meta: { muted: true, mono: true } }),
+  column.accessor('digest', { header: () => t('term.digest'), cell: ({ getValue }) => h('span', { title: getValue() }, digest(getValue())), meta: { muted: true, class: 'font-mono text-xs' } }),
   column.display({
     id: 'preview',
     cell: ({ row }) =>
@@ -176,12 +177,12 @@ const origin = computed(() => {
   </Page>
   <Page v-else :title="`${path} · ${versionOf(detail)}`" :description="t('version.description', { id: digest(detail.id), author: detail.created_by, time: ago(detail.created_at) })">
     <template #actions>
-      <Tag :tone="states[detail.state]" dot>
+      <Badge :variant="states[detail.state]" dot>
         {{ t(`state.${detail.state}`) }}
-      </Tag>
-      <Tag v-for="name in detail.channels" :key="name" tone="blue">
+      </Badge>
+      <Badge v-for="name in detail.channels" :key="name" variant="blue">
         {{ name }}
-      </Tag>
+      </Badge>
       <Button variant="ghost" size="sm" class="font-normal" as-child>
         <Link to="/skills/$skill" :params="{ skill: path }" :search="{ tab: 'versions' }">
           <ArrowLeft />
@@ -210,10 +211,7 @@ const origin = computed(() => {
         <Panel :title="t('version.reviews')">
           <Reviews :reviews="detail.reviews" />
         </Panel>
-        <Panel :title="t('version.files')" flush>
-          <template #actions>
-            <span class="text-xs text-muted-foreground">{{ t('version.total', { n: detail.manifest.length, size: size(detail.manifest.reduce((sum, file) => sum + file.size, 0)) }) }}</span>
-          </template>
+        <Panel :title="t('version.files')" :description="t('version.total', { n: detail.manifest.length, size: size(detail.manifest.reduce((sum, file) => sum + file.size, 0)) })" flush>
           <DataTable :columns="columns" :data="files" />
         </Panel>
       </div>
@@ -230,25 +228,22 @@ const origin = computed(() => {
             </div>
           </dl>
         </Panel>
-        <Panel :title="t('version.values')">
-          <template #actions>
-            <span class="text-xs text-muted-foreground">{{ t('version.model', { model: detail.annotation?.model || '—' }) }}</span>
-          </template>
+        <Panel :title="t('version.values')" :description="t('version.model', { model: detail.annotation?.model || '—' })">
           <dl class="divide-y">
             <div v-for="row in values" :key="row.field" class="space-y-2 py-3 first:pt-0 last:pb-0">
               <dt class="flex items-center gap-1.5 font-medium">
                 {{ t(`field.${row.field}`) }}
-                <Tag v-if="row.conflict" tone="orange">
+                <Badge v-if="row.conflict" variant="orange">
                   {{ t('version.conflict') }}
-                </Tag>
+                </Badge>
               </dt>
               <dd v-if="row.field === 'requires'" class="space-y-1.5">
                 <div v-for="item in detail.annotation?.requires" :key="item.ref" class="flex items-center gap-2">
                   <Uri v-if="item.uri" :uri="item.uri" />
                   <span v-else class="text-muted-foreground">{{ item.ref }}</span>
-                  <Tag :tone="bases[item.from]">
+                  <Badge :variant="bases[item.from]">
                     {{ t(`basis.${item.from}`) }}
-                  </Tag>
+                  </Badge>
                 </div>
                 <p v-if="!detail.annotation?.requires.length" class="text-[13px] text-muted-foreground">
                   {{ t('ui.none') }}
@@ -265,12 +260,12 @@ const origin = computed(() => {
               <dd v-else class="grid grid-cols-[4.5rem_1fr] gap-x-3 gap-y-1.5 text-[13px]">
                 <span class="text-muted-foreground">{{ t('version.generated') }}</span>
                 <span class="flex flex-wrap gap-1">
-                  <Tag v-for="value in row.generated" :key="value">{{ value }}</Tag>
+                  <Badge variant="gray" v-for="value in row.generated" :key="value">{{ value }}</Badge>
                   <span v-if="!row.generated.length" class="text-muted-foreground">{{ t('ui.none') }}</span>
                 </span>
                 <span class="text-muted-foreground">{{ t('version.effective') }}</span>
                 <span class="flex flex-wrap gap-1">
-                  <Tag v-for="value in row.effective" :key="value" tone="blue">{{ value }}</Tag>
+                  <Badge v-for="value in row.effective" :key="value" variant="blue">{{ value }}</Badge>
                   <span v-if="!row.effective.length" class="text-muted-foreground">{{ t('ui.none') }}</span>
                 </span>
               </dd>

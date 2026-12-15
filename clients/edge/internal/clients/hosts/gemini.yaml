@@ -1,0 +1,6 @@
+name: gemini
+title: Gemini CLI
+detect: gemini
+command:
+  install: [gemini, mcp, add, --scope, user, skillroute, "{edge}", serve]
+  remove: [gemini, mcp, remove, --scope, user, skillroute]

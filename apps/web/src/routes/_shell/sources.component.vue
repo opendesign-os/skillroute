@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { Source } from '@skillroute/models/ingest'
-import { CircleAlert, CircleCheck, Copy, FolderTree, GitBranch, GitCommitHorizontal, Plus, RefreshCw, Webhook } from '@lucide/vue'
-import { columnHelper, DataTable, Metric, Page, Panel, Picker, Tag } from '@skillroute/components'
+import { Copy, FolderTree, GitCommitHorizontal, Plus, RefreshCw, Webhook } from '@lucide/vue'
+import { columnHelper, DataTable, Page, Panel, Picker, Strip } from '@skillroute/components'
 import { useAgo, useCopy } from '@skillroute/composables'
 import { invalid, invalidate } from '@skillroute/queries'
 import { syncSource, useBindSource, useListSources, useUnbindSource } from '@skillroute/queries/ingest'
+import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@skillroute/shadcn/components/field'
 import { Input } from '@skillroute/shadcn/components/input'
@@ -37,9 +38,9 @@ const prefixes = computed(() => owned.value.map((item) => ({ value: item.prefix,
 const rows = computed(() => sources.value.filter((source) => search.value.namespace === 'all' || source.namespace === search.value.namespace))
 
 const metrics = computed(() => [
-  { label: t('sources.metrics.total'), icon: GitBranch, value: n(rows.value.length, 'integer') },
-  { label: t('sources.metrics.ok'), icon: CircleCheck, value: n(rows.value.filter((source) => !source.error).length, 'integer') },
-  { label: t('sources.metrics.failed'), icon: CircleAlert, value: n(rows.value.filter((source) => source.error).length, 'integer') },
+  { label: t('sources.metrics.total'), value: n(rows.value.length, 'integer') },
+  { label: t('sources.metrics.ok'), value: n(rows.value.filter((source) => !source.error).length, 'integer') },
+  { label: t('sources.metrics.failed'), value: n(rows.value.filter((source) => source.error).length, 'integer') },
 ])
 
 const binding = ref(false)
@@ -102,19 +103,19 @@ function remove() {
 }
 
 function status(source: Source) {
-  if (syncing.value.includes(source.id)) return h(Tag, { tone: 'blue', dot: true }, () => t('sources.running'))
-  if (source.error) return h('span', { class: 'flex items-center gap-2' }, [h(Tag, { tone: 'red', dot: true }, () => t('sources.failed')), h('span', { class: 'max-w-48 truncate text-xs text-muted-foreground', title: source.error }, source.error)])
-  if (!source.synced_at) return h(Tag, { dot: true }, () => t('sources.waiting'))
-  return h(Tag, { tone: 'green', dot: true }, () => t('sources.ok'))
+  if (syncing.value.includes(source.id)) return h(Badge, { variant: 'blue', dot: true }, () => t('sources.running'))
+  if (source.error) return h('span', { class: 'flex items-center gap-2' }, [h(Badge, { variant: 'red', dot: true }, () => t('sources.failed')), h('span', { class: 'max-w-48 truncate text-xs text-muted-foreground', title: source.error }, source.error)])
+  if (!source.synced_at) return h(Badge, { variant: 'gray', dot: true }, () => t('sources.waiting'))
+  return h(Badge, { variant: 'green', dot: true }, () => t('sources.ok'))
 }
 
 const column = columnHelper<Source>()
 const columns = column.columns([
   column.accessor('namespace', { header: () => t('term.namespace'), cell: ({ getValue }) => h('span', { class: 'font-medium' }, getValue()) }),
-  column.accessor('location.repo', { header: () => t('term.repo'), meta: { mono: true } }),
-  column.accessor('location.ref', { header: () => t('term.branch'), meta: { mono: true } }),
+  column.accessor('location.repo', { header: () => t('term.repo'), meta: { class: 'font-mono text-xs' } }),
+  column.accessor('location.ref', { header: () => t('term.branch'), meta: { class: 'font-mono text-xs' } }),
   column.accessor('location.path', { header: () => t('term.path'), cell: ({ getValue }) => getValue() || t('sources.root'), meta: { muted: true } }),
-  column.accessor('channel', { header: () => t('term.channel'), cell: ({ getValue }) => h(Tag, { tone: 'blue' }, () => getValue()) }),
+  column.accessor('channel', { header: () => t('term.channel'), cell: ({ getValue }) => h(Badge, { variant: 'blue' }, () => getValue()) }),
   column.accessor('synced_at', {
     header: () => t('term.synced'),
     cell: ({ row }) =>
@@ -146,16 +147,14 @@ const webhook = `${window.location.origin}/webhooks/git`
 <template>
   <Page :title="t('sources.title')" :description="t('sources.description')">
     <template #actions>
-      <Picker :model-value="search.namespace" :options="namespaces" :label="t('term.namespace')" :icon="FolderTree" size="sm" @update:model-value="(namespace) => namespace && update({ namespace })" />
+      <Picker :model-value="search.namespace" :options="namespaces" :label="t('term.namespace')" :icon="FolderTree" @update:model-value="(namespace) => namespace && update({ namespace })" />
       <Button size="sm" @click="start">
         <Plus />
         {{ t('sources.bind') }}
       </Button>
     </template>
 
-    <div class="grid gap-4 sm:grid-cols-3">
-      <Metric v-for="metric in metrics" :key="metric.label" v-bind="metric" />
-    </div>
+    <Strip :items="metrics" />
 
     <Panel :title="t('sources.list')" flush>
       <DataTable :columns="columns" :data="rows">
@@ -172,10 +171,7 @@ const webhook = `${window.location.origin}/webhooks/git`
       </DataTable>
     </Panel>
 
-    <Panel :title="t('sources.webhook.title')">
-      <template #actions>
-        <span class="text-xs text-muted-foreground">{{ t('sources.webhook.description') }}</span>
-      </template>
+    <Panel :title="t('sources.webhook.title')" :description="t('sources.webhook.description')">
       <div class="grid gap-4 lg:grid-cols-2">
         <div class="space-y-1.5">
           <p class="text-xs text-muted-foreground">
@@ -217,7 +213,7 @@ const webhook = `${window.location.origin}/webhooks/git`
           <FieldLabel for="namespace">
             {{ t('term.namespace') }}
           </FieldLabel>
-          <Picker id="namespace" v-model="form.namespace" :options="prefixes" class="w-full" />
+          <Picker id="namespace" v-model="form.namespace" :options="prefixes" :label="t('term.namespace')" class="w-full" />
         </Field>
         <Field :data-invalid="!!problems.repo || undefined">
           <FieldLabel for="repo">
@@ -248,7 +244,7 @@ const webhook = `${window.location.origin}/webhooks/git`
           <FieldLabel for="channel">
             {{ t('term.channel') }}
           </FieldLabel>
-          <Picker id="channel" v-model="form.channel" :options="channelOptions" class="w-full" />
+          <Picker id="channel" v-model="form.channel" :options="channelOptions" :label="t('term.channel')" class="w-full" />
           <FieldDescription>{{ t('sources.dialog.channel') }}</FieldDescription>
         </Field>
       </FieldGroup>

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { Listing } from '@skillroute/models/ingest'
-import { Boxes, CircleCheck, CircleOff, FolderTree, Globe, Search, Shapes, Tags, Upload } from '@lucide/vue'
-import { columnHelper, DataTable, Metric, Page, Panel, Picker, Tag } from '@skillroute/components'
+import { FolderTree, Search, Shapes, Tags, Upload } from '@lucide/vue'
+import { Badges, columnHelper, DataTable, Page, Panel, Picker, Strip } from '@skillroute/components'
+import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@skillroute/shadcn/components/input-group'
 import { Link } from '@tanstack/vue-router'
@@ -44,10 +45,10 @@ const rows = computed(() => {
 })
 
 const metrics = computed(() => [
-  { label: t('skills.metrics.total'), icon: Boxes, value: n(rows.value.length, 'integer') },
-  { label: t('skills.metrics.active'), icon: CircleCheck, value: n(rows.value.filter((skill) => skill.status === 'active').length, 'integer') },
-  { label: t('skills.metrics.deprecated'), icon: CircleOff, value: n(rows.value.filter((skill) => skill.status === 'deprecated').length, 'integer') },
-  { label: t('skills.metrics.requested'), icon: Globe, value: n(rows.value.filter((skill) => skill.requested).length, 'integer') },
+  { label: t('skills.metrics.total'), value: n(rows.value.length, 'integer') },
+  { label: t('skills.metrics.active'), value: n(rows.value.filter((skill) => skill.status === 'active').length, 'integer') },
+  { label: t('skills.metrics.deprecated'), value: n(rows.value.filter((skill) => skill.status === 'deprecated').length, 'integer') },
+  { label: t('skills.metrics.requested'), value: n(rows.value.filter((skill) => skill.requested).length, 'integer') },
 ])
 
 const column = columnHelper<Listing>()
@@ -56,33 +57,26 @@ const columns = column.columns([
   column.accessor('description', {
     header: () => t('term.description'),
     cell: ({ getValue }) => h('span', { class: 'block max-w-64 truncate', title: getValue() }, getValue()),
-    meta: { muted: true },
+    meta: { muted: true, from: '6xl' },
   }),
-  column.accessor('domain', { header: () => t('term.domain') }),
-  column.accessor('tags', {
-    header: () => t('term.tags'),
-    cell: ({ getValue }) =>
-      h('span', { class: 'flex items-center gap-1' }, [
-        ...getValue().slice(0, 3).map((tag) => h(Tag, () => tag)),
-        getValue().length > 3 ? h('span', { class: 'text-xs text-muted-foreground' }, `+${getValue().length - 3}`) : null,
-      ]),
-  }),
+  column.accessor('domain', { header: () => t('term.domain'), meta: { from: '4xl' } }),
+  column.accessor('tags', { header: () => t('term.tags'), cell: ({ getValue }) => h(Badges, { items: getValue().map((tag) => ({ key: tag, label: tag })) }), meta: { from: '5xl' } }),
   column.accessor('visibility', {
     header: () => t('term.visibility'),
     cell: ({ row }) =>
       h('span', { class: 'flex gap-1' }, [
-        h(Tag, { tone: visibilities[row.original.visibility] }, () => t(`visibility.${row.original.visibility}`)),
-        row.original.requested ? h(Tag, { tone: 'blue', dot: true }, () => t('visibility.requested')) : null,
+        h(Badge, { variant: visibilities[row.original.visibility] }, () => t(`visibility.${row.original.visibility}`)),
+        row.original.requested ? h(Badge, { variant: 'blue', dot: true }, () => t('visibility.requested')) : null,
       ]),
   }),
-  column.accessor('stable', { header: () => t('term.stable'), cell: ({ row }) => (row.original.stable ? versionOf({ id: row.original.stable, label: row.original.label }) : '—'), meta: { mono: true } }),
+  column.accessor('stable', { header: () => t('term.stable'), cell: ({ row }) => (row.original.stable ? versionOf({ id: row.original.stable, label: row.original.label }) : '—'), meta: { class: 'font-mono text-xs', from: '3xl' } }),
   column.accessor('status', {
     header: () => t('term.status'),
     cell: ({ row }) =>
       h('span', { class: 'flex flex-col items-start gap-1' }, [
         h('span', { class: 'flex items-center gap-1.5' }, [
-          h(Tag, { tone: statuses[row.original.status], dot: true }, () => t(`status.${row.original.status}`)),
-          row.original.listed ? null : h(Tag, () => t('status.unlisted')),
+          h(Badge, { variant: statuses[row.original.status], dot: true }, () => t(`status.${row.original.status}`)),
+          row.original.listed ? null : h(Badge, { variant: 'gray' }, () => t('status.unlisted')),
         ]),
         row.original.successor ? h('span', { class: 'text-xs whitespace-nowrap text-muted-foreground' }, t('status.successor', { uri: short(row.original.successor) })) : null,
       ]),
@@ -93,15 +87,6 @@ const columns = column.columns([
 <template>
   <Page :title="t('skills.title')" :description="t('skills.description')">
     <template #actions>
-      <InputGroup class="h-8 w-52 shadow-none">
-        <InputGroupAddon>
-          <Search />
-        </InputGroupAddon>
-        <InputGroupInput v-model="keyword" class="text-[13px]" :placeholder="t('skills.search')" :aria-label="t('skills.search')" />
-      </InputGroup>
-      <Picker :model-value="search.namespace" :options="namespaces" :label="t('term.namespace')" :icon="FolderTree" size="sm" @update:model-value="(namespace) => namespace && update({ namespace })" />
-      <Picker :model-value="search.domain" :options="domains" :label="t('term.domain')" :icon="Shapes" size="sm" @update:model-value="(domain) => domain && update({ domain })" />
-      <Picker :model-value="search.tag" :options="tags" :label="t('term.tags')" :icon="Tags" size="sm" @update:model-value="(tag) => tag && update({ tag })" />
       <Button size="sm" as-child>
         <Link to="/upload">
           <Upload />
@@ -110,15 +95,22 @@ const columns = column.columns([
       </Button>
     </template>
 
-    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <Metric v-for="metric in metrics" :key="metric.label" v-bind="metric" />
-    </div>
+    <template #filters>
+      <InputGroup class="h-8 w-56">
+        <InputGroupAddon>
+          <Search />
+        </InputGroupAddon>
+        <InputGroupInput v-model="keyword" class="text-[13px]" :placeholder="t('skills.search')" :aria-label="t('skills.search')" />
+      </InputGroup>
+      <Picker :model-value="search.namespace" :options="namespaces" :label="t('term.namespace')" :icon="FolderTree" @update:model-value="(namespace) => update({ namespace })" />
+      <Picker :model-value="search.domain" :options="domains" :label="t('term.domain')" :icon="Shapes" @update:model-value="(domain) => update({ domain })" />
+      <Picker :model-value="search.tag" :options="tags" :label="t('term.tags')" :icon="Tags" @update:model-value="(tag) => update({ tag })" />
+    </template>
 
-    <Panel :title="t('skills.list')" flush>
-      <template #actions>
-        <span class="text-xs text-muted-foreground">{{ t('skills.total', { n: n(rows.length, 'integer') }) }}</span>
-      </template>
-      <DataTable :columns="columns" :data="rows" />
+    <Strip :items="metrics" />
+
+    <Panel :title="t('skills.list')" :description="t('skills.total', { n: n(rows.length, 'integer') })" flush>
+      <DataTable name="skills" :columns="columns" :data="rows" />
     </Panel>
   </Page>
 </template>

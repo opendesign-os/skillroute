@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ArrowRight, ArrowRightLeft } from '@lucide/vue'
-import { Panel, Tag } from '@skillroute/components'
+import { Panel } from '@skillroute/components'
 import { useAgo } from '@skillroute/composables'
 import { useGetVersion, useListSkillEvents } from '@skillroute/queries/ingest'
+import { Badge } from '@skillroute/shadcn/components/badge'
 import { Button } from '@skillroute/shadcn/components/button'
 import { Item, ItemActions, ItemContent, ItemGroup } from '@skillroute/shadcn/components/item'
 import { Link } from '@tanstack/vue-router'
@@ -42,23 +43,20 @@ const history = computed(() => events.data.value?.events ?? [])
 <template>
   <div class="grid items-start gap-4 xl:grid-cols-[1.55fr_1fr]">
     <div class="flex min-w-0 flex-col gap-4">
-      <Panel :title="t('skill.effective')">
-        <template #actions>
-          <span class="text-xs text-muted-foreground">{{ t('skill.effectiveNote', { version: current ? versionOf(current) : '—' }) }}</span>
-        </template>
+      <Panel :title="t('skill.effective')" :description="t('skill.effectiveNote', { version: current ? versionOf(current) : '—' })">
         <dl class="divide-y">
           <div v-for="row in effective" :key="row.field" class="grid grid-cols-[7rem_1fr] gap-4 py-3 first:pt-0 last:pb-0">
             <dt class="flex items-start gap-1.5 text-muted-foreground">
               {{ t(`field.${row.field}`) }}
-              <Tag v-if="row.overridden" tone="blue">
+              <Badge v-if="row.overridden" variant="blue">
                 {{ t('skill.overridden') }}
-              </Tag>
+              </Badge>
             </dt>
             <dd class="min-w-0">
               <span v-if="!row.values.length" class="text-muted-foreground">{{ t('ui.none') }}</span>
               <span v-else-if="row.field === 'domain'">{{ row.values[0] }}</span>
               <span v-else-if="row.field === 'tags'" class="flex flex-wrap gap-1">
-                <Tag v-for="value in row.values" :key="value">{{ value }}</Tag>
+                <Badge variant="gray" v-for="value in row.values" :key="value">{{ value }}</Badge>
               </span>
               <ul v-else-if="row.field === 'requires'" class="space-y-1">
                 <li v-for="value in row.values" :key="value">
@@ -99,9 +97,9 @@ const history = computed(() => events.data.value?.events ?? [])
           <Item v-for="pointer in pointers" :key="pointer.name" size="sm" class="px-2 py-2.5" as-child>
             <Link to="/skills/$skill/versions/$version" :params="{ skill: path, version: pointer.version }">
               <ItemContent class="flex-row items-center gap-3">
-                <Tag tone="blue">
+                <Badge variant="blue">
                   {{ pointer.name }}
-                </Tag>
+                </Badge>
                 <ArrowRight class="size-3.5 text-muted-foreground" aria-hidden="true" />
                 <span class="font-mono font-medium">{{ pointer.label }}</span>
               </ItemContent>
@@ -118,9 +116,9 @@ const history = computed(() => events.data.value?.events ?? [])
       <Panel v-if="access.can('write')" :title="t('skill.history')">
         <ul class="space-y-3">
           <li v-for="event in history" :key="event.id" class="flex items-start gap-3">
-            <Tag :tone="actions[event.action] ?? 'gray'">
+            <Badge :variant="actions[event.action] ?? 'gray'">
               {{ t(`action.${event.action}`) }}
-            </Tag>
+            </Badge>
             <span class="min-w-0 flex-1">
               <span class="block truncate font-mono text-xs" :title="event.version">{{ event.version ? versionOf({ id: event.version, label: event.label }) : '—' }}</span>
               <span class="block truncate text-xs text-muted-foreground">{{ event.actor }} · {{ ago(event.at) }}</span>

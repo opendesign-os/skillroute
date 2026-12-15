@@ -2,16 +2,16 @@ import type { InputFiltersOptions, Options } from 'orval'
 import { defineConfig } from 'orval'
 
 const service = (name: string, filters: InputFiltersOptions, baseUrl?: string): Options => ({
-  input: { target: `apps/${name}/docs/openapi.json`, filters },
+  input: { target: `services/${name}/docs/openapi.json`, filters },
   output: {
-    target: `packages/queries/${name}/index.ts`,
-    schemas: { path: `packages/models/${name}`, type: 'zod', mode: 'single', importPath: `@skillroute/models/${name}` },
+    target: `packages/typescript/queries/${name}/index.ts`,
+    schemas: { path: `packages/typescript/models/${name}`, type: 'zod', mode: 'single', importPath: `@skillroute/models/${name}` },
     schemaFileExtension: '.ts',
     client: 'vue-query',
     baseUrl,
-    packageJson: 'packages/queries/package.json',
+    packageJson: 'packages/typescript/queries/package.json',
     clean: true,
-    override: { mutator: { path: 'packages/queries/client/fetch.ts', name: 'request' }, fetch: { includeHttpResponseReturnType: false, forceSuccessResponse: true } },
+    override: { mutator: { path: 'packages/typescript/queries/client/fetch.ts', name: 'request' }, fetch: { includeHttpResponseReturnType: false, forceSuccessResponse: true } },
   },
 })
 

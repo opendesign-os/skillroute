@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type * as router from '@skillroute/models/router'
 import { Play } from '@lucide/vue'
-import { columnHelper, DataTable, Page, Panel, Picker, Tag } from '@skillroute/components'
+import { columnHelper, DataTable, Page, Panel, Picker } from '@skillroute/components'
+import { Badge } from '@skillroute/shadcn/components/badge'
 import { Field, FieldContent, FieldGroup, FieldLabel } from '@skillroute/shadcn/components/field'
 import { Input } from '@skillroute/shadcn/components/input'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupText, InputGroupTextarea } from '@skillroute/shadcn/components/input-group'
@@ -59,11 +60,11 @@ const columns = column.columns([
     cell: ({ row }) =>
       h('span', { class: 'flex items-center gap-2' }, [
         h(Uri, { uri: row.original.uri }),
-        row.original.selected ? h(Tag, { tone: 'green', dot: true }, () => t('debug.chosen')) : null,
-        row.original.substitute ? h(Tag, { tone: 'orange', dot: true }, () => t('debug.alternative')) : null,
+        row.original.selected ? h(Badge, { variant: 'green', dot: true }, () => t('debug.chosen')) : null,
+        row.original.substitute ? h(Badge, { variant: 'orange', dot: true }, () => t('debug.alternative')) : null,
       ]),
   }),
-  column.accessor('version', { header: () => t('term.version'), meta: { mono: true } }),
+  column.accessor('version', { header: () => t('term.version'), meta: { class: 'font-mono text-xs' } }),
   column.accessor((row) => row.ranks.lexicon, { id: 'lexicon', header: 'lexicon', cell: ({ getValue }) => rank(getValue()), meta: { align: 'end' } }),
   column.accessor((row) => row.ranks.grams, { id: 'grams', header: 'grams', cell: ({ getValue }) => rank(getValue()), meta: { align: 'end' } }),
   column.accessor((row) => row.ranks.dense, { id: 'dense', header: 'dense', cell: ({ getValue }) => rank(getValue()), meta: { align: 'end' } }),
@@ -132,7 +133,7 @@ const columns = column.columns([
               <FieldLabel for="os">
                 {{ t('debug.os') }}
               </FieldLabel>
-              <Picker id="os" v-model="form.os" :options="systems" size="sm" class="w-full" />
+              <Picker id="os" v-model="form.os" :options="systems" :label="t('debug.os')" class="w-full" />
             </Field>
           </div>
           <Field orientation="horizontal">
@@ -158,9 +159,9 @@ const columns = column.columns([
       <template v-else>
         <div class="grid gap-4 lg:grid-cols-[auto_1fr]">
           <div class="flex items-center gap-3 rounded-lg border px-4 py-3">
-            <Tag :tone="choices[result.decision]" dot>
+            <Badge :variant="choices[result.decision]" dot>
               {{ t(`choice.${result.decision}`) }}
-            </Tag>
+            </Badge>
             <span class="font-medium">{{ t('debug.summary', { n: result.skills.length, ms: n(elapsed, 'integer') }) }}</span>
             <span class="text-xs text-muted-foreground">{{ t('debug.fallback') }} {{ result.fallback ? t(`fallback.${result.fallback}`) : t('ui.none') }}</span>
           </div>
@@ -183,10 +184,7 @@ const columns = column.columns([
       </template>
     </Panel>
 
-    <Panel v-if="!route.isPending && result" :title="t('debug.candidates')" flush>
-      <template #actions>
-        <span class="text-xs text-muted-foreground">{{ t('debug.candidatesNote') }}</span>
-      </template>
+    <Panel v-if="!route.isPending && result" :title="t('debug.candidates')" :description="t('debug.candidatesNote')" flush>
       <DataTable :columns="columns" :data="result.candidates" />
     </Panel>
   </Page>

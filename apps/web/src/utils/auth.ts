@@ -23,7 +23,7 @@ manager.events.addUserUnloaded(() => {
 
 export const token = () => account.value?.access_token
 
-export const here = () => location.pathname + location.search
+const here = () => location.pathname + location.search
 
 export const signin = (target = here()) => manager.signinRedirect({ state: target })
 

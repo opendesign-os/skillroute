@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Version } from '@skillroute/models/ingest'
-import { columnHelper, DataTable, Panel, Person, Tag } from '@skillroute/components'
+import { columnHelper, DataTable, Panel, Person } from '@skillroute/components'
+import { Badge } from '@skillroute/shadcn/components/badge'
 import { useAgo } from '@skillroute/composables'
 import { Link } from '@tanstack/vue-router'
 import { h } from 'vue'
@@ -25,11 +26,11 @@ const columns = column.columns([
         () => versionOf(row.original),
       ),
   }),
-  column.accessor('state', { header: () => t('term.status'), cell: ({ getValue }) => h(Tag, { tone: states[getValue()], dot: true }, () => t(`state.${getValue()}`)) }),
+  column.accessor('state', { header: () => t('term.status'), cell: ({ getValue }) => h(Badge, { variant: states[getValue()], dot: true }, () => t(`state.${getValue()}`)) }),
   column.accessor('source', {
     header: () => t('term.source'),
     cell: ({ getValue }) => (getValue().kind === 'git' ? `${getValue().location?.repo}@${getValue().location?.ref} · ${getValue().revision}` : t('version.zip')),
-    meta: { muted: true, mono: true },
+    meta: { muted: true, class: 'font-mono text-xs' },
   }),
   column.accessor('created_by', { header: () => t('term.author'), cell: ({ getValue }) => h(Person, { name: getValue() }) }),
   column.accessor('created_at', { header: () => t('term.created'), cell: ({ getValue }) => ago(getValue()), meta: { muted: true } }),
@@ -40,17 +41,14 @@ const columns = column.columns([
       h(
         'span',
         { class: 'flex gap-1' },
-        pointers.value.filter((pointer) => pointer.version === row.original.id).map((pointer) => h(Tag, { tone: 'blue' }, () => pointer.name)),
+        pointers.value.filter((pointer) => pointer.version === row.original.id).map((pointer) => h(Badge, { variant: 'blue' }, () => pointer.name)),
       ),
   }),
 ])
 </script>
 
 <template>
-  <Panel :title="t('skill.tabs.versions')" flush>
-    <template #actions>
-      <span class="text-xs text-muted-foreground">{{ t('skill.hidden') }}</span>
-    </template>
+  <Panel :title="t('skill.tabs.versions')" :description="t('skill.hidden')" flush>
     <DataTable :columns="columns" :data="versions" />
   </Panel>
 </template>

@@ -17,7 +17,7 @@ const { t } = useI18n()
 const { key, versions, label } = useSkill(() => props.skill)
 
 const revocable = computed(() => versions.value.filter((version) => version.state === 'published' || version.state === 'yanked'))
-const options = computed(() => revocable.value.map((version) => ({ value: version.id, label: versionOf(version), hint: t(`state.${version.state}`) })))
+const options = computed(() => revocable.value.map((version) => ({ value: version.id, label: versionOf(version), detail: t(`state.${version.state}`) })))
 const target = ref('')
 
 watch(open, (value) => value && (target.value = revocable.value[0]?.id ?? ''))
@@ -49,7 +49,7 @@ function submit() {
       <FieldLabel for="revoked">
         {{ t('term.version') }}
       </FieldLabel>
-      <Picker id="revoked" v-model="target" :options="options" class="w-full" />
+      <Picker id="revoked" v-model="target" :options="options" :label="t('term.version')" class="w-full" />
     </Field>
   </Modal>
 </template>
