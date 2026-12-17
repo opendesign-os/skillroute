@@ -533,6 +533,61 @@
   },
   "components": {
     "schemas": {
+      "Access": {
+        "properties": {
+          "tenant": {
+            "type": "string",
+            "description": "Tenant of the caller; its internal skills are visible"
+          },
+          "person": {
+            "type": "string",
+            "description": "Personal space of the caller, such as acme/~alice; its skills are visible"
+          },
+          "allow": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "Granted paths; their skills outside personal spaces are visible, and * covers every tenant"
+          },
+          "deny": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "Paths covered by deny rules; their skills outside personal spaces are excluded"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "Availability": {
+        "properties": {
+          "on": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "Paths of skills and namespaces turned on"
+          },
+          "off": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "Paths of skills and namespaces turned off"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/Defaults",
+            "description": "Whether skills under no path in on or off are on, by source; skills of the caller's tenant and personal space are on"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "defaults"
+        ]
+      },
       "Comparison": {
         "properties": {
           "text": {
@@ -557,6 +612,24 @@
         "required": [
           "text",
           "uris"
+        ]
+      },
+      "Defaults": {
+        "properties": {
+          "public": {
+            "type": "boolean",
+            "description": "Whether platform skills are on: public skills of other tenants"
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "Whether non-public skills of other tenants, granted through allow, are on"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "public",
+          "shared"
         ]
       },
       "Draft": {
@@ -645,6 +718,26 @@
           "model"
         ]
       },
+      "Environment": {
+        "properties": {
+          "os": {
+            "type": "string",
+            "description": "Operating system of the caller; empty disables OS filtering"
+          },
+          "commands": {
+            "description": "Commands available to the caller; null disables command filtering",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object"
+      },
       "ErrorDetail": {
         "properties": {
           "message": {
@@ -709,34 +802,24 @@
       },
       "Filter": {
         "properties": {
-          "user": {
-            "type": "string"
+          "access": {
+            "$ref": "#/components/schemas/Access",
+            "description": "What the caller can see; only public skills if omitted"
           },
-          "orgs": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
+          "availability": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Availability"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Which skills are on for the caller; the deepest path in on or off decides; null turns all on"
           },
-          "prefixes": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "description": "Granted namespace prefixes; * disables visibility filtering"
-          },
-          "os": {
-            "type": "string"
-          },
-          "commands": {
-            "description": "Commands available to the caller; null disables command filtering",
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
+          "environment": {
+            "$ref": "#/components/schemas/Environment",
+            "description": "What the caller can run"
           }
         },
         "additionalProperties": false,

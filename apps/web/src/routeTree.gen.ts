@@ -15,6 +15,7 @@ import { Route as ShellRouteImport } from './routes/_shell'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as ShellIndexRouteImport } from './routes/_shell/index'
 import { Route as ShellAtlasRouteImport } from './routes/_shell/atlas'
+import { Route as ShellAvailabilityRouteImport } from './routes/_shell/availability'
 import { Route as ShellDebugRouteImport } from './routes/_shell/debug'
 import { Route as ShellEvalsRouteImport } from './routes/_shell/evals'
 import { Route as ShellHealthRouteImport } from './routes/_shell/health'
@@ -22,9 +23,21 @@ import { Route as ShellOpsRouteImport } from './routes/_shell/ops'
 import { Route as ShellReviewsRouteImport } from './routes/_shell/reviews'
 import { Route as ShellSourcesRouteImport } from './routes/_shell/sources'
 import { Route as ShellUploadRouteImport } from './routes/_shell/upload'
+import { Route as ShellAccountIndexRouteImport } from './routes/_shell/account/index'
+import { Route as ShellAuditsIndexRouteImport } from './routes/_shell/audits/index'
+import { Route as ShellCallsIndexRouteImport } from './routes/_shell/calls/index'
+import { Route as ShellChecksIndexRouteImport } from './routes/_shell/checks/index'
+import { Route as ShellGroupsIndexRouteImport } from './routes/_shell/groups/index'
+import { Route as ShellKeysIndexRouteImport } from './routes/_shell/keys/index'
+import { Route as ShellMembersIndexRouteImport } from './routes/_shell/members/index'
 import { Route as ShellNamespacesIndexRouteImport } from './routes/_shell/namespaces/index'
 import { Route as ShellNamespacesNamespaceRouteImport } from './routes/_shell/namespaces/$namespace'
+import { Route as ShellRequestsIndexRouteImport } from './routes/_shell/requests/index'
+import { Route as ShellRolesIndexRouteImport } from './routes/_shell/roles/index'
+import { Route as ShellSettingsIndexRouteImport } from './routes/_shell/settings/index'
 import { Route as ShellSkillsIndexRouteImport } from './routes/_shell/skills/index'
+import { Route as ShellTenantsIndexRouteImport } from './routes/_shell/tenants/index'
+import { Route as ShellUsageIndexRouteImport } from './routes/_shell/usage/index'
 import { Route as ShellSkillsSkillIndexRouteImport } from './routes/_shell/skills/$skill/index'
 import { Route as ShellSkillsSkillVersionsVersionRouteImport } from './routes/_shell/skills/$skill/versions/$version'
 
@@ -64,6 +77,16 @@ const ShellAtlasRoute = ShellAtlasRouteImport.update({
 } as any).update({
   component: lazyRouteComponent(
     () => import('./routes/_shell/atlas.component.vue'),
+    'default',
+  ),
+})
+const ShellAvailabilityRoute = ShellAvailabilityRouteImport.update({
+  id: '/availability',
+  path: '/availability',
+  getParentRoute: () => ShellRoute,
+} as any).update({
+  component: lazyRouteComponent(
+    () => import('./routes/_shell/availability.component.vue'),
     'default',
   ),
 })
@@ -137,6 +160,76 @@ const ShellUploadRoute = ShellUploadRouteImport.update({
     'default',
   ),
 })
+const ShellAccountIndexRoute = ShellAccountIndexRouteImport.update({
+  id: '/account/',
+  path: '/account/',
+  getParentRoute: () => ShellRoute,
+} as any).update({
+  component: lazyRouteComponent(
+    () => import('./routes/_shell/account/index.component.vue'),
+    'default',
+  ),
+})
+const ShellAuditsIndexRoute = ShellAuditsIndexRouteImport.update({
+  id: '/audits/',
+  path: '/audits/',
+  getParentRoute: () => ShellRoute,
+} as any).update({
+  component: lazyRouteComponent(
+    () => import('./routes/_shell/audits/index.component.vue'),
+    'default',
+  ),
+})
+const ShellCallsIndexRoute = ShellCallsIndexRouteImport.update({
+  id: '/calls/',
+  path: '/calls/',
+  getParentRoute: () => ShellRoute,
+} as any).update({
+  component: lazyRouteComponent(
+    () => import('./routes/_shell/calls/index.component.vue'),
+    'default',
+  ),
+})
+const ShellChecksIndexRoute = ShellChecksIndexRouteImport.update({
+  id: '/checks/',
+  path: '/checks/',
+  getParentRoute: () => ShellRoute,
+} as any).update({
+  component: lazyRouteComponent(
+    () => import('./routes/_shell/checks/index.component.vue'),
+    'default',
+  ),
+})
+const ShellGroupsIndexRoute = ShellGroupsIndexRouteImport.update({
+  id: '/groups/',
+  path: '/groups/',
+  getParentRoute: () => ShellRoute,
+} as any).update({
+  component: lazyRouteComponent(
+    () => import('./routes/_shell/groups/index.component.vue'),
+    'default',
+  ),
+})
+const ShellKeysIndexRoute = ShellKeysIndexRouteImport.update({
+  id: '/keys/',
+  path: '/keys/',
+  getParentRoute: () => ShellRoute,
+} as any).update({
+  component: lazyRouteComponent(
+    () => import('./routes/_shell/keys/index.component.vue'),
+    'default',
+  ),
+})
+const ShellMembersIndexRoute = ShellMembersIndexRouteImport.update({
+  id: '/members/',
+  path: '/members/',
+  getParentRoute: () => ShellRoute,
+} as any).update({
+  component: lazyRouteComponent(
+    () => import('./routes/_shell/members/index.component.vue'),
+    'default',
+  ),
+})
 const ShellNamespacesIndexRoute = ShellNamespacesIndexRouteImport.update({
   id: '/namespaces/',
   path: '/namespaces/',
@@ -158,6 +251,36 @@ const ShellNamespacesNamespaceRoute =
       'default',
     ),
   })
+const ShellRequestsIndexRoute = ShellRequestsIndexRouteImport.update({
+  id: '/requests/',
+  path: '/requests/',
+  getParentRoute: () => ShellRoute,
+} as any).update({
+  component: lazyRouteComponent(
+    () => import('./routes/_shell/requests/index.component.vue'),
+    'default',
+  ),
+})
+const ShellRolesIndexRoute = ShellRolesIndexRouteImport.update({
+  id: '/roles/',
+  path: '/roles/',
+  getParentRoute: () => ShellRoute,
+} as any).update({
+  component: lazyRouteComponent(
+    () => import('./routes/_shell/roles/index.component.vue'),
+    'default',
+  ),
+})
+const ShellSettingsIndexRoute = ShellSettingsIndexRouteImport.update({
+  id: '/settings/',
+  path: '/settings/',
+  getParentRoute: () => ShellRoute,
+} as any).update({
+  component: lazyRouteComponent(
+    () => import('./routes/_shell/settings/index.component.vue'),
+    'default',
+  ),
+})
 const ShellSkillsIndexRoute = ShellSkillsIndexRouteImport.update({
   id: '/skills/',
   path: '/skills/',
@@ -165,6 +288,26 @@ const ShellSkillsIndexRoute = ShellSkillsIndexRouteImport.update({
 } as any).update({
   component: lazyRouteComponent(
     () => import('./routes/_shell/skills/index.component.vue'),
+    'default',
+  ),
+})
+const ShellTenantsIndexRoute = ShellTenantsIndexRouteImport.update({
+  id: '/tenants/',
+  path: '/tenants/',
+  getParentRoute: () => ShellRoute,
+} as any).update({
+  component: lazyRouteComponent(
+    () => import('./routes/_shell/tenants/index.component.vue'),
+    'default',
+  ),
+})
+const ShellUsageIndexRoute = ShellUsageIndexRouteImport.update({
+  id: '/usage/',
+  path: '/usage/',
+  getParentRoute: () => ShellRoute,
+} as any).update({
+  component: lazyRouteComponent(
+    () => import('./routes/_shell/usage/index.component.vue'),
     'default',
   ),
 })
@@ -195,6 +338,7 @@ export interface FileRoutesByFullPath {
   '/': typeof ShellIndexRoute
   '/login': typeof LoginRoute
   '/atlas': typeof ShellAtlasRoute
+  '/availability': typeof ShellAvailabilityRoute
   '/debug': typeof ShellDebugRoute
   '/evals': typeof ShellEvalsRoute
   '/health': typeof ShellHealthRoute
@@ -203,14 +347,27 @@ export interface FileRoutesByFullPath {
   '/sources': typeof ShellSourcesRoute
   '/upload': typeof ShellUploadRoute
   '/namespaces/$namespace': typeof ShellNamespacesNamespaceRoute
+  '/account/': typeof ShellAccountIndexRoute
+  '/audits/': typeof ShellAuditsIndexRoute
+  '/calls/': typeof ShellCallsIndexRoute
+  '/checks/': typeof ShellChecksIndexRoute
+  '/groups/': typeof ShellGroupsIndexRoute
+  '/keys/': typeof ShellKeysIndexRoute
+  '/members/': typeof ShellMembersIndexRoute
   '/namespaces/': typeof ShellNamespacesIndexRoute
+  '/requests/': typeof ShellRequestsIndexRoute
+  '/roles/': typeof ShellRolesIndexRoute
+  '/settings/': typeof ShellSettingsIndexRoute
   '/skills/': typeof ShellSkillsIndexRoute
+  '/tenants/': typeof ShellTenantsIndexRoute
+  '/usage/': typeof ShellUsageIndexRoute
   '/skills/$skill/': typeof ShellSkillsSkillIndexRoute
   '/skills/$skill/versions/$version': typeof ShellSkillsSkillVersionsVersionRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/atlas': typeof ShellAtlasRoute
+  '/availability': typeof ShellAvailabilityRoute
   '/debug': typeof ShellDebugRoute
   '/evals': typeof ShellEvalsRoute
   '/health': typeof ShellHealthRoute
@@ -220,8 +377,20 @@ export interface FileRoutesByTo {
   '/upload': typeof ShellUploadRoute
   '/': typeof ShellIndexRoute
   '/namespaces/$namespace': typeof ShellNamespacesNamespaceRoute
+  '/account': typeof ShellAccountIndexRoute
+  '/audits': typeof ShellAuditsIndexRoute
+  '/calls': typeof ShellCallsIndexRoute
+  '/checks': typeof ShellChecksIndexRoute
+  '/groups': typeof ShellGroupsIndexRoute
+  '/keys': typeof ShellKeysIndexRoute
+  '/members': typeof ShellMembersIndexRoute
   '/namespaces': typeof ShellNamespacesIndexRoute
+  '/requests': typeof ShellRequestsIndexRoute
+  '/roles': typeof ShellRolesIndexRoute
+  '/settings': typeof ShellSettingsIndexRoute
   '/skills': typeof ShellSkillsIndexRoute
+  '/tenants': typeof ShellTenantsIndexRoute
+  '/usage': typeof ShellUsageIndexRoute
   '/skills/$skill': typeof ShellSkillsSkillIndexRoute
   '/skills/$skill/versions/$version': typeof ShellSkillsSkillVersionsVersionRoute
 }
@@ -230,6 +399,7 @@ export interface FileRoutesById {
   '/_shell': typeof ShellRouteWithChildren
   '/login': typeof LoginRoute
   '/_shell/atlas': typeof ShellAtlasRoute
+  '/_shell/availability': typeof ShellAvailabilityRoute
   '/_shell/debug': typeof ShellDebugRoute
   '/_shell/evals': typeof ShellEvalsRoute
   '/_shell/health': typeof ShellHealthRoute
@@ -239,8 +409,20 @@ export interface FileRoutesById {
   '/_shell/upload': typeof ShellUploadRoute
   '/_shell/': typeof ShellIndexRoute
   '/_shell/namespaces/$namespace': typeof ShellNamespacesNamespaceRoute
+  '/_shell/account/': typeof ShellAccountIndexRoute
+  '/_shell/audits/': typeof ShellAuditsIndexRoute
+  '/_shell/calls/': typeof ShellCallsIndexRoute
+  '/_shell/checks/': typeof ShellChecksIndexRoute
+  '/_shell/groups/': typeof ShellGroupsIndexRoute
+  '/_shell/keys/': typeof ShellKeysIndexRoute
+  '/_shell/members/': typeof ShellMembersIndexRoute
   '/_shell/namespaces/': typeof ShellNamespacesIndexRoute
+  '/_shell/requests/': typeof ShellRequestsIndexRoute
+  '/_shell/roles/': typeof ShellRolesIndexRoute
+  '/_shell/settings/': typeof ShellSettingsIndexRoute
   '/_shell/skills/': typeof ShellSkillsIndexRoute
+  '/_shell/tenants/': typeof ShellTenantsIndexRoute
+  '/_shell/usage/': typeof ShellUsageIndexRoute
   '/_shell/skills/$skill/': typeof ShellSkillsSkillIndexRoute
   '/_shell/skills/$skill/versions/$version': typeof ShellSkillsSkillVersionsVersionRoute
 }
@@ -250,6 +432,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/atlas'
+    | '/availability'
     | '/debug'
     | '/evals'
     | '/health'
@@ -258,14 +441,27 @@ export interface FileRouteTypes {
     | '/sources'
     | '/upload'
     | '/namespaces/$namespace'
+    | '/account/'
+    | '/audits/'
+    | '/calls/'
+    | '/checks/'
+    | '/groups/'
+    | '/keys/'
+    | '/members/'
     | '/namespaces/'
+    | '/requests/'
+    | '/roles/'
+    | '/settings/'
     | '/skills/'
+    | '/tenants/'
+    | '/usage/'
     | '/skills/$skill/'
     | '/skills/$skill/versions/$version'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
     | '/atlas'
+    | '/availability'
     | '/debug'
     | '/evals'
     | '/health'
@@ -275,8 +471,20 @@ export interface FileRouteTypes {
     | '/upload'
     | '/'
     | '/namespaces/$namespace'
+    | '/account'
+    | '/audits'
+    | '/calls'
+    | '/checks'
+    | '/groups'
+    | '/keys'
+    | '/members'
     | '/namespaces'
+    | '/requests'
+    | '/roles'
+    | '/settings'
     | '/skills'
+    | '/tenants'
+    | '/usage'
     | '/skills/$skill'
     | '/skills/$skill/versions/$version'
   id:
@@ -284,6 +492,7 @@ export interface FileRouteTypes {
     | '/_shell'
     | '/login'
     | '/_shell/atlas'
+    | '/_shell/availability'
     | '/_shell/debug'
     | '/_shell/evals'
     | '/_shell/health'
@@ -293,8 +502,20 @@ export interface FileRouteTypes {
     | '/_shell/upload'
     | '/_shell/'
     | '/_shell/namespaces/$namespace'
+    | '/_shell/account/'
+    | '/_shell/audits/'
+    | '/_shell/calls/'
+    | '/_shell/checks/'
+    | '/_shell/groups/'
+    | '/_shell/keys/'
+    | '/_shell/members/'
     | '/_shell/namespaces/'
+    | '/_shell/requests/'
+    | '/_shell/roles/'
+    | '/_shell/settings/'
     | '/_shell/skills/'
+    | '/_shell/tenants/'
+    | '/_shell/usage/'
     | '/_shell/skills/$skill/'
     | '/_shell/skills/$skill/versions/$version'
   fileRoutesById: FileRoutesById
@@ -332,6 +553,13 @@ declare module '@tanstack/vue-router' {
       path: '/atlas'
       fullPath: '/atlas'
       preLoaderRoute: typeof ShellAtlasRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/availability': {
+      id: '/_shell/availability'
+      path: '/availability'
+      fullPath: '/availability'
+      preLoaderRoute: typeof ShellAvailabilityRouteImport
       parentRoute: typeof ShellRoute
     }
     '/_shell/debug': {
@@ -383,6 +611,55 @@ declare module '@tanstack/vue-router' {
       preLoaderRoute: typeof ShellUploadRouteImport
       parentRoute: typeof ShellRoute
     }
+    '/_shell/account/': {
+      id: '/_shell/account/'
+      path: '/account'
+      fullPath: '/account/'
+      preLoaderRoute: typeof ShellAccountIndexRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/audits/': {
+      id: '/_shell/audits/'
+      path: '/audits'
+      fullPath: '/audits/'
+      preLoaderRoute: typeof ShellAuditsIndexRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/calls/': {
+      id: '/_shell/calls/'
+      path: '/calls'
+      fullPath: '/calls/'
+      preLoaderRoute: typeof ShellCallsIndexRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/checks/': {
+      id: '/_shell/checks/'
+      path: '/checks'
+      fullPath: '/checks/'
+      preLoaderRoute: typeof ShellChecksIndexRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/groups/': {
+      id: '/_shell/groups/'
+      path: '/groups'
+      fullPath: '/groups/'
+      preLoaderRoute: typeof ShellGroupsIndexRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/keys/': {
+      id: '/_shell/keys/'
+      path: '/keys'
+      fullPath: '/keys/'
+      preLoaderRoute: typeof ShellKeysIndexRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/members/': {
+      id: '/_shell/members/'
+      path: '/members'
+      fullPath: '/members/'
+      preLoaderRoute: typeof ShellMembersIndexRouteImport
+      parentRoute: typeof ShellRoute
+    }
     '/_shell/namespaces/': {
       id: '/_shell/namespaces/'
       path: '/namespaces'
@@ -397,11 +674,46 @@ declare module '@tanstack/vue-router' {
       preLoaderRoute: typeof ShellNamespacesNamespaceRouteImport
       parentRoute: typeof ShellRoute
     }
+    '/_shell/requests/': {
+      id: '/_shell/requests/'
+      path: '/requests'
+      fullPath: '/requests/'
+      preLoaderRoute: typeof ShellRequestsIndexRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/roles/': {
+      id: '/_shell/roles/'
+      path: '/roles'
+      fullPath: '/roles/'
+      preLoaderRoute: typeof ShellRolesIndexRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/settings/': {
+      id: '/_shell/settings/'
+      path: '/settings'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof ShellSettingsIndexRouteImport
+      parentRoute: typeof ShellRoute
+    }
     '/_shell/skills/': {
       id: '/_shell/skills/'
       path: '/skills'
       fullPath: '/skills/'
       preLoaderRoute: typeof ShellSkillsIndexRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/tenants/': {
+      id: '/_shell/tenants/'
+      path: '/tenants'
+      fullPath: '/tenants/'
+      preLoaderRoute: typeof ShellTenantsIndexRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/usage/': {
+      id: '/_shell/usage/'
+      path: '/usage'
+      fullPath: '/usage/'
+      preLoaderRoute: typeof ShellUsageIndexRouteImport
       parentRoute: typeof ShellRoute
     }
     '/_shell/skills/$skill/': {
@@ -423,6 +735,7 @@ declare module '@tanstack/vue-router' {
 
 interface ShellRouteChildren {
   ShellAtlasRoute: typeof ShellAtlasRoute
+  ShellAvailabilityRoute: typeof ShellAvailabilityRoute
   ShellDebugRoute: typeof ShellDebugRoute
   ShellEvalsRoute: typeof ShellEvalsRoute
   ShellHealthRoute: typeof ShellHealthRoute
@@ -432,14 +745,27 @@ interface ShellRouteChildren {
   ShellUploadRoute: typeof ShellUploadRoute
   ShellIndexRoute: typeof ShellIndexRoute
   ShellNamespacesNamespaceRoute: typeof ShellNamespacesNamespaceRoute
+  ShellAccountIndexRoute: typeof ShellAccountIndexRoute
+  ShellAuditsIndexRoute: typeof ShellAuditsIndexRoute
+  ShellCallsIndexRoute: typeof ShellCallsIndexRoute
+  ShellChecksIndexRoute: typeof ShellChecksIndexRoute
+  ShellGroupsIndexRoute: typeof ShellGroupsIndexRoute
+  ShellKeysIndexRoute: typeof ShellKeysIndexRoute
+  ShellMembersIndexRoute: typeof ShellMembersIndexRoute
   ShellNamespacesIndexRoute: typeof ShellNamespacesIndexRoute
+  ShellRequestsIndexRoute: typeof ShellRequestsIndexRoute
+  ShellRolesIndexRoute: typeof ShellRolesIndexRoute
+  ShellSettingsIndexRoute: typeof ShellSettingsIndexRoute
   ShellSkillsIndexRoute: typeof ShellSkillsIndexRoute
+  ShellTenantsIndexRoute: typeof ShellTenantsIndexRoute
+  ShellUsageIndexRoute: typeof ShellUsageIndexRoute
   ShellSkillsSkillIndexRoute: typeof ShellSkillsSkillIndexRoute
   ShellSkillsSkillVersionsVersionRoute: typeof ShellSkillsSkillVersionsVersionRoute
 }
 
 const ShellRouteChildren: ShellRouteChildren = {
   ShellAtlasRoute: ShellAtlasRoute,
+  ShellAvailabilityRoute: ShellAvailabilityRoute,
   ShellDebugRoute: ShellDebugRoute,
   ShellEvalsRoute: ShellEvalsRoute,
   ShellHealthRoute: ShellHealthRoute,
@@ -449,8 +775,20 @@ const ShellRouteChildren: ShellRouteChildren = {
   ShellUploadRoute: ShellUploadRoute,
   ShellIndexRoute: ShellIndexRoute,
   ShellNamespacesNamespaceRoute: ShellNamespacesNamespaceRoute,
+  ShellAccountIndexRoute: ShellAccountIndexRoute,
+  ShellAuditsIndexRoute: ShellAuditsIndexRoute,
+  ShellCallsIndexRoute: ShellCallsIndexRoute,
+  ShellChecksIndexRoute: ShellChecksIndexRoute,
+  ShellGroupsIndexRoute: ShellGroupsIndexRoute,
+  ShellKeysIndexRoute: ShellKeysIndexRoute,
+  ShellMembersIndexRoute: ShellMembersIndexRoute,
   ShellNamespacesIndexRoute: ShellNamespacesIndexRoute,
+  ShellRequestsIndexRoute: ShellRequestsIndexRoute,
+  ShellRolesIndexRoute: ShellRolesIndexRoute,
+  ShellSettingsIndexRoute: ShellSettingsIndexRoute,
   ShellSkillsIndexRoute: ShellSkillsIndexRoute,
+  ShellTenantsIndexRoute: ShellTenantsIndexRoute,
+  ShellUsageIndexRoute: ShellUsageIndexRoute,
   ShellSkillsSkillIndexRoute: ShellSkillsSkillIndexRoute,
   ShellSkillsSkillVersionsVersionRoute: ShellSkillsSkillVersionsVersionRoute,
 }

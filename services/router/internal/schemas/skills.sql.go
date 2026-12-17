@@ -22,7 +22,7 @@ func (q *Queries) Catalog(ctx context.Context) (int64, error) {
 }
 
 const changes = `-- name: Changes :many
-SELECT id, skill_uri FROM events WHERE id > $1::bigint ORDER BY id LIMIT $2::int
+SELECT id, skill_uri, coalesce(detail->>'from', '')::text AS origin FROM events WHERE id > $1::bigint ORDER BY id LIMIT $2::int
 `
 
 type ChangesParams struct {
@@ -33,6 +33,7 @@ type ChangesParams struct {
 type ChangesRow struct {
 	ID       int64   `db:"id"`
 	SkillURI *string `db:"skill_uri"`
+	Origin   string  `db:"origin"`
 }
 
 func (q *Queries) Changes(ctx context.Context, arg ChangesParams) ([]ChangesRow, error) {
@@ -44,7 +45,7 @@ func (q *Queries) Changes(ctx context.Context, arg ChangesParams) ([]ChangesRow,
 	var items []ChangesRow
 	for rows.Next() {
 		var i ChangesRow
-		if err := rows.Scan(&i.ID, &i.SkillURI); err != nil {
+		if err := rows.Scan(&i.ID, &i.SkillURI, &i.Origin); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -71,58 +72,21 @@ func (q *Queries) Channel(ctx context.Context, arg ChannelParams) (string, error
 	return column_1, err
 }
 
-const commands = `-- name: Commands :many
-SELECT DISTINCT c.command::text
-FROM skills s
-JOIN entries e ON e.skill_uri = s.uri
-CROSS JOIN unnest(e.commands) AS c(command)
-WHERE s.status = 'active'
-  AND visible(s, $1::text, $2::text[], $3::bool, $4::text[])
-ORDER BY 1
-`
-
-type CommandsParams struct {
-	Caller     string   `db:"caller"`
-	Orgs       []string `db:"orgs"`
-	Everything bool     `db:"everything"`
-	Paths      []string `db:"paths"`
-}
-
-func (q *Queries) Commands(ctx context.Context, arg CommandsParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, commands,
-		arg.Caller,
-		arg.Orgs,
-		arg.Everything,
-		arg.Paths,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var c_command string
-		if err := rows.Scan(&c_command); err != nil {
-			return nil, err
-		}
-		items = append(items, c_command)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const documents = `-- name: Documents :many
-SELECT e.skill_uri, e.version_id, e.description, e.headings, e.triggers, e.summary, e.tags, e.questions, e.requires, e.os, e.commands, s.owner, s.visibility
+SELECT s.id, s.uri, s.node_id, s.owner, s.visibility, s.listed, e.version_id, e.description, e.headings, e.triggers, e.summary, e.tags, e.questions, e.requires, e.os, e.commands
 FROM entries e
 JOIN skills s ON s.uri = e.skill_uri
 WHERE s.status = 'active' AND (cardinality($1::text[]) = 0 OR e.skill_uri = ANY($1::text[]))
-ORDER BY e.skill_uri
+ORDER BY s.uri
 `
 
 type DocumentsRow struct {
-	SkillURI    string   `db:"skill_uri"`
+	ID          int64    `db:"id"`
+	URI         string   `db:"uri"`
+	NodeID      int64    `db:"node_id"`
+	Owner       string   `db:"owner"`
+	Visibility  string   `db:"visibility"`
+	Listed      bool     `db:"listed"`
 	VersionID   string   `db:"version_id"`
 	Description string   `db:"description"`
 	Headings    string   `db:"headings"`
@@ -133,8 +97,6 @@ type DocumentsRow struct {
 	Requires    []string `db:"requires"`
 	OS          []string `db:"os"`
 	Commands    []string `db:"commands"`
-	Owner       string   `db:"owner"`
-	Visibility  string   `db:"visibility"`
 }
 
 func (q *Queries) Documents(ctx context.Context, uris []string) ([]DocumentsRow, error) {
@@ -147,7 +109,12 @@ func (q *Queries) Documents(ctx context.Context, uris []string) ([]DocumentsRow,
 	for rows.Next() {
 		var i DocumentsRow
 		if err := rows.Scan(
-			&i.SkillURI,
+			&i.ID,
+			&i.URI,
+			&i.NodeID,
+			&i.Owner,
+			&i.Visibility,
+			&i.Listed,
 			&i.VersionID,
 			&i.Description,
 			&i.Headings,
@@ -158,8 +125,6 @@ func (q *Queries) Documents(ctx context.Context, uris []string) ([]DocumentsRow,
 			&i.Requires,
 			&i.OS,
 			&i.Commands,
-			&i.Owner,
-			&i.Visibility,
 		); err != nil {
 			return nil, err
 		}
@@ -172,41 +137,37 @@ func (q *Queries) Documents(ctx context.Context, uris []string) ([]DocumentsRow,
 }
 
 const events = `-- name: Events :many
-SELECT e.id, e.at, e.action, s.uri, coalesce(e.version_id, '')::text AS version
+SELECT e.id, e.created_at, e.action, coalesce(e.skill_uri, '')::text AS uri, coalesce(e.version_id, '')::text AS version,
+  coalesce(s.id, (e.detail->>'id')::bigint, 0)::bigint AS skill_id,
+  coalesce(s.node_id, e.node_id, 0)::bigint AS node_id,
+  coalesce(s.visibility, e.detail->>'visibility', '')::text AS visibility,
+  coalesce(e.detail->>'from', '')::text AS origin
 FROM events e
-JOIN skills s ON s.uri = e.skill_uri
+LEFT JOIN skills s ON s.uri = e.skill_uri
 WHERE e.id > $1::bigint
-  AND visible(s, $2::text, $3::text[], $4::bool, $5::text[])
 ORDER BY e.id
-LIMIT $6::bigint
+LIMIT $2::bigint
 `
 
 type EventsParams struct {
-	After      int64    `db:"after"`
-	Caller     string   `db:"caller"`
-	Orgs       []string `db:"orgs"`
-	Everything bool     `db:"everything"`
-	Paths      []string `db:"paths"`
-	Count      int64    `db:"count"`
+	After int64 `db:"after"`
+	Count int64 `db:"count"`
 }
 
 type EventsRow struct {
-	ID      int64     `db:"id"`
-	At      time.Time `db:"at"`
-	Action  string    `db:"action"`
-	URI     string    `db:"uri"`
-	Version string    `db:"version"`
+	ID         int64     `db:"id"`
+	CreatedAt  time.Time `db:"created_at"`
+	Action     string    `db:"action"`
+	URI        string    `db:"uri"`
+	Version    string    `db:"version"`
+	SkillID    int64     `db:"skill_id"`
+	NodeID     int64     `db:"node_id"`
+	Visibility string    `db:"visibility"`
+	Origin     string    `db:"origin"`
 }
 
 func (q *Queries) Events(ctx context.Context, arg EventsParams) ([]EventsRow, error) {
-	rows, err := q.db.Query(ctx, events,
-		arg.After,
-		arg.Caller,
-		arg.Orgs,
-		arg.Everything,
-		arg.Paths,
-		arg.Count,
-	)
+	rows, err := q.db.Query(ctx, events, arg.After, arg.Count)
 	if err != nil {
 		return nil, err
 	}
@@ -216,10 +177,14 @@ func (q *Queries) Events(ctx context.Context, arg EventsParams) ([]EventsRow, er
 		var i EventsRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.At,
+			&i.CreatedAt,
 			&i.Action,
 			&i.URI,
 			&i.Version,
+			&i.SkillID,
+			&i.NodeID,
+			&i.Visibility,
+			&i.Origin,
 		); err != nil {
 			return nil, err
 		}
@@ -289,82 +254,6 @@ func (q *Queries) Files(ctx context.Context, arg FilesParams) ([]FilesRow, error
 	return items, nil
 }
 
-const grants = `-- name: Grants :many
-SELECT prefix, principal, role FROM grants WHERE principal = ANY($1::text[])
-`
-
-func (q *Queries) Grants(ctx context.Context, principals []string) ([]Grant, error) {
-	rows, err := q.db.Query(ctx, grants, principals)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Grant
-	for rows.Next() {
-		var i Grant
-		if err := rows.Scan(&i.Prefix, &i.Principal, &i.Role); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listed = `-- name: Listed :many
-SELECT s.uri, e.version_id, e.description
-FROM skills s
-JOIN entries e ON e.skill_uri = s.uri
-WHERE s.listed AND s.status = 'active' AND s.uri > $1::text
-  AND visible(s, $2::text, $3::text[], $4::bool, $5::text[])
-ORDER BY s.uri
-LIMIT $6::bigint
-`
-
-type ListedParams struct {
-	After      string   `db:"after"`
-	Caller     string   `db:"caller"`
-	Orgs       []string `db:"orgs"`
-	Everything bool     `db:"everything"`
-	Paths      []string `db:"paths"`
-	Count      int64    `db:"count"`
-}
-
-type ListedRow struct {
-	URI         string `db:"uri"`
-	VersionID   string `db:"version_id"`
-	Description string `db:"description"`
-}
-
-func (q *Queries) Listed(ctx context.Context, arg ListedParams) ([]ListedRow, error) {
-	rows, err := q.db.Query(ctx, listed,
-		arg.After,
-		arg.Caller,
-		arg.Orgs,
-		arg.Everything,
-		arg.Paths,
-		arg.Count,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListedRow
-	for rows.Next() {
-		var i ListedRow
-		if err := rows.Scan(&i.URI, &i.VersionID, &i.Description); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const passages = `-- name: Passages :many
 SELECT skill_uri, description, headings, triggers, summary, body FROM entries WHERE skill_uri = ANY($1::text[])
 `
@@ -405,12 +294,70 @@ func (q *Queries) Passages(ctx context.Context, uris []string) ([]PassagesRow, e
 	return items, nil
 }
 
+const rules = `-- name: Rules :many
+SELECT a.id, a.node_id, a.principal_type, a.principal_id, a.target_type, a.target_id, a.tier, coalesce(s.uri, '')::text AS uri, coalesce(s.visibility, '')::text AS visibility, coalesce(n.path::text, '')::text AS path
+FROM availability a
+LEFT JOIN skills s ON a.target_type = 'skill' AND s.id::text = a.target_id
+LEFT JOIN nodes n ON n.id = s.node_id
+WHERE a.node_id = $1 AND (a.principal_type <> 'member' OR a.principal_id = $2::text)
+ORDER BY a.id
+`
+
+type RulesParams struct {
+	Tenant int64  `db:"tenant"`
+	Member string `db:"member"`
+}
+
+type RulesRow struct {
+	Availability Availability `db:"availability"`
+	URI          string       `db:"uri"`
+	Visibility   string       `db:"visibility"`
+	Path         string       `db:"path"`
+}
+
+func (q *Queries) Rules(ctx context.Context, arg RulesParams) ([]RulesRow, error) {
+	rows, err := q.db.Query(ctx, rules, arg.Tenant, arg.Member)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RulesRow
+	for rows.Next() {
+		var i RulesRow
+		if err := rows.Scan(
+			&i.Availability.ID,
+			&i.Availability.NodeID,
+			&i.Availability.PrincipalType,
+			&i.Availability.PrincipalID,
+			&i.Availability.TargetType,
+			&i.Availability.TargetID,
+			&i.Availability.Tier,
+			&i.URI,
+			&i.Visibility,
+			&i.Path,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const skill = `-- name: Skill :one
-SELECT uri, owner, visibility, coalesce(requested, '')::text AS requested FROM skills WHERE uri = ANY($1::text[]) ORDER BY char_length(uri) DESC LIMIT 1
+SELECT id, uri, node_id, owner, visibility, coalesce(requested, '')::text AS requested
+FROM skills
+WHERE uri = ANY($1::text[])
+ORDER BY char_length(uri) DESC
+LIMIT 1
 `
 
 type SkillRow struct {
+	ID         int64  `db:"id"`
 	URI        string `db:"uri"`
+	NodeID     int64  `db:"node_id"`
 	Owner      string `db:"owner"`
 	Visibility string `db:"visibility"`
 	Requested  string `db:"requested"`
@@ -420,7 +367,9 @@ func (q *Queries) Skill(ctx context.Context, uris []string) (SkillRow, error) {
 	row := q.db.QueryRow(ctx, skill, uris)
 	var i SkillRow
 	err := row.Scan(
+		&i.ID,
 		&i.URI,
+		&i.NodeID,
 		&i.Owner,
 		&i.Visibility,
 		&i.Requested,
@@ -428,8 +377,44 @@ func (q *Queries) Skill(ctx context.Context, uris []string) (SkillRow, error) {
 	return i, err
 }
 
+const skills = `-- name: Skills :many
+SELECT id, uri, node_id, visibility FROM skills WHERE uri = ANY($1::text[])
+`
+
+type SkillsRow struct {
+	ID         int64  `db:"id"`
+	URI        string `db:"uri"`
+	NodeID     int64  `db:"node_id"`
+	Visibility string `db:"visibility"`
+}
+
+func (q *Queries) Skills(ctx context.Context, uris []string) ([]SkillsRow, error) {
+	rows, err := q.db.Query(ctx, skills, uris)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SkillsRow
+	for rows.Next() {
+		var i SkillsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.URI,
+			&i.NodeID,
+			&i.Visibility,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const stable = `-- name: Stable :many
-SELECT s.uri, s.owner, s.visibility, e.version_id, e.requires
+SELECT s.id, s.uri, s.node_id, s.visibility, e.version_id, e.requires
 FROM skills s
 JOIN entries e ON e.skill_uri = s.uri
 WHERE s.uri = ANY($1::text[]) OR ($2::text <> '' AND right(s.uri, char_length($2::text) + 1) = '/' || $2::text)
@@ -442,8 +427,9 @@ type StableParams struct {
 }
 
 type StableRow struct {
+	ID         int64    `db:"id"`
 	URI        string   `db:"uri"`
-	Owner      string   `db:"owner"`
+	NodeID     int64    `db:"node_id"`
 	Visibility string   `db:"visibility"`
 	VersionID  string   `db:"version_id"`
 	Requires   []string `db:"requires"`
@@ -459,8 +445,9 @@ func (q *Queries) Stable(ctx context.Context, arg StableParams) ([]StableRow, er
 	for rows.Next() {
 		var i StableRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.URI,
-			&i.Owner,
+			&i.NodeID,
 			&i.Visibility,
 			&i.VersionID,
 			&i.Requires,

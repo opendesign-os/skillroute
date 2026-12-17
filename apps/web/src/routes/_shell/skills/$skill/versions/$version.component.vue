@@ -1,25 +1,20 @@
 <script setup lang="ts">
-import type { File } from '@skillroute/models/ingest'
 import type { ApiError } from '@skillroute/queries'
-import { ArrowDownToLine, ArrowLeft, Check, Copy, Ellipsis, Eye, SearchX, ShieldX, Trash2, X } from '@lucide/vue'
+import { ArrowDownToLine, ArrowLeft, Check, Copy, Ellipsis, Eye, SearchX, ShieldX, Trash2, UserRoundX, X } from '@lucide/vue'
 import { columnHelper, DataTable, Enum, Menu, Notice, Page, Panel, useDataTable } from '@skillroute/components'
-import { useAccess, useCopy, useTime } from '@skillroute/composables'
-import { Decision } from '@skillroute/models/ingest'
-import { reason, violations } from '@skillroute/queries'
-import { useDeleteVersion, useGetSkill, useGetVersion, useReviewVersion, useWithdrawVersion } from '@skillroute/queries/ingest'
-import { readFile } from '@skillroute/queries/router'
-import { Badge } from '@skillroute/shadcn/components/badge'
-import { Button } from '@skillroute/shadcn/components/button'
-import { Field, FieldDescription, FieldError, FieldLabel } from '@skillroute/shadcn/components/field'
-import { Textarea } from '@skillroute/shadcn/components/textarea'
+import { useCopy, useTime } from '@skillroute/composables'
+import type * as models from '@skillroute/models'
+import { ingest, reason, router, violations } from '@skillroute/queries'
+import { Alert, AlertDescription, AlertTitle, Badge, Button, Field, FieldDescription, FieldError, FieldLabel, Skeleton, Textarea } from '@skillroute/shadcn'
 import { useForm } from '@tanstack/vue-form'
 import { useQuery } from '@tanstack/vue-query'
 import { getRouteApi, Link } from '@tanstack/vue-router'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Confirm, Modal, Reviews, Uri } from '../../../../../components'
-import { useEmpty, useViewer } from '../../../../../composables'
-import { affected, digest, fields, param, short, versionOf } from '../../../../../utils'
+import { Confirm, Modal, Problem, Reviews, Uri } from '../../../../../components'
+import { affected, digest, fields, label, param, personal, short, subject } from '../../../../../utils'
+
+type Decision = models.ingest.ReviewVersionBody['decision']
 
 const route = getRouteApi('/_shell/skills/$skill/versions/$version')
 const params = route.useParams()
@@ -28,58 +23,57 @@ const navigate = route.useNavigate()
 const { t, n } = useI18n()
 const time = useTime()
 const copy = useCopy()
-const empty = useEmpty()
-const { reviewer } = useViewer()
 
 const path = computed(() => short(params.value.skill))
 const key = computed(() => param(path.value))
-const skill = useGetSkill(key)
-const query = useGetVersion(key, () => params.value.version)
+const skill = ingest.useGetSkill(key)
+const query = ingest.useGetVersion(key, () => params.value.version)
 const detail = computed(() => query.data.value)
 const missing = computed(() => (query.error.value as ApiError | null)?.status === 404)
-const access = useAccess(() => skill.data.value?.role ?? 'none')
-const decider = computed(() => {
+const can = (permission: string) => skill.data.value?.permissions.includes(permission) ?? false
+
+const decidable = computed(() => {
   const state = detail.value?.state
   const found = skill.data.value
   if (!state || !found) return false
-  if (found.visibility === 'public') return reviewer.value && (state === 'review' || (state === 'published' && !found.certified.includes(params.value.version)))
-  return state === 'review' && access.can('admin')
+  if (found.visibility === 'public') return can('skills.public.review') && (state === 'review' || (state === 'published' && !found.certified.includes(params.value.version)))
+  return state === 'review' && can('skills.versions.review')
 })
+const uploader = computed(() => detail.value?.created_by === subject() && !personal(path.value))
 
-const name = computed(() => (detail.value ? versionOf(detail.value) : ''))
+const name = computed(() => (detail.value ? label(detail.value) : ''))
 
 const deciding = ref(false)
-const review = reactive(useReviewVersion({
+const review = reactive(ingest.useReviewVersion({
   mutation: {
     meta: {
       invalidates: affected,
-      success: (_data: unknown, { data }: { data: Decision }) => ({ key: data.decision === 'approved' ? 'version.done.approve' : 'version.done.reject', params: { version: name.value } }),
+      success: (_data: unknown, { data }: { data: { decision: Decision } }) => ({ key: data.decision === 'approved' ? 'version.done.approve' : 'version.done.reject', params: { version: name.value } }),
     },
   },
 }))
 
 const form = useForm({
-  defaultValues: { decision: 'approved', comment: '' } as Decision,
-  validators: { onSubmit: Decision },
+  defaultValues: { decision: 'approved' as Decision, comment: '' },
   onSubmit: ({ value }) => {
     const found = detail.value
     if (!found) return
     review.mutate(
-      { skill: key.value, version: found.id, data: { decision: value.decision, comment: value.comment?.trim() || undefined } },
+      { skill: key.value, version: found.id, data: { decision: value.decision, comment: value.comment.trim() || undefined } },
       { onSuccess: () => (deciding.value = false), onError: (error) => form.setErrorMap({ onSubmit: { fields: violations(error) } }) },
     )
   },
 })
 const decision = form.useStore((state) => state.values.decision)
 
-function start(value: Decision['decision']) {
+function start(value: Decision) {
   form.reset({ decision: value, comment: '' })
   review.reset()
   deciding.value = true
 }
 
 const confirming = ref<'yank' | 'revoke' | 'remove' | null>(null)
-const withdraw = reactive(useWithdrawVersion({
+const withdraw = reactive(ingest.useWithdrawVersion({
   mutation: {
     meta: {
       invalidates: affected,
@@ -87,7 +81,7 @@ const withdraw = reactive(useWithdrawVersion({
     },
   },
 }))
-const remove = reactive(useDeleteVersion({ mutation: { meta: { invalidates: affected, success: () => ({ key: 'version.done.remove', params: { version: name.value } }) } } }))
+const remove = reactive(ingest.useDeleteVersion({ mutation: { meta: { invalidates: affected, success: () => ({ key: 'version.done.remove', params: { version: name.value } }) } } }))
 
 function apply() {
   const kind = confirming.value
@@ -110,40 +104,39 @@ function apply() {
 const menu = computed(() => {
   const state = detail.value?.state
   return [
-    ...(access.can('write') && state === 'published' ? [{ label: t('version.yank'), icon: ArrowDownToLine, destructive: true, select: () => (confirming.value = 'yank') }] : []),
-    ...(access.can('admin') && (state === 'published' || state === 'yanked') ? [{ label: t('version.revoke'), icon: ShieldX, destructive: true, select: () => (confirming.value = 'revoke') }] : []),
-    ...(access.can('write') && (state === 'draft' || state === 'rejected') ? [{ label: t('version.remove'), icon: Trash2, destructive: true, select: () => (confirming.value = 'remove') }] : []),
+    ...(can('skills.versions.write') && state === 'published' ? [{ label: t('version.yank'), icon: ArrowDownToLine, destructive: true, select: () => (confirming.value = 'yank') }] : []),
+    ...(can('skills.skills.manage') && (state === 'published' || state === 'yanked') ? [{ label: t('version.revoke'), icon: ShieldX, destructive: true, select: () => (confirming.value = 'revoke') }] : []),
+    ...(can('skills.versions.write') && (state === 'draft' || state === 'rejected') ? [{ label: t('version.remove'), icon: Trash2, destructive: true, select: () => (confirming.value = 'remove') }] : []),
     { label: t('version.copy'), icon: Copy, select: () => copy(detail.value?.id ?? '') },
   ]
 })
 
 const size = (bytes: number) => (bytes < 1024 ? `${n(bytes, 'integer')} B` : `${n(bytes / 1024, 'decimal')} KiB`)
-const readable = /\.(md|ya?ml|py|sh|txt|json|toml)$/
-const pinned = ['SKILL.md', 'scripts.yaml']
-const rank = (path: string) => (pinned.includes(path) ? pinned.indexOf(path) : pinned.length)
-const files = computed(() => [...(detail.value?.manifest ?? [])].sort((a, b) => rank(a.path) - rank(b.path) || a.path.localeCompare(b.path)))
+const readable = /\.(md|ya?ml|py|sh|txt|json|toml|js|ts)$/
+const order = new Map(['SKILL.md', 'scripts.yaml'].map((name, index) => [name, index]))
+const files = computed(() => [...(detail.value?.manifest ?? [])].sort((a, b) => (order.get(a.path) ?? order.size) - (order.get(b.path) ?? order.size) || a.path.localeCompare(b.path)))
 
-const previewing = ref<File | null>(null)
+const previewing = ref<models.ingest.File | null>(null)
 const file = computed(() => (previewing.value ? encodeURIComponent(`${path.value}/${previewing.value.path}`) : ''))
 const preview = useQuery({
-  queryKey: ['router', 'files', file, 'text', () => params.value.version],
+  queryKey: ['router', 'files', file, () => params.value.version],
   enabled: () => Boolean(previewing.value),
   staleTime: Infinity,
   queryFn: async () => {
-    const data: unknown = await readFile(file.value, { version: params.value.version })
+    const data: unknown = await router.readFile(file.value, { version: params.value.version })
     return data instanceof Blob ? data.text() : JSON.stringify(data, null, 2)
   },
 })
 const content = computed(() => {
-  if (preview.isError.value) return t('ui.unavailable', { reason: reason(preview.error.value) })
+  if (preview.isError.value) return reason(preview.error.value)
   return preview.data.value ?? t('ui.loading')
 })
 
-const column = columnHelper<File>()
+const column = columnHelper<models.ingest.File>()
 const columns = column.columns([
   column.accessor('path', { header: () => t('term.file'), meta: { class: 'font-mono text-xs' } }),
   column.accessor('size', { header: () => t('term.size'), cell: ({ getValue }) => size(getValue()), meta: { muted: true, align: 'end' } }),
-  column.accessor('digest', { header: () => t('term.digest'), cell: ({ getValue }) => h('span', { title: getValue() }, digest(getValue())), meta: { muted: true, class: 'font-mono text-xs' } }),
+  column.accessor('digest', { header: () => t('term.digest'), cell: ({ getValue }) => h('span', { title: getValue() }, digest(getValue())), meta: { muted: true, class: 'font-mono text-xs', from: '3xl' } }),
   column.display({
     id: 'preview',
     cell: ({ row }) =>
@@ -171,39 +164,40 @@ const origin = computed(() => {
     { key: 'term.revision', value: source.revision ?? '' },
     { key: 'term.path', value: source.path || t('sources.root') },
     { key: 'term.channel', value: source.channel },
-  ] as const
+  ]
 })
 </script>
 
 <template>
-  <Page v-if="!detail" :title="`${path} · ${params.version}`">
-    <p v-if="!missing" class="py-10 text-center text-muted-foreground">
-      {{ empty(query) }}
-    </p>
-    <Notice v-else :icon="SearchX" :title="t('version.missing')" :description="t('skill.missingDetail')">
+  <Page v-if="!detail" :title="`${path} · ${digest(params.version)}`">
+    <Notice v-if="missing" :icon="SearchX" :title="t('version.missing')" :description="t('skill.missingNote')">
       <Button variant="outline" size="sm" as-child>
         <Link to="/skills/$skill" :params="{ skill: path }" :search="{ tab: 'versions' }">
           {{ t('version.back') }}
         </Link>
       </Button>
     </Notice>
+    <Problem v-else-if="query.isError.value" :error="query.error.value" class="rounded-xl bg-card shadow-card" @retry="query.refetch()" />
+    <Skeleton v-else class="h-64 w-full rounded-xl" />
   </Page>
-  <Page v-else :title="`${path} · ${versionOf(detail)}`" :description="t('version.description', { id: digest(detail.id), author: detail.created_by, time: time(detail.created_at) })">
-    <template #actions>
+  <Page v-else :title="`${path} · ${label(detail)}`" :description="t('version.description', { id: digest(detail.id), author: detail.created_by, time: time(detail.created_at) })">
+    <template #badges>
       <Enum kind="state" :value="detail.state" dot />
-      <Enum v-for="name in detail.channels" :key="name" kind="channel" :value="name" />
+      <Enum v-for="channel in detail.channels" :key="channel" kind="channel" :value="channel" />
+    </template>
+    <template #actions>
       <Button variant="ghost" size="sm" class="font-normal" as-child>
         <Link to="/skills/$skill" :params="{ skill: path }" :search="{ tab: 'versions' }">
           <ArrowLeft />
           {{ t('version.back') }}
         </Link>
       </Button>
-      <template v-if="decider">
+      <template v-if="decidable">
         <Button variant="outline" size="sm" @click="start('rejected')">
           <X />
           {{ t('version.reject') }}
         </Button>
-        <Button size="sm" @click="start('approved')">
+        <Button v-if="!uploader" size="sm" @click="start('approved')">
           <Check />
           {{ t('version.approve') }}
         </Button>
@@ -215,12 +209,21 @@ const origin = computed(() => {
       </Menu>
     </template>
 
-    <div class="grid items-start gap-4 xl:grid-cols-[1.55fr_1fr]">
+    <Alert v-if="decidable && uploader">
+      <UserRoundX />
+      <AlertTitle>{{ t('version.separation') }}</AlertTitle>
+      <AlertDescription>{{ t('version.separationNote') }}</AlertDescription>
+    </Alert>
+
+    <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
       <div class="flex min-w-0 flex-col gap-4">
         <Panel :title="t('version.reviews')">
-          <Reviews :reviews="detail.reviews" />
+          <Reviews v-if="detail.reviews.length" :reviews="detail.reviews" />
+          <p v-else class="text-muted-foreground">
+            {{ t('version.unreviewed') }}
+          </p>
         </Panel>
-        <Panel :title="t('version.files')" :description="t('version.total', { n: detail.manifest.length, size: size(detail.manifest.reduce((sum, file) => sum + file.size, 0)) })" flush>
+        <Panel :title="t('version.files')" :description="t('version.total', { n: detail.manifest.length, size: size(detail.manifest.reduce((sum, item) => sum + item.size, 0)) })" flush>
           <DataTable :table="table" />
         </Panel>
       </div>
@@ -267,7 +270,7 @@ const origin = computed(() => {
               <dd v-else class="grid grid-cols-[4.5rem_1fr] gap-x-3 gap-y-1.5 text-[13px]">
                 <span class="text-muted-foreground">{{ t('version.generated') }}</span>
                 <span class="flex flex-wrap gap-1">
-                  <Badge variant="gray" v-for="value in row.generated" :key="value">{{ value }}</Badge>
+                  <Badge v-for="value in row.generated" :key="value" variant="gray">{{ value }}</Badge>
                   <span v-if="!row.generated.length" class="text-muted-foreground">{{ t('ui.none') }}</span>
                 </span>
                 <span class="text-muted-foreground">{{ t('version.effective') }}</span>
@@ -285,18 +288,18 @@ const origin = computed(() => {
     <Modal
       v-model:open="deciding"
       :title="t(decision === 'approved' ? 'version.approveTitle' : 'version.rejectTitle', { version: name })"
-      :description="t(decision === 'approved' ? 'version.approveDetail' : 'version.rejectDetail')"
+      :description="t(decision === 'approved' ? 'version.approveNote' : 'version.rejectNote')"
       :action="t(decision === 'approved' ? 'version.approve' : 'version.reject')"
       :busy="review.isPending"
       :destructive="decision === 'rejected'"
       @submit="form.handleSubmit()"
     >
-      <form.Field v-slot="{ field }" name="comment">
+      <form.Field v-slot="{ field }" name="comment" :validators="{ onSubmit: ({ value }) => (decision === 'rejected' && !value.trim() ? t('reviews.required') : undefined) }">
         <Field :data-invalid="field.state.meta.errors.length > 0 || undefined">
           <FieldLabel :for="field.name">
             {{ t('reviews.comment') }}
           </FieldLabel>
-          <Textarea :id="field.name" :model-value="field.state.value" rows="4" class="shadow-none" :aria-invalid="field.state.meta.errors.length > 0" @update:model-value="(value) => field.handleChange(String(value))" @blur="field.handleBlur" />
+          <Textarea :id="field.name" :model-value="field.state.value" rows="4" maxlength="2000" class="shadow-none" :aria-invalid="field.state.meta.errors.length > 0" @update:model-value="(value) => field.handleChange(String(value))" @blur="field.handleBlur" />
           <FieldError v-if="field.state.meta.errors.length" :errors="field.state.meta.errors" />
           <FieldDescription v-else>
             {{ t('reviews.commentHint') }}
@@ -311,8 +314,8 @@ const origin = computed(() => {
 
     <Confirm
       :open="confirming !== null"
-      :title="confirming ? t(`version.confirm.${confirming}`, { version: versionOf(detail) }) : ''"
-      :description="confirming ? t(`version.confirm.${confirming}Detail`) : ''"
+      :title="confirming ? t(`version.confirm.${confirming}`, { version: label(detail) }) : ''"
+      :description="confirming ? t(`version.confirm.${confirming}Note`) : ''"
       :action="confirming ? t(`version.${confirming}`) : ''"
       :busy="withdraw.isPending || remove.isPending"
       @update:open="confirming = null"

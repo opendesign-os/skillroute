@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Kind, Tone } from './tones'
-import { Badge } from '@skillroute/shadcn/components/badge'
+import { Badge } from '@skillroute/shadcn'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { tones } from './tones'

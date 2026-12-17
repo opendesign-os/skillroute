@@ -44,21 +44,21 @@ func (q *Queries) FinishSync(ctx context.Context, arg FinishSyncParams) error {
 }
 
 const insertSource = `-- name: InsertSource :one
-INSERT INTO sources (kind, location, namespace, channel) VALUES ($1, $2, $3, $4) RETURNING id, kind, location, namespace, channel, revision, error, synced_at, requested_at, started_at
+INSERT INTO sources (kind, location, node_id, channel) VALUES ($1, $2, $3, $4) RETURNING id, kind, location, node_id, channel, revision, error, synced_at, requested_at, started_at
 `
 
 type InsertSourceParams struct {
-	Kind      string          `db:"kind"`
-	Location  json.RawMessage `db:"location"`
-	Namespace string          `db:"namespace"`
-	Channel   string          `db:"channel"`
+	Kind     string          `db:"kind"`
+	Location json.RawMessage `db:"location"`
+	NodeID   int64           `db:"node_id"`
+	Channel  string          `db:"channel"`
 }
 
 func (q *Queries) InsertSource(ctx context.Context, arg InsertSourceParams) (Source, error) {
 	row := q.db.QueryRow(ctx, insertSource,
 		arg.Kind,
 		arg.Location,
-		arg.Namespace,
+		arg.NodeID,
 		arg.Channel,
 	)
 	var i Source
@@ -66,7 +66,7 @@ func (q *Queries) InsertSource(ctx context.Context, arg InsertSourceParams) (Sou
 		&i.ID,
 		&i.Kind,
 		&i.Location,
-		&i.Namespace,
+		&i.NodeID,
 		&i.Channel,
 		&i.Revision,
 		&i.Error,
@@ -87,7 +87,7 @@ func (q *Queries) RequestSync(ctx context.Context, ids []int64) error {
 }
 
 const source = `-- name: Source :one
-SELECT id, kind, location, namespace, channel, revision, error, synced_at, requested_at, started_at FROM sources WHERE id = $1
+SELECT id, kind, location, node_id, channel, revision, error, synced_at, requested_at, started_at FROM sources WHERE id = $1
 `
 
 func (q *Queries) Source(ctx context.Context, id int64) (Source, error) {
@@ -97,7 +97,7 @@ func (q *Queries) Source(ctx context.Context, id int64) (Source, error) {
 		&i.ID,
 		&i.Kind,
 		&i.Location,
-		&i.Namespace,
+		&i.NodeID,
 		&i.Channel,
 		&i.Revision,
 		&i.Error,
@@ -109,7 +109,7 @@ func (q *Queries) Source(ctx context.Context, id int64) (Source, error) {
 }
 
 const sources = `-- name: Sources :many
-SELECT id, kind, location, namespace, channel, revision, error, synced_at, requested_at, started_at FROM sources ORDER BY namespace, kind, id
+SELECT id, kind, location, node_id, channel, revision, error, synced_at, requested_at, started_at FROM sources ORDER BY node_id, kind, id
 `
 
 func (q *Queries) Sources(ctx context.Context) ([]Source, error) {
@@ -125,7 +125,7 @@ func (q *Queries) Sources(ctx context.Context) ([]Source, error) {
 			&i.ID,
 			&i.Kind,
 			&i.Location,
-			&i.Namespace,
+			&i.NodeID,
 			&i.Channel,
 			&i.Revision,
 			&i.Error,
@@ -148,7 +148,7 @@ UPDATE sources SET started_at = now()
 WHERE id = $1
   AND coalesce(synced_at, '-infinity') < requested_at
   AND (started_at IS NULL OR started_at < now() - make_interval(secs => $2::float8))
-RETURNING id, kind, location, namespace, channel, revision, error, synced_at, requested_at, started_at
+RETURNING id, kind, location, node_id, channel, revision, error, synced_at, requested_at, started_at
 `
 
 type StartSyncParams struct {
@@ -163,7 +163,7 @@ func (q *Queries) StartSync(ctx context.Context, arg StartSyncParams) (Source, e
 		&i.ID,
 		&i.Kind,
 		&i.Location,
-		&i.Namespace,
+		&i.NodeID,
 		&i.Channel,
 		&i.Revision,
 		&i.Error,

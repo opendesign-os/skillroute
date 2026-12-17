@@ -5,8 +5,9 @@ import (
 	"net/http"
 	"reflect"
 
-	"github.com/opendesign-os/skillroute/packages/go/access"
 	"github.com/opendesign-os/skillroute/packages/go/encoder"
+	"github.com/opendesign-os/skillroute/packages/go/iam"
+	"github.com/opendesign-os/skillroute/packages/go/policy"
 	"github.com/opendesign-os/skillroute/packages/go/postgres"
 	"github.com/opendesign-os/skillroute/packages/go/problem"
 	"github.com/opendesign-os/skillroute/packages/go/skill"
@@ -21,8 +22,9 @@ type Derive struct {
 	encoder *encoder.ClientWithResponses
 }
 
-func (s *Derive) Rebuild(ctx context.Context, caller access.Caller) (models.Rebuild, error) {
-	if err := s.require(ctx, caller, skill.Everything, access.Admin); err != nil {
+func (s *Derive) Rebuild(ctx context.Context, caller iam.Caller) (models.Rebuild, error) {
+	root := s.root()
+	if err := s.authorize(ctx, caller, policy.Rebuild, s.iam.Node(root), "skills.derived.rebuild", root, iam.Reference{Type: iam.TypeNode, ID: iam.Root}); err != nil {
 		return models.Rebuild{}, err
 	}
 	uris, err := s.store.SkillURIs(ctx)
@@ -35,7 +37,7 @@ func (s *Derive) Rebuild(ctx context.Context, caller access.Caller) (models.Rebu
 				return err
 			}
 		}
-		return nil
+		return tx.Record(ctx, caller, "skills.derived.rebuild", root, iam.Reference{Type: iam.TypeNode, ID: iam.Root}, map[string]int{"skills": len(uris)})
 	})
 	return models.Rebuild{Skills: len(uris)}, err
 }
@@ -47,6 +49,9 @@ func (s *Derive) Reconcile(ctx context.Context, in domain.Derive) error {
 			return err
 		}
 		found, err := tx.Skill(ctx, uri)
+		if postgres.Missing(err) {
+			return s.forget(ctx, tx, uri, 0)
+		}
 		if err != nil {
 			return err
 		}
@@ -55,7 +60,7 @@ func (s *Derive) Reconcile(ctx context.Context, in domain.Derive) error {
 			return err
 		}
 		if stable == "" {
-			return s.forget(ctx, tx, uri)
+			return s.forget(ctx, tx, uri, found.NodeID)
 		}
 		version, err := tx.Version(ctx, schemas.VersionParams{SkillURI: uri, ID: stable})
 		if err != nil {
@@ -90,7 +95,7 @@ func (s *Derive) Reconcile(ctx context.Context, in domain.Derive) error {
 		if err := s.encode(ctx, found, document); err != nil {
 			return err
 		}
-		return tx.Emit(ctx, domain.Event{Actor: domain.System, Action: "derive", URI: uri, Version: version.ID})
+		return tx.Emit(ctx, domain.Event{Action: "derive", URI: uri, Version: version.ID, Node: found.NodeID})
 	})
 }
 
@@ -124,7 +129,7 @@ func (s *Derive) remove(ctx context.Context, uri string) error {
 	return err
 }
 
-func (s *Derive) forget(ctx context.Context, tx *repositories.Tx, uri string) error {
+func (s *Derive) forget(ctx context.Context, tx *repositories.Tx, uri string, node int64) error {
 	removed, err := tx.DeleteEntry(ctx, uri)
 	if err != nil {
 		return err
@@ -134,10 +139,10 @@ func (s *Derive) forget(ctx context.Context, tx *repositories.Tx, uri string) er
 			return err
 		}
 	}
-	if removed == 0 {
+	if removed == 0 || node == 0 {
 		return nil
 	}
-	return tx.Emit(ctx, domain.Event{Actor: domain.System, Action: "derive", URI: uri})
+	return tx.Emit(ctx, domain.Event{Action: "derive", URI: uri, Node: node})
 }
 
 func build(found schemas.Skill, version schemas.Version, parsed domain.Content) schemas.Entry {

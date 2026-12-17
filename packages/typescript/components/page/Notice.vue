@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Component, HTMLAttributes } from 'vue'
 import { Inbox } from '@lucide/vue'
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@skillroute/shadcn/components/empty'
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@skillroute/shadcn'
 import { cn } from 'cn'
 
 const props = withDefaults(defineProps<{ icon?: Component; title?: string; description: string; class?: HTMLAttributes['class'] }>(), {

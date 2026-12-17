@@ -3,7 +3,7 @@ import { Copy } from '@lucide/vue'
 import { useCopy } from '@skillroute/composables'
 import { Link } from '@tanstack/vue-router'
 import { useI18n } from 'vue-i18n'
-import { short, uriOf } from '../utils'
+import { absolute, short } from '../utils'
 
 withDefaults(defineProps<{ uri: string; link?: boolean }>(), { link: true })
 
@@ -21,7 +21,7 @@ const copy = useCopy()
       type="button"
       class="shrink-0 rounded-sm p-0.5 text-muted-foreground opacity-0 transition-opacity outline-none group-hover/uri:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
       :aria-label="t('ui.copy')"
-      @click="copy(uriOf(uri))"
+      @click="copy(absolute(uri))"
     >
       <Copy class="size-3.5" />
     </button>

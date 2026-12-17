@@ -9,7 +9,7 @@ class Model(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str
-    url: str
+    url: str = ""
     model: str = ""
     key: str = ""
     query: str = "{text}"
@@ -27,7 +27,7 @@ class Embedder:
         self.batch = model.batch
         self.slots = asyncio.Semaphore(model.concurrency)
         self.client = AsyncOpenAI(
-            base_url=model.url, api_key=model.key or "EMPTY", timeout=model.timeout, max_retries=model.retries
+            base_url=model.url or None, api_key=model.key or None, timeout=model.timeout, max_retries=model.retries
         )
 
     async def fetch(self, texts: list[str]) -> list[list[float]]:

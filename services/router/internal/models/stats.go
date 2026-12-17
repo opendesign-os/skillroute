@@ -4,11 +4,11 @@ type StatsQuery struct {
 	Namespace string `query:"namespace" doc:"Only count skills under this namespace prefix, matched by whole segments" example:"acme/billing"`
 }
 
-type Usage struct {
+type Tally struct {
 	URI         string `json:"uri" example:"skill://acme/billing/refunds"`
 	Candidates  int64  `json:"candidates" doc:"Times it entered reranking"`
 	Recommended int64  `json:"recommended" doc:"Times it was recommended"`
-	Loaded      int64  `json:"loaded" doc:"Times it was loaded after a recommendation; loaded / recommended is the adoption rate"`
+	Adopted     int64  `json:"adopted" doc:"Times it was loaded after a recommendation; adopted / recommended is the adoption rate"`
 	Helpful     int64  `json:"helpful" doc:"Times feedback said it helped"`
 	Unhelpful   int64  `json:"unhelpful" doc:"Times feedback said it did not help"`
 }
@@ -22,6 +22,6 @@ type Pair struct {
 
 type Stats struct {
 	Days   int     `json:"days" doc:"Number of days counted, up to today"`
-	Skills []Usage `json:"skills" doc:"Skills that were candidates in the period; absent skills have all counts at 0"`
-	Pairs  []Pair  `json:"pairs" doc:"Relations between skills that are both visible to the caller"`
+	Skills []Tally `json:"skills" doc:"Skills that were candidates in the period; counts need skills.stats.read and cover the skills of the namespaces it is granted on across all tenants, and other skills only as used by the caller's tenant when granted on the tenant"`
+	Pairs  []Pair  `json:"pairs" doc:"Relations between skills that are both visible to the caller; rival pairs need skills.stats.read"`
 }

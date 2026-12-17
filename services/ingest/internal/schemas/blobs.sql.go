@@ -10,6 +10,42 @@ import (
 	"time"
 )
 
+const barred = `-- name: Barred :many
+SELECT digest, (revoked_at IS NOT NULL)::boolean AS revoked FROM blobs
+WHERE owner = $1 AND digest = ANY($2::text[]) AND (revoked_at IS NOT NULL OR deleted_at IS NOT NULL)
+ORDER BY digest
+`
+
+type BarredParams struct {
+	Owner   string   `db:"owner"`
+	Digests []string `db:"digests"`
+}
+
+type BarredRow struct {
+	Digest  string `db:"digest"`
+	Revoked bool   `db:"revoked"`
+}
+
+func (q *Queries) Barred(ctx context.Context, arg BarredParams) ([]BarredRow, error) {
+	rows, err := q.db.Query(ctx, barred, arg.Owner, arg.Digests)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BarredRow
+	for rows.Next() {
+		var i BarredRow
+		if err := rows.Scan(&i.Digest, &i.Revoked); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteBlob = `-- name: DeleteBlob :exec
 DELETE FROM blobs WHERE owner = $1 AND digest = $2
 `
@@ -21,6 +57,21 @@ type DeleteBlobParams struct {
 
 func (q *Queries) DeleteBlob(ctx context.Context, arg DeleteBlobParams) error {
 	_, err := q.db.Exec(ctx, deleteBlob, arg.Owner, arg.Digest)
+	return err
+}
+
+const eraseBlob = `-- name: EraseBlob :exec
+INSERT INTO blobs (owner, digest, deleted_at) VALUES ($1, $2, now())
+ON CONFLICT (owner, digest) DO UPDATE SET deleted_at = now()
+`
+
+type EraseBlobParams struct {
+	Owner  string `db:"owner"`
+	Digest string `db:"digest"`
+}
+
+func (q *Queries) EraseBlob(ctx context.Context, arg EraseBlobParams) error {
+	_, err := q.db.Exec(ctx, eraseBlob, arg.Owner, arg.Digest)
 	return err
 }
 
@@ -54,8 +105,10 @@ func (q *Queries) KnownBlobs(ctx context.Context, arg KnownBlobsParams) ([]strin
 }
 
 const orphan = `-- name: Orphan :one
-SELECT b.owner, b.digest, b.used_at FROM blobs b
+SELECT b.owner, b.digest, b.used_at, b.revoked_at, b.deleted_at FROM blobs b
 WHERE b.used_at < $1
+  AND b.revoked_at IS NULL
+  AND b.deleted_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM files f JOIN skills s ON s.uri = f.skill_uri WHERE s.owner = b.owner AND f.digest = b.digest)
   AND NOT EXISTS (SELECT 1 FROM versions v JOIN skills s ON s.uri = v.skill_uri WHERE s.owner = b.owner AND v.id = b.digest)
 ORDER BY b.owner, b.digest
@@ -66,8 +119,65 @@ FOR UPDATE OF b SKIP LOCKED
 func (q *Queries) Orphan(ctx context.Context, usedAt time.Time) (Blob, error) {
 	row := q.db.QueryRow(ctx, orphan, usedAt)
 	var i Blob
-	err := row.Scan(&i.Owner, &i.Digest, &i.UsedAt)
+	err := row.Scan(
+		&i.Owner,
+		&i.Digest,
+		&i.UsedAt,
+		&i.RevokedAt,
+		&i.DeletedAt,
+	)
 	return i, err
+}
+
+const referencing = `-- name: Referencing :many
+SELECT DISTINCT f.skill_uri, f.version_id FROM files f JOIN skills s ON s.uri = f.skill_uri
+WHERE s.owner = $1 AND f.digest = $2
+ORDER BY f.skill_uri, f.version_id
+`
+
+type ReferencingParams struct {
+	Owner  string `db:"owner"`
+	Digest string `db:"digest"`
+}
+
+type ReferencingRow struct {
+	SkillURI  string `db:"skill_uri"`
+	VersionID string `db:"version_id"`
+}
+
+func (q *Queries) Referencing(ctx context.Context, arg ReferencingParams) ([]ReferencingRow, error) {
+	rows, err := q.db.Query(ctx, referencing, arg.Owner, arg.Digest)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReferencingRow
+	for rows.Next() {
+		var i ReferencingRow
+		if err := rows.Scan(&i.SkillURI, &i.VersionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const revokeBlob = `-- name: RevokeBlob :exec
+INSERT INTO blobs (owner, digest, revoked_at) VALUES ($1, $2, now())
+ON CONFLICT (owner, digest) DO UPDATE SET revoked_at = now()
+`
+
+type RevokeBlobParams struct {
+	Owner  string `db:"owner"`
+	Digest string `db:"digest"`
+}
+
+func (q *Queries) RevokeBlob(ctx context.Context, arg RevokeBlobParams) error {
+	_, err := q.db.Exec(ctx, revokeBlob, arg.Owner, arg.Digest)
+	return err
 }
 
 const touchBlobs = `-- name: TouchBlobs :exec

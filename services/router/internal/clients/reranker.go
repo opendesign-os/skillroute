@@ -16,9 +16,9 @@ import (
 )
 
 type Options struct {
-	URL         string `yaml:"url" json:"url"`
-	Model       string `yaml:"model" json:"model"`
-	Key         string `yaml:"key" json:"-"`
+	URL         string `yaml:"-" json:"url" env:"URL"`
+	Model       string `yaml:"-" json:"model" env:"MODEL"`
+	Key         string `yaml:"-" json:"-" env:"API_KEY"`
 	Instruction string `yaml:"instruction" json:"instruction"`
 }
 
@@ -47,8 +47,8 @@ type ranked struct {
 }
 
 func (r *Reranker) Score(ctx context.Context, query string, documents []string) (scores []float64, err error) {
-	ctx, span := telemetry.Model{Operation: "rerank", Provider: "cohere", Name: r.options.Model}.Start(ctx)
-	defer func() { telemetry.End(span, err) }()
+	ctx, call := telemetry.Model{Operation: "rerank", Provider: "cohere", Name: r.options.Model, URL: r.options.URL}.Start(ctx)
+	defer func() { call.End(err) }()
 	body, err := json.Marshal(rerank{Model: r.options.Model, Query: query, Documents: documents, TopN: len(documents), Instruction: r.options.Instruction})
 	if err != nil {
 		return nil, err

@@ -24,6 +24,31 @@
         ],
         "type": "object"
       },
+      "Bucket": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "description": "Number of calls",
+            "format": "int64",
+            "type": "integer"
+          },
+          "outcome": {
+            "description": "Outcome; empty for gap rows",
+            "type": "string"
+          },
+          "start": {
+            "description": "Start of the bucket: a minute, an hour or a day, depending on the time range",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "outcome",
+          "count"
+        ],
+        "type": "object"
+      },
       "Calibration": {
         "additionalProperties": false,
         "properties": {
@@ -39,6 +64,135 @@
         "required": [
           "a",
           "b"
+        ],
+        "type": "object"
+      },
+      "Call": {
+        "additionalProperties": false,
+        "properties": {
+          "client": {
+            "description": "OAuth client from the token",
+            "type": "string"
+          },
+          "count": {
+            "description": "Number of calls merged into this row",
+            "format": "int64",
+            "type": "integer"
+          },
+          "created_at": {
+            "description": "Time of the call; for calls merged per minute, the first of them",
+            "format": "date-time",
+            "type": "string"
+          },
+          "harness": {
+            "description": "Harness the host reports, from MCP clientInfo or the User-Agent; for reference only",
+            "type": "string"
+          },
+          "id": {
+            "description": "Assigned in commit order",
+            "format": "int64",
+            "type": "integer"
+          },
+          "member_id": {
+            "description": "Member the call was made as; the impersonated member during impersonation",
+            "type": "string"
+          },
+          "method": {
+            "description": "gap: calls dropped because the queue was full, counted in count",
+            "enum": [
+              "route",
+              "list",
+              "get",
+              "read",
+              "feedback",
+              "gap"
+            ],
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "ok",
+              "not_found",
+              "forbidden",
+              "error"
+            ],
+            "type": "string"
+          },
+          "paths": {
+            "description": "Files read, deduplicated, at most 50",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "principal_id": {
+            "type": "string"
+          },
+          "principal_type": {
+            "description": "Who made the call: the member (the platform admin during impersonation), an API key, or system for gap rows",
+            "enum": [
+              "member",
+              "key",
+              "system"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why not_found: missing (absent or not visible), denied (deny rule) or off (availability); only for readers on the tenant",
+            "enum": [
+              "missing",
+              "denied",
+              "off"
+            ],
+            "type": "string"
+          },
+          "skill_uri": {
+            "type": "string"
+          },
+          "source": {
+            "description": "router: served by the router; edge: reported by Edge from its local cache, for reference only",
+            "enum": [
+              "router",
+              "edge"
+            ],
+            "type": "string"
+          },
+          "trace_id": {
+            "description": "Route record of the call",
+            "type": "string"
+          },
+          "version_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "principal_type",
+          "source",
+          "method",
+          "paths",
+          "count"
+        ],
+        "type": "object"
+      },
+      "Calls": {
+        "additionalProperties": false,
+        "properties": {
+          "calls": {
+            "items": {
+              "$ref": "#/components/schemas/Call"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Cursor for the next page, passed as after; empty when there is no next page",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calls"
         ],
         "type": "object"
       },
@@ -214,6 +368,62 @@
         ],
         "type": "object"
       },
+      "Counts": {
+        "additionalProperties": false,
+        "properties": {
+          "adopted": {
+            "description": "Times skills were loaded after a recommendation; adopted / recommended is the adoption rate",
+            "format": "int64",
+            "type": "integer"
+          },
+          "candidates": {
+            "description": "Times skills entered reranking",
+            "format": "int64",
+            "type": "integer"
+          },
+          "helpful": {
+            "description": "Times feedback said a skill helped",
+            "format": "int64",
+            "type": "integer"
+          },
+          "loaded": {
+            "description": "Times SKILL.md was read",
+            "format": "int64",
+            "type": "integer"
+          },
+          "members": {
+            "description": "Distinct members who loaded or read skills; computed from call records, so only within their retention",
+            "format": "int64",
+            "type": "integer"
+          },
+          "read": {
+            "description": "Times other files of skills were read",
+            "format": "int64",
+            "type": "integer"
+          },
+          "recommended": {
+            "description": "Times skills were recommended",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unhelpful": {
+            "description": "Times feedback said a skill did not help",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "candidates",
+          "recommended",
+          "adopted",
+          "loaded",
+          "read",
+          "helpful",
+          "unhelpful",
+          "members"
+        ],
+        "type": "object"
+      },
       "ErrorDetail": {
         "additionalProperties": false,
         "properties": {
@@ -279,10 +489,6 @@
       "Eval": {
         "additionalProperties": false,
         "properties": {
-          "at": {
-            "format": "date-time",
-            "type": "string"
-          },
           "baseline": {
             "description": "Id of the evaluation the gate compared against; null when there is none",
             "format": "int64",
@@ -323,6 +529,10 @@
             },
             "type": "array"
           },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
           "dataset": {
             "description": "Evaluation set name; the gate only compares against the last passing run of the same set",
             "type": "string"
@@ -353,7 +563,7 @@
         },
         "required": [
           "id",
-          "at",
+          "created_at",
           "dataset",
           "cases",
           "config",
@@ -392,10 +602,10 @@
         "additionalProperties": false,
         "properties": {
           "action": {
-            "description": "Change type, such as channel, yank, revoke, visibility, status or derive",
+            "description": "Change type, such as channel, yank, revoke, delete, move, visibility, status, derive or availability",
             "type": "string"
           },
-          "at": {
+          "created_at": {
             "format": "date-time",
             "type": "string"
           },
@@ -403,7 +613,12 @@
             "format": "int64",
             "type": "integer"
           },
+          "origin": {
+            "description": "Previous URI of a moved skill",
+            "type": "string"
+          },
           "uri": {
+            "description": "Skill URI; absent for availability, which changes which skills are on for the caller's tenant",
             "type": "string"
           },
           "version": {
@@ -412,9 +627,8 @@
         },
         "required": [
           "id",
-          "at",
-          "action",
-          "uri"
+          "created_at",
+          "action"
         ],
         "type": "object"
       },
@@ -428,13 +642,69 @@
             "type": "array"
           },
           "next": {
-            "description": "Cursor for the next page, passed as after; empty when there is no next page",
+            "description": "Cursor for the next page, passed as after; events the caller cannot see are skipped, so a page may hold fewer events; empty when there is no next page",
             "format": "int64",
             "type": "integer"
           }
         },
         "required": [
           "events"
+        ],
+        "type": "object"
+      },
+      "Facet": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "description": "Number of calls",
+            "format": "int64",
+            "type": "integer"
+          },
+          "field": {
+            "enum": [
+              "method",
+              "outcome",
+              "source",
+              "harness",
+              "client",
+              "member_id",
+              "skill_uri"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "description": "Value of the field; empty for calls without it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "value",
+          "count"
+        ],
+        "type": "object"
+      },
+      "Facets": {
+        "additionalProperties": false,
+        "properties": {
+          "facets": {
+            "description": "Number of calls per value of each filter field",
+            "items": {
+              "$ref": "#/components/schemas/Facet"
+            },
+            "type": "array"
+          },
+          "histogram": {
+            "description": "Number of calls per time bucket and outcome",
+            "items": {
+              "$ref": "#/components/schemas/Bucket"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "facets",
+          "histogram"
         ],
         "type": "object"
       },
@@ -500,6 +770,9 @@
             "type": "object"
           },
           "uri": {
+            "examples": [
+              "skill://acme/billing/refunds"
+            ],
             "type": "string"
           },
           "version": {
@@ -591,6 +864,184 @@
         ],
         "type": "object"
       },
+      "Period": {
+        "additionalProperties": false,
+        "properties": {
+          "adopted": {
+            "description": "Times skills were loaded after a recommendation; adopted / recommended is the adoption rate",
+            "format": "int64",
+            "type": "integer"
+          },
+          "candidates": {
+            "description": "Times skills entered reranking",
+            "format": "int64",
+            "type": "integer"
+          },
+          "helpful": {
+            "description": "Times feedback said a skill helped",
+            "format": "int64",
+            "type": "integer"
+          },
+          "loaded": {
+            "description": "Times SKILL.md was read",
+            "format": "int64",
+            "type": "integer"
+          },
+          "members": {
+            "description": "Distinct members who loaded or read skills; computed from call records, so only within their retention",
+            "format": "int64",
+            "type": "integer"
+          },
+          "read": {
+            "description": "Times other files of skills were read",
+            "format": "int64",
+            "type": "integer"
+          },
+          "recommended": {
+            "description": "Times skills were recommended",
+            "format": "int64",
+            "type": "integer"
+          },
+          "start": {
+            "description": "First UTC day of the point",
+            "format": "date-time",
+            "type": "string"
+          },
+          "unhelpful": {
+            "description": "Times feedback said a skill did not help",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "candidates",
+          "recommended",
+          "adopted",
+          "loaded",
+          "read",
+          "helpful",
+          "unhelpful",
+          "members"
+        ],
+        "type": "object"
+      },
+      "Report": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "method": {
+            "description": "route: offline routing; get: a manifest served from the local cache; read: a file served from the local cache",
+            "enum": [
+              "route",
+              "get",
+              "read"
+            ],
+            "type": "string"
+          },
+          "paths": {
+            "description": "Files read, relative to the skill directory",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "skill_uri": {
+            "description": "Skill URI; required for get and read",
+            "type": "string"
+          },
+          "version_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "Reports": {
+        "additionalProperties": false,
+        "properties": {
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/Report"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "reports"
+        ],
+        "type": "object"
+      },
+      "Row": {
+        "additionalProperties": false,
+        "properties": {
+          "adopted": {
+            "description": "Times skills were loaded after a recommendation; adopted / recommended is the adoption rate",
+            "format": "int64",
+            "type": "integer"
+          },
+          "candidates": {
+            "description": "Times skills entered reranking",
+            "format": "int64",
+            "type": "integer"
+          },
+          "helpful": {
+            "description": "Times feedback said a skill helped",
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "description": "Skill URI, harness name (empty when unknown), group ID or member ID, by the by parameter",
+            "type": "string"
+          },
+          "loaded": {
+            "description": "Times SKILL.md was read",
+            "format": "int64",
+            "type": "integer"
+          },
+          "members": {
+            "description": "Distinct members who loaded or read skills; computed from call records, so only within their retention",
+            "format": "int64",
+            "type": "integer"
+          },
+          "read": {
+            "description": "Times other files of skills were read",
+            "format": "int64",
+            "type": "integer"
+          },
+          "recommended": {
+            "description": "Times skills were recommended",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unhelpful": {
+            "description": "Times feedback said a skill did not help",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "candidates",
+          "recommended",
+          "adopted",
+          "loaded",
+          "read",
+          "helpful",
+          "unhelpful",
+          "members"
+        ],
+        "type": "object"
+      },
       "Scores": {
         "additionalProperties": false,
         "properties": {
@@ -659,34 +1110,6 @@
         ],
         "type": "object"
       },
-      "Skill": {
-        "additionalProperties": false,
-        "properties": {
-          "description": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "uri": {
-            "examples": [
-              "skill://acme/billing/refunds"
-            ],
-            "type": "string"
-          },
-          "version": {
-            "description": "Version the stable channel points to",
-            "type": "string"
-          }
-        },
-        "required": [
-          "uri",
-          "name",
-          "description",
-          "version"
-        ],
-        "type": "object"
-      },
       "Skills": {
         "additionalProperties": false,
         "properties": {
@@ -696,7 +1119,7 @@
           },
           "skills": {
             "items": {
-              "$ref": "#/components/schemas/Skill"
+              "$ref": "#/components/schemas/Manifest"
             },
             "type": "array"
           }
@@ -715,16 +1138,16 @@
             "type": "integer"
           },
           "pairs": {
-            "description": "Relations between skills that are both visible to the caller",
+            "description": "Relations between skills that are both visible to the caller; rival pairs need skills.stats.read",
             "items": {
               "$ref": "#/components/schemas/Pair"
             },
             "type": "array"
           },
           "skills": {
-            "description": "Skills that were candidates in the period; absent skills have all counts at 0",
+            "description": "Skills that were candidates in the period; counts need skills.stats.read and cover the skills of the namespaces it is granted on across all tenants, and other skills only as used by the caller's tenant when granted on the tenant",
             "items": {
-              "$ref": "#/components/schemas/Usage"
+              "$ref": "#/components/schemas/Tally"
             },
             "type": "array"
           }
@@ -733,6 +1156,51 @@
           "days",
           "skills",
           "pairs"
+        ],
+        "type": "object"
+      },
+      "Tally": {
+        "additionalProperties": false,
+        "properties": {
+          "adopted": {
+            "description": "Times it was loaded after a recommendation; adopted / recommended is the adoption rate",
+            "format": "int64",
+            "type": "integer"
+          },
+          "candidates": {
+            "description": "Times it entered reranking",
+            "format": "int64",
+            "type": "integer"
+          },
+          "helpful": {
+            "description": "Times feedback said it helped",
+            "format": "int64",
+            "type": "integer"
+          },
+          "recommended": {
+            "description": "Times it was recommended",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unhelpful": {
+            "description": "Times feedback said it did not help",
+            "format": "int64",
+            "type": "integer"
+          },
+          "uri": {
+            "examples": [
+              "skill://acme/billing/refunds"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "uri",
+          "candidates",
+          "recommended",
+          "adopted",
+          "helpful",
+          "unhelpful"
         ],
         "type": "object"
       },
@@ -747,7 +1215,7 @@
             "type": "array"
           },
           "commands": {
-            "description": "Available commands; no command filter when omitted",
+            "description": "Available commands; no command filter when omitted; an empty list keeps only skills that need no commands",
             "items": {
               "type": "string"
             },
@@ -759,10 +1227,6 @@
               "type": "string"
             },
             "type": "array"
-          },
-          "harness": {
-            "description": "Harness name, taken from the host's clientInfo",
-            "type": "string"
           },
           "interactive": {
             "description": "Whether the user can be asked a question; defaults to true",
@@ -860,45 +1324,39 @@
       "Usage": {
         "additionalProperties": false,
         "properties": {
-          "candidates": {
-            "description": "Times it entered reranking",
-            "format": "int64",
-            "type": "integer"
-          },
-          "helpful": {
-            "description": "Times feedback said it helped",
-            "format": "int64",
-            "type": "integer"
-          },
-          "loaded": {
-            "description": "Times it was loaded after a recommendation; loaded / recommended is the adoption rate",
-            "format": "int64",
-            "type": "integer"
-          },
-          "recommended": {
-            "description": "Times it was recommended",
-            "format": "int64",
-            "type": "integer"
-          },
-          "unhelpful": {
-            "description": "Times feedback said it did not help",
-            "format": "int64",
-            "type": "integer"
-          },
-          "uri": {
-            "examples": [
-              "skill://acme/billing/refunds"
-            ],
+          "as_of": {
+            "description": "When the daily summary was last computed; counts from routing and feedback include data up to this time; absent before the first summary",
+            "format": "date-time",
             "type": "string"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/Counts",
+            "description": "Totals of the period of the same length just before it"
+          },
+          "rows": {
+            "description": "Totals of the period per skill, harness, group or member",
+            "items": {
+              "$ref": "#/components/schemas/Row"
+            },
+            "type": "array"
+          },
+          "series": {
+            "description": "Totals per day or week of the period",
+            "items": {
+              "$ref": "#/components/schemas/Period"
+            },
+            "type": "array"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Counts",
+            "description": "Totals of the period"
           }
         },
         "required": [
-          "uri",
-          "candidates",
-          "recommended",
-          "loaded",
-          "helpful",
-          "unhelpful"
+          "total",
+          "previous",
+          "series",
+          "rows"
         ],
         "type": "object"
       }
@@ -912,12 +1370,682 @@
     }
   },
   "info": {
-    "description": "API of the skillroute router: routing, skill and file reads, usage feedback and change events. The MCP adapter and Edge are both built on it.\n\n- {skill} in a path is the skill URI without skill://, URL-encoded as a whole, such as acme%2Fbilling%2Frefunds; {file} is the file URI without skill://, encoded the same way.\n- Every endpoint except /health needs a Bearer token issued by the identity provider; /.well-known/oauth-protected-resource (RFC 9728) names the provider.\n- Error messages follow Accept-Language: en-US (default) or zh-CN.\n- MCP (Streamable HTTP, stateless) is at /mcp.",
+    "description": "API of the skillroute router: routing, skill and file reads, feedback, call records, usage and change events. The MCP adapter and Edge are both built on it.\n\n- {skill} in a path is the skill URI without skill://, URL-encoded as a whole, such as acme%2Fbilling%2Frefunds; {file} is the file URI without skill://, encoded the same way.\n- Every endpoint except /health needs a Bearer token issued by the login service or an API key; /.well-known/oauth-protected-resource (RFC 9728) names the authorization server.\n- The harness is the first product of the User-Agent; Edge puts the host before itself, such as claude-code/2.1 skillroute-edge/0.1.\n- Error messages follow Accept-Language: en-US (default) or zh-CN.\n- MCP (Streamable HTTP, stateless) is at /mcp.",
     "title": "skillroute router",
     "version": "0.1.0"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/calls": {
+      "get": {
+        "operationId": "list-calls",
+        "parameters": [
+          {
+            "description": "Member the calls were made as",
+            "explode": false,
+            "in": "query",
+            "name": "member_id",
+            "schema": {
+              "description": "Member the calls were made as",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Skill URI, with or without skill://; a trailing * matches every skill under the prefix",
+            "explode": false,
+            "in": "query",
+            "name": "skill_uri",
+            "schema": {
+              "description": "Skill URI, with or without skill://; a trailing * matches every skill under the prefix",
+              "examples": [
+                "acme/billing/*"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Harness name, such as claude-code",
+            "explode": false,
+            "in": "query",
+            "name": "harness",
+            "schema": {
+              "description": "Harness name, such as claude-code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "OAuth client ID",
+            "explode": false,
+            "in": "query",
+            "name": "client",
+            "schema": {
+              "description": "OAuth client ID",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "method",
+            "schema": {
+              "enum": [
+                "route",
+                "list",
+                "get",
+                "read",
+                "feedback",
+                "gap"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "outcome",
+            "schema": {
+              "enum": [
+                "ok",
+                "not_found",
+                "forbidden",
+                "error"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "source",
+            "schema": {
+              "enum": [
+                "router",
+                "edge"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Start of the time range, inclusive",
+            "explode": false,
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "description": "Start of the time range, inclusive",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "End of the time range, exclusive; defaults to now",
+            "explode": false,
+            "in": "query",
+            "name": "until",
+            "schema": {
+              "description": "End of the time range, exclusive; defaults to now",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pagination cursor: next from the previous page",
+            "explode": false,
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "description": "Pagination cursor: next from the previous page",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "desc pages newest first for the console; asc with after pulls new calls incrementally",
+            "explode": false,
+            "in": "query",
+            "name": "order",
+            "schema": {
+              "default": "desc",
+              "description": "desc pages newest first for the console; asc with after pulls new calls incrementally",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calls"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Permission denied"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Call records visible to the caller (skills.calls.read), newest first, or by id ascending for incremental pulls",
+        "tags": [
+          "Calls"
+        ]
+      },
+      "post": {
+        "operationId": "create-calls",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reports"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted; processing in the background"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Permission denied"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unsupported request body type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Report calls Edge served from its local cache; the caller comes from the token",
+        "tags": [
+          "Calls"
+        ]
+      }
+    },
+    "/calls/export": {
+      "get": {
+        "operationId": "export-calls",
+        "parameters": [
+          {
+            "description": "Member the calls were made as",
+            "explode": false,
+            "in": "query",
+            "name": "member_id",
+            "schema": {
+              "description": "Member the calls were made as",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Skill URI, with or without skill://; a trailing * matches every skill under the prefix",
+            "explode": false,
+            "in": "query",
+            "name": "skill_uri",
+            "schema": {
+              "description": "Skill URI, with or without skill://; a trailing * matches every skill under the prefix",
+              "examples": [
+                "acme/billing/*"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Harness name, such as claude-code",
+            "explode": false,
+            "in": "query",
+            "name": "harness",
+            "schema": {
+              "description": "Harness name, such as claude-code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "OAuth client ID",
+            "explode": false,
+            "in": "query",
+            "name": "client",
+            "schema": {
+              "description": "OAuth client ID",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "method",
+            "schema": {
+              "enum": [
+                "route",
+                "list",
+                "get",
+                "read",
+                "feedback",
+                "gap"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "outcome",
+            "schema": {
+              "enum": [
+                "ok",
+                "not_found",
+                "forbidden",
+                "error"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "source",
+            "schema": {
+              "enum": [
+                "router",
+                "edge"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Start of the time range, inclusive",
+            "explode": false,
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "description": "Start of the time range, inclusive",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "End of the time range, exclusive; defaults to now",
+            "explode": false,
+            "in": "query",
+            "name": "until",
+            "schema": {
+              "description": "End of the time range, exclusive; defaults to now",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "json"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calls"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Permission denied"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Export the call records matching the filters as CSV or JSON, and write an audit record",
+        "tags": [
+          "Calls"
+        ]
+      }
+    },
+    "/calls/facets": {
+      "get": {
+        "operationId": "list-call-facets",
+        "parameters": [
+          {
+            "description": "Member the calls were made as",
+            "explode": false,
+            "in": "query",
+            "name": "member_id",
+            "schema": {
+              "description": "Member the calls were made as",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Skill URI, with or without skill://; a trailing * matches every skill under the prefix",
+            "explode": false,
+            "in": "query",
+            "name": "skill_uri",
+            "schema": {
+              "description": "Skill URI, with or without skill://; a trailing * matches every skill under the prefix",
+              "examples": [
+                "acme/billing/*"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Harness name, such as claude-code",
+            "explode": false,
+            "in": "query",
+            "name": "harness",
+            "schema": {
+              "description": "Harness name, such as claude-code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "OAuth client ID",
+            "explode": false,
+            "in": "query",
+            "name": "client",
+            "schema": {
+              "description": "OAuth client ID",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "method",
+            "schema": {
+              "enum": [
+                "route",
+                "list",
+                "get",
+                "read",
+                "feedback",
+                "gap"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "outcome",
+            "schema": {
+              "enum": [
+                "ok",
+                "not_found",
+                "forbidden",
+                "error"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "source",
+            "schema": {
+              "enum": [
+                "router",
+                "edge"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Start of the time range, inclusive",
+            "explode": false,
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "description": "Start of the time range, inclusive",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "End of the time range, exclusive; defaults to now",
+            "explode": false,
+            "in": "query",
+            "name": "until",
+            "schema": {
+              "description": "End of the time range, exclusive; defaults to now",
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Facets"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Permission denied"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Counts per value of each filter field and a histogram by time and outcome, under the same filters as list-calls",
+        "tags": [
+          "Calls"
+        ]
+      }
+    },
     "/commands": {
       "get": {
         "operationId": "list-commands",
@@ -941,6 +2069,16 @@
               }
             },
             "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Permission denied"
           },
           "500": {
             "content": {
@@ -1049,7 +2187,7 @@
             "bearer": []
           }
         ],
-        "summary": "Evaluation runs, newest first (admin:*)",
+        "summary": "Evaluation runs, newest first (skills.evals.read)",
         "tags": [
           "Evaluations"
         ]
@@ -1138,7 +2276,7 @@
             "bearer": []
           }
         ],
-        "summary": "Metrics, confusion matrix, reliability curve, release gate and fitted calibration of an evaluation run (admin:*)",
+        "summary": "Metrics, confusion matrix, reliability curve, release gate and fitted calibration of an evaluation run (skills.evals.read)",
         "tags": [
           "Evaluations"
         ]
@@ -1149,12 +2287,12 @@
         "operationId": "list-events",
         "parameters": [
           {
-            "description": "Pagination cursor: id of the last event on the previous page",
+            "description": "Pagination cursor: next from the previous page",
             "explode": false,
             "in": "query",
             "name": "after",
             "schema": {
-              "description": "Pagination cursor: id of the last event on the previous page",
+              "description": "Pagination cursor: next from the previous page",
               "format": "int64",
               "type": "integer"
             }
@@ -1192,6 +2330,16 @@
               }
             },
             "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Permission denied"
           },
           "422": {
             "content": {
@@ -1293,6 +2441,16 @@
             },
             "description": "Not authenticated"
           },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Permission denied"
+          },
           "404": {
             "content": {
               "application/problem+json": {
@@ -1339,7 +2497,7 @@
             "bearer": []
           }
         ],
-        "summary": "Read the raw bytes of a file by URI; only files in skill directories visible to the caller",
+        "summary": "Read the raw bytes of a file by URI; only files of skills visible to the caller and on for them",
         "tags": [
           "Skills"
         ]
@@ -1412,6 +2570,26 @@
               }
             },
             "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Permission denied"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Resource not found or not visible"
           },
           "415": {
             "content": {
@@ -1503,6 +2681,16 @@
             },
             "description": "Not authenticated"
           },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Permission denied"
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -1522,6 +2710,16 @@
               }
             },
             "description": "Internal error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Upstream system failed"
           }
         },
         "security": [
@@ -1529,7 +2727,7 @@
             "bearer": []
           }
         ],
-        "summary": "Published skills that are visible to the caller and listed",
+        "summary": "Manifests of the published skills that are listed, visible to the caller and on for them",
         "tags": [
           "Skills"
         ]
@@ -1583,6 +2781,16 @@
               }
             },
             "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Permission denied"
           },
           "404": {
             "content": {
@@ -1675,6 +2883,16 @@
             },
             "description": "Not authenticated"
           },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Permission denied"
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -1753,6 +2971,16 @@
             },
             "description": "Not authenticated"
           },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Permission denied"
+          },
           "415": {
             "content": {
               "application/problem+json": {
@@ -1792,6 +3020,157 @@
         "summary": "Route a task request: recommend, ask or recommend nothing, and write a route record",
         "tags": [
           "Routing"
+        ]
+      }
+    },
+    "/usage": {
+      "get": {
+        "operationId": "get-usage",
+        "parameters": [
+          {
+            "description": "Start of the period, rounded down to a UTC day; defaults to 30 days before until",
+            "explode": false,
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "description": "Start of the period, rounded down to a UTC day; defaults to 30 days before until",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "End of the period, exclusive, rounded up to a UTC day; defaults to the end of today",
+            "explode": false,
+            "in": "query",
+            "name": "until",
+            "schema": {
+              "description": "End of the period, exclusive, rounded up to a UTC day; defaults to the end of today",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Length of each point in series",
+            "explode": false,
+            "in": "query",
+            "name": "bucket",
+            "schema": {
+              "default": "day",
+              "description": "Length of each point in series",
+              "enum": [
+                "day",
+                "week"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "What rows break the period down by; group lists only groups with at least 5 active members; member needs skills.calls.read",
+            "explode": false,
+            "in": "query",
+            "name": "by",
+            "schema": {
+              "default": "skill",
+              "description": "What rows break the period down by; group lists only groups with at least 5 active members; member needs skills.calls.read",
+              "enum": [
+                "skill",
+                "harness",
+                "group",
+                "member"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Skill URI, with or without skill://; a trailing * matches every skill under the prefix",
+            "explode": false,
+            "in": "query",
+            "name": "skill_uri",
+            "schema": {
+              "description": "Skill URI, with or without skill://; a trailing * matches every skill under the prefix",
+              "examples": [
+                "acme/billing/*"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Source of the skills relative to the caller's tenant",
+            "explode": false,
+            "in": "query",
+            "name": "source",
+            "schema": {
+              "description": "Source of the skills relative to the caller's tenant",
+              "enum": [
+                "public",
+                "tenant",
+                "shared",
+                "personal"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Permission denied"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Usage totals, trend and breakdown over a period, with the previous period for comparison (skills.stats.read)",
+        "tags": [
+          "Stats"
         ]
       }
     }

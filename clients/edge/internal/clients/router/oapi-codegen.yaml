@@ -10,6 +10,7 @@ output-options:
     - get-skill
     - read-file
     - create-outcome
+    - create-calls
     - list-events
     - list-commands
     - health

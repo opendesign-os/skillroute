@@ -180,13 +180,13 @@ func (h *Hosts) register(ctx context.Context, host Host, edge string) error {
 		if err := h.unregister(ctx, host); err != nil {
 			return err
 		}
-		return h.run(ctx, fill(host.Command.Install, edge))
+		return h.run(ctx, fill(host.Command.Install, edge, host.Name))
 	case host.File != nil:
 		document, err := open(h.expand(host.File.Path))
 		if err != nil {
 			return err
 		}
-		value := server{Command: filepath.ToSlash(edge), Arguments: []string{"serve"}}
+		value := server{Command: filepath.ToSlash(edge), Arguments: []string{"serve", "--host", host.Name}}
 		if document.has(pointer(host.File.Key)) {
 			return document.patch([]operation{{Action: "add", Path: pointer(host.File.Key, entry), Value: value}})
 		}
@@ -397,10 +397,10 @@ func quote(path string) string {
 	return path
 }
 
-func fill(command []string, edge string) []string {
+func fill(command []string, edge, host string) []string {
 	out := slices.Clone(command)
 	for i, argument := range out {
-		out[i] = strings.ReplaceAll(argument, "{edge}", edge)
+		out[i] = strings.NewReplacer("{edge}", edge, "{host}", host).Replace(argument)
 	}
 	return out
 }

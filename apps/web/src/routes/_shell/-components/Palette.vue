@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommandDialog } from '@skillroute/shadcn/components/command'
+import { CommandDialog } from '@skillroute/shadcn'
 import { useEventListener } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import Commands from './Commands.vue'

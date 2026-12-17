@@ -9,6 +9,7 @@ import (
 
 	"github.com/opendesign-os/skillroute/packages/go/content"
 	"github.com/opendesign-os/skillroute/packages/go/encoder"
+	"github.com/opendesign-os/skillroute/packages/go/iam"
 	"github.com/opendesign-os/skillroute/packages/go/problem"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/domain"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/services"
@@ -82,6 +83,15 @@ func (w *collect) Work(ctx context.Context, job *river.Job[domain.Collect]) erro
 	return w.ingest.Collect(ctx, job.Args)
 }
 
+type maintain struct {
+	river.WorkerDefaults[domain.Maintain]
+	module *iam.Module
+}
+
+func (w *maintain) Work(ctx context.Context, _ *river.Job[domain.Maintain]) error {
+	return w.module.Maintain(ctx)
+}
+
 func settle(err error) error {
 	if errors.Is(err, content.ErrBroken) {
 		return river.JobCancel(err)
@@ -89,10 +99,11 @@ func settle(err error) error {
 	return err
 }
 
-func Register(workers *river.Workers, service *services.Services) {
+func Register(workers *river.Workers, service *services.Services, module *iam.Module) {
 	river.AddWorker[domain.Annotate](workers, &annotate{review: service.Review})
 	river.AddWorker[domain.Derive](workers, &derive{derive: service.Derive})
 	river.AddWorker[domain.Sync](workers, &sync{sources: service.Sources})
 	river.AddWorker[domain.Poll](workers, &poll{sources: service.Sources})
 	river.AddWorker[domain.Collect](workers, &collect{ingest: service.Ingest})
+	river.AddWorker[domain.Maintain](workers, &maintain{module: module})
 }

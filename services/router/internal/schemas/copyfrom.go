@@ -9,6 +9,53 @@ import (
 	"context"
 )
 
+// iteratorForInsertCalls implements pgx.CopyFromSource.
+type iteratorForInsertCalls struct {
+	rows                 []InsertCallsParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForInsertCalls) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForInsertCalls) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].CreatedAt,
+		r.rows[0].NodeID,
+		r.rows[0].MemberID,
+		r.rows[0].PrincipalType,
+		r.rows[0].PrincipalID,
+		r.rows[0].Client,
+		r.rows[0].Harness,
+		r.rows[0].Source,
+		r.rows[0].Method,
+		r.rows[0].SkillURI,
+		r.rows[0].VersionID,
+		r.rows[0].Paths,
+		r.rows[0].Outcome,
+		r.rows[0].Reason,
+		r.rows[0].TraceID,
+		r.rows[0].Count,
+	}, nil
+}
+
+func (r iteratorForInsertCalls) Err() error {
+	return nil
+}
+
+func (q *Queries) InsertCalls(ctx context.Context, arg []InsertCallsParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"calls"}, []string{"created_at", "node_id", "member_id", "principal_type", "principal_id", "client", "harness", "source", "method", "skill_uri", "version_id", "paths", "outcome", "reason", "trace_id", "count"}, &iteratorForInsertCalls{rows: arg})
+}
+
 // iteratorForInsertCandidates implements pgx.CopyFromSource.
 type iteratorForInsertCandidates struct {
 	rows                 []InsertCandidatesParams

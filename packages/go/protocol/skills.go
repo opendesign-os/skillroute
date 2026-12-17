@@ -9,16 +9,9 @@ type SkillQuery struct {
 	Limit int32  `query:"limit" default:"50" minimum:"1" maximum:"100"`
 }
 
-type Skill struct {
-	URI         string `json:"uri" example:"skill://acme/billing/refunds"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Version     string `json:"version" doc:"Version the stable channel points to"`
-}
-
 type Skills struct {
-	Skills []Skill `json:"skills"`
-	Next   string  `json:"next,omitempty" doc:"Cursor for the next page; empty when there is no next page"`
+	Skills []Manifest `json:"skills"`
+	Next   string     `json:"next,omitempty" doc:"Cursor for the next page; empty when there is no next page"`
 }
 
 type SkillPath struct {
@@ -37,7 +30,7 @@ type File struct {
 }
 
 type Manifest struct {
-	URI         string         `json:"uri"`
+	URI         string         `json:"uri" example:"skill://acme/billing/refunds"`
 	Version     string         `json:"version"`
 	Frontmatter map[string]any `json:"frontmatter" doc:"Frontmatter as written"`
 	Files       []File         `json:"files"`

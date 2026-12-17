@@ -2,7 +2,7 @@ name: claude-code
 title: Claude Code
 detect: claude
 command:
-  install: [claude, mcp, add, --scope, user, skillroute, --, "{edge}", serve]
+  install: [claude, mcp, add, --scope, user, skillroute, --, "{edge}", serve, --host, "{host}"]
   remove: [claude, mcp, remove, --scope, user, skillroute]
   check: [claude, mcp, get, skillroute]
 hook:

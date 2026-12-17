@@ -1,4 +1,5 @@
-export { default as Commands } from './Commands.vue'
+export { default as Banner } from './Banner.vue'
+export { default as Inbox } from './Inbox.vue'
 export * from './menu'
 export { default as Navigation } from './Navigation.vue'
 export { default as Palette } from './Palette.vue'

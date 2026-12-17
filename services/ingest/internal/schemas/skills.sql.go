@@ -30,17 +30,60 @@ func (q *Queries) ClearOverride(ctx context.Context, arg ClearOverrideParams) (i
 	return result.RowsAffected(), nil
 }
 
-const insertSkill = `-- name: InsertSkill :exec
-INSERT INTO skills (uri) VALUES ($1) ON CONFLICT (uri) DO NOTHING
+const countSkills = `-- name: CountSkills :many
+SELECT node_id, count(*)::bigint AS skills FROM skills WHERE node_id = ANY($1::bigint[]) GROUP BY node_id
 `
 
-func (q *Queries) InsertSkill(ctx context.Context, uri string) error {
-	_, err := q.db.Exec(ctx, insertSkill, uri)
+type CountSkillsRow struct {
+	NodeID int64 `db:"node_id"`
+	Skills int64 `db:"skills"`
+}
+
+func (q *Queries) CountSkills(ctx context.Context, nodes []int64) ([]CountSkillsRow, error) {
+	rows, err := q.db.Query(ctx, countSkills, nodes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountSkillsRow
+	for rows.Next() {
+		var i CountSkillsRow
+		if err := rows.Scan(&i.NodeID, &i.Skills); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteSkill = `-- name: DeleteSkill :exec
+DELETE FROM skills WHERE uri = $1
+`
+
+func (q *Queries) DeleteSkill(ctx context.Context, uri string) error {
+	_, err := q.db.Exec(ctx, deleteSkill, uri)
+	return err
+}
+
+const insertSkill = `-- name: InsertSkill :exec
+INSERT INTO skills (uri, node_id) VALUES ($1, $2) ON CONFLICT (uri) DO NOTHING
+`
+
+type InsertSkillParams struct {
+	URI    string `db:"uri"`
+	NodeID int64  `db:"node_id"`
+}
+
+func (q *Queries) InsertSkill(ctx context.Context, arg InsertSkillParams) error {
+	_, err := q.db.Exec(ctx, insertSkill, arg.URI, arg.NodeID)
 	return err
 }
 
 const listSkills = `-- name: ListSkills :many
-SELECT s.uri, s.owner, s.visibility, s.requested, s.status, s.listed, s.successor, s.overrides,
+SELECT s.id, s.uri, s.node_id, s.owner, s.visibility, s.requested, s.status, s.listed, s.successor, s.overrides,
   coalesce(c.version_id, '')::text AS stable,
   coalesce(v.label, '')::text AS label,
   coalesce(e.description, '')::text AS description,
@@ -48,26 +91,37 @@ SELECT s.uri, s.owner, s.visibility, s.requested, s.status, s.listed, s.successo
   coalesce(e.tags, '{}')::text[] AS tags,
   (coalesce(e.triggers, '') <> '')::boolean AS trigger
 FROM skills s
+JOIN nodes n ON n.id = s.node_id
 LEFT JOIN channels c ON c.skill_uri = s.uri AND c.name = 'stable'
 LEFT JOIN versions v ON v.skill_uri = c.skill_uri AND v.id = c.version_id
 LEFT JOIN entries e ON e.skill_uri = s.uri
 WHERE s.uri > $1::text
-  AND visible(s, $2::text, $3::text[], $4::bool, $5::text[])
-  AND ($6::text = '' OR starts_with(s.uri, $6::text))
-  AND ($7::text = '' OR strpos(lower(s.uri || ' ' || coalesce(e.description, '')), lower($7::text)) > 0)
-  AND ($8::text = '' OR e.domain = $8::text)
-  AND ($9::text = '' OR $9::text = ANY(e.tags))
+  AND (s.node_id = $2::bigint OR (n.type <> 'personal' AND ($3::bool OR (
+    ($4::bool OR s.visibility = 'public'
+      OR (s.visibility = 'internal' AND subltree(n.path, 0, 2) = $5::text::ltree)
+      OR n.path <@ $6::text[]::ltree[]
+      OR s.id = ANY($7::bigint[]))
+    AND NOT n.path <@ $8::text[]::ltree[]
+    AND NOT s.id = ANY($9::bigint[])))))
+  AND ($10::text = '' OR starts_with(s.uri, $10::text))
+  AND ($11::text = '' OR strpos(lower(s.uri || ' ' || coalesce(e.description, '')), lower($11::text)) > 0)
+  AND ($12::text = '' OR e.domain = $12::text)
+  AND ($13::text = '' OR $13::text = ANY(e.tags))
 ORDER BY s.uri
-LIMIT $10::bigint
+LIMIT $14::bigint
 `
 
 type ListSkillsParams struct {
 	After      string   `db:"after"`
-	Caller     string   `db:"caller"`
-	Orgs       []string `db:"orgs"`
+	Space      int64    `db:"space"`
+	Platform   bool     `db:"platform"`
 	Everything bool     `db:"everything"`
-	Paths      []string `db:"paths"`
-	Namespace  string   `db:"namespace"`
+	Tenant     string   `db:"tenant"`
+	Allow      []string `db:"allow"`
+	Resources  []int64  `db:"resources"`
+	Deny       []string `db:"deny"`
+	Denied     []int64  `db:"denied"`
+	Prefix     string   `db:"prefix"`
 	Query      string   `db:"query"`
 	Domain     string   `db:"domain"`
 	Tag        string   `db:"tag"`
@@ -87,11 +141,15 @@ type ListSkillsRow struct {
 func (q *Queries) ListSkills(ctx context.Context, arg ListSkillsParams) ([]ListSkillsRow, error) {
 	rows, err := q.db.Query(ctx, listSkills,
 		arg.After,
-		arg.Caller,
-		arg.Orgs,
+		arg.Space,
+		arg.Platform,
 		arg.Everything,
-		arg.Paths,
-		arg.Namespace,
+		arg.Tenant,
+		arg.Allow,
+		arg.Resources,
+		arg.Deny,
+		arg.Denied,
+		arg.Prefix,
 		arg.Query,
 		arg.Domain,
 		arg.Tag,
@@ -105,7 +163,9 @@ func (q *Queries) ListSkills(ctx context.Context, arg ListSkillsParams) ([]ListS
 	for rows.Next() {
 		var i ListSkillsRow
 		if err := rows.Scan(
+			&i.Skill.ID,
 			&i.Skill.URI,
+			&i.Skill.NodeID,
 			&i.Skill.Owner,
 			&i.Skill.Visibility,
 			&i.Skill.Requested,
@@ -131,14 +191,16 @@ func (q *Queries) ListSkills(ctx context.Context, arg ListSkillsParams) ([]ListS
 }
 
 const lockSkill = `-- name: LockSkill :one
-SELECT uri, owner, visibility, requested, status, listed, successor, overrides FROM skills WHERE uri = $1 FOR UPDATE
+SELECT id, uri, node_id, owner, visibility, requested, status, listed, successor, overrides FROM skills WHERE uri = $1 FOR UPDATE
 `
 
 func (q *Queries) LockSkill(ctx context.Context, uri string) (Skill, error) {
 	row := q.db.QueryRow(ctx, lockSkill, uri)
 	var i Skill
 	err := row.Scan(
+		&i.ID,
 		&i.URI,
+		&i.NodeID,
 		&i.Owner,
 		&i.Visibility,
 		&i.Requested,
@@ -153,42 +215,96 @@ func (q *Queries) LockSkill(ctx context.Context, uri string) (Skill, error) {
 const nested = `-- name: Nested :one
 SELECT coalesce((
   SELECT uri FROM skills
-  WHERE owner = split_part($1::text, '/', 3)
-    AND (starts_with(uri, $1::text || '/') OR starts_with($1::text, uri || '/'))
+  WHERE owner = $1::text
+    AND (starts_with(uri, $2::text || '/') OR starts_with($2::text, uri || '/'))
   ORDER BY uri
   LIMIT 1
 ), '')::text
 `
 
-func (q *Queries) Nested(ctx context.Context, uri string) (string, error) {
-	row := q.db.QueryRow(ctx, nested, uri)
+type NestedParams struct {
+	Owner string `db:"owner"`
+	URI   string `db:"uri"`
+}
+
+func (q *Queries) Nested(ctx context.Context, arg NestedParams) (string, error) {
+	row := q.db.QueryRow(ctx, nested, arg.Owner, arg.URI)
 	var column_1 string
 	err := row.Scan(&column_1)
 	return column_1, err
 }
 
+const occupied = `-- name: Occupied :one
+SELECT (EXISTS (SELECT 1 FROM skills WHERE node_id = $1::bigint) OR EXISTS (SELECT 1 FROM sources WHERE node_id = $1::bigint))::boolean
+`
+
+func (q *Queries) Occupied(ctx context.Context, node int64) (bool, error) {
+	row := q.db.QueryRow(ctx, occupied, node)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const relocate = `-- name: Relocate :many
+UPDATE skills SET uri = $1::text || substring(uri FROM char_length($2::text) + 1)
+WHERE starts_with(uri, $2::text || '/')
+RETURNING id, uri, node_id
+`
+
+type RelocateParams struct {
+	Target string `db:"target"`
+	Source string `db:"source"`
+}
+
+type RelocateRow struct {
+	ID     int64  `db:"id"`
+	URI    string `db:"uri"`
+	NodeID int64  `db:"node_id"`
+}
+
+func (q *Queries) Relocate(ctx context.Context, arg RelocateParams) ([]RelocateRow, error) {
+	rows, err := q.db.Query(ctx, relocate, arg.Target, arg.Source)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RelocateRow
+	for rows.Next() {
+		var i RelocateRow
+		if err := rows.Scan(&i.ID, &i.URI, &i.NodeID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const requested = `-- name: Requested :many
-SELECT s.uri, s.requested::text AS requested, e.actor, e.at
+SELECT s.id, s.uri, s.node_id, s.owner, s.visibility, s.requested, s.status, s.listed, s.successor, s.overrides, coalesce(a.created_by, '')::text AS created_by, coalesce(a.created_at, '-infinity')::timestamptz AS created_at
 FROM skills s
-JOIN LATERAL (
-  SELECT actor, at FROM events
-  WHERE skill_uri = s.uri AND action = 'request'
-  ORDER BY id DESC
+LEFT JOIN LATERAL (
+  SELECT coalesce(m.account_id, x.principal_type || ':' || coalesce(x.principal_id, '')) AS created_by, x.created_at
+  FROM audits x
+  LEFT JOIN members m ON m.id = x.member_id
+  WHERE x.object_type = 'skill' AND x.object_id = s.id::text AND x.action = 'skills.visibility.request'
+  ORDER BY x.id DESC
   LIMIT 1
-) e ON true
-WHERE s.requested IS NOT NULL
-ORDER BY e.at, s.uri
+) a ON true
+WHERE s.requested IS NOT NULL AND ($1::text = '' OR s.uri = $1::text)
+ORDER BY a.created_at, s.uri
 `
 
 type RequestedRow struct {
-	URI       string    `db:"uri"`
-	Requested string    `db:"requested"`
-	Actor     string    `db:"actor"`
-	At        time.Time `db:"at"`
+	Skill     Skill     `db:"skill"`
+	CreatedBy string    `db:"created_by"`
+	CreatedAt time.Time `db:"created_at"`
 }
 
-func (q *Queries) Requested(ctx context.Context) ([]RequestedRow, error) {
-	rows, err := q.db.Query(ctx, requested)
+func (q *Queries) Requested(ctx context.Context, uri string) ([]RequestedRow, error) {
+	rows, err := q.db.Query(ctx, requested, uri)
 	if err != nil {
 		return nil, err
 	}
@@ -197,10 +313,18 @@ func (q *Queries) Requested(ctx context.Context) ([]RequestedRow, error) {
 	for rows.Next() {
 		var i RequestedRow
 		if err := rows.Scan(
-			&i.URI,
-			&i.Requested,
-			&i.Actor,
-			&i.At,
+			&i.Skill.ID,
+			&i.Skill.URI,
+			&i.Skill.NodeID,
+			&i.Skill.Owner,
+			&i.Skill.Visibility,
+			&i.Skill.Requested,
+			&i.Skill.Status,
+			&i.Skill.Listed,
+			&i.Skill.Successor,
+			&i.Skill.Overrides,
+			&i.CreatedBy,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -228,14 +352,38 @@ func (q *Queries) SetOverride(ctx context.Context, arg SetOverrideParams) error 
 }
 
 const skill = `-- name: Skill :one
-SELECT uri, owner, visibility, requested, status, listed, successor, overrides FROM skills WHERE uri = $1
+SELECT id, uri, node_id, owner, visibility, requested, status, listed, successor, overrides FROM skills WHERE uri = $1
 `
 
 func (q *Queries) Skill(ctx context.Context, uri string) (Skill, error) {
 	row := q.db.QueryRow(ctx, skill, uri)
 	var i Skill
 	err := row.Scan(
+		&i.ID,
 		&i.URI,
+		&i.NodeID,
+		&i.Owner,
+		&i.Visibility,
+		&i.Requested,
+		&i.Status,
+		&i.Listed,
+		&i.Successor,
+		&i.Overrides,
+	)
+	return i, err
+}
+
+const skillByID = `-- name: SkillByID :one
+SELECT id, uri, node_id, owner, visibility, requested, status, listed, successor, overrides FROM skills WHERE id = $1
+`
+
+func (q *Queries) SkillByID(ctx context.Context, id int64) (Skill, error) {
+	row := q.db.QueryRow(ctx, skillByID, id)
+	var i Skill
+	err := row.Scan(
+		&i.ID,
+		&i.URI,
+		&i.NodeID,
 		&i.Owner,
 		&i.Visibility,
 		&i.Requested,
@@ -272,7 +420,7 @@ func (q *Queries) SkillURIs(ctx context.Context) ([]string, error) {
 }
 
 const skillsNamed = `-- name: SkillsNamed :many
-SELECT uri, owner, visibility, requested, status, listed, successor, overrides FROM skills
+SELECT id, uri, node_id, owner, visibility, requested, status, listed, successor, overrides FROM skills
 WHERE right(uri, char_length($1::text) + 1) = '/' || $1::text
 ORDER BY uri
 `
@@ -287,7 +435,9 @@ func (q *Queries) SkillsNamed(ctx context.Context, name string) ([]Skill, error)
 	for rows.Next() {
 		var i Skill
 		if err := rows.Scan(
+			&i.ID,
 			&i.URI,
+			&i.NodeID,
 			&i.Owner,
 			&i.Visibility,
 			&i.Requested,

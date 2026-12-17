@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"time"
 
-	"github.com/opendesign-os/skillroute/packages/go/access"
 	"github.com/opendesign-os/skillroute/packages/go/content"
 	"github.com/opendesign-os/skillroute/packages/go/encoder"
+	"github.com/opendesign-os/skillroute/packages/go/iam"
+	"github.com/opendesign-os/skillroute/packages/go/policy"
 	"github.com/opendesign-os/skillroute/packages/go/postgres"
 	"github.com/opendesign-os/skillroute/packages/go/problem"
 	"github.com/opendesign-os/skillroute/packages/go/skill"
@@ -32,31 +34,35 @@ type Options struct {
 }
 
 type Services struct {
-	Catalog    *Catalog
-	Metadata   *Metadata
-	Namespaces *Namespaces
-	Release    *Release
-	Review     *Review
-	Ingest     *Ingest
-	Sources    *Sources
-	Derive     *Derive
+	Catalog      *Catalog
+	Metadata     *Metadata
+	Namespaces   *Namespaces
+	Release      *Release
+	Review       *Review
+	Ingest       *Ingest
+	Sources      *Sources
+	Derive       *Derive
+	Availability *Availability
 }
 
 type base struct {
 	store   *repositories.Store
 	storage *content.Storage
+	iam     *iam.Module
 }
 
 func New(options Options) *Services {
 	shared := &base{store: options.Store, storage: options.Storage}
 	services := &Services{
-		Catalog:    &Catalog{base: shared},
-		Metadata:   &Metadata{base: shared, annotator: options.Annotator, domains: options.Domains},
-		Namespaces: &Namespaces{base: shared},
-		Release:    &Release{base: shared},
-		Derive:     &Derive{base: shared, encoder: options.Encoder},
+		Catalog:      &Catalog{base: shared},
+		Metadata:     &Metadata{base: shared, annotator: options.Annotator, domains: options.Domains},
+		Namespaces:   &Namespaces{base: shared},
+		Release:      &Release{base: shared},
+		Derive:       &Derive{base: shared, encoder: options.Encoder},
+		Availability: &Availability{base: shared},
 	}
-	services.Review = &Review{base: shared, metadata: services.Metadata, namespaces: services.Namespaces, release: services.Release, encoder: options.Encoder, detector: options.Detector}
+	services.Catalog.availability = services.Availability
+	services.Review = &Review{base: shared, metadata: services.Metadata, release: services.Release, encoder: options.Encoder, detector: options.Detector}
 	services.Ingest = &Ingest{base: shared, release: services.Release, archive: domain.Archive{}, grace: options.Grace}
 	remotes := map[string]domain.Remote{}
 	for _, remote := range options.Remotes {
@@ -66,57 +72,97 @@ func New(options Options) *Services {
 	return services
 }
 
-func (b *base) role(ctx context.Context, caller access.Caller, path string) (access.Role, error) {
-	grants, err := b.store.GrantsFor(ctx, caller.Principals())
-	if err != nil {
-		return access.None, err
+func reference(row schemas.Skill, version string) iam.Reference {
+	id := strconv.FormatInt(row.ID, 10)
+	if version != "" {
+		id += "/" + version
 	}
-	return caller.RoleOf(skill.Path(path), grants), nil
+	return iam.Reference{Type: policy.Skill, ID: id}
 }
 
-func (b *base) require(ctx context.Context, caller access.Caller, path string, need access.Role) error {
-	role, err := b.role(ctx, caller, path)
+func author(caller iam.Caller) string {
+	if caller.Account != "" {
+		return caller.Account
+	}
+	return caller.Principal().String()
+}
+
+func (b *base) target(caller iam.Caller, row schemas.Skill) iam.Target {
+	return b.iam.Resource(caller, policy.Skill, strconv.FormatInt(row.ID, 10), row.NodeID)
+}
+
+func (b *base) place(caller iam.Caller, node iam.Node) iam.Target {
+	if node.Personal() {
+		return b.iam.Personal(caller, node)
+	}
+	return b.iam.Node(node.ID)
+}
+
+func (b *base) can(ctx context.Context, caller iam.Caller, permission string, target iam.Target) (bool, error) {
+	return b.iam.Can(ctx, caller, permission, target)
+}
+
+func (b *base) authorize(ctx context.Context, caller iam.Caller, permission string, target iam.Target, action string, node int64, object iam.Reference) error {
+	allowed, err := b.can(ctx, caller, permission, target)
+	if err != nil || allowed {
+		return err
+	}
+	b.iam.Deny(ctx, caller, action, node, object)
+	return b.iam.Forbidden(ctx, caller, permission, target, problem.Forbidden("Requires %s", permission))
+}
+
+func (b *base) allow(ctx context.Context, caller iam.Caller, row schemas.Skill, permission, action string) error {
+	return b.authorize(ctx, caller, permission, b.target(caller, row), action, row.NodeID, reference(row, ""))
+}
+
+func (b *base) visible(ctx context.Context, caller iam.Caller, row schemas.Skill) (bool, error) {
+	decision, err := b.iam.Decide(ctx, caller, policy.Read)
+	if err != nil {
+		return false, err
+	}
+	if policy.Visible(decision, caller, b.target(caller, row), row.Visibility) {
+		return true, nil
+	}
+	if row.Requested == "" {
+		return false, nil
+	}
+	return b.can(ctx, caller, policy.Certify, b.iam.Node(b.root()))
+}
+
+func (b *base) root() int64 {
+	node, _ := b.iam.Tree().Resolve(iam.Everyone)
+	return node.ID
+}
+
+func (b *base) find(ctx context.Context, caller iam.Caller, uri string) (schemas.Skill, error) {
+	row, err := b.store.Skill(ctx, b.canonical(uri))
+	if postgres.Missing(err) {
+		return row, problem.NotFound("Skill %s not found", uri)
+	}
+	if err != nil {
+		return row, err
+	}
+	visible, err := b.visible(ctx, caller, row)
+	if err == nil && !visible {
+		err = problem.NotFound("Skill %s not found", uri)
+	}
+	return row, err
+}
+
+func (b *base) permit(ctx context.Context, caller iam.Caller, uri, permission, action string) (schemas.Skill, error) {
+	row, err := b.find(ctx, caller, uri)
+	if err != nil {
+		return row, err
+	}
+	return row, b.allow(ctx, caller, row, permission, action)
+}
+
+func (b *base) setting(ctx context.Context, node int64, name string, value any) error {
+	raw, err := b.iam.Setting(ctx, node, name)
 	if err != nil {
 		return err
 	}
-	if role < need {
-		return problem.Forbidden("Requires %s permission on %s", need, skill.Path(path))
-	}
-	return nil
-}
-
-func (b *base) prefixes(ctx context.Context, caller access.Caller, need access.Role) ([]string, error) {
-	grants, err := b.store.GrantsFor(ctx, caller.Principals())
-	if err != nil {
-		return nil, err
-	}
-	return caller.Prefixes(grants, need), nil
-}
-
-func (b *base) visible(ctx context.Context, caller access.Caller, uri string) (schemas.Skill, access.Role, error) {
-	found, err := b.store.Skill(ctx, uri)
-	if postgres.Missing(err) {
-		return found, access.None, problem.NotFound("Skill %s not found", uri)
-	}
-	if err != nil {
-		return found, access.None, err
-	}
-	role, err := b.role(ctx, caller, uri)
-	if err != nil {
-		return found, role, err
-	}
-	if !caller.Sees(found.Owner, found.Visibility, role) && !caller.Inspects(found.Visibility, string(found.Requested)) {
-		return found, role, problem.NotFound("Skill %s not found", uri)
-	}
-	return found, role, nil
-}
-
-func (b *base) permit(ctx context.Context, caller access.Caller, uri string, need access.Role) (schemas.Skill, error) {
-	found, role, err := b.visible(ctx, caller, uri)
-	if err == nil && role < need {
-		err = problem.Forbidden("Requires %s permission on %s", need, skill.Path(uri))
-	}
-	return found, err
+	return json.Unmarshal(raw, value)
 }
 
 func (b *base) change(ctx context.Context, uri string, run func(tx *repositories.Tx, skill schemas.Skill) error) error {
@@ -127,7 +173,7 @@ func (b *base) change(ctx context.Context, uri string, run func(tx *repositories
 	return err
 }
 
-func (b *base) version(ctx context.Context, queries *schemas.Queries, key schemas.VersionParams) (schemas.Version, error) {
+func (b *base) lookup(ctx context.Context, queries *schemas.Queries, key schemas.VersionParams) (schemas.Version, error) {
 	version, err := queries.Version(ctx, key)
 	if postgres.Missing(err) {
 		return version, problem.NotFound("Skill %s has no version %s", key.SkillURI, key.ID)
@@ -187,7 +233,7 @@ func overrides(row schemas.Skill) map[string]json.RawMessage {
 	return out
 }
 
-func skillOf(row schemas.Skill) models.Skill {
+func (b *base) skill(row schemas.Skill) models.Skill {
 	return models.Skill{URI: row.URI, Visibility: row.Visibility, Requested: string(row.Requested), Status: row.Status, Listed: row.Listed, Successor: string(row.Successor)}
 }
 
@@ -195,6 +241,30 @@ func save(ctx context.Context, tx *repositories.Tx, row schemas.Skill) error {
 	return tx.UpdateSkill(ctx, schemas.UpdateSkillParams{URI: row.URI, Visibility: row.Visibility, Requested: row.Requested, Status: row.Status, Listed: row.Listed, Successor: row.Successor})
 }
 
-func versionOf(version schemas.Version) models.Version {
-	return models.Version{ID: version.ID, Label: string(version.Label), State: version.State, Source: origin(version), CreatedBy: version.CreatedBy, CreatedAt: version.CreatedAt}
+func (b *base) version(row schemas.Version) models.Version {
+	return models.Version{ID: row.ID, Label: string(row.Label), State: row.State, Source: origin(row), CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt}
+}
+
+func (b *base) canonical(uri string) string {
+	namespace, name, err := skill.Split(uri)
+	if err != nil {
+		return uri
+	}
+	tree := b.iam.Tree()
+	node, ok := tree.Resolve(namespace)
+	if !ok {
+		return uri
+	}
+	return skill.Join(tree.Address(node.ID), name)
+}
+
+func (s *Services) Hooks() iam.Hooks {
+	return iam.Hooks{
+		Resolve: s.Catalog.Resolve, Approve: s.Availability.Approve, Relocate: s.Catalog.Relocate,
+		Remove: s.Catalog.Remove, Changed: s.Availability.Changed, Explain: s.Availability.Explain,
+	}
+}
+
+func (s *Services) Use(module *iam.Module) {
+	s.Catalog.iam = module
 }

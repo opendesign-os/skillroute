@@ -10,10 +10,10 @@ import (
 
 type Config struct {
 	config.Service `yaml:",inline"`
-	Annotate       clients.Endpoint `yaml:"annotate"`
+	Annotate       clients.Endpoint `yaml:"-" envPrefix:"OPENAI_"`
 	Domains        []string         `yaml:"domains"`
-	Webhook        string           `yaml:"webhook"`
-	Console        string           `yaml:"console"`
+	Webhook        string           `yaml:"-" env:"WEBHOOK_SECRET"`
+	Console        string           `yaml:"-" env:"CONSOLE"`
 	Git            clients.Git      `yaml:"git"`
 	Grace          time.Duration    `yaml:"grace"`
 }
@@ -22,7 +22,6 @@ var domains = []string{"development", "data", "documents", "devops", "security",
 
 func Load(path string) (Config, error) {
 	loaded := Config{
-		Service: config.Service{Listen: "127.0.0.1:8200"},
 		Domains: domains,
 		Git:     clients.Git{Protocols: []string{"https", "ssh"}, Timeout: 5 * time.Minute, Limit: 256 << 20, Interval: 3 * time.Minute},
 		Grace:   7 * 24 * time.Hour,
@@ -34,12 +33,12 @@ func Load(path string) (Config, error) {
 }
 
 func (c *Config) check() error {
-	if err := c.Check(); err != nil {
+	if err := c.Resolve(); err != nil {
 		return err
 	}
 	switch {
 	case c.Annotate.Model != "" && c.Annotate.URL == "":
-		return errors.New("annotate.url is required: the OpenAI-compatible endpoint of the metadata model, such as https://api.openai.com/v1")
+		return errors.New("OPENAI_BASE_URL is required when OPENAI_MODEL is set: the OpenAI-compatible endpoint of the metadata model, such as https://api.openai.com/v1")
 	case len(c.Domains) == 0:
 		return errors.New("domains must not be empty")
 	case len(c.Git.Protocols) == 0:

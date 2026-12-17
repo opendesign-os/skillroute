@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { FileQuestion } from '@lucide/vue'
 import { Notice } from '@skillroute/components'
-import { Button } from '@skillroute/shadcn/components/button'
+import { Button } from '@skillroute/shadcn'
 import { Link } from '@tanstack/vue-router'
 import { useI18n } from 'vue-i18n'
 

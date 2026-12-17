@@ -8,7 +8,7 @@ SELECT EXISTS (
 );
 
 -- name: InsertReview :exec
-INSERT INTO reviews (skill_uri, version_id, kind, verdict, detail, actor) VALUES ($1, $2, $3, $4, $5, $6);
+INSERT INTO reviews (skill_uri, version_id, kind, verdict, detail, created_by) VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: Certified :many
 SELECT DISTINCT version_id::text AS version_id FROM reviews

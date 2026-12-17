@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/opendesign-os/skillroute/packages/go/access"
+	"github.com/opendesign-os/skillroute/packages/go/iam"
 	"github.com/opendesign-os/skillroute/packages/go/protocol"
 	"github.com/opendesign-os/skillroute/packages/go/rest"
 	"github.com/opendesign-os/skillroute/packages/go/skill"
@@ -12,7 +12,7 @@ import (
 )
 
 func (h *handlers) ReadFile(ctx context.Context, in *protocol.FilePath) (*models.Blob, error) {
-	content, err := h.services.Catalog.Read(ctx, access.FromContext(ctx), *in)
+	content, err := h.services.Catalog.Read(ctx, iam.FromContext(ctx), *in)
 	if err != nil {
 		return nil, err
 	}
@@ -24,5 +24,5 @@ func (h *handlers) ReadFile(ctx context.Context, in *protocol.FilePath) (*models
 }
 
 func (h *handlers) ListCommands(ctx context.Context, _ *struct{}) (*rest.Output[protocol.Commands], error) {
-	return rest.Respond(h.services.Catalog.Commands(ctx, access.FromContext(ctx)))
+	return rest.Respond(h.services.Catalog.Commands(ctx, iam.FromContext(ctx)))
 }

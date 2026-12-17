@@ -7,11 +7,11 @@ import (
 	"slices"
 	"time"
 
-	"github.com/opendesign-os/skillroute/packages/go/access"
+	"github.com/opendesign-os/skillroute/packages/go/iam"
+	"github.com/opendesign-os/skillroute/packages/go/policy"
 	"github.com/opendesign-os/skillroute/packages/go/postgres"
 	"github.com/opendesign-os/skillroute/packages/go/problem"
 	"github.com/opendesign-os/skillroute/packages/go/protocol"
-	"github.com/opendesign-os/skillroute/packages/go/skill"
 	"github.com/opendesign-os/skillroute/services/router/internal/domain"
 	"github.com/opendesign-os/skillroute/services/router/internal/models"
 	"github.com/opendesign-os/skillroute/services/router/internal/repositories"
@@ -20,6 +20,8 @@ import (
 
 type Evals struct {
 	store  *repositories.Store
+	module *iam.Module
+	scopes *scopes
 	router *Router
 }
 
@@ -33,12 +35,12 @@ type report struct {
 }
 
 func (s *Evals) Run(ctx context.Context, dataset string, cases []domain.Case) (models.Eval, error) {
-	evaluator := access.Caller{User: "eval", Admins: []string{skill.Everything}}
+	evaluator := s.scopes.platform()
 	runs := make([]domain.Run, 0, len(cases))
 	var last protocol.Trace
 	for _, example := range cases {
 		started := time.Now()
-		trace, recalled, err := s.router.Replay(ctx, evaluator, protocol.Task{Request: example.Request, Active: example.Active})
+		trace, recalled, err := s.router.replay(ctx, evaluator, protocol.Task{Request: example.Request, Active: example.Active})
 		if err != nil {
 			return models.Eval{}, fmt.Errorf("task %s: %w", example.ID, err)
 		}
@@ -92,8 +94,8 @@ func (s *Evals) Run(ctx context.Context, dataset string, cases []domain.Case) (m
 	return evaluation(row)
 }
 
-func (s *Evals) List(ctx context.Context, caller access.Caller, query models.EvalQuery) (models.Evals, error) {
-	if err := platform(caller); err != nil {
+func (s *Evals) List(ctx context.Context, caller iam.Caller, query models.EvalQuery) (models.Evals, error) {
+	if err := s.authorize(ctx, caller); err != nil {
 		return models.Evals{}, err
 	}
 	rows, err := s.store.Evals(ctx, schemas.EvalsParams{After: query.After, Count: int64(query.Limit)})
@@ -109,8 +111,8 @@ func (s *Evals) List(ctx context.Context, caller access.Caller, query models.Eva
 	return page, nil
 }
 
-func (s *Evals) Get(ctx context.Context, caller access.Caller, in models.EvalPath) (models.Eval, error) {
-	if err := platform(caller); err != nil {
+func (s *Evals) Get(ctx context.Context, caller iam.Caller, in models.EvalPath) (models.Eval, error) {
+	if err := s.authorize(ctx, caller); err != nil {
 		return models.Eval{}, err
 	}
 	row, err := s.store.Eval(ctx, in.ID)
@@ -128,13 +130,22 @@ func evaluation(row schemas.Eval) (models.Eval, error) {
 	if err := json.Unmarshal(row.Report, &decoded); err != nil {
 		return models.Eval{}, err
 	}
-	return models.Eval{ID: row.ID, At: row.At, Dataset: row.Dataset, Cases: int(row.Cases), Config: row.Config, Catalog: row.Catalog, Model: row.Model, Passed: row.Passed,
+	return models.Eval{ID: row.ID, CreatedAt: row.CreatedAt, Dataset: row.Dataset, Cases: int(row.Cases), Config: row.Config, Catalog: row.Catalog, Model: row.Model, Passed: row.Passed,
 		Baseline: decoded.Baseline, Scores: decoded.Scores, Confusion: decoded.Confusion, Reliability: decoded.Reliability, Checks: decoded.Checks, Calibration: decoded.Calibration}, nil
 }
 
-func platform(caller access.Caller) error {
-	if slices.Contains(caller.Admins, skill.Everything) {
-		return nil
+func (s *Evals) authorize(ctx context.Context, caller iam.Caller) error {
+	decision, err := s.module.Decide(ctx, caller, policy.Evals)
+	if err != nil || decision.Platform {
+		return err
 	}
-	return problem.Forbidden("Evaluations are only available to platform admins (admin:*)")
+	return s.module.Forbidden(ctx, caller, policy.Evals, s.module.Node(1), problem.Forbidden("Evaluations need %s on the platform", policy.Evals))
+}
+
+func next[Row, Cursor any](rows []Row, limit int32, cursor func(Row) Cursor) Cursor {
+	if len(rows) == 0 || len(rows) < int(limit) {
+		var none Cursor
+		return none
+	}
+	return cursor(rows[len(rows)-1])
 }

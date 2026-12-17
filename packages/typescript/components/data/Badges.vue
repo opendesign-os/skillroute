@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import type { BadgeVariants } from '@skillroute/shadcn/components/badge'
-import { Badge } from '@skillroute/shadcn/components/badge'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@skillroute/shadcn/components/tooltip'
+import type { BadgeVariants } from '@skillroute/shadcn'
+import { Badge, Tooltip, TooltipContent, TooltipTrigger } from '@skillroute/shadcn'
 import { computed } from 'vue'
 
 const props = withDefaults(defineProps<{ items: Array<{ key: string; label: string; title?: string }>; limit?: number; variant?: BadgeVariants['variant'] }>(), { limit: 3, variant: 'gray' })

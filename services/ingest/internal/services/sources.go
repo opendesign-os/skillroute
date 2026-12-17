@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"math/rand/v2"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,7 +13,8 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/opendesign-os/skillroute/packages/go/access"
+	"github.com/opendesign-os/skillroute/packages/go/iam"
+	"github.com/opendesign-os/skillroute/packages/go/policy"
 	"github.com/opendesign-os/skillroute/packages/go/postgres"
 	"github.com/opendesign-os/skillroute/packages/go/problem"
 	"github.com/opendesign-os/skillroute/packages/go/skill"
@@ -30,8 +31,8 @@ type Sources struct {
 	interval time.Duration
 }
 
-func sourceOf(source schemas.Source) models.Source {
-	return models.Source{ID: source.ID, Kind: source.Kind, Location: located(source), Namespace: source.Namespace, Channel: source.Channel,
+func (s *Sources) source(source schemas.Source) models.Source {
+	return models.Source{ID: source.ID, Kind: source.Kind, Location: located(source), Namespace: s.iam.Tree().Address(source.NodeID), Channel: source.Channel,
 		Revision: string(source.Revision), Error: string(source.Error), SyncedAt: time.Time(source.SyncedAt)}
 }
 
@@ -73,7 +74,7 @@ func (s *Sources) Timeout() time.Duration {
 	return longest + time.Minute
 }
 
-func (s *Sources) Bind(ctx context.Context, caller access.Caller, in models.BindInput) (models.Source, error) {
+func (s *Sources) Bind(ctx context.Context, caller iam.Caller, in models.BindInput) (models.Source, error) {
 	binding := in.Body
 	remote, ok := s.remotes[binding.Kind]
 	if !ok {
@@ -83,16 +84,18 @@ func (s *Sources) Bind(ctx context.Context, caller access.Caller, in models.Bind
 	if err != nil {
 		return models.Source{}, problem.Invalid("%v", err)
 	}
-	if err := skill.CheckNamespace(binding.Namespace); err != nil {
-		return models.Source{}, problem.Invalid("%v", err)
-	}
 	if err := skill.CheckChannel(binding.Channel); err != nil {
 		return models.Source{}, problem.Invalid("%v", err)
 	}
-	if err := s.require(ctx, caller, binding.Namespace, access.Write); err != nil {
+	node, err := s.namespace(ctx, caller, binding.Namespace)
+	if err != nil {
 		return models.Source{}, err
 	}
-	if err := remote.Allow(binding.Namespace, location); err != nil {
+	const action = "skills.sources.create"
+	if err := s.authorize(ctx, caller, policy.Source, s.place(caller, node), action, node.ID, iam.Reference{Type: iam.TypeNode, ID: strconv.FormatInt(node.ID, 10)}); err != nil {
+		return models.Source{}, err
+	}
+	if err := remote.Allow(s.iam.Tree().Address(node.ID), location); err != nil {
 		return models.Source{}, problem.Forbidden("%v", err)
 	}
 	encoded, err := json.Marshal(location)
@@ -102,40 +105,46 @@ func (s *Sources) Bind(ctx context.Context, caller access.Caller, in models.Bind
 	var bound schemas.Source
 	err = s.store.Tx(ctx, func(tx *repositories.Tx) error {
 		var err error
-		bound, err = tx.InsertSource(ctx, schemas.InsertSourceParams{Kind: binding.Kind, Location: encoded, Namespace: binding.Namespace, Channel: binding.Channel})
+		bound, err = tx.InsertSource(ctx, schemas.InsertSourceParams{Kind: binding.Kind, Location: encoded, NodeID: node.ID, Channel: binding.Channel})
 		if postgres.Duplicate(err) {
 			return problem.Conflict("%s source %s is already bound", binding.Kind, encoded)
 		}
 		if err != nil {
 			return err
 		}
-		return tx.Emit(ctx, domain.Event{Actor: caller.User, Action: "bind", Detail: sourceOf(bound)})
+		return tx.Record(ctx, caller, action, node.ID, sourceReference(bound.ID), s.source(bound))
 	})
-	return sourceOf(bound), err
+	return s.source(bound), err
 }
 
-func (s *Sources) List(ctx context.Context, caller access.Caller, in models.SourceQuery) (models.Sources, error) {
+func sourceReference(id int64) iam.Reference {
+	return iam.Reference{Type: "source", ID: strconv.FormatInt(id, 10)}
+}
+
+func (s *Sources) List(ctx context.Context, caller iam.Caller, in models.SourceQuery) (models.Sources, error) {
 	rows, err := s.store.Sources(ctx)
 	if err != nil {
 		return models.Sources{}, err
 	}
-	grants, err := s.store.GrantsFor(ctx, caller.Principals())
+	decision, err := s.iam.Decide(ctx, caller, policy.Source)
 	if err != nil {
 		return models.Sources{}, err
 	}
-	list := models.Sources{}
+	tree := s.iam.Tree()
+	list := models.Sources{Sources: []models.Source{}}
 	for _, row := range rows {
-		if in.Namespace != "" && !skill.Covers(in.Namespace, row.Namespace) {
+		node, ok := tree.Node(row.NodeID)
+		if !ok || in.Namespace != "" && !skill.Covers(in.Namespace, tree.Address(node.ID)) {
 			continue
 		}
-		if caller.RoleOf(row.Namespace, grants) >= access.Write {
-			list.Sources = append(list.Sources, sourceOf(row))
+		if decision.Covers(s.place(caller, node)) {
+			list.Sources = append(list.Sources, s.source(row))
 		}
 	}
 	return list, nil
 }
 
-func (s *Sources) find(ctx context.Context, caller access.Caller, id int64) (schemas.Source, error) {
+func (s *Sources) find(ctx context.Context, caller iam.Caller, id int64, action string) (schemas.Source, error) {
 	found, err := s.store.Source(ctx, id)
 	if postgres.Missing(err) {
 		return found, problem.NotFound("Source %d not found", id)
@@ -143,11 +152,13 @@ func (s *Sources) find(ctx context.Context, caller access.Caller, id int64) (sch
 	if err != nil {
 		return found, err
 	}
-	return found, s.require(ctx, caller, found.Namespace, access.Write)
+	node, _ := s.iam.Tree().Node(found.NodeID)
+	return found, s.authorize(ctx, caller, policy.Source, s.place(caller, node), action, found.NodeID, sourceReference(found.ID))
 }
 
-func (s *Sources) Unbind(ctx context.Context, caller access.Caller, in models.SourcePath) error {
-	found, err := s.find(ctx, caller, in.ID)
+func (s *Sources) Unbind(ctx context.Context, caller iam.Caller, in models.SourcePath) error {
+	const action = "skills.sources.delete"
+	found, err := s.find(ctx, caller, in.ID, action)
 	if err != nil {
 		return err
 	}
@@ -155,17 +166,22 @@ func (s *Sources) Unbind(ctx context.Context, caller access.Caller, in models.So
 		if err := tx.DeleteSource(ctx, found.ID); err != nil {
 			return err
 		}
-		return tx.Emit(ctx, domain.Event{Actor: caller.User, Action: "unbind", Detail: sourceOf(found)})
+		return tx.Record(ctx, caller, action, found.NodeID, sourceReference(found.ID), s.source(found))
 	})
 }
 
-func (s *Sources) SyncNow(ctx context.Context, caller access.Caller, in models.SourcePath) (models.Results, error) {
-	if _, err := s.find(ctx, caller, in.ID); err != nil {
+func (s *Sources) SyncNow(ctx context.Context, caller iam.Caller, in models.SourcePath) (models.Results, error) {
+	const action = "skills.sources.sync"
+	found, err := s.find(ctx, caller, in.ID, action)
+	if err != nil {
 		return models.Results{}, err
 	}
 	var started schemas.Source
-	err := s.store.Tx(ctx, func(tx *repositories.Tx) error {
+	err = s.store.Tx(ctx, func(tx *repositories.Tx) error {
 		if err := tx.RequestSync(ctx, []int64{in.ID}); err != nil {
+			return err
+		}
+		if err := tx.Record(ctx, caller, action, found.NodeID, sourceReference(found.ID), nil); err != nil {
 			return err
 		}
 		var err error
@@ -263,7 +279,7 @@ func (s *Sources) remote(found schemas.Source) (domain.Remote, domain.Location, 
 		return nil, nil, problem.Invalid("Unsupported source kind: %s", found.Kind)
 	}
 	location := located(found)
-	if err := remote.Allow(found.Namespace, location); err != nil {
+	if err := remote.Allow(s.iam.Tree().Address(found.NodeID), location); err != nil {
 		return nil, nil, problem.Forbidden("%v", err)
 	}
 	return remote, location, nil
@@ -291,7 +307,11 @@ func (s *Sources) fetch(ctx context.Context, found schemas.Source) ([]models.Res
 	if err != nil {
 		return nil, revision, problem.BadGateway("%v", err)
 	}
-	results := s.ingest.receive(ctx, delivery{Actor: fmt.Sprintf("source:%d", found.ID), Namespace: found.Namespace, Channel: found.Channel, Source: found.ID, Snapshot: snapshot})
+	node, ok := s.iam.Tree().Node(found.NodeID)
+	if !ok {
+		return nil, revision, problem.NotFound("Namespace of source %d not found", found.ID)
+	}
+	results := s.ingest.receive(ctx, delivery{Author: sourceReference(found.ID).String(), Node: node, Channel: found.Channel, Source: found.ID, Snapshot: snapshot})
 	return results, snapshot.Origin.Revision, nil
 }
 

@@ -21,7 +21,7 @@ const (
 
 var (
 	fencePattern       = regexp.MustCompile("(?s)```[^\n]*\n.*?```")
-	referencePattern   = regexp.MustCompile(`skill://[a-z0-9][a-z0-9._/-]*`)
+	referencePattern   = regexp.MustCompile(`skill://[a-z0-9][a-z0-9._/~-]*`)
 	conjunctionPattern = regexp.MustCompile(`(?i)并且|然后|再|\band\b|\bthen\b`)
 	sentencePattern    = regexp.MustCompile(`[\n。；;！？!?]+`)
 )

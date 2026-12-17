@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Avatar, AvatarFallback } from '@skillroute/shadcn/components/avatar'
+import { Avatar, AvatarFallback } from '@skillroute/shadcn'
 import { computed } from 'vue'
 
 const props = withDefaults(defineProps<{ name: string; detail?: string }>(), { detail: undefined })

@@ -2,10 +2,12 @@ package services
 
 import (
 	"context"
+	"strconv"
 
 	"github.com/jackc/pgx/v5/pgtype/zeronull"
 
-	"github.com/opendesign-os/skillroute/packages/go/access"
+	"github.com/opendesign-os/skillroute/packages/go/iam"
+	"github.com/opendesign-os/skillroute/packages/go/policy"
 	"github.com/opendesign-os/skillroute/packages/go/problem"
 	"github.com/opendesign-os/skillroute/packages/go/skill"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/domain"
@@ -16,28 +18,91 @@ import (
 
 type Catalog struct {
 	*base
+	availability *Availability
 }
 
-func (s *Catalog) List(ctx context.Context, caller access.Caller, query models.SkillQuery) (models.Skills, error) {
-	prefixes, err := s.prefixes(ctx, caller, access.Read)
+type scope struct {
+	space      int64
+	platform   bool
+	everything bool
+	tenant     string
+	allow      []string
+	resources  []int64
+	deny       []string
+	denied     []int64
+}
+
+func identifiers(items []iam.Item) []int64 {
+	ids := []int64{}
+	for _, item := range items {
+		if item.Type != policy.Skill {
+			continue
+		}
+		if id, err := strconv.ParseInt(item.ID, 10, 64); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+func (b *base) address(caller iam.Caller) string {
+	if caller.Member == nil || caller.Username == "" {
+		return ""
+	}
+	return b.iam.Tree().Address(caller.Member.TenantID) + "/" + skill.Personal + caller.Username
+}
+
+func (b *base) home(caller iam.Caller) (iam.Node, bool) {
+	address := b.address(caller)
+	if address == "" {
+		return iam.Node{}, false
+	}
+	return b.iam.Tree().Resolve(address)
+}
+
+func (b *base) scope(ctx context.Context, caller iam.Caller, permission string) (scope, error) {
+	decision, err := b.iam.Decide(ctx, caller, permission)
+	if err != nil {
+		return scope{}, err
+	}
+	found := scope{
+		platform: decision.Platform, everything: decision.Allow.All,
+		allow: append([]string{}, decision.Allow.Nodes...), resources: identifiers(decision.Allow.Resources),
+		deny: append([]string{}, decision.Deny.Nodes...), denied: identifiers(decision.Deny.Resources),
+	}
+	if node, ok := b.home(caller); ok && decision.Allow.Covers(b.iam.Personal(caller, node)) {
+		found.space = node.ID
+	}
+	if tenant := iam.Root + "." + strconv.FormatInt(caller.Tenant, 10); policy.Insider(caller, tenant) {
+		found.tenant = tenant
+	}
+	return found, nil
+}
+
+func (s *Catalog) List(ctx context.Context, caller iam.Caller, query models.SkillQuery) (models.Skills, error) {
+	found, err := s.scope(ctx, caller, policy.Read)
 	if err != nil {
 		return models.Skills{}, err
 	}
-	everything, paths := access.Coverage(prefixes)
-	namespace := ""
+	prefix := ""
 	if query.Namespace != "" {
-		namespace = skill.Join(query.Namespace, "")
+		prefix = skill.Join(query.Namespace, "")
 	}
 	rows, err := s.store.ListSkills(ctx, schemas.ListSkillsParams{
-		After: query.After, Caller: caller.User, Orgs: caller.Orgs, Everything: everything, Paths: paths,
-		Namespace: namespace, Query: query.Q, Domain: query.Domain, Tag: query.Tag, Count: int64(query.Limit),
+		After: query.After, Space: found.space, Platform: found.platform, Everything: found.everything, Tenant: found.tenant,
+		Allow: found.allow, Resources: found.resources, Deny: found.deny, Denied: found.denied,
+		Prefix: prefix, Query: query.Q, Domain: query.Domain, Tag: query.Tag, Count: int64(query.Limit),
 	})
+	if err != nil {
+		return models.Skills{}, err
+	}
+	judge, err := s.availability.judge(ctx, caller)
 	if err != nil {
 		return models.Skills{}, err
 	}
 	page := models.Skills{Skills: make([]models.Listing, len(rows))}
 	for i, row := range rows {
-		page.Skills[i] = models.Listing{Skill: skillOf(row.Skill), Stable: row.Stable, Label: row.Label, Description: row.Description, Domain: row.Domain, Tags: row.Tags, Trigger: row.Trigger}
+		page.Skills[i] = models.Listing{Skill: s.skill(row.Skill), Stable: row.Stable, Label: row.Label, Description: row.Description, Domain: row.Domain, Tags: row.Tags, Trigger: row.Trigger, Availability: judge.verdict(row.Skill)}
 	}
 	if len(rows) == int(query.Limit) {
 		page.Next = rows[len(rows)-1].Skill.URI
@@ -45,9 +110,11 @@ func (s *Catalog) List(ctx context.Context, caller access.Caller, query models.S
 	return page, nil
 }
 
-func (s *Catalog) Get(ctx context.Context, caller access.Caller, in models.SkillPath) (models.SkillDetail, error) {
-	uri := in.URI()
-	found, role, err := s.visible(ctx, caller, uri)
+var granted = []string{policy.Inspect, policy.Write, policy.Approve, policy.Manage, policy.Certify, "iam.bindings.write"}
+
+func (s *Catalog) Get(ctx context.Context, caller iam.Caller, in models.SkillPath) (models.SkillDetail, error) {
+	uri := s.canonical(in.URI())
+	found, err := s.find(ctx, caller, uri)
 	if err != nil {
 		return models.SkillDetail{}, err
 	}
@@ -63,65 +130,118 @@ func (s *Catalog) Get(ctx context.Context, caller access.Caller, in models.Skill
 	if err != nil {
 		return models.SkillDetail{}, err
 	}
-	return models.SkillDetail{Skill: skillOf(found), Role: role.String(), Channels: channels, Certified: certified, Overrides: overrides(found)}, nil
+	permissions, err := s.permissions(ctx, caller, found)
+	if err != nil {
+		return models.SkillDetail{}, err
+	}
+	judge, err := s.availability.judge(ctx, caller)
+	if err != nil {
+		return models.SkillDetail{}, err
+	}
+	return models.SkillDetail{Skill: s.skill(found), Permissions: permissions, Availability: judge.verdict(found), Channels: channels, Certified: certified, Overrides: overrides(found)}, nil
 }
 
-func (s *Catalog) Update(ctx context.Context, caller access.Caller, in models.UpdateSkillInput) (models.Skill, error) {
-	uri, change := in.URI(), in.Body
-	if _, err := s.permit(ctx, caller, uri, access.Admin); err != nil {
+func (s *Catalog) permissions(ctx context.Context, caller iam.Caller, row schemas.Skill) ([]string, error) {
+	held := []string{policy.Read}
+	target := s.target(caller, row)
+	for _, permission := range granted {
+		if permission == policy.Certify {
+			target = s.iam.Node(s.root())
+		}
+		allowed, err := s.can(ctx, caller, permission, target)
+		if err != nil {
+			return nil, err
+		}
+		if allowed {
+			held = append(held, permission)
+		}
+	}
+	return held, nil
+}
+
+func (s *Catalog) Update(ctx context.Context, caller iam.Caller, in models.UpdateSkillInput) (models.Skill, error) {
+	uri, change := s.canonical(in.URI()), in.Body
+	const action = "skills.skills.update"
+	if _, err := s.permit(ctx, caller, uri, policy.Manage, action); err != nil {
 		return models.Skill{}, err
 	}
 	if target := change.Successor; target != nil && *target != "" {
 		if *target == uri {
 			return models.Skill{}, problem.Invalid("successor cannot point to the skill itself")
 		}
-		if _, _, err := s.visible(ctx, caller, *target); err != nil {
+		if _, err := s.find(ctx, caller, *target); err != nil {
 			return models.Skill{}, err
 		}
 	}
+	var updated schemas.Skill
 	err := s.change(ctx, uri, func(tx *repositories.Tx, current schemas.Skill) error {
 		next := current
-		var events []domain.Event
 		if target := change.Successor; target != nil {
 			next.Successor = zeronull.Text(*target)
 			if *target != "" && change.Status == nil {
 				next.Status = skill.Deprecated
 			}
-			events = append(events, domain.Event{Actor: caller.User, Action: "successor", URI: uri, Detail: map[string]string{"successor": *target}})
 		}
 		if change.Status != nil {
 			next.Status = *change.Status
 		}
-		if next.Status != current.Status {
-			events = append(events, domain.Event{Actor: caller.User, Action: "status", URI: uri, Detail: map[string]string{"status": next.Status}})
-		}
-		if change.Listed != nil && *change.Listed != current.Listed {
+		if change.Listed != nil {
 			next.Listed = *change.Listed
-			events = append(events, domain.Event{Actor: caller.User, Action: "listed", URI: uri, Detail: map[string]bool{"listed": next.Listed}})
 		}
-		if len(events) == 0 {
+		updated = next
+		if next.Status == current.Status && next.Listed == current.Listed && next.Successor == current.Successor {
 			return nil
 		}
 		if err := save(ctx, tx, next); err != nil {
 			return err
 		}
-		for _, event := range events {
-			if err := tx.Emit(ctx, event); err != nil {
+		if err := tx.Record(ctx, caller, action, current.NodeID, reference(current, ""), map[string]models.Skill{"before": s.skill(current), "after": s.skill(next)}); err != nil {
+			return err
+		}
+		if next.Status != current.Status {
+			if err := tx.Emit(ctx, domain.Event{Action: "status", URI: uri, Node: current.NodeID, Detail: map[string]string{"status": next.Status}}); err != nil {
 				return err
 			}
 		}
+		if next.Listed != current.Listed || next.Successor != current.Successor {
+			return tx.Emit(ctx, domain.Event{Action: "update", URI: uri, Node: current.NodeID, Detail: s.skill(next)})
+		}
 		return nil
 	})
-	if err != nil {
-		return models.Skill{}, err
-	}
-	updated, err := s.store.Skill(ctx, uri)
-	return skillOf(updated), err
+	return s.skill(updated), err
 }
 
-func (s *Catalog) Versions(ctx context.Context, caller access.Caller, in models.SkillPath) (models.Versions, error) {
-	uri := in.URI()
-	found, role, err := s.visible(ctx, caller, uri)
+func (s *Catalog) Delete(ctx context.Context, caller iam.Caller, in models.SkillPath) error {
+	uri := s.canonical(in.URI())
+	const action = "skills.skills.delete"
+	if _, err := s.permit(ctx, caller, uri, policy.Manage, action); err != nil {
+		return err
+	}
+	return s.change(ctx, uri, func(tx *repositories.Tx, current schemas.Skill) error {
+		id := strconv.FormatInt(current.ID, 10)
+		if err := tx.DeleteTargetRules(ctx, schemas.DeleteTargetRulesParams{TargetType: policy.Skill, TargetID: id}); err != nil {
+			return err
+		}
+		if err := s.iam.Unbind(ctx, tx, caller, iam.Reference{Type: policy.Skill, ID: id}); err != nil {
+			return err
+		}
+		if err := tx.DeleteSkill(ctx, uri); err != nil {
+			return err
+		}
+		if err := tx.Record(ctx, caller, action, current.NodeID, reference(current, ""), map[string]string{"uri": uri}); err != nil {
+			return err
+		}
+		return tx.Emit(ctx, domain.Event{Action: "delete", URI: uri, Node: current.NodeID, Detail: map[string]any{"id": current.ID, "visibility": current.Visibility}})
+	})
+}
+
+func (s *Catalog) Versions(ctx context.Context, caller iam.Caller, in models.SkillPath) (models.Versions, error) {
+	uri := s.canonical(in.URI())
+	found, err := s.find(ctx, caller, uri)
+	if err != nil {
+		return models.Versions{}, err
+	}
+	inspector, err := s.inspector(ctx, caller, found)
 	if err != nil {
 		return models.Versions{}, err
 	}
@@ -129,28 +249,52 @@ func (s *Catalog) Versions(ctx context.Context, caller access.Caller, in models.
 	if err != nil {
 		return models.Versions{}, err
 	}
-	inspector := caller.Inspects(found.Visibility, string(found.Requested))
-	list := models.Versions{}
+	list := models.Versions{Versions: []models.Version{}}
 	for _, version := range rows {
-		if inspector || access.Readable(version.State, role) {
-			list.Versions = append(list.Versions, versionOf(version))
+		if inspector || skill.Released(version.State) {
+			list.Versions = append(list.Versions, s.version(version))
 		}
 	}
 	return list, nil
 }
 
-func (s *Catalog) Version(ctx context.Context, caller access.Caller, in models.VersionPath) (models.VersionDetail, error) {
-	uri := in.URI()
-	found, role, err := s.visible(ctx, caller, uri)
+func (b *base) inspector(ctx context.Context, caller iam.Caller, row schemas.Skill) (bool, error) {
+	allowed, err := b.can(ctx, caller, policy.Inspect, b.target(caller, row))
+	if err != nil || allowed || row.Visibility != skill.Public && row.Requested == "" {
+		return allowed, err
+	}
+	return b.can(ctx, caller, policy.Certify, b.iam.Node(b.root()))
+}
+
+func (s *Catalog) Version(ctx context.Context, caller iam.Caller, in models.VersionPath) (models.VersionDetail, error) {
+	uri := s.canonical(in.URI())
+	found, err := s.find(ctx, caller, uri)
 	if err != nil {
 		return models.VersionDetail{}, err
 	}
-	version, err := s.version(ctx, s.store.Queries, schemas.VersionParams{SkillURI: uri, ID: in.Version})
-	if err == nil && !caller.Inspects(found.Visibility, string(found.Requested)) && !access.Readable(version.State, role) {
-		err = problem.NotFound("Skill %s has no version %s", uri, in.Version)
-	}
+	version, err := s.lookup(ctx, s.store.Queries, schemas.VersionParams{SkillURI: uri, ID: in.Version})
 	if err != nil {
 		return models.VersionDetail{}, err
+	}
+	if !skill.Released(version.State) {
+		inspector, err := s.inspector(ctx, caller, found)
+		if err != nil {
+			return models.VersionDetail{}, err
+		}
+		if !inspector {
+			return models.VersionDetail{}, problem.NotFound("Skill %s has no version %s", uri, in.Version)
+		}
+	}
+	reviews, err := s.store.Reviews(ctx, schemas.ReviewsParams{SkillURI: uri, VersionID: zeronull.Text(version.ID)})
+	if err != nil {
+		return models.VersionDetail{}, err
+	}
+	detail := models.VersionDetail{Version: s.version(version), Manifest: []skill.File{}, Channels: []string{}, Conflicts: []string{}, Reviews: make([]models.Review, len(reviews))}
+	for i, review := range reviews {
+		detail.Reviews[i] = models.Review{Kind: review.Kind, Verdict: review.Verdict, Detail: review.Detail, CreatedBy: review.CreatedBy, CreatedAt: review.CreatedAt}
+	}
+	if version.State == skill.Revoked {
+		return detail, nil
 	}
 	files, err := s.files(ctx, schemas.FilesParams{SkillURI: uri, VersionID: version.ID})
 	if err != nil {
@@ -164,12 +308,7 @@ func (s *Catalog) Version(ctx context.Context, caller access.Caller, in models.V
 	if err != nil {
 		return models.VersionDetail{}, err
 	}
-	reviews, err := s.store.Reviews(ctx, schemas.ReviewsParams{SkillURI: uri, VersionID: zeronull.Text(version.ID)})
-	if err != nil {
-		return models.VersionDetail{}, err
-	}
-	detail := models.VersionDetail{Version: versionOf(version), Frontmatter: spec.Document.Frontmatter, Manifest: files,
-		Annotation: annotation(version), Reviews: make([]models.Review, len(reviews))}
+	detail.Frontmatter, detail.Manifest, detail.Annotation = spec.Document.Frontmatter, files, annotation(version)
 	for _, channel := range channels {
 		if channel.VersionID == version.ID {
 			detail.Channels = append(detail.Channels, channel.Name)
@@ -182,40 +321,19 @@ func (s *Catalog) Version(ctx context.Context, caller access.Caller, in models.V
 		detail.Conflicts = domain.Conflicts(generated, corrections)
 	}
 	detail.Effective = domain.Effect(generated, corrections)
-	for i, review := range reviews {
-		detail.Reviews[i] = models.Review{Kind: review.Kind, Verdict: review.Verdict, Detail: review.Detail, Actor: review.Actor, At: review.At}
-	}
 	return detail, nil
 }
 
-func (s *Catalog) Events(ctx context.Context, caller access.Caller, in models.EventsInput) (models.Events, error) {
-	uri := in.URI()
-	if _, err := s.permit(ctx, caller, uri, access.Write); err != nil {
-		return models.Events{}, err
-	}
-	rows, err := s.store.Events(ctx, schemas.EventsParams{URI: uri, After: in.After, Count: int64(in.Limit)})
-	return events(rows, in.Limit), err
-}
-
-func (s *Catalog) Feed(ctx context.Context, caller access.Caller, in models.EventQuery) (models.Events, error) {
-	prefixes, err := s.prefixes(ctx, caller, access.Read)
+func (s *Catalog) History(ctx context.Context, caller iam.Caller, in models.HistoryInput) (iam.Audits, error) {
+	row, err := s.find(ctx, caller, s.canonical(in.URI()))
 	if err != nil {
-		return models.Events{}, err
+		return iam.Audits{}, err
 	}
-	everything, paths := access.Coverage(prefixes)
-	rows, err := s.store.Feed(ctx, schemas.FeedParams{After: in.After, Everything: everything, Caller: caller.User, Paths: paths, Orgs: caller.Orgs, Count: int64(in.Limit)})
-	return events(rows, in.Limit), err
-}
-
-func events[T schemas.EventsRow | schemas.FeedRow](rows []T, limit int32) models.Events {
-	list := models.Events{Events: make([]models.Event, len(rows))}
-	for i, row := range rows {
-		entry := schemas.EventsRow(row)
-		event := entry.Event
-		list.Events[i] = models.Event{ID: event.ID, At: event.At, Actor: event.Actor, Action: event.Action, URI: string(event.SkillURI), Version: string(event.VersionID), Label: entry.Label, Detail: event.Detail}
+	if allowed, err := s.can(ctx, caller, policy.Write, s.target(caller, row)); err != nil || !allowed {
+		if err == nil {
+			err = s.iam.Forbidden(ctx, caller, policy.Write, s.target(caller, row), problem.Forbidden("Requires %s", policy.Write))
+		}
+		return iam.Audits{}, err
 	}
-	if len(rows) == int(limit) {
-		list.Next = list.Events[len(rows)-1].ID
-	}
-	return list
+	return s.iam.History(ctx, reference(row, ""), in.HistoryQuery)
 }

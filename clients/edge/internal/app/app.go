@@ -26,6 +26,7 @@ import (
 	"github.com/opendesign-os/skillroute/clients/edge/internal/services"
 	"github.com/opendesign-os/skillroute/packages/go/adapter"
 	"github.com/opendesign-os/skillroute/packages/go/config"
+	"github.com/opendesign-os/skillroute/packages/go/protocol"
 	"github.com/opendesign-os/skillroute/packages/go/telemetry"
 )
 
@@ -61,7 +62,7 @@ func Load(path string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	loaded := Config{Client: service, Scopes: []string{"openid", "offline_access"}, Cache: filepath.Join(cache, folder), Timeout: 2 * time.Second, Credentials: "keychain", Interactive: true}
+	loaded := Config{Client: service, Scopes: []string{"openid", "offline_access", "skills:use"}, Cache: filepath.Join(cache, folder), Timeout: 2 * time.Second, Credentials: "keychain", Interactive: true}
 	if err := config.Load(path, &loaded); err != nil {
 		return loaded, err
 	}
@@ -79,7 +80,7 @@ func Load(path string) (Config, error) {
 	return loaded, nil
 }
 
-func Run(ctx context.Context, config Config) error {
+func Run(ctx context.Context, config Config, host string) error {
 	directory, err := os.Getwd()
 	if err != nil {
 		return err
@@ -89,13 +90,17 @@ func Run(ctx context.Context, config Config) error {
 		return err
 	}
 	defer flush(signals)
-	edge, err := Open(ctx, config, cmp.Or(os.Getenv(projectVariable), directory), signals.Log)
+	edge, err := Open(ctx, config, cmp.Or(os.Getenv(projectVariable), directory), host, signals.Log)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = edge.Close() }()
 	go edge.Watch(ctx, watchInterval)
-	return adapter.NewServer(edge, version).Run(ctx, &mcp.StdioTransport{})
+	err = adapter.NewServer(edge, version, signals.Log).Run(ctx, &mcp.StdioTransport{})
+	flushing, cancel := context.WithTimeout(context.WithoutCancel(ctx), config.Timeout)
+	defer cancel()
+	edge.Flush(flushing)
+	return err
 }
 
 func Hook(ctx context.Context, config Config, host string, in io.Reader, out io.Writer) error {
@@ -108,14 +113,14 @@ func Hook(ctx context.Context, config Config, host string, in io.Reader, out io.
 		return err
 	}
 	defer flush(signals)
-	ctx, cancel := context.WithTimeout(ctx, config.Timeout)
+	ctx, cancel := context.WithTimeout(protocol.NewContext(ctx, host), config.Timeout)
 	defer cancel()
-	edge, err := Open(ctx, config, prompt.Directory, signals.Log)
+	edge, err := Open(ctx, config, prompt.Directory, host, signals.Log)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = edge.Close() }()
-	return api.Hook(ctx, edge, prompt, host, out)
+	return api.Hook(ctx, edge, prompt, out)
 }
 
 func flush(signals *telemetry.Telemetry) {
@@ -124,12 +129,12 @@ func flush(signals *telemetry.Telemetry) {
 	}
 }
 
-func Open(ctx context.Context, config Config, directory string, log *slog.Logger) (*services.Edge, error) {
+func Open(ctx context.Context, config Config, directory, host string, log *slog.Logger) (*services.Edge, error) {
 	source, err := tokens(ctx, config)
 	if err != nil {
 		return nil, err
 	}
-	remote, err := router.New(config.Server, source)
+	remote, err := router.New(config.Server, source, agent(host))
 	if err != nil {
 		return nil, err
 	}
@@ -279,13 +284,13 @@ func Doctor(ctx context.Context, config Config, path string, out io.Writer) erro
 	report("config "+path, nil)
 	source, err := tokens(ctx, config)
 	report("credentials ("+config.Credentials+")", err)
-	anonymous, err := router.New(config.Server, nil)
+	anonymous, err := router.New(config.Server, nil, agent(""))
 	if err == nil {
 		_, err = anonymous.Health(ctx)
 	}
 	report("router "+config.Server, err)
 	if source != nil {
-		authorized, err := router.New(config.Server, source)
+		authorized, err := router.New(config.Server, source, agent(""))
 		if err == nil {
 			_, err = authorized.Commands(ctx)
 		}
@@ -364,4 +369,10 @@ func pick(names []string) (*clients.Hosts, []clients.Host, error) {
 		}
 	}
 	return hosts, targets, nil
+}
+
+func agent(host string) func(context.Context) string {
+	return func(ctx context.Context) string {
+		return strings.TrimSpace(cmp.Or(protocol.Harness(ctx), host) + " " + service + "/" + version)
+	}
 }

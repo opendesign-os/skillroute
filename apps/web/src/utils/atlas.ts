@@ -1,6 +1,4 @@
-import type { Relation } from '@skillroute/models'
-import type { Listing } from '@skillroute/models/ingest'
-import type { Pair } from '@skillroute/models/router'
+import type * as models from '@skillroute/models'
 import { GraphLayoutType } from '@unovis/ts'
 import { short } from './display'
 
@@ -17,11 +15,11 @@ export interface Dot {
 export interface Line {
   source: string
   target: string
-  kind: Relation
+  kind: models.Relation
   color: string
 }
 
-export interface Leaf {
+interface Leaf {
   id: string
   label: string
   color: string
@@ -43,7 +41,7 @@ export interface Group {
 
 export const swatches = Array.from({ length: 13 }, (_, index) => `var(--swatch-${index + 1})`)
 
-export const hues: Record<Relation, string> = {
+export const hues: Record<models.Relation, string> = {
   requires: 'var(--relation-requires)',
   successor: 'var(--relation-successor)',
   duplicates: 'var(--relation-duplicates)',
@@ -52,9 +50,9 @@ export const hues: Record<Relation, string> = {
 
 export const other = '*'
 
-const kinds: Record<Pair['kind'], Relation> = { requires: 'requires', successor: 'successor', duplicate: 'duplicates', rival: 'rivals' }
+const kinds: Record<models.router.Pair['kind'], models.Relation> = { requires: 'requires', successor: 'successor', duplicate: 'duplicates', rival: 'rivals' }
 
-export function relations(pairs: Pair[], known: Set<string>): Line[] {
+export function relations(pairs: models.router.Pair[], known: Set<string>): Line[] {
   return pairs.flatMap((pair) => {
     const source = short(pair.source)
     const target = short(pair.target)
@@ -64,7 +62,7 @@ export function relations(pairs: Pair[], known: Set<string>): Line[] {
   })
 }
 
-export function ranking(skills: Listing[]) {
+export function ranking(skills: models.ingest.Listing[]) {
   const counts = new Map<string, number>()
   for (const skill of skills) for (const tag of skill.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1)
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
@@ -98,7 +96,7 @@ export function spheres(id: string, colors: string[]) {
   )
   return {
     defs: `<filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="3" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>${gradients.join('')}`,
-    fill: (color: string) => `url(#${id}-${unique.indexOf(color)})`,
+    fill: (color: string) => `url(#${id}-${unique.findIndex((item) => item === color)})`,
   }
 }
 

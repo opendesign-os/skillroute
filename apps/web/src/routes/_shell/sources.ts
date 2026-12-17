@@ -1,8 +1,8 @@
-import { SourcesSearch } from '@skillroute/models'
+import * as models from '@skillroute/models'
 import { createFileRoute, stripSearchParams } from '@tanstack/vue-router'
 
 export const Route = createFileRoute('/_shell/sources')({
-  validateSearch: SourcesSearch,
-  search: { middlewares: [stripSearchParams(SourcesSearch.parse({}))] },
-  staticData: { area: 'library', page: 'sources', role: 'write' },
+  validateSearch: models.SourcesSearch,
+  search: { middlewares: [stripSearchParams(models.SourcesSearch.parse({}))] },
+  staticData: { area: 'library', page: 'sources' },
 })

@@ -1,7 +1,7 @@
 version: "2"
 sql:
   - engine: postgresql
-    schema: [../ingest/migrations, migrations]
+    schema: [../../packages/go/iam/internal/migrations, ../ingest/migrations, migrations]
     queries: queries
     gen:
       go:
@@ -15,6 +15,13 @@ sql:
         rename:
           uris: URIs
         overrides:
+          - db_type: ltree
+            go_type: string
+          - db_type: uuid
+            go_type: string
+          - db_type: uuid
+            nullable: true
+            go_type: github.com/jackc/pgx/v5/pgtype.UUID
           - db_type: jsonb
             go_type: encoding/json.RawMessage
           - db_type: timestamptz

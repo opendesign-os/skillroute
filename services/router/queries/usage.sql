@@ -1,98 +1,207 @@
 -- name: Claim :one
 SELECT pg_try_advisory_xact_lock(@key::bigint);
 
--- name: Summarized :one
-SELECT coalesce(max(day), (coalesce(min(t.at), now()) AT TIME ZONE 'UTC')::date)::date
-FROM usage FULL JOIN (SELECT min(at) AS at FROM traces) t ON false;
+-- name: Summary :one
+SELECT created_at FROM summaries;
+
+-- name: Summarized :exec
+INSERT INTO summaries (created_at) VALUES (@created_at::timestamptz)
+ON CONFLICT (id) DO UPDATE SET created_at = excluded.created_at;
+
+-- name: Earliest :one
+SELECT coalesce(least((SELECT min(created_at) FROM traces), (SELECT min(created_at) FROM calls)), now())::timestamptz;
 
 -- name: ClearUsage :exec
-DELETE FROM usage WHERE day = @target::date;
+DELETE FROM usage WHERE day = @day::date;
 
 -- name: ClearRivals :exec
-DELETE FROM rivals WHERE day = @target::date;
+DELETE FROM rivals WHERE day = @day::date;
 
 -- name: SummarizeUsage :exec
-INSERT INTO usage (day, skill_uri, candidates, recommended, loaded, helpful, unhelpful)
-SELECT b.day, c.skill_uri,
-  count(c.trace_id),
-  count(c.trace_id) FILTER (WHERE c.selected),
-  count(c.trace_id) FILTER (WHERE c.selected AND EXISTS (SELECT 1 FROM outcomes o WHERE o.trace_id = c.trace_id AND o.skill_uri = c.skill_uri AND o.used)),
-  count(c.trace_id) FILTER (WHERE EXISTS (SELECT 1 FROM outcomes o WHERE o.trace_id = c.trace_id AND o.skill_uri = c.skill_uri AND o.helpful)),
-  count(c.trace_id) FILTER (WHERE EXISTS (SELECT 1 FROM outcomes o WHERE o.trace_id = c.trace_id AND o.skill_uri = c.skill_uri AND NOT o.helpful))
-FROM (SELECT @target::date AS day) b
-JOIN traces t ON t.at >= b.day::timestamp AT TIME ZONE 'UTC' AND t.at < (b.day + 1)::timestamp AT TIME ZONE 'UTC'
-JOIN trace_candidates c ON c.trace_id = t.id
-GROUP BY b.day, c.skill_uri;
+INSERT INTO usage (day, node_id, skill_uri, harness, candidates, recommended, adopted, loaded, read, helpful, unhelpful, members)
+SELECT @day::date,
+  CASE WHEN nlevel(n.path) > 1 THEN subpath(n.path, 1, 1)::text::bigint ELSE n.id END,
+  f.skill_uri, f.harness,
+  sum(f.candidates), sum(f.recommended), sum(f.adopted), sum(f.loaded), sum(f.read), sum(f.helpful), sum(f.unhelpful),
+  count(DISTINCT f.member_id) FILTER (WHERE f.loaded > 0 OR f.read > 0)
+FROM facts f
+JOIN nodes n ON n.id = f.node_id
+WHERE f.created_at >= @since::timestamptz AND f.created_at < @until::timestamptz
+GROUP BY 2, f.skill_uri, f.harness;
 
 -- name: SummarizeRivals :exec
 INSERT INTO rivals (day, first, second, together)
-SELECT b.day, x.skill_uri, y.skill_uri, count(x.trace_id)
-FROM (SELECT @target::date AS day) b
-JOIN traces t ON t.at >= b.day::timestamp AT TIME ZONE 'UTC' AND t.at < (b.day + 1)::timestamp AT TIME ZONE 'UTC'
+SELECT @day::date, x.skill_uri, y.skill_uri, count(x.trace_id)
+FROM traces t
 JOIN trace_candidates x ON x.trace_id = t.id AND x.position < 5
 JOIN trace_candidates y ON y.trace_id = t.id AND y.position < 5 AND x.skill_uri < y.skill_uri
-GROUP BY b.day, x.skill_uri, y.skill_uri;
+WHERE t.created_at >= @since::timestamptz AND t.created_at < @until::timestamptz
+GROUP BY x.skill_uri, y.skill_uri;
 
 -- name: ExpireTraces :exec
-DELETE FROM traces WHERE at < @before::timestamptz;
+DELETE FROM traces WHERE created_at < @before::timestamptz;
 
 -- name: ExpireOutcomes :exec
-DELETE FROM outcomes WHERE at < @before::timestamptz;
+DELETE FROM outcomes WHERE created_at < @before::timestamptz;
 
--- name: Usage :many
-SELECT u.skill_uri::text AS uri,
+-- name: SkillUsage :many
+SELECT u.skill_uri::text AS uri, s.id, s.node_id, s.visibility,
   sum(u.candidates)::bigint AS candidates,
   sum(u.recommended)::bigint AS recommended,
-  sum(u.loaded)::bigint AS loaded,
+  sum(u.adopted)::bigint AS adopted,
   sum(u.helpful)::bigint AS helpful,
   sum(u.unhelpful)::bigint AS unhelpful
 FROM usage u
 JOIN skills s ON s.uri = u.skill_uri
+JOIN nodes sn ON sn.id = s.node_id
+JOIN nodes tn ON tn.id = u.node_id
 WHERE u.day >= @since::date
-  AND (@namespace::text = '' OR starts_with(s.uri, @namespace::text))
-  AND visible(s, @caller::text, @orgs::text[], @everything::bool, @paths::text[])
-GROUP BY u.skill_uri
+  AND (@namespace::text = '' OR starts_with(u.skill_uri, @namespace::text))
+  AND (@everything::boolean OR ((sn.type <> 'personal' AND sn.path <@ ANY (sqlc.arg(nodes)::text[]::ltree[])) OR tn.path <@ ANY (sqlc.arg(nodes)::text[]::ltree[]))
+    AND NOT (sn.path <@ ANY (sqlc.arg(denied)::text[]::ltree[]) OR tn.path <@ ANY (sqlc.arg(denied)::text[]::ltree[])))
+GROUP BY u.skill_uri, s.id, s.node_id, s.visibility
 ORDER BY 1;
 
 -- name: Rivals :many
-SELECT r.first::text AS source, r.second::text AS target, sum(r.together)::bigint AS together
+SELECT r.first::text AS source, r.second::text AS target, sum(r.together)::bigint AS together,
+  a.id AS source_id, a.node_id AS source_node, a.visibility AS source_visibility,
+  b.id AS target_id, b.node_id AS target_node, b.visibility AS target_visibility
 FROM rivals r
 JOIN skills a ON a.uri = r.first
 JOIN skills b ON b.uri = r.second
 WHERE r.day >= @since::date
   AND (@namespace::text = '' OR starts_with(a.uri, @namespace::text) OR starts_with(b.uri, @namespace::text))
-  AND visible(a, @caller::text, @orgs::text[], @everything::bool, @paths::text[])
-  AND visible(b, @caller::text, @orgs::text[], @everything::bool, @paths::text[])
-GROUP BY r.first, r.second
+GROUP BY r.first, r.second, a.id, a.node_id, a.visibility, b.id, b.node_id, b.visibility
 HAVING sum(r.together) >= @least::bigint
-ORDER BY 3 DESC, 1, 2
-LIMIT 500;
+ORDER BY 3 DESC, 1, 2;
 
 -- name: Relations :many
-WITH visible AS (
-  SELECT s.uri, s.successor
+WITH links AS (
+  SELECT s.uri AS source, r.target, 'requires'::text AS kind, 1::float8 AS weight
+  FROM skills s JOIN entries e ON e.skill_uri = s.uri CROSS JOIN unnest(e.requires) AS r(target)
+  UNION ALL
+  SELECT s.uri, s.successor, 'successor', 1::float8 FROM skills s WHERE s.successor IS NOT NULL
+  UNION ALL
+  SELECT s.uri, d->>'uri', 'duplicate', (d->>'similarity')::float8
   FROM skills s
-  WHERE visible(s, @caller::text, @orgs::text[], @everything::bool, @paths::text[])
-), links AS (
-  SELECT v.uri AS source, r.target, 'requires' AS kind, 1::float8 AS weight
-  FROM visible v JOIN entries e ON e.skill_uri = v.uri CROSS JOIN unnest(e.requires) AS r(target)
-  UNION ALL
-  SELECT v.uri, v.successor, 'successor', 1::float8 FROM visible v WHERE v.successor IS NOT NULL
-  UNION ALL
-  SELECT v.uri, d->>'uri', 'duplicate', (d->>'similarity')::float8
-  FROM visible v
-  JOIN channels c ON c.skill_uri = v.uri AND c.name = 'stable'
-  JOIN reviews w ON w.skill_uri = v.uri AND w.version_id = c.version_id AND w.kind = 'duplicates'
+  JOIN channels c ON c.skill_uri = s.uri AND c.name = 'stable'
+  JOIN reviews w ON w.skill_uri = s.uri AND w.version_id = c.version_id AND w.kind = 'duplicates'
   CROSS JOIN jsonb_array_elements(coalesce(w.detail->'duplicates', '[]')) AS d
 )
-SELECT l.source::text AS source, l.target::text AS target, l.kind::text AS kind, l.weight::float8 AS weight
+SELECT l.source::text AS source, l.target::text AS target, l.kind::text AS kind, l.weight::float8 AS weight,
+  a.id AS source_id, a.node_id AS source_node, a.visibility AS source_visibility,
+  b.id AS target_id, b.node_id AS target_node, b.visibility AS target_visibility
 FROM links l
-JOIN visible t ON t.uri = l.target
+JOIN skills a ON a.uri = l.source
+JOIN skills b ON b.uri = l.target
 WHERE @namespace::text = '' OR starts_with(l.source, @namespace::text) OR starts_with(l.target, @namespace::text)
 ORDER BY 3, 1, 2;
 
+-- name: UsageCounts :many
+SELECT (u.day >= @since::date)::boolean AS current,
+  GROUPING(date_trunc(@bucket::text, u.day::timestamp)::date, CASE WHEN @by::text = 'harness' THEN coalesce(u.harness, '') ELSE u.skill_uri END)::int AS level,
+  coalesce(date_trunc(@bucket::text, u.day::timestamp)::date, 'epoch'::date)::date AS start,
+  coalesce(CASE WHEN @by::text = 'harness' THEN coalesce(u.harness, '') ELSE u.skill_uri END, '')::text AS key,
+  sum(u.candidates)::bigint AS candidates,
+  sum(u.recommended)::bigint AS recommended,
+  sum(u.adopted)::bigint AS adopted,
+  sum(u.loaded)::bigint AS loaded,
+  sum(u.read)::bigint AS read,
+  sum(u.helpful)::bigint AS helpful,
+  sum(u.unhelpful)::bigint AS unhelpful
+FROM usage u
+JOIN nodes tn ON tn.id = u.node_id
+LEFT JOIN skills s ON s.uri = u.skill_uri
+LEFT JOIN nodes sn ON sn.id = s.node_id
+WHERE u.day >= @previous::date AND u.day < @until::date
+  AND (@everything::boolean OR coalesce((sn.type <> 'personal' AND sn.path <@ ANY (sqlc.arg(nodes)::text[]::ltree[])) OR tn.path <@ ANY (sqlc.arg(nodes)::text[]::ltree[]), false)
+    AND NOT coalesce(sn.path <@ ANY (sqlc.arg(denied)::text[]::ltree[]) OR tn.path <@ ANY (sqlc.arg(denied)::text[]::ltree[]), false))
+  AND (@skill::text = '' OR u.skill_uri LIKE @skill::text)
+  AND (@source::text = '' OR CASE WHEN sn.type = 'personal' THEN 'personal' WHEN subpath(sn.path, 0, least(nlevel(sn.path), 2))::text = @tenant::text THEN 'tenant' WHEN s.visibility = 'public' THEN 'public' ELSE 'shared' END = @source::text)
+GROUP BY GROUPING SETS (
+  ((u.day >= @since::date)),
+  ((u.day >= @since::date), date_trunc(@bucket::text, u.day::timestamp)::date),
+  ((u.day >= @since::date), CASE WHEN @by::text = 'harness' THEN coalesce(u.harness, '') ELSE u.skill_uri END)
+);
+
+-- name: UsageMembers :many
+SELECT (c.created_at >= @since::timestamptz)::boolean AS current,
+  GROUPING(date_trunc(@bucket::text, c.created_at AT TIME ZONE 'UTC')::date, CASE WHEN @by::text = 'harness' THEN coalesce(c.harness, '') ELSE c.skill_uri END)::int AS level,
+  coalesce(date_trunc(@bucket::text, c.created_at AT TIME ZONE 'UTC')::date, 'epoch'::date)::date AS start,
+  coalesce(CASE WHEN @by::text = 'harness' THEN coalesce(c.harness, '') ELSE c.skill_uri END, '')::text AS key,
+  count(DISTINCT c.member_id)::bigint AS members
+FROM calls c
+JOIN nodes n ON n.id = c.node_id
+LEFT JOIN skills s ON s.uri = c.skill_uri
+LEFT JOIN nodes sn ON sn.id = s.node_id
+WHERE c.method = 'read' AND c.outcome = 'ok'
+  AND c.created_at >= @previous::timestamptz AND c.created_at < @until::timestamptz
+  AND (@everything::boolean OR coalesce((sn.type <> 'personal' AND sn.path <@ ANY (sqlc.arg(nodes)::text[]::ltree[])) OR subpath(n.path, 0, least(nlevel(n.path), 2)) <@ ANY (sqlc.arg(nodes)::text[]::ltree[]), false)
+    AND NOT coalesce(sn.path <@ ANY (sqlc.arg(denied)::text[]::ltree[]) OR subpath(n.path, 0, least(nlevel(n.path), 2)) <@ ANY (sqlc.arg(denied)::text[]::ltree[]), false))
+  AND (@skill::text = '' OR c.skill_uri LIKE @skill::text)
+  AND (@source::text = '' OR CASE WHEN sn.type = 'personal' THEN 'personal' WHEN subpath(sn.path, 0, least(nlevel(sn.path), 2))::text = @tenant::text THEN 'tenant' WHEN s.visibility = 'public' THEN 'public' ELSE 'shared' END = @source::text)
+GROUP BY GROUPING SETS (
+  ((c.created_at >= @since::timestamptz)),
+  ((c.created_at >= @since::timestamptz), date_trunc(@bucket::text, c.created_at AT TIME ZONE 'UTC')::date),
+  ((c.created_at >= @since::timestamptz), CASE WHEN @by::text = 'harness' THEN coalesce(c.harness, '') ELSE c.skill_uri END)
+);
+
+-- name: UsageGroups :many
+SELECT ms.group_id::text AS key,
+  sum(f.candidates)::bigint AS candidates,
+  sum(f.recommended)::bigint AS recommended,
+  sum(f.adopted)::bigint AS adopted,
+  sum(f.loaded)::bigint AS loaded,
+  sum(f.read)::bigint AS read,
+  sum(f.helpful)::bigint AS helpful,
+  sum(f.unhelpful)::bigint AS unhelpful,
+  count(DISTINCT f.member_id) FILTER (WHERE f.loaded > 0 OR f.read > 0)::bigint AS members
+FROM facts f
+JOIN memberships ms ON ms.member_id = f.member_id
+JOIN nodes n ON n.id = f.node_id
+LEFT JOIN skills s ON s.uri = f.skill_uri
+LEFT JOIN nodes sn ON sn.id = s.node_id
+WHERE f.created_at >= @since::timestamptz AND f.created_at < @until::timestamptz
+  AND (@everything::boolean OR coalesce((sn.type <> 'personal' AND sn.path <@ ANY (sqlc.arg(nodes)::text[]::ltree[])) OR subpath(n.path, 0, least(nlevel(n.path), 2)) <@ ANY (sqlc.arg(nodes)::text[]::ltree[]), false)
+    AND NOT coalesce(sn.path <@ ANY (sqlc.arg(denied)::text[]::ltree[]) OR subpath(n.path, 0, least(nlevel(n.path), 2)) <@ ANY (sqlc.arg(denied)::text[]::ltree[]), false))
+  AND (@skill::text = '' OR f.skill_uri LIKE @skill::text)
+  AND (@source::text = '' OR CASE WHEN sn.type = 'personal' THEN 'personal' WHEN subpath(sn.path, 0, least(nlevel(sn.path), 2))::text = @tenant::text THEN 'tenant' WHEN s.visibility = 'public' THEN 'public' ELSE 'shared' END = @source::text)
+GROUP BY ms.group_id
+HAVING count(DISTINCT f.member_id) >= @least::bigint
+ORDER BY 1;
+
+-- name: UsagePeople :many
+SELECT f.member_id::text AS key,
+  sum(f.candidates)::bigint AS candidates,
+  sum(f.recommended)::bigint AS recommended,
+  sum(f.adopted)::bigint AS adopted,
+  sum(f.loaded)::bigint AS loaded,
+  sum(f.read)::bigint AS read,
+  sum(f.helpful)::bigint AS helpful,
+  sum(f.unhelpful)::bigint AS unhelpful,
+  1::bigint AS members
+FROM facts f
+JOIN nodes n ON n.id = f.node_id
+JOIN members m ON m.id = f.member_id
+JOIN nodes mn ON mn.id = m.node_id
+LEFT JOIN skills s ON s.uri = f.skill_uri
+LEFT JOIN nodes sn ON sn.id = s.node_id
+WHERE f.created_at >= @since::timestamptz AND f.created_at < @until::timestamptz
+  AND (@everything::boolean OR coalesce((n.type <> 'personal' AND n.path <@ ANY (sqlc.arg(nodes)::text[]::ltree[]))
+      OR mn.path <@ ANY (sqlc.arg(nodes)::text[]::ltree[])
+      OR m.path <@ ANY (sqlc.arg(chains)::text[]::ltree[])
+      OR f.member_id::text = ANY (@members::text[]), false)
+    AND NOT coalesce(n.path <@ ANY (sqlc.arg(denied)::text[]::ltree[])
+      OR mn.path <@ ANY (sqlc.arg(denied)::text[]::ltree[])
+      OR m.path <@ ANY (sqlc.arg(barred)::text[]::ltree[])
+      OR f.member_id::text = ANY (@excluded::text[]), false))
+  AND (@skill::text = '' OR f.skill_uri LIKE @skill::text)
+  AND (@source::text = '' OR CASE WHEN sn.type = 'personal' THEN 'personal' WHEN subpath(sn.path, 0, least(nlevel(sn.path), 2))::text = @tenant::text THEN 'tenant' WHEN s.visibility = 'public' THEN 'public' ELSE 'shared' END = @source::text)
+GROUP BY f.member_id
+ORDER BY 1;
+
 -- name: Totals :many
-SELECT skill_uri::text AS uri, sum(recommended)::bigint AS recommended, sum(loaded)::bigint AS loaded
+SELECT skill_uri::text AS uri, sum(recommended)::bigint AS recommended, sum(adopted)::bigint AS adopted
 FROM usage
 WHERE day >= @since::date
 GROUP BY skill_uri
@@ -105,6 +214,6 @@ SELECT t.id, t.request, t.context,
 FROM traces t
 LEFT JOIN trace_candidates c ON c.trace_id = t.id
 LEFT JOIN outcomes o ON o.trace_id = t.id
-WHERE t.at >= @since::timestamptz
+WHERE t.created_at >= @since::timestamptz
 GROUP BY t.id, t.request, t.context
 ORDER BY t.id;

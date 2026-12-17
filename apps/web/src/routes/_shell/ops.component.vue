@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { Page, Panel, Strip } from '@skillroute/components'
-import { Button } from '@skillroute/shadcn/components/button'
-import * as encoder from '@skillroute/queries/encoder'
-import * as ingest from '@skillroute/queries/ingest'
+import { Button } from '@skillroute/shadcn'
+import { encoder, ingest } from '@skillroute/queries'
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Confirm } from '../../components'
@@ -44,7 +43,7 @@ function start() {
 
     <Panel :title="t('ops.rebuild.title')" :description="t('ops.rebuild.description')">
       <template #actions>
-        <Confirm v-model:open="confirming" :title="t('ops.rebuild.confirm')" :description="t('ops.rebuild.confirmDetail')" :action="t('ops.rebuild.button')" :busy="rebuild.isPending" @confirm="start">
+        <Confirm v-model:open="confirming" :title="t('ops.rebuild.confirm')" :description="t('ops.rebuild.confirmNote')" :action="t('ops.rebuild.button')" :busy="rebuild.isPending" @confirm="start">
           <Button variant="outline" size="sm" class="border-bad/30 text-bad hover:bg-bad/5 hover:text-bad">
             {{ t('ops.rebuild.button') }}
           </Button>

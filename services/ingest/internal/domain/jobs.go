@@ -26,3 +26,7 @@ func (Collect) Kind() string { return "collect" }
 type Poll struct{}
 
 func (Poll) Kind() string { return "poll" }
+
+type Maintain struct{}
+
+func (Maintain) Kind() string { return "maintain" }

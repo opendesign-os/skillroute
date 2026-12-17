@@ -5,72 +5,116 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/propagation"
 	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
 	"go.opentelemetry.io/otel/trace"
-
-	"github.com/opendesign-os/skillroute/packages/go/telemetry"
 )
 
-const toolError = "tool_error"
+const (
+	scope            = "github.com/opendesign-os/skillroute/packages/go/adapter"
+	toolError        = "tool_error"
+	resourceNotFound = -32002
+)
 
-var tracer = otel.Tracer("github.com/opendesign-os/skillroute/packages/go/adapter")
+var (
+	tracer   = otel.Tracer(scope)
+	rejected = []int64{jsonrpc.CodeParseError, jsonrpc.CodeInvalidRequest, jsonrpc.CodeMethodNotFound, jsonrpc.CodeInvalidParams, resourceNotFound}
+)
 
-func observe(next mcp.MethodHandler) mcp.MethodHandler {
+func measure() (metric.Float64Histogram, error) {
+	return otel.Meter(scope).Float64Histogram("mcp.server.operation.duration", metric.WithUnit("s"),
+		metric.WithDescription("Duration of an MCP request or notification as observed by the server"),
+		metric.WithExplicitBucketBoundaries(0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300))
+}
+
+func (a *adapter) observe(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, request mcp.Request) (mcp.Result, error) {
-		ctx, span := start(ctx, method, request)
+		began := time.Now()
+		ctx, span, dimensions := a.start(ctx, method, request)
 		result, err := next(ctx, method, request)
-		var failure *jsonrpc.Error
-		if errors.As(err, &failure) {
-			span.SetAttributes(attribute.String("rpc.response.status_code", strconv.FormatInt(failure.Code, 10)))
+		outcome, failure := conclude(result, err)
+		span.SetAttributes(outcome...)
+		if failure != nil {
+			span.SetStatus(codes.Error, failure.Error())
 		}
-		if called, ok := result.(*mcp.CallToolResult); ok && called.IsError {
-			span.SetAttributes(semconv.ErrorTypeKey.String(toolError))
-			span.SetStatus(codes.Error, toolError)
-		}
-		telemetry.End(span, err)
-		return result, err
+		span.End()
+		a.duration.Record(ctx, time.Since(began).Seconds(), metric.WithAttributes(slices.Concat(dimensions, outcome)...))
+		return result, a.conceal(ctx, err)
 	}
 }
 
-func start(ctx context.Context, method string, request mcp.Request) (context.Context, trace.Span) {
-	name, attributes := method, []attribute.KeyValue{attribute.String("mcp.method.name", method)}
-	if id := request.GetID(); id.IsValid() {
-		attributes = append(attributes, attribute.String("jsonrpc.request.id", fmt.Sprint(id.Raw())))
+func (a *adapter) start(ctx context.Context, method string, request mcp.Request) (context.Context, trace.Span, []attribute.KeyValue) {
+	name, transport := method, semconv.NetworkTransportPipe
+	if extra := request.GetExtra(); extra != nil && extra.Header != nil {
+		transport = semconv.NetworkTransportTCP
 	}
+	dimensions := []attribute.KeyValue{attribute.String("mcp.method.name", method), transport}
 	if versioned, ok := request.(interface{ ProtocolVersion() string }); ok && versioned.ProtocolVersion() != "" {
-		attributes = append(attributes, attribute.String("mcp.protocol.version", versioned.ProtocolVersion()))
+		dimensions = append(dimensions, attribute.String("mcp.protocol.version", versioned.ProtocolVersion()))
+	}
+	var details []attribute.KeyValue
+	if id := request.GetID(); id.IsValid() {
+		details = append(details, semconv.JSONRPCRequestID(fmt.Sprint(id.Raw())))
 	}
 	ambient := trace.SpanContextFromContext(ctx)
 	if parameters := request.GetParams(); parameters != nil && !reflect.ValueOf(parameters).IsNil() {
 		ctx = extract(ctx, parameters.GetMeta())
 		switch parameters := parameters.(type) {
 		case *mcp.CallToolParamsRaw:
-			name += " " + parameters.Name
-			attributes = append(attributes, attribute.String("gen_ai.operation.name", "execute_tool"), attribute.String("gen_ai.tool.name", parameters.Name))
+			tool := attribute.String("gen_ai.tool.name", parameters.Name)
+			dimensions = append(dimensions, attribute.String("gen_ai.operation.name", "execute_tool"))
+			if slices.Contains(a.tools, parameters.Name) {
+				name += " " + parameters.Name
+				dimensions = append(dimensions, tool)
+			} else {
+				details = append(details, tool)
+			}
 		case *mcp.GetPromptParams:
 			name += " " + parameters.Name
-			attributes = append(attributes, attribute.String("gen_ai.prompt.name", parameters.Name))
+			details = append(details, attribute.String("gen_ai.prompt.name", parameters.Name))
 		case *mcp.ReadResourceParams:
-			attributes = append(attributes, attribute.String("mcp.resource.uri", parameters.URI))
+			details = append(details, attribute.String("mcp.resource.uri", parameters.URI))
 		case *GetSkillParams:
-			attributes = append(attributes, attribute.String("mcp.resource.uri", parameters.URI))
+			details = append(details, attribute.String("mcp.resource.uri", parameters.URI))
 		case *ReadDirectoryParams:
-			attributes = append(attributes, attribute.String("mcp.resource.uri", parameters.URI))
+			details = append(details, attribute.String("mcp.resource.uri", parameters.URI))
 		}
 	}
-	options := []trace.SpanStartOption{trace.WithSpanKind(trace.SpanKindServer), trace.WithAttributes(attributes...)}
+	options := []trace.SpanStartOption{trace.WithSpanKind(trace.SpanKindServer), trace.WithAttributes(slices.Concat(dimensions, details)...)}
 	if ambient.IsValid() && !ambient.Equal(trace.SpanContextFromContext(ctx)) {
 		options = append(options, trace.WithLinks(trace.Link{SpanContext: ambient}))
 	}
-	return tracer.Start(ctx, name, options...)
+	ctx, span := tracer.Start(ctx, name, options...)
+	return ctx, span, dimensions
+}
+
+func conclude(result mcp.Result, err error) ([]attribute.KeyValue, error) {
+	if err != nil {
+		var code int64 = jsonrpc.CodeInternalError
+		var failure *jsonrpc.Error
+		if errors.As(err, &failure) {
+			code = failure.Code
+		}
+		status := strconv.FormatInt(code, 10)
+		if slices.Contains(rejected, code) {
+			return []attribute.KeyValue{semconv.RPCStatusCode(status)}, nil
+		}
+		return []attribute.KeyValue{semconv.RPCStatusCode(status), semconv.ErrorTypeKey.String(status)}, err
+	}
+	if called, ok := result.(*mcp.CallToolResult); ok && called.IsError {
+		return []attribute.KeyValue{semconv.ErrorTypeKey.String(toolError)}, called.GetError()
+	}
+	return nil, nil
 }
 
 func extract(ctx context.Context, metadata map[string]any) context.Context {

@@ -4,12 +4,14 @@
   "type": "module",
   "packageManager": "pnpm@12.25.1",
   "scripts": {
-    "dev": "pnpm --filter @skillroute/web dev",
-    "build": "pnpm --filter @skillroute/web build",
+    "dev": "concurrently --kill-others-on-fail --names web,login,encoder,ingest,router \"pnpm --filter @skillroute/web dev\" \"pnpm --filter @skillroute/login dev\" \"uv run --directory services/encoder encoder serve\" \"go -C services/ingest run . serve\" \"go -C services/router run . serve\"",
+    "build": "pnpm -r build && go -C services/ingest build . && go -C services/router build . && go -C clients/edge build .",
+    "migrate": "pnpm --filter @skillroute/login migrate && go -C services/ingest run . migrate && go -C services/router run . migrate",
     "typecheck": "pnpm -r typecheck",
     "generate": "orval"
   },
   "devDependencies": {
+    "concurrently": "10.1.0",
     "orval": "8.51.0",
     "typescript": "7.0.2"
   }

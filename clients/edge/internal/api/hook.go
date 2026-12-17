@@ -37,13 +37,13 @@ func ReadPrompt(in io.Reader) (Prompt, error) {
 	return prompt, nil
 }
 
-func Hook(ctx context.Context, backend adapter.Backend, prompt Prompt, host string, out io.Writer) (err error) {
+func Hook(ctx context.Context, backend adapter.Backend, prompt Prompt, out io.Writer) (err error) {
 	ctx, span := otel.Tracer("github.com/opendesign-os/skillroute/clients/edge/internal/api").Start(ctx, "hook prompt", trace.WithSpanKind(trace.SpanKindServer))
 	defer func() { telemetry.End(span, err) }()
 	if strings.TrimSpace(prompt.Prompt) == "" {
 		return nil
 	}
-	trace, err := backend.Route(ctx, protocol.Task{Request: prompt.Prompt, Harness: host})
+	trace, err := backend.Route(ctx, protocol.Task{Request: prompt.Prompt})
 	if err != nil {
 		return err
 	}

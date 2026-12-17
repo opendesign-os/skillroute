@@ -8,13 +8,62 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgtype/zeronull"
 )
 
+type Alias struct {
+	Name   string `db:"name"`
+	NodeID int64  `db:"node_id"`
+}
+
+type Audit struct {
+	ID            int64           `db:"id"`
+	CreatedAt     time.Time       `db:"created_at"`
+	NodeID        int64           `db:"node_id"`
+	MemberID      pgtype.UUID     `db:"member_id"`
+	PrincipalType string          `db:"principal_type"`
+	PrincipalID   zeronull.Text   `db:"principal_id"`
+	Client        zeronull.Text   `db:"client"`
+	Address       zeronull.Text   `db:"address"`
+	Action        string          `db:"action"`
+	ObjectType    zeronull.Text   `db:"object_type"`
+	ObjectID      zeronull.Text   `db:"object_id"`
+	Outcome       string          `db:"outcome"`
+	Details       json.RawMessage `db:"details"`
+}
+
+type Availability struct {
+	ID            int64  `db:"id"`
+	NodeID        int64  `db:"node_id"`
+	PrincipalType string `db:"principal_type"`
+	PrincipalID   string `db:"principal_id"`
+	TargetType    string `db:"target_type"`
+	TargetID      string `db:"target_id"`
+	Tier          string `db:"tier"`
+}
+
+type Binding struct {
+	ID            int64                `db:"id"`
+	NodeID        int64                `db:"node_id"`
+	PrincipalType string               `db:"principal_type"`
+	PrincipalID   string               `db:"principal_id"`
+	RoleType      string               `db:"role_type"`
+	RoleID        string               `db:"role_id"`
+	ScopeType     string               `db:"scope_type"`
+	ScopeID       string               `db:"scope_id"`
+	Effect        string               `db:"effect"`
+	Exceptions    []string             `db:"exceptions"`
+	ExpiresAt     zeronull.Timestamptz `db:"expires_at"`
+	CreatedAt     time.Time            `db:"created_at"`
+}
+
 type Blob struct {
-	Owner  string    `db:"owner"`
-	Digest string    `db:"digest"`
-	UsedAt time.Time `db:"used_at"`
+	Owner     string               `db:"owner"`
+	Digest    string               `db:"digest"`
+	UsedAt    time.Time            `db:"used_at"`
+	RevokedAt zeronull.Timestamptz `db:"revoked_at"`
+	DeletedAt zeronull.Timestamptz `db:"deleted_at"`
 }
 
 type Channel struct {
@@ -41,11 +90,11 @@ type Entry struct {
 
 type Event struct {
 	ID        int64           `db:"id"`
-	At        time.Time       `db:"at"`
-	Actor     string          `db:"actor"`
+	CreatedAt time.Time       `db:"created_at"`
 	Action    string          `db:"action"`
 	SkillURI  zeronull.Text   `db:"skill_uri"`
 	VersionID zeronull.Text   `db:"version_id"`
+	NodeID    zeronull.Int8   `db:"node_id"`
 	Detail    json.RawMessage `db:"detail"`
 }
 
@@ -57,15 +106,99 @@ type File struct {
 	Size      int64  `db:"size"`
 }
 
-type Grant struct {
-	Prefix    string `db:"prefix"`
-	Principal string `db:"principal"`
-	Role      string `db:"role"`
+type Group struct {
+	ID     int64  `db:"id"`
+	NodeID int64  `db:"node_id"`
+	Slug   string `db:"slug"`
+	Name   string `db:"name"`
+	Source string `db:"source"`
 }
 
-type Policy struct {
-	Prefix string `db:"prefix"`
-	Review string `db:"review"`
+type Impersonation struct {
+	ID        pgtype.UUID `db:"id"`
+	Digest    []byte      `db:"digest"`
+	MemberID  pgtype.UUID `db:"member_id"`
+	ActorID   pgtype.UUID `db:"actor_id"`
+	CreatedAt time.Time   `db:"created_at"`
+	ExpiresAt time.Time   `db:"expires_at"`
+}
+
+type Installation struct {
+	ID       bool          `db:"id"`
+	Digest   []byte        `db:"digest"`
+	TenantID zeronull.Int8 `db:"tenant_id"`
+}
+
+type Key struct {
+	ID        int64                `db:"id"`
+	NodeID    int64                `db:"node_id"`
+	MemberID  pgtype.UUID          `db:"member_id"`
+	Path      string               `db:"path"`
+	Name      string               `db:"name"`
+	Digest    []byte               `db:"digest"`
+	Suffix    string               `db:"suffix"`
+	CreatedAt time.Time            `db:"created_at"`
+	ExpiresAt time.Time            `db:"expires_at"`
+	UsedAt    zeronull.Timestamptz `db:"used_at"`
+	RevokedAt zeronull.Timestamptz `db:"revoked_at"`
+}
+
+type Member struct {
+	ID         pgtype.UUID     `db:"id"`
+	TenantID   int64           `db:"tenant_id"`
+	NodeID     int64           `db:"node_id"`
+	AccountID  zeronull.Text   `db:"account_id"`
+	Email      string          `db:"email"`
+	Path       string          `db:"path"`
+	Type       string          `db:"type"`
+	Status     string          `db:"status"`
+	Source     string          `db:"source"`
+	ExternalID zeronull.Text   `db:"external_id"`
+	Attributes json.RawMessage `db:"attributes"`
+	CreatedAt  time.Time       `db:"created_at"`
+}
+
+type Membership struct {
+	GroupID  int64       `db:"group_id"`
+	MemberID pgtype.UUID `db:"member_id"`
+	Source   string      `db:"source"`
+}
+
+type Node struct {
+	ID        int64     `db:"id"`
+	Type      string    `db:"type"`
+	Slug      string    `db:"slug"`
+	Name      string    `db:"name"`
+	Path      string    `db:"path"`
+	Status    string    `db:"status"`
+	CreatedAt time.Time `db:"created_at"`
+}
+
+type Outbox struct {
+	ID         int64           `db:"id"`
+	CreatedAt  time.Time       `db:"created_at"`
+	Action     string          `db:"action"`
+	NodeID     zeronull.Int8   `db:"node_id"`
+	ObjectType string          `db:"object_type"`
+	ObjectID   string          `db:"object_id"`
+	Details    json.RawMessage `db:"details"`
+}
+
+type Request struct {
+	ID         int64                `db:"id"`
+	NodeID     int64                `db:"node_id"`
+	Type       string               `db:"type"`
+	MemberID   pgtype.UUID          `db:"member_id"`
+	ObjectType string               `db:"object_type"`
+	ObjectID   string               `db:"object_id"`
+	Details    json.RawMessage      `db:"details"`
+	Reason     string               `db:"reason"`
+	Status     string               `db:"status"`
+	DecidedBy  pgtype.UUID          `db:"decided_by"`
+	DecidedAt  zeronull.Timestamptz `db:"decided_at"`
+	Comment    zeronull.Text        `db:"comment"`
+	CreatedAt  time.Time            `db:"created_at"`
+	ExpiresAt  time.Time            `db:"expires_at"`
 }
 
 type Review struct {
@@ -75,12 +208,28 @@ type Review struct {
 	Kind      string          `db:"kind"`
 	Verdict   string          `db:"verdict"`
 	Detail    json.RawMessage `db:"detail"`
-	Actor     string          `db:"actor"`
-	At        time.Time       `db:"at"`
+	CreatedBy string          `db:"created_by"`
+	CreatedAt time.Time       `db:"created_at"`
+}
+
+type Role struct {
+	ID          int64    `db:"id"`
+	NodeID      int64    `db:"node_id"`
+	Slug        string   `db:"slug"`
+	Name        string   `db:"name"`
+	Permissions []string `db:"permissions"`
+}
+
+type Setting struct {
+	NodeID int64           `db:"node_id"`
+	Name   string          `db:"name"`
+	Value  json.RawMessage `db:"value"`
 }
 
 type Skill struct {
+	ID         int64           `db:"id"`
 	URI        string          `db:"uri"`
+	NodeID     int64           `db:"node_id"`
 	Owner      string          `db:"owner"`
 	Visibility string          `db:"visibility"`
 	Requested  zeronull.Text   `db:"requested"`
@@ -94,7 +243,7 @@ type Source struct {
 	ID          int64                `db:"id"`
 	Kind        string               `db:"kind"`
 	Location    json.RawMessage      `db:"location"`
-	Namespace   string               `db:"namespace"`
+	NodeID      int64                `db:"node_id"`
 	Channel     string               `db:"channel"`
 	Revision    zeronull.Text        `db:"revision"`
 	Error       zeronull.Text        `db:"error"`

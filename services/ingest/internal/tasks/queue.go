@@ -23,6 +23,7 @@ func Queue(pool *pgxpool.Pool, workers *river.Workers, log *slog.Logger, poll ti
 		PeriodicJobs: []*river.PeriodicJob{
 			periodic(domain.Collect{}, 24*time.Hour),
 			periodic(domain.Poll{}, poll),
+			periodic(domain.Maintain{}, time.Hour),
 		},
 	})
 }

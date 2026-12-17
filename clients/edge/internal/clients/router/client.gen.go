@@ -60,21 +60,42 @@ func (e OutcomeSource) Valid() bool {
 	}
 }
 
+// Defines values for ReportMethod.
+const (
+	ReportMethodGet   ReportMethod = "get"
+	ReportMethodRead  ReportMethod = "read"
+	ReportMethodRoute ReportMethod = "route"
+)
+
+// Valid indicates whether the value is a known member of the ReportMethod enum.
+func (e ReportMethod) Valid() bool {
+	switch e {
+	case ReportMethodGet:
+		return true
+	case ReportMethodRead:
+		return true
+	case ReportMethodRoute:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TraceDecision.
 const (
-	Ambiguous TraceDecision = "ambiguous"
-	NoRoute   TraceDecision = "no_route"
-	Route     TraceDecision = "route"
+	TraceDecisionAmbiguous TraceDecision = "ambiguous"
+	TraceDecisionNoRoute   TraceDecision = "no_route"
+	TraceDecisionRoute     TraceDecision = "route"
 )
 
 // Valid indicates whether the value is a known member of the TraceDecision enum.
 func (e TraceDecision) Valid() bool {
 	switch e {
-	case Ambiguous:
+	case TraceDecisionAmbiguous:
 		return true
-	case NoRoute:
+	case TraceDecisionNoRoute:
 		return true
-	case Route:
+	case TraceDecisionRoute:
 		return true
 	default:
 		return false
@@ -180,19 +201,24 @@ type ErrorModel struct {
 
 // Event defines model for Event.
 type Event struct {
-	// Action Change type, such as channel, yank, revoke, visibility, status or derive
-	Action  string    `json:"action"`
-	At      time.Time `json:"at"`
-	ID      int64     `json:"id"`
-	URI     string    `json:"uri"`
-	Version *string   `json:"version,omitempty"`
+	// Action Change type, such as channel, yank, revoke, delete, move, visibility, status, derive or availability
+	Action    string    `json:"action"`
+	CreatedAt time.Time `json:"created_at"`
+	ID        int64     `json:"id"`
+
+	// Origin Previous URI of a moved skill
+	Origin *string `json:"origin,omitempty"`
+
+	// URI Skill URI; absent for availability, which changes which skills are on for the caller's tenant
+	URI     *string `json:"uri,omitempty"`
+	Version *string `json:"version,omitempty"`
 }
 
 // Events defines model for Events.
 type Events struct {
 	Events []Event `json:"events"`
 
-	// Next Cursor for the next page, passed as after; empty when there is no next page
+	// Next Cursor for the next page, passed as after; events the caller cannot see are skipped, so a page may hold fewer events; empty when there is no next page
 	Next *int64 `json:"next,omitempty"`
 }
 
@@ -223,8 +249,10 @@ type Manifest struct {
 
 	// Frontmatter Frontmatter as written
 	Frontmatter map[string]any `json:"frontmatter"`
-	URI         string         `json:"uri"`
-	Version     string         `json:"version"`
+
+	// URI Examples: skill://acme/billing/refunds
+	URI     string `json:"uri"`
+	Version string `json:"version"`
 }
 
 // Outcome defines model for Outcome.
@@ -248,23 +276,34 @@ type Outcome struct {
 // OutcomeSource feedback is explicit feedback; load is implicit feedback from loading with a trace; choice is the skill the user picked when asked
 type OutcomeSource string
 
-// Skill defines model for Skill.
-type Skill struct {
-	Description string `json:"description"`
-	Name        string `json:"name"`
+// Report defines model for Report.
+type Report struct {
+	CreatedAt time.Time `json:"created_at"`
 
-	// URI Examples: skill://acme/billing/refunds
-	URI string `json:"uri"`
+	// Method route: offline routing; get: a manifest served from the local cache; read: a file served from the local cache
+	Method ReportMethod `json:"method"`
 
-	// Version Version the stable channel points to
-	Version string `json:"version"`
+	// Paths Files read, relative to the skill directory
+	Paths []string `json:"paths,omitempty"`
+
+	// SkillURI Skill URI; required for get and read
+	SkillURI  *string `json:"skill_uri,omitempty"`
+	VersionID *string `json:"version_id,omitempty"`
+}
+
+// ReportMethod route: offline routing; get: a manifest served from the local cache; read: a file served from the local cache
+type ReportMethod string
+
+// Reports defines model for Reports.
+type Reports struct {
+	Reports []Report `json:"reports"`
 }
 
 // Skills defines model for Skills.
 type Skills struct {
 	// Next Cursor for the next page; empty when there is no next page
-	Next   *string `json:"next,omitempty"`
-	Skills []Skill `json:"skills"`
+	Next   *string    `json:"next,omitempty"`
+	Skills []Manifest `json:"skills"`
 }
 
 // Task defines model for Task.
@@ -272,14 +311,11 @@ type Task struct {
 	// Active Skill URIs already loaded in the session, in load order
 	Active []string `json:"active,omitempty"`
 
-	// Commands Available commands; no command filter when omitted
+	// Commands Available commands; no command filter when omitted; an empty list keeps only skills that need no commands
 	Commands []string `json:"commands,omitempty"`
 
 	// Explicit Skill URIs matched by project rules, filled in by Edge
 	Explicit []string `json:"explicit,omitempty"`
-
-	// Harness Harness name, taken from the host's clientInfo
-	Harness *string `json:"harness,omitempty"`
 
 	// Interactive Whether the user can be asked a question; defaults to true
 	Interactive *bool `json:"interactive,omitempty"`
@@ -326,7 +362,7 @@ type TraceFallback string
 
 // ListEventsParams defines parameters for ListEvents.
 type ListEventsParams struct {
-	// After Pagination cursor: id of the last event on the previous page
+	// After Pagination cursor: next from the previous page
 	After *int64 `form:"after,omitempty" json:"after,omitempty"`
 	Limit *int32 `form:"limit,omitempty" json:"limit,omitempty"`
 }
@@ -355,6 +391,9 @@ type CreateTraceParams struct {
 	// DryRun Return the result without writing a route record, for debugging
 	DryRun *bool `form:"dry_run,omitempty" json:"dry_run,omitempty"`
 }
+
+// CreateCallsJSONRequestBody defines body for CreateCalls for application/json ContentType.
+type CreateCallsJSONRequestBody = Reports
 
 // CreateOutcomeJSONRequestBody defines body for CreateOutcome for application/json ContentType.
 type CreateOutcomeJSONRequestBody = Outcome
@@ -436,6 +475,20 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
+	// CreateCallsWithBody Report calls Edge served from its local cache; the caller comes from the token
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /calls (the `CreateCalls` operationId).
+	CreateCallsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateCalls Report calls Edge served from its local cache; the caller comes from the token
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /calls (the `CreateCalls` operationId).
+	CreateCalls(ctx context.Context, body CreateCallsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListCommands All commands declared by skills visible to the caller; Edge probes the local machine for them
 	//
 	// Corresponds with GET /commands (the `ListCommands` operationId).
@@ -446,7 +499,7 @@ type ClientInterface interface {
 	// Corresponds with GET /events (the `ListEvents` operationId).
 	ListEvents(ctx context.Context, params *ListEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ReadFile Read the raw bytes of a file by URI; only files in skill directories visible to the caller
+	// ReadFile Read the raw bytes of a file by URI; only files of skills visible to the caller and on for them
 	//
 	// Corresponds with GET /files/{file} (the `ReadFile` operationId).
 	ReadFile(ctx context.Context, file string, params *ReadFileParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -470,7 +523,7 @@ type ClientInterface interface {
 	// Corresponds with POST /outcomes (the `CreateOutcome` operationId).
 	CreateOutcome(ctx context.Context, body CreateOutcomeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListSkills Published skills that are visible to the caller and listed
+	// ListSkills Manifests of the published skills that are listed, visible to the caller and on for them
 	//
 	// Corresponds with GET /skills (the `ListSkills` operationId).
 	ListSkills(ctx context.Context, params *ListSkillsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -493,6 +546,40 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /traces (the `CreateTrace` operationId).
 	CreateTrace(ctx context.Context, params *CreateTraceParams, body CreateTraceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// CreateCallsWithBody Report calls Edge served from its local cache; the caller comes from the token
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /calls (the `CreateCalls` operationId).
+func (c *Client) CreateCallsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateCallsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateCalls Report calls Edge served from its local cache; the caller comes from the token
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /calls (the `CreateCalls` operationId).
+func (c *Client) CreateCalls(ctx context.Context, body CreateCallsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateCallsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // ListCommands All commands declared by skills visible to the caller; Edge probes the local machine for them
@@ -525,7 +612,7 @@ func (c *Client) ListEvents(ctx context.Context, params *ListEventsParams, reqEd
 	return c.Client.Do(req)
 }
 
-// ReadFile Read the raw bytes of a file by URI; only files in skill directories visible to the caller
+// ReadFile Read the raw bytes of a file by URI; only files of skills visible to the caller and on for them
 //
 // Corresponds with GET /files/{file} (the `ReadFile` operationId).
 func (c *Client) ReadFile(ctx context.Context, file string, params *ReadFileParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -589,7 +676,7 @@ func (c *Client) CreateOutcome(ctx context.Context, body CreateOutcomeJSONReques
 	return c.Client.Do(req)
 }
 
-// ListSkills Published skills that are visible to the caller and listed
+// ListSkills Manifests of the published skills that are listed, visible to the caller and on for them
 //
 // Corresponds with GET /skills (the `ListSkills` operationId).
 func (c *Client) ListSkills(ctx context.Context, params *ListSkillsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -651,6 +738,46 @@ func (c *Client) CreateTrace(ctx context.Context, params *CreateTraceParams, bod
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewCreateCallsRequest calls the generic CreateCalls builder with application/json body
+func NewCreateCallsRequest(server string, body CreateCallsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateCallsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateCallsRequestWithBody constructs an http.Request for the CreateCalls method, with any body, and a specified content type
+func NewCreateCallsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/calls"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
 }
 
 // NewListCommandsRequest constructs an http.Request for the ListCommands method
@@ -1112,6 +1239,20 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
+	// CreateCallsWithBodyWithResponse Report calls Edge served from its local cache; the caller comes from the token
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /calls (the `CreateCalls` operationId).
+	CreateCallsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCallsResponse, error)
+
+	// CreateCallsWithResponse Report calls Edge served from its local cache; the caller comes from the token
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /calls (the `CreateCalls` operationId).
+	CreateCallsWithResponse(ctx context.Context, body CreateCallsJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCallsResponse, error)
+
 	// ListCommandsWithResponse All commands declared by skills visible to the caller; Edge probes the local machine for them
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -1126,7 +1267,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /events (the `ListEvents` operationId).
 	ListEventsWithResponse(ctx context.Context, params *ListEventsParams, reqEditors ...RequestEditorFn) (*ListEventsResponse, error)
 
-	// ReadFileWithResponse Read the raw bytes of a file by URI; only files in skill directories visible to the caller
+	// ReadFileWithResponse Read the raw bytes of a file by URI; only files of skills visible to the caller and on for them
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -1154,7 +1295,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /outcomes (the `CreateOutcome` operationId).
 	CreateOutcomeWithResponse(ctx context.Context, body CreateOutcomeJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOutcomeResponse, error)
 
-	// ListSkillsWithResponse Published skills that are visible to the caller and listed
+	// ListSkillsWithResponse Manifests of the published skills that are listed, visible to the caller and on for them
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -1183,6 +1324,75 @@ type ClientWithResponsesInterface interface {
 	CreateTraceWithResponse(ctx context.Context, params *CreateTraceParams, body CreateTraceJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTraceResponse, error)
 }
 
+type CreateCallsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationProblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationProblemJSON401 *ErrorModel
+	// ApplicationProblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationProblemJSON403 *ErrorModel
+	// ApplicationProblemJSON415 the response for an HTTP 415 `application/problem+json` response
+	ApplicationProblemJSON415 *ErrorModel
+	// ApplicationProblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationProblemJSON422 *ErrorModel
+	// ApplicationProblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationProblemJSON500 *ErrorModel
+}
+
+// GetApplicationProblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r CreateCallsResponse) GetApplicationProblemJSON401() *ErrorModel {
+	return r.ApplicationProblemJSON401
+}
+
+// GetApplicationProblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CreateCallsResponse) GetApplicationProblemJSON403() *ErrorModel {
+	return r.ApplicationProblemJSON403
+}
+
+// GetApplicationProblemJSON415 returns the response for an HTTP 415 `application/problem+json` response
+func (r CreateCallsResponse) GetApplicationProblemJSON415() *ErrorModel {
+	return r.ApplicationProblemJSON415
+}
+
+// GetApplicationProblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateCallsResponse) GetApplicationProblemJSON422() *ErrorModel {
+	return r.ApplicationProblemJSON422
+}
+
+// GetApplicationProblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r CreateCallsResponse) GetApplicationProblemJSON500() *ErrorModel {
+	return r.ApplicationProblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateCallsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateCallsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateCallsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateCallsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListCommandsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -1190,6 +1400,8 @@ type ListCommandsResponse struct {
 	JSON200 *Commands
 	// ApplicationProblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationProblemJSON401 *ErrorModel
+	// ApplicationProblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationProblemJSON403 *ErrorModel
 	// ApplicationProblemJSON500 the response for an HTTP 500 `application/problem+json` response
 	ApplicationProblemJSON500 *ErrorModel
 }
@@ -1202,6 +1414,11 @@ func (r ListCommandsResponse) GetJSON200() *Commands {
 // GetApplicationProblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListCommandsResponse) GetApplicationProblemJSON401() *ErrorModel {
 	return r.ApplicationProblemJSON401
+}
+
+// GetApplicationProblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListCommandsResponse) GetApplicationProblemJSON403() *ErrorModel {
+	return r.ApplicationProblemJSON403
 }
 
 // GetApplicationProblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
@@ -1245,6 +1462,8 @@ type ListEventsResponse struct {
 	JSON200 *Events
 	// ApplicationProblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationProblemJSON401 *ErrorModel
+	// ApplicationProblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationProblemJSON403 *ErrorModel
 	// ApplicationProblemJSON422 the response for an HTTP 422 `application/problem+json` response
 	ApplicationProblemJSON422 *ErrorModel
 	// ApplicationProblemJSON500 the response for an HTTP 500 `application/problem+json` response
@@ -1259,6 +1478,11 @@ func (r ListEventsResponse) GetJSON200() *Events {
 // GetApplicationProblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListEventsResponse) GetApplicationProblemJSON401() *ErrorModel {
 	return r.ApplicationProblemJSON401
+}
+
+// GetApplicationProblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListEventsResponse) GetApplicationProblemJSON403() *ErrorModel {
+	return r.ApplicationProblemJSON403
 }
 
 // GetApplicationProblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
@@ -1312,6 +1536,8 @@ type ReadFileResponse struct {
 	HTTPResponse *http.Response
 	// ApplicationProblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationProblemJSON401 *ErrorModel
+	// ApplicationProblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationProblemJSON403 *ErrorModel
 	// ApplicationProblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationProblemJSON404 *ErrorModel
 	// ApplicationProblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -1327,6 +1553,11 @@ type ReadFileResponse struct {
 // GetApplicationProblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ReadFileResponse) GetApplicationProblemJSON401() *ErrorModel {
 	return r.ApplicationProblemJSON401
+}
+
+// GetApplicationProblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ReadFileResponse) GetApplicationProblemJSON403() *ErrorModel {
+	return r.ApplicationProblemJSON403
 }
 
 // GetApplicationProblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -1438,6 +1669,10 @@ type CreateOutcomeResponse struct {
 	HTTPResponse *http.Response
 	// ApplicationProblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationProblemJSON401 *ErrorModel
+	// ApplicationProblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationProblemJSON403 *ErrorModel
+	// ApplicationProblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationProblemJSON404 *ErrorModel
 	// ApplicationProblemJSON415 the response for an HTTP 415 `application/problem+json` response
 	ApplicationProblemJSON415 *ErrorModel
 	// ApplicationProblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -1449,6 +1684,16 @@ type CreateOutcomeResponse struct {
 // GetApplicationProblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r CreateOutcomeResponse) GetApplicationProblemJSON401() *ErrorModel {
 	return r.ApplicationProblemJSON401
+}
+
+// GetApplicationProblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CreateOutcomeResponse) GetApplicationProblemJSON403() *ErrorModel {
+	return r.ApplicationProblemJSON403
+}
+
+// GetApplicationProblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateOutcomeResponse) GetApplicationProblemJSON404() *ErrorModel {
+	return r.ApplicationProblemJSON404
 }
 
 // GetApplicationProblemJSON415 returns the response for an HTTP 415 `application/problem+json` response
@@ -1502,10 +1747,14 @@ type ListSkillsResponse struct {
 	JSON200 *Skills
 	// ApplicationProblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationProblemJSON401 *ErrorModel
+	// ApplicationProblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationProblemJSON403 *ErrorModel
 	// ApplicationProblemJSON422 the response for an HTTP 422 `application/problem+json` response
 	ApplicationProblemJSON422 *ErrorModel
 	// ApplicationProblemJSON500 the response for an HTTP 500 `application/problem+json` response
 	ApplicationProblemJSON500 *ErrorModel
+	// ApplicationProblemJSON502 the response for an HTTP 502 `application/problem+json` response
+	ApplicationProblemJSON502 *ErrorModel
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -1518,6 +1767,11 @@ func (r ListSkillsResponse) GetApplicationProblemJSON401() *ErrorModel {
 	return r.ApplicationProblemJSON401
 }
 
+// GetApplicationProblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListSkillsResponse) GetApplicationProblemJSON403() *ErrorModel {
+	return r.ApplicationProblemJSON403
+}
+
 // GetApplicationProblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
 func (r ListSkillsResponse) GetApplicationProblemJSON422() *ErrorModel {
 	return r.ApplicationProblemJSON422
@@ -1526,6 +1780,11 @@ func (r ListSkillsResponse) GetApplicationProblemJSON422() *ErrorModel {
 // GetApplicationProblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
 func (r ListSkillsResponse) GetApplicationProblemJSON500() *ErrorModel {
 	return r.ApplicationProblemJSON500
+}
+
+// GetApplicationProblemJSON502 returns the response for an HTTP 502 `application/problem+json` response
+func (r ListSkillsResponse) GetApplicationProblemJSON502() *ErrorModel {
+	return r.ApplicationProblemJSON502
 }
 
 // GetBody returns the raw response body bytes
@@ -1564,6 +1823,8 @@ type GetSkillResponse struct {
 	JSON200 *Manifest
 	// ApplicationProblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationProblemJSON401 *ErrorModel
+	// ApplicationProblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationProblemJSON403 *ErrorModel
 	// ApplicationProblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationProblemJSON404 *ErrorModel
 	// ApplicationProblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -1582,6 +1843,11 @@ func (r GetSkillResponse) GetJSON200() *Manifest {
 // GetApplicationProblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetSkillResponse) GetApplicationProblemJSON401() *ErrorModel {
 	return r.ApplicationProblemJSON401
+}
+
+// GetApplicationProblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetSkillResponse) GetApplicationProblemJSON403() *ErrorModel {
+	return r.ApplicationProblemJSON403
 }
 
 // GetApplicationProblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -1640,6 +1906,8 @@ type CreateTraceResponse struct {
 	JSON200 *Trace
 	// ApplicationProblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationProblemJSON401 *ErrorModel
+	// ApplicationProblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationProblemJSON403 *ErrorModel
 	// ApplicationProblemJSON415 the response for an HTTP 415 `application/problem+json` response
 	ApplicationProblemJSON415 *ErrorModel
 	// ApplicationProblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -1656,6 +1924,11 @@ func (r CreateTraceResponse) GetJSON200() *Trace {
 // GetApplicationProblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r CreateTraceResponse) GetApplicationProblemJSON401() *ErrorModel {
 	return r.ApplicationProblemJSON401
+}
+
+// GetApplicationProblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CreateTraceResponse) GetApplicationProblemJSON403() *ErrorModel {
+	return r.ApplicationProblemJSON403
 }
 
 // GetApplicationProblemJSON415 returns the response for an HTTP 415 `application/problem+json` response
@@ -1702,6 +1975,32 @@ func (r CreateTraceResponse) ContentType() string {
 	return ""
 }
 
+// CreateCallsWithBodyWithResponse Report calls Edge served from its local cache; the caller comes from the token
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /calls (the `CreateCalls` operationId).
+func (c *ClientWithResponses) CreateCallsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCallsResponse, error) {
+	rsp, err := c.CreateCallsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateCallsResponse(rsp)
+}
+
+// CreateCallsWithResponse Report calls Edge served from its local cache; the caller comes from the token
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /calls (the `CreateCalls` operationId).
+func (c *ClientWithResponses) CreateCallsWithResponse(ctx context.Context, body CreateCallsJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCallsResponse, error) {
+	rsp, err := c.CreateCalls(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateCallsResponse(rsp)
+}
+
 // ListCommandsWithResponse All commands declared by skills visible to the caller; Edge probes the local machine for them
 //
 // Returns a wrapper object for the known response body format(s).
@@ -1728,7 +2027,7 @@ func (c *ClientWithResponses) ListEventsWithResponse(ctx context.Context, params
 	return ParseListEventsResponse(rsp)
 }
 
-// ReadFileWithResponse Read the raw bytes of a file by URI; only files in skill directories visible to the caller
+// ReadFileWithResponse Read the raw bytes of a file by URI; only files of skills visible to the caller and on for them
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -1780,7 +2079,7 @@ func (c *ClientWithResponses) CreateOutcomeWithResponse(ctx context.Context, bod
 	return ParseCreateOutcomeResponse(rsp)
 }
 
-// ListSkillsWithResponse Published skills that are visible to the caller and listed
+// ListSkillsWithResponse Manifests of the published skills that are listed, visible to the caller and on for them
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -1832,6 +2131,63 @@ func (c *ClientWithResponses) CreateTraceWithResponse(ctx context.Context, param
 	return ParseCreateTraceResponse(rsp)
 }
 
+// ParseCreateCallsResponse parses an HTTP response from a CreateCallsWithResponse call
+func ParseCreateCallsResponse(rsp *http.Response) (*CreateCallsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateCallsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ErrorModel
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorModel
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
+		var dest ErrorModel
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON415 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorModel
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListCommandsResponse parses an HTTP response from a ListCommandsWithResponse call
 func ParseListCommandsResponse(rsp *http.Response) (*ListCommandsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -1859,6 +2215,13 @@ func ParseListCommandsResponse(rsp *http.Response) (*ListCommandsResponse, error
 			return nil, err
 		}
 		response.ApplicationProblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorModel
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest ErrorModel
@@ -1900,6 +2263,13 @@ func ParseListEventsResponse(rsp *http.Response) (*ListEventsResponse, error) {
 		}
 		response.ApplicationProblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorModel
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ErrorModel
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -1939,6 +2309,13 @@ func ParseReadFileResponse(rsp *http.Response) (*ReadFileResponse, error) {
 			return nil, err
 		}
 		response.ApplicationProblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorModel
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest ErrorModel
@@ -2064,6 +2441,20 @@ func ParseCreateOutcomeResponse(rsp *http.Response) (*CreateOutcomeResponse, err
 		}
 		response.ApplicationProblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorModel
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorModel
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON404 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
 		var dest ErrorModel
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -2118,6 +2509,13 @@ func ParseListSkillsResponse(rsp *http.Response) (*ListSkillsResponse, error) {
 		}
 		response.ApplicationProblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorModel
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ErrorModel
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -2131,6 +2529,13 @@ func ParseListSkillsResponse(rsp *http.Response) (*ListSkillsResponse, error) {
 			return nil, err
 		}
 		response.ApplicationProblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 502:
+		var dest ErrorModel
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON502 = &dest
 
 	}
 
@@ -2164,6 +2569,13 @@ func ParseGetSkillResponse(rsp *http.Response) (*GetSkillResponse, error) {
 			return nil, err
 		}
 		response.ApplicationProblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorModel
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest ErrorModel
@@ -2225,6 +2637,13 @@ func ParseCreateTraceResponse(rsp *http.Response) (*CreateTraceResponse, error) 
 			return nil, err
 		}
 		response.ApplicationProblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorModel
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
 		var dest ErrorModel

@@ -8,7 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/opendesign-os/skillroute/packages/go/access"
+	"github.com/opendesign-os/skillroute/packages/go/iam"
+	"github.com/opendesign-os/skillroute/packages/go/policy"
 	"github.com/opendesign-os/skillroute/packages/go/postgres"
 	"github.com/opendesign-os/skillroute/packages/go/problem"
 	"github.com/opendesign-os/skillroute/packages/go/skill"
@@ -61,7 +62,7 @@ func (s *Metadata) resolve(ctx context.Context, owner schemas.Skill, requires []
 			switch {
 			case candidate.URI == owner.URI:
 				itself = true
-			case candidate.Owner == owner.Owner || candidate.Visibility == skill.Public:
+			case reachable(owner, candidate):
 				matches = append(matches, candidate.URI)
 			}
 		}
@@ -79,6 +80,10 @@ func (s *Metadata) resolve(ctx context.Context, owner schemas.Skill, requires []
 		out = append(out, requirement)
 	}
 	return out, nil
+}
+
+func reachable(row, candidate schemas.Skill) bool {
+	return candidate.Visibility == skill.Public || candidate.Owner == row.Owner || candidate.Owner == skill.Tenant(row.URI)
 }
 
 func (s *Metadata) candidates(ctx context.Context, reference string) ([]schemas.Skill, error) {
@@ -99,9 +104,10 @@ func (s *Metadata) candidates(ctx context.Context, reference string) ([]schemas.
 	return nil, nil
 }
 
-func (s *Metadata) SetOverride(ctx context.Context, caller access.Caller, in models.OverrideInput) (models.Override, error) {
-	uri, field := in.URI(), in.Field
-	if _, err := s.permit(ctx, caller, uri, access.Write); err != nil {
+func (s *Metadata) SetOverride(ctx context.Context, caller iam.Caller, in models.OverrideInput) (models.Override, error) {
+	uri, field := s.canonical(in.URI()), in.Field
+	row, err := s.permit(ctx, caller, uri, policy.Write, "skills.overrides.update")
+	if err != nil {
 		return models.Override{}, err
 	}
 	value, err := domain.CheckOverride(field, in.Body.Value, s.domains)
@@ -109,46 +115,51 @@ func (s *Metadata) SetOverride(ctx context.Context, caller access.Caller, in mod
 		return models.Override{}, problem.Invalid("%v", err)
 	}
 	if field == "requires" {
-		if err := s.targets(ctx, caller, uri, value); err != nil {
+		if err := s.targets(ctx, caller, row, value); err != nil {
 			return models.Override{}, err
 		}
 	}
-	err = s.change(ctx, uri, func(tx *repositories.Tx, _ schemas.Skill) error {
+	err = s.change(ctx, uri, func(tx *repositories.Tx, current schemas.Skill) error {
 		if err := tx.SetOverride(ctx, schemas.SetOverrideParams{URI: uri, Field: field, Value: value}); err != nil {
 			return err
 		}
-		return tx.Emit(ctx, domain.Event{Actor: caller.User, Action: "override", URI: uri, Detail: map[string]string{"field": field}})
+		detail := map[string]any{"field": field, "value": value, "previous": overrides(current)[field]}
+		if err := tx.Record(ctx, caller, "skills.overrides.update", current.NodeID, reference(current, ""), detail); err != nil {
+			return err
+		}
+		return tx.Emit(ctx, domain.Event{Action: "override", URI: uri, Node: current.NodeID, Detail: map[string]string{"field": field}})
 	})
 	return models.Override{Field: field, Value: value}, err
 }
 
-func (s *Metadata) targets(ctx context.Context, caller access.Caller, uri string, value json.RawMessage) error {
+func (s *Metadata) targets(ctx context.Context, caller iam.Caller, row schemas.Skill, value json.RawMessage) error {
 	var targets []string
 	_ = json.Unmarshal(value, &targets)
 	for _, target := range targets {
-		if target == uri {
+		if target == row.URI {
 			return problem.Invalid("requires cannot point to the skill itself")
 		}
-		found, _, err := s.visible(ctx, caller, target)
+		found, err := s.find(ctx, caller, target)
 		if problem.Status(err) == http.StatusNotFound {
 			return problem.Invalid("requires points to a skill that does not exist: %s", target)
 		}
 		if err != nil {
 			return err
 		}
-		if found.Owner != skill.Owner(uri) && found.Visibility != skill.Public {
-			return problem.Invalid("requires can point only to skills of the same owner or to public skills: %s", target)
+		if !reachable(row, found) {
+			return problem.Invalid("requires can point only to skills of the same tenant or to public skills, and a personal skill only to skills of the same personal space: %s", target)
 		}
 	}
 	return nil
 }
 
-func (s *Metadata) ClearOverride(ctx context.Context, caller access.Caller, in models.FieldPath) error {
-	uri, field := in.URI(), in.Field
-	if _, err := s.permit(ctx, caller, uri, access.Write); err != nil {
+func (s *Metadata) ClearOverride(ctx context.Context, caller iam.Caller, in models.FieldPath) error {
+	uri, field := s.canonical(in.URI()), in.Field
+	const action = "skills.overrides.delete"
+	if _, err := s.permit(ctx, caller, uri, policy.Write, action); err != nil {
 		return err
 	}
-	return s.change(ctx, uri, func(tx *repositories.Tx, _ schemas.Skill) error {
+	return s.change(ctx, uri, func(tx *repositories.Tx, current schemas.Skill) error {
 		removed, err := tx.ClearOverride(ctx, schemas.ClearOverrideParams{URI: uri, Field: field})
 		if err != nil {
 			return err
@@ -156,6 +167,10 @@ func (s *Metadata) ClearOverride(ctx context.Context, caller access.Caller, in m
 		if removed == 0 {
 			return problem.NotFound("Skill %s has no override for %s", uri, field)
 		}
-		return tx.Emit(ctx, domain.Event{Actor: caller.User, Action: "override", URI: uri, Detail: map[string]any{"field": field, "removed": true}})
+		detail := map[string]any{"field": field, "previous": overrides(current)[field]}
+		if err := tx.Record(ctx, caller, action, current.NodeID, reference(current, ""), detail); err != nil {
+			return err
+		}
+		return tx.Emit(ctx, domain.Event{Action: "override", URI: uri, Node: current.NodeID, Detail: map[string]any{"field": field, "removed": true}})
 	})
 }

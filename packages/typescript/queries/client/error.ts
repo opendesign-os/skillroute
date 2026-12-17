@@ -1,6 +1,6 @@
-import type { ErrorModel } from '@skillroute/models/ingest'
+import type { ingest } from '@skillroute/models'
 
-export type ApiError = Error & { status?: number; info?: ErrorModel }
+export type ApiError = Error & { status?: number; info?: ingest.ErrorModel }
 
 export const violations = (error: unknown): Record<string, string> =>
   Object.fromEntries(

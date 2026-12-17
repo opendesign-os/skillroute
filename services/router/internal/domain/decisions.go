@@ -24,24 +24,24 @@ type Prior struct {
 type Usage struct {
 	URI         string
 	Recommended int64
-	Loaded      int64
+	Adopted     int64
 }
 
 type Shifts map[string]float64
 
 func (p Prior) Shifts(usage []Usage) Shifts {
-	var recommended, loaded int64
+	var recommended, adopted int64
 	for _, entry := range usage {
-		recommended, loaded = recommended+entry.Recommended, loaded+entry.Loaded
+		recommended, adopted = recommended+entry.Recommended, adopted+entry.Adopted
 	}
 	shifts := Shifts{}
 	if recommended == 0 || p.Cap == 0 {
 		return shifts
 	}
-	overall := float64(loaded) / float64(recommended)
+	overall := float64(adopted) / float64(recommended)
 	for _, entry := range usage {
 		if entry.Recommended >= p.Samples {
-			shifts[entry.URI] = math.Max(-p.Cap, math.Min(p.Cap, float64(entry.Loaded)/float64(entry.Recommended)-overall))
+			shifts[entry.URI] = math.Max(-p.Cap, math.Min(p.Cap, float64(entry.Adopted)/float64(entry.Recommended)-overall))
 		}
 	}
 	return shifts

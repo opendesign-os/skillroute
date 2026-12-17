@@ -16,6 +16,6 @@ SELECT * FROM evals WHERE id = $1;
 SELECT * FROM evals WHERE dataset = $1 AND passed ORDER BY id DESC LIMIT 1;
 
 -- name: Adoption :one
-SELECT coalesce(sum(loaded)::float8 / nullif(sum(recommended), 0), 0)::float8
+SELECT coalesce(sum(adopted)::float8 / nullif(sum(recommended), 0), 0)::float8
 FROM usage
 WHERE day >= @since::date;

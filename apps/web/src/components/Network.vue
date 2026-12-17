@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { ChartConfig } from '@skillroute/shadcn/components/chart'
+import type { ChartConfig } from '@skillroute/shadcn'
+import { ChartContainer, ChartTooltip, ChartTooltipContent, componentToString } from '@skillroute/shadcn'
 import type { Dot, Group, Line, Point } from '../utils'
 import { Maximize, Minus, Plus } from '@lucide/vue'
-import { ChartContainer, ChartTooltip, ChartTooltipContent, componentToString } from '@skillroute/shadcn/components/chart'
 import { Graph, GraphLinkStyle } from '@unovis/ts'
 import { VisGraph, VisSingleContainer } from '@unovis/vue'
 import { useTimeoutFn } from '@vueuse/core'
@@ -72,7 +72,7 @@ const related = computed(() => new Set(props.lines.filter(touching).flatMap((lin
 const linked = computed(() => new Set(props.lines.flatMap((line) => [line.source, line.target])))
 const hot = computed(() => new Set(props.groups.map((group) => props.dots.filter((dot) => dot.group === group.key).sort((a, b) => b.heat - a.heat)[0]?.id)))
 const focused = computed(() => props.dots.find((dot) => dot.id === props.selected))
-const groupOf = (key: string) => props.groups.find((group) => group.key === key)
+const cluster = (key: string) => props.groups.find((item) => item.key === key)
 
 const nodes = computed<Node[]>(() => {
   const graph = props.mode === 'graph'
@@ -156,7 +156,7 @@ const triggers = computed(() => {
   return {
     [Graph.selectors.node]: (node: Node) => {
       const dot = props.dots.find((item) => item.id === node.key)
-      if (node.kind === 'skill' && dot) return template?.({ label: node.key, group: groupOf(dot.group)?.label, heat: node.heat, fill: node.color }, 0)
+      if (node.kind === 'skill' && dot) return template?.({ label: node.key, group: cluster(dot.group)?.label, heat: node.heat, fill: node.color }, 0)
       if (node.kind === 'group') return template?.({ label: node.label, count: node.count }, 0)
       return ''
     },

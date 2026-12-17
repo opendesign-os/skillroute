@@ -23,8 +23,8 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/opendesign-os/skillroute/packages/go/access"
 	"github.com/opendesign-os/skillroute/packages/go/encoder"
+	"github.com/opendesign-os/skillroute/packages/go/iam"
 	"github.com/opendesign-os/skillroute/packages/go/lexicon"
 	"github.com/opendesign-os/skillroute/packages/go/problem"
 	"github.com/opendesign-os/skillroute/packages/go/protocol"
@@ -38,8 +38,8 @@ import (
 
 const (
 	cacheSize       = 10000
-	queueSize       = 1000
-	batchSize       = 1000
+	traceQueue      = 1000
+	changeBatch     = 1000
 	instrumentation = "github.com/opendesign-os/skillroute/services/router/internal/services"
 )
 
@@ -64,7 +64,7 @@ type Rerank struct {
 
 type Policy struct {
 	Recall      Recall             `yaml:"recall" json:"recall"`
-	Rerank      Rerank             `yaml:"rerank" json:"rerank"`
+	Rerank      Rerank             `yaml:"rerank" json:"rerank" envPrefix:"RERANK_"`
 	Calibration domain.Calibration `yaml:"calibration" json:"calibration"`
 	Cost        domain.Cost        `yaml:"cost" json:"cost"`
 	Select      domain.Selection   `yaml:"select" json:"select"`
@@ -119,7 +119,9 @@ type Router struct {
 	version  string
 	scores   *lru.Cache[string, float64]
 	traces   chan record
-	catalog  atomic.Int64
+	catalog  *atomic.Int64
+	scopes   *scopes
+	calls    *Calls
 	shifts   atomic.Pointer[domain.Shifts]
 	routes   metric.Float64Histogram
 	stages   metric.Float64Histogram
@@ -143,22 +145,21 @@ type routing struct {
 	request     string
 	digest      string
 	terms       []string
-	caller      access.Caller
-	grants      []access.Grant
+	scope       *scope
 	interactive bool
 	fallback    string
 	timings     map[string]float64
 	lap         time.Time
 }
 
-func newRouter(options Options) (*Router, error) {
+func newRouter(options Options, catalog *atomic.Int64, scopes *scopes, calls *Calls) (*Router, error) {
 	scores, err := lru.New[string, float64](cacheSize)
 	if err != nil {
 		return nil, err
 	}
 	router := &Router{
 		store: options.Store, index: options.Index, encoder: options.Encoder, reranker: options.Reranker, policy: options.Policy, redact: options.Redact,
-		version: options.Policy.Version(), scores: scores, traces: make(chan record, queueSize), log: options.Log,
+		version: options.Policy.Version(), scores: scores, traces: make(chan record, traceQueue), catalog: catalog, scopes: scopes, calls: calls, log: options.Log,
 	}
 	if router.routes, err = meter.Float64Histogram("skillroute.route.duration", metric.WithUnit("s"), metric.WithDescription("Duration of a routing request by decision and fallback reason")); err != nil {
 		return nil, err
@@ -185,37 +186,52 @@ func (r *Router) Size() int {
 	return r.index.Size()
 }
 
-func (r *Router) Route(ctx context.Context, caller access.Caller, task protocol.Task) (protocol.Trace, error) {
-	state, out, err := r.run(ctx, caller, task)
+func (r *Router) Route(ctx context.Context, caller iam.Caller, task protocol.Task) (protocol.Trace, error) {
+	call := domain.Call{Method: protocol.Route}
+	found, err := r.scopes.view(ctx, caller)
 	if err != nil {
+		r.calls.fail(ctx, caller, call, err)
+		return protocol.Trace{}, err
+	}
+	state, out, err := r.run(ctx, found, task)
+	if err != nil {
+		r.calls.fail(ctx, caller, call, err)
 		return protocol.Trace{}, err
 	}
 	trace := r.trace(state, out)
 	r.enqueue(ctx, state, &trace, out.candidates)
+	call.Trace, call.Outcome = *trace.ID, domain.OK
+	r.calls.record(ctx, found, call, 0)
 	return trace, nil
 }
 
-func (r *Router) Replay(ctx context.Context, caller access.Caller, task protocol.Task) (protocol.Trace, []string, error) {
-	state, out, err := r.run(ctx, caller, task)
+func (r *Router) Replay(ctx context.Context, caller iam.Caller, task protocol.Task) (protocol.Trace, error) {
+	found, err := r.scopes.view(ctx, caller)
+	if err != nil {
+		return protocol.Trace{}, err
+	}
+	trace, _, err := r.replay(ctx, found, task)
+	return trace, err
+}
+
+func (r *Router) replay(ctx context.Context, found *scope, task protocol.Task) (protocol.Trace, []string, error) {
+	state, out, err := r.run(ctx, found, task)
 	if err != nil {
 		return protocol.Trace{}, nil, err
 	}
 	return r.trace(state, out), state.recalled, nil
 }
 
-func (r *Router) run(ctx context.Context, caller access.Caller, task protocol.Task) (*routing, result, error) {
+func (r *Router) run(ctx context.Context, found *scope, task protocol.Task) (*routing, result, error) {
 	request := domain.Normalize(task.Request)
 	start := time.Now()
 	state := &routing{
-		task: task, request: request, digest: skill.Digest([]byte(request)), terms: r.index.Terms(request), caller: caller,
+		task: task, request: request, digest: skill.Digest([]byte(request)), terms: r.index.Terms(request), scope: found,
 		interactive: task.Interactive == nil || *task.Interactive, timings: map[string]float64{}, lap: start,
 	}
 	var out result
 	err := r.stage(ctx, state, "filter", func(ctx context.Context) error {
 		var err error
-		if state.grants, err = r.store.Grants(ctx, caller.Principals()); err != nil {
-			return err
-		}
 		out, err = r.match(ctx, state)
 		return err
 	})
@@ -251,10 +267,12 @@ func (r *Router) match(ctx context.Context, state *routing) (result, error) {
 	reasons := map[string]string{}
 	var uris []string
 	for _, uri := range state.task.Explicit {
+		uri = state.scope.canonical(uri)
 		reasons[uri] = protocol.Rule
 		uris = append(uris, uri)
 	}
 	for _, uri := range domain.References(state.request) {
+		uri = state.scope.canonical(uri)
 		if _, ok := reasons[uri]; !ok {
 			reasons[uri] = protocol.Explicit
 			uris = append(uris, uri)
@@ -262,15 +280,15 @@ func (r *Router) match(ctx context.Context, state *routing) (result, error) {
 	}
 	names := domain.Names(state.request)
 	if len(uris) == 0 && len(names) == 0 && len(state.terms) <= 2 && len(state.task.Active) > 0 {
-		last := state.task.Active[len(state.task.Active)-1]
+		last := state.scope.canonical(state.task.Active[len(state.task.Active)-1])
 		reasons[last] = protocol.Continue
 		uris = append(uris, last)
 	}
 	var found []domain.Candidate
 	add := func(rows []schemas.StableRow) {
 		for _, row := range rows {
-			_, visible := sees(state.caller, state.grants, resource{uri: row.URI, visibility: row.Visibility})
-			if visible && !slices.ContainsFunc(found, func(candidate domain.Candidate) bool { return candidate.URI == row.URI }) {
+			usable := state.scope.judge(row.ID, row.URI, row.NodeID, row.Visibility) == ""
+			if usable && !slices.ContainsFunc(found, func(candidate domain.Candidate) bool { return candidate.URI == row.URI }) {
 				found = append(found, domain.Candidate{URI: row.URI, Version: row.VersionID, Reason: cmp.Or(reasons[row.URI], protocol.Explicit), Requires: row.Requires, Ranks: map[string]int{}})
 			}
 		}
@@ -358,13 +376,13 @@ func (r *Router) retrieve(ctx context.Context, state *routing) (result, error) {
 
 func (r *Router) accept(state *routing) func(lexicon.Document) bool {
 	return func(document lexicon.Document) bool {
-		if _, visible := sees(state.caller, state.grants, resource{uri: document.URI, visibility: document.Visibility}); !visible {
+		if !state.scope.usable(document) {
 			return false
 		}
 		if state.task.OS != "" && len(document.OS) > 0 && !slices.Contains(document.OS, state.task.OS) {
 			return false
 		}
-		return len(state.task.Commands) == 0 || !slices.ContainsFunc(document.Commands, func(command string) bool { return !slices.Contains(state.task.Commands, command) })
+		return state.task.Commands == nil || !slices.ContainsFunc(document.Commands, func(command string) bool { return !slices.Contains(state.task.Commands, command) })
 	}
 }
 
@@ -380,7 +398,7 @@ func (r *Router) recall(ctx context.Context, state *routing) (map[string][]strin
 		wait.Go(func() {
 			search, cancel := context.WithTimeout(ctx, r.policy.Recall.Timeout)
 			defer cancel()
-			response, err := r.encoder.SearchWithResponse(search, encoder.Query{Text: state.request, Limit: new(int64(limit)), Filter: new(r.filter(state))})
+			response, err := r.encoder.SearchWithResponse(search, encoder.Query{Text: state.request, Limit: new(int64(limit)), Filter: new(state.scope.filter(state.task))})
 			switch {
 			case err != nil:
 				dense = err
@@ -411,14 +429,6 @@ func (r *Router) recall(ctx context.Context, state *routing) (map[string][]strin
 		}
 	}
 	return rankings, questions, nil
-}
-
-func (r *Router) filter(state *routing) encoder.Filter {
-	filter := encoder.Filter{User: new(state.caller.User), Orgs: state.caller.Orgs, Prefixes: state.caller.Prefixes(state.grants, access.Read), OS: new(state.task.OS)}
-	if len(state.task.Commands) > 0 {
-		filter.Commands = state.task.Commands
-	}
-	return filter
 }
 
 func (r *Router) similarity(ctx context.Context, state *routing, candidates []domain.Candidate) func() map[[2]string]float64 {
@@ -635,18 +645,14 @@ func (r *Router) enqueue(ctx context.Context, state *routing, trace *protocol.Tr
 	trace.ID = &id
 	label(ctx, id)
 	request, kept := state.request, state.task
-	if slices.ContainsFunc(state.caller.Orgs, func(organization string) bool { return slices.Contains(r.redact, organization) }) {
+	if state.scope.tenant.ID != 0 && slices.Contains(r.redact, state.scope.tenant.Slug) {
 		request, kept.Request = strings.Join(state.terms, " "), state.digest
 	}
 	task, _ := json.Marshal(kept)
 	timings, _ := json.Marshal(state.timings)
 	entry := record{trace: schemas.InsertTraceParams{
-		ID: id, Caller: state.caller.User, Request: request, Context: task, Decision: trace.Decision,
-		Fallback: trace.Fallback, Timings: timings, Config: trace.Config, Catalog: trace.Catalog,
+		ID: id, Request: request, Context: task, Decision: trace.Decision, Fallback: trace.Fallback, Timings: timings, Config: trace.Config, Catalog: trace.Catalog,
 	}}
-	if state.task.Harness != "" {
-		entry.trace.Harness = &state.task.Harness
-	}
 	for i, candidate := range candidates {
 		ranks, _ := json.Marshal(candidate.Ranks)
 		entry.candidates = append(entry.candidates, schemas.InsertCandidatesParams{
@@ -699,11 +705,37 @@ func (r *Router) write(ctx context.Context, entry record) {
 	}
 }
 
-func (r *Router) Feedback(ctx context.Context, outcome protocol.Outcome) error {
+func (r *Router) Feedback(ctx context.Context, caller iam.Caller, outcome protocol.Outcome) error {
+	call := domain.Call{Method: protocol.Feedback, Trace: outcome.Trace}
 	if _, _, err := skill.Split(outcome.URI); err != nil {
 		return problem.Invalid("%v", err)
 	}
-	return r.store.InsertOutcome(ctx, schemas.InsertOutcomeParams{TraceID: outcome.Trace, SkillURI: outcome.URI, Used: outcome.Used, Helpful: outcome.Helpful, Source: outcome.Source})
+	found, err := r.scopes.view(ctx, caller)
+	if err != nil {
+		r.calls.fail(ctx, caller, call, err)
+		return err
+	}
+	call.Skill = found.canonical(outcome.URI)
+	rows, err := r.store.Skills(ctx, []string{call.Skill})
+	if err != nil {
+		r.calls.fail(ctx, caller, call, err)
+		return err
+	}
+	call.Outcome, call.Reason = domain.NotFound, domain.Missing
+	if len(rows) == 1 {
+		call.Reason = found.judge(rows[0].ID, rows[0].URI, rows[0].NodeID, rows[0].Visibility)
+	}
+	if call.Reason != "" {
+		r.calls.record(ctx, found, call, 0)
+		return problem.NotFound("%s not found", outcome.URI)
+	}
+	if err := r.store.InsertOutcome(ctx, schemas.InsertOutcomeParams{TraceID: outcome.Trace, SkillURI: call.Skill, Used: outcome.Used, Helpful: outcome.Helpful, Source: outcome.Source}); err != nil {
+		r.calls.fail(ctx, caller, call, err)
+		return err
+	}
+	call.Outcome = domain.OK
+	r.calls.record(ctx, found, call, rows[0].NodeID)
+	return nil
 }
 
 func (r *Router) Build(ctx context.Context) error {
@@ -724,14 +756,16 @@ func (r *Router) Build(ctx context.Context) error {
 
 func (r *Router) Sync(ctx context.Context) error {
 	for {
-		changes, err := r.store.Changes(ctx, schemas.ChangesParams{After: r.catalog.Load(), Count: batchSize})
+		changes, err := r.store.Changes(ctx, schemas.ChangesParams{After: r.catalog.Load(), Count: changeBatch})
 		if err != nil || len(changes) == 0 {
 			return err
 		}
 		var uris []string
 		for _, change := range changes {
-			if change.SkillURI != nil && !slices.Contains(uris, *change.SkillURI) {
-				uris = append(uris, *change.SkillURI)
+			for _, uri := range []string{deref(change.SkillURI), change.Origin} {
+				if uri != "" && !slices.Contains(uris, uri) {
+					uris = append(uris, uri)
+				}
 			}
 		}
 		if len(uris) > 0 {
@@ -748,7 +782,7 @@ func (r *Router) Sync(ctx context.Context) error {
 			}
 		}
 		r.catalog.Store(changes[len(changes)-1].ID)
-		if len(changes) < batchSize {
+		if len(changes) < changeBatch {
 			return nil
 		}
 	}
@@ -758,7 +792,7 @@ func documents(rows []schemas.DocumentsRow) []lexicon.Document {
 	out := make([]lexicon.Document, len(rows))
 	for i, row := range rows {
 		out[i] = lexicon.Document{
-			URI: row.SkillURI, Version: row.VersionID, Owner: row.Owner, Visibility: row.Visibility, Description: row.Description,
+			ID: row.ID, URI: row.URI, Node: row.NodeID, Owner: row.Owner, Visibility: row.Visibility, Listed: row.Listed, Version: row.VersionID, Description: row.Description,
 			Headings: row.Headings, Triggers: row.Triggers, Summary: row.Summary, Tags: row.Tags, Questions: row.Questions,
 			Requires: row.Requires, OS: row.OS, Commands: row.Commands,
 		}

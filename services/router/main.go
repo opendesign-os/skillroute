@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"syscall"
 
+	_ "github.com/joho/godotenv/autoload"
 	"github.com/spf13/cobra"
 
 	"github.com/opendesign-os/skillroute/services/router/internal/app"
@@ -16,7 +17,7 @@ import (
 
 func main() {
 	root := &cobra.Command{Use: "router", Short: "skillroute router: routing, skill reads, usage feedback and change events", SilenceUsage: true}
-	root.AddCommand(serve(), contract(), evaluate(), labels())
+	root.AddCommand(serve(), migrate(), contract(), evaluate(), labels())
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := root.ExecuteContext(ctx); err != nil {
@@ -37,17 +38,35 @@ func serve() *cobra.Command {
 				return err
 			}
 			defer func() { _ = service.Close() }()
-			service.Log.Info("router service started", "address", config.Listen, "skills", service.Services.Router.Size(), "catalog", service.Services.Router.Catalog())
-			return service.Serve(command.Context(), config.Listen)
+			service.Log.Info("router service started", "address", config.Address(), "skills", service.Services.Router.Size(), "catalog", service.Services.Router.Catalog())
+			return service.Serve(command.Context(), config.Address())
 		}}
-	command.Flags().StringVar(&path, "config", "router.yaml", "configuration file")
+	command.Flags().StringVar(&path, "config", "config.yaml", "configuration file")
+	return command
+}
+
+func migrate() *cobra.Command {
+	var path string
+	command := &cobra.Command{Use: "migrate", Short: "Apply the router's database migrations; run after the ingest service's migrate", Args: cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error {
+			config, err := app.Load(path)
+			if err != nil {
+				return err
+			}
+			if err := app.Migrate(command.Context(), config); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintln(command.OutOrStdout(), "Database is up to date")
+			return err
+		}}
+	command.Flags().StringVar(&path, "config", "config.yaml", "configuration file")
 	return command
 }
 
 func contract() *cobra.Command {
 	return &cobra.Command{Use: "openapi", Short: "Print the API contract", Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
-			document, err := app.Contract()
+			document, err := app.Contract(command.Context())
 			if err != nil {
 				return err
 			}
@@ -82,7 +101,7 @@ func evaluate() *cobra.Command {
 			}
 			return nil
 		}}
-	command.Flags().StringVar(&path, "config", "router.yaml", "configuration file")
+	command.Flags().StringVar(&path, "config", "config.yaml", "configuration file")
 	command.Flags().StringVar(&dataset.Tasks, "tasks", "tasks.jsonl", "evaluation tasks in SkillRouter's tasks.jsonl format")
 	command.Flags().StringVar(&dataset.Relevance, "relevance", "relevance.json", "labels in SkillRouter's relevance.json format, plus expected_decision")
 	command.Flags().StringVar(&dataset.Name, "dataset", "", "evaluation set name; the gate compares against the last passing run of the same set; defaults to the directory of tasks")
@@ -105,7 +124,7 @@ func labels() *cobra.Command {
 			_, err = fmt.Fprintln(command.OutOrStdout(), "exported", count, "tasks to", out)
 			return err
 		}}
-	command.Flags().StringVar(&path, "config", "router.yaml", "configuration file")
+	command.Flags().StringVar(&path, "config", "config.yaml", "configuration file")
 	command.Flags().StringVar(&out, "out", "labels", "output directory for tasks.jsonl and relevance.json")
 	command.Flags().IntVar(&days, "days", 30, "days of route records to export, up to the retention period")
 	return command

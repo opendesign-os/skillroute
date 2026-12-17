@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { ChartConfig } from '@skillroute/shadcn/components/chart'
+import type { ChartConfig } from '@skillroute/shadcn'
+import { ChartContainer, ChartTooltip, ChartTooltipContent, componentToString } from '@skillroute/shadcn'
 import type { Branch } from '../utils'
-import { ChartContainer, ChartTooltip, ChartTooltipContent, componentToString } from '@skillroute/shadcn/components/chart'
 import { Graph, GraphNodeShape } from '@unovis/ts'
 import { VisGraph, VisSingleContainer } from '@unovis/vue'
 import { computed, ref, useId, useTemplateRef, watch } from 'vue'

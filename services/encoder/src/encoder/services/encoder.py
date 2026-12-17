@@ -2,10 +2,17 @@ import uuid
 
 import numpy as np
 from async_lru import alru_cache
+from opentelemetry import trace
+from opentelemetry.semconv.attributes.error_attributes import ERROR_TYPE
+from pydantic import TypeAdapter
 
 from encoder import domain, models
 from encoder.clients import Embedder
 from encoder.repositories import Store
+
+tracer = trace.get_tracer(__name__)
+
+SCOPE = TypeAdapter(domain.Scope)
 
 
 class Missing(LookupError):
@@ -21,16 +28,13 @@ class Encoder:
         store: Store,
         embedders: dict[str, Embedder],
         *,
-        default: str = "",
+        default: str,
         duplicate: float = 0.95,
         cache: int = 10000,
     ) -> None:
-        if not embedders:
-            raise ValueError("at least one embedding model must be configured")
         self.store = store
         self.embedders = embedders
-        self.default = default or next(iter(embedders))
-        self.pick(self.default)
+        self.default = default
         self.duplicate = duplicate
         self.vector = alru_cache(maxsize=cache)(self.embed)
 
@@ -81,9 +85,18 @@ class Encoder:
         return models.Duplicates(model=model, duplicates=duplicates)
 
     async def search(self, query: models.Query) -> models.Results:
-        model = self.pick(query.model)
-        vector = await self.vector(model, query.text)
-        hits = await self.store.search(model, vector, domain.Scope(**query.filter.model_dump()), query.limit)
+        attributes = {"gen_ai.operation.name": "retrieval", "gen_ai.retrieval.top_k": query.limit}
+        with tracer.start_as_current_span(
+            "retrieval", kind=trace.SpanKind.INTERNAL, attributes=attributes, record_exception=False
+        ) as span:
+            try:
+                model = self.pick(query.model)
+                vector = await self.vector(model, query.text)
+                scope = SCOPE.validate_python(query.filter.model_dump())
+                hits = await self.store.search(model, vector, scope, query.limit)
+            except Exception as error:
+                span.set_attribute(ERROR_TYPE, type(error).__qualname__)
+                raise
         results = [models.Result(uri=hit.uri, score=hit.score, question=hit.question) for hit in hits]
         return models.Results(model=model, results=results)
 

@@ -6,8 +6,6 @@ COPY packages/typescript packages/typescript
 COPY apps/web apps/web
 RUN --mount=type=cache,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir /pnpm/store --filter @skillroute/web...
-ARG VITE_OIDC_ISSUER
-ARG VITE_OIDC_CLIENT
 RUN pnpm --filter @skillroute/web exec vite build
 
 FROM golang:1.27.5-alpine3.25 AS build
@@ -25,6 +23,8 @@ FROM alpine:3.25.0
 RUN apk add --no-cache git && install -d -o nobody -g nobody /var/lib/skillroute/content
 COPY --from=build /out/ingest /usr/local/bin/ingest
 COPY --from=console /src/apps/web/dist /srv/console
+ENV CONSOLE=/srv/console
+WORKDIR /etc/skillroute
 USER nobody
 ENTRYPOINT ["/usr/local/bin/ingest"]
 CMD ["serve"]

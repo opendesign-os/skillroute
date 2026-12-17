@@ -1,18 +1,21 @@
 -- +goose Up
 CREATE TABLE skills (
-  uri        text PRIMARY KEY,
-  owner      text NOT NULL GENERATED ALWAYS AS (split_part(uri, '/', 3)) STORED,
+  id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  uri        text NOT NULL UNIQUE,
+  node_id    bigint NOT NULL REFERENCES nodes (id),
+  owner      text NOT NULL GENERATED ALWAYS AS (CASE WHEN split_part(uri, '/', 4) LIKE '~%' THEN split_part(uri, '/', 3) || '/' || split_part(uri, '/', 4) ELSE split_part(uri, '/', 3) END) STORED,
   visibility text NOT NULL DEFAULT 'private',
   requested  text,
   status     text NOT NULL DEFAULT 'active',
   listed     boolean NOT NULL DEFAULT false,
-  successor  text REFERENCES skills (uri),
+  successor  text REFERENCES skills (uri) ON UPDATE CASCADE ON DELETE SET NULL,
   overrides  jsonb NOT NULL DEFAULT '{}'
 );
+CREATE INDEX skills_node ON skills (node_id);
 CREATE INDEX skills_owner ON skills (owner);
 
 CREATE TABLE versions (
-  skill_uri  text NOT NULL REFERENCES skills (uri),
+  skill_uri  text NOT NULL REFERENCES skills (uri) ON UPDATE CASCADE ON DELETE CASCADE,
   id         text NOT NULL,
   label      text,
   state      text NOT NULL DEFAULT 'draft',
@@ -33,30 +36,32 @@ CREATE TABLE files (
   digest     text NOT NULL,
   size       bigint NOT NULL,
   PRIMARY KEY (skill_uri, version_id, path),
-  FOREIGN KEY (skill_uri, version_id) REFERENCES versions (skill_uri, id) ON DELETE CASCADE
+  FOREIGN KEY (skill_uri, version_id) REFERENCES versions (skill_uri, id) ON UPDATE CASCADE ON DELETE CASCADE
 );
 CREATE INDEX files_digest ON files (digest);
 
 CREATE TABLE blobs (
-  owner   text NOT NULL,
-  digest  text NOT NULL,
-  used_at timestamptz NOT NULL DEFAULT now(),
+  owner      text NOT NULL,
+  digest     text NOT NULL,
+  used_at    timestamptz NOT NULL DEFAULT now(),
+  revoked_at timestamptz,
+  deleted_at timestamptz,
   PRIMARY KEY (owner, digest)
 );
 
 CREATE TABLE channels (
-  skill_uri  text NOT NULL REFERENCES skills (uri),
+  skill_uri  text NOT NULL REFERENCES skills (uri) ON UPDATE CASCADE ON DELETE CASCADE,
   name       text NOT NULL,
   version_id text NOT NULL,
   PRIMARY KEY (skill_uri, name),
-  FOREIGN KEY (skill_uri, version_id) REFERENCES versions (skill_uri, id)
+  FOREIGN KEY (skill_uri, version_id) REFERENCES versions (skill_uri, id) ON UPDATE CASCADE
 );
 
 CREATE TABLE sources (
   id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   kind         text NOT NULL,
   location     jsonb NOT NULL,
-  namespace    text NOT NULL,
+  node_id      bigint NOT NULL REFERENCES nodes (id),
   channel      text NOT NULL,
   revision     text,
   error        text,
@@ -65,46 +70,45 @@ CREATE TABLE sources (
   started_at   timestamptz,
   UNIQUE (kind, location)
 );
-
-CREATE TABLE grants (
-  prefix    text NOT NULL,
-  principal text NOT NULL,
-  role      text NOT NULL,
-  PRIMARY KEY (prefix, principal)
-);
-CREATE INDEX grants_principal ON grants (principal);
-
-CREATE TABLE policies (
-  prefix text PRIMARY KEY,
-  review text NOT NULL
-);
+CREATE INDEX sources_node ON sources (node_id);
 
 CREATE TABLE reviews (
   id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  skill_uri  text NOT NULL REFERENCES skills (uri),
+  skill_uri  text NOT NULL REFERENCES skills (uri) ON UPDATE CASCADE ON DELETE CASCADE,
   version_id text,
   kind       text NOT NULL,
   verdict    text NOT NULL,
   detail     jsonb NOT NULL,
-  actor      text NOT NULL,
-  at         timestamptz NOT NULL DEFAULT now(),
-  FOREIGN KEY (skill_uri, version_id) REFERENCES versions (skill_uri, id) ON DELETE CASCADE
+  created_by text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (skill_uri, version_id) REFERENCES versions (skill_uri, id) ON UPDATE CASCADE ON DELETE CASCADE
 );
 CREATE INDEX reviews_version ON reviews (skill_uri, version_id);
 
+CREATE TABLE availability (
+  id             bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  node_id        bigint NOT NULL REFERENCES nodes (id) ON DELETE CASCADE,
+  principal_type text NOT NULL,
+  principal_id   text NOT NULL,
+  target_type    text NOT NULL,
+  target_id      text NOT NULL,
+  tier           text NOT NULL,
+  UNIQUE (node_id, principal_type, principal_id, target_type, target_id)
+);
+CREATE INDEX availability_target ON availability (target_type, target_id);
+
 CREATE TABLE events (
   id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  at         timestamptz NOT NULL DEFAULT now(),
-  actor      text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
   action     text NOT NULL,
   skill_uri  text,
   version_id text,
+  node_id    bigint,
   detail     jsonb
 );
-CREATE INDEX events_skill ON events (skill_uri, id);
 
 CREATE TABLE entries (
-  skill_uri   text PRIMARY KEY REFERENCES skills (uri),
+  skill_uri   text PRIMARY KEY REFERENCES skills (uri) ON UPDATE CASCADE ON DELETE CASCADE,
   version_id  text NOT NULL,
   description text NOT NULL,
   headings    text NOT NULL,

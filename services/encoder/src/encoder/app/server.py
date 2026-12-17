@@ -10,17 +10,17 @@ from qdrant_client import AsyncQdrantClient
 from encoder import api
 from encoder.app import telemetry
 from encoder.app.config import load
-from encoder.clients import Embedder
+from encoder.clients import Embedder, Model
 from encoder.repositories import Store
 from encoder.services import Encoder
 
 CONFIG = "ENCODER_CONFIG"
-DEFAULT = Path("encoder.yaml")
+DEFAULT = Path("config.yaml")
 
 
 def build(path: Path) -> Encoder:
     settings = load(path)
-    embedders = {model.name: Embedder(model) for model in settings.models}
+    embedders = {model.name: Embedder(model) for model in [Model(name=settings.model), *settings.models]}
     store = Store(AsyncQdrantClient(**settings.qdrant), settings.collection)
     return Encoder(store, embedders, default=settings.model, duplicate=settings.duplicate, cache=settings.cache)
 

@@ -1,13 +1,30 @@
 import { z } from 'zod'
+import { Rule } from '../ingest'
+
+export * from './audits'
+export * from './calls'
+export * from './members'
+export * from './namespace'
+export * from './requests'
+export * from './roles'
+export * from './usage'
+
+export const Tier = Rule.shape.tier
+export type Tier = z.infer<typeof Tier>
+
+export const Power = z.enum(['all', 'on', 'off'])
+export type Power = z.infer<typeof Power>
 
 export const SkillsSearch = z.object({
   q: z.string().default('').catch(''),
   namespace: z.string().default('all').catch('all'),
   domain: z.string().default('all').catch('all'),
   tag: z.string().default('all').catch('all'),
+  tier: Tier.or(z.literal('all')).default('all').catch('all'),
+  tab: Power.default('all').catch('all'),
 })
 
-export const SkillTab = z.enum(['overview', 'versions', 'overrides', 'events', 'settings'])
+export const SkillTab = z.enum(['overview', 'versions', 'overrides', 'access', 'usage', 'history', 'settings'])
 export type SkillTab = z.infer<typeof SkillTab>
 
 export const SkillSearch = z.object({

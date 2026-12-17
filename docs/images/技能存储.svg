@@ -115,7 +115,7 @@
   <text x="760" y="620" class="s">每个技能一行（stable 所指版本）；丢失时整体重建</text>
   <text x="760" y="642" class="s">从不作为事实来源</text>
 
-  <text x="760" y="676" font-size="12" fill="#64748b">运行记录（traces · trace_candidates · outcomes · evals）也属于数据层，见 数据层.md</text>
+  <text x="760" y="676" font-size="12" fill="#64748b">运行记录（traces · trace_candidates · outcomes · calls · usage · rivals · evals）也属于数据层，见 数据层.md</text>
 
   <!-- 读取方 -->
   <path d="M1200,225 H1220 M1200,425 H1220 M1200,597 H1220 M1220,186 V613" class="bus"/>

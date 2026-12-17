@@ -7,45 +7,79 @@ import (
 	"io/fs"
 
 	"github.com/exaring/otelpgx"
+	"github.com/jackc/pgerrcode"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
+	"github.com/pressly/goose/v3/database"
 	locker "github.com/pressly/goose/v3/lock"
 )
 
-func Open(ctx context.Context, url string, migrations fs.FS, table string) (*pgxpool.Pool, error) {
+var ErrPending = errors.New("database schema is not up to date: run the migrate command first")
+
+func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	config, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, fmt.Errorf("parse database URL: %w", err)
 	}
 	config.MaxConns = max(config.MaxConns, 16)
 	config.ConnConfig.Tracer = otelpgx.NewTracer()
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		return nil, err
-	}
-	if err := migrate(ctx, pool, migrations, table); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("migrate database: %w", err)
-	}
-	return pool, nil
+	return pgxpool.NewWithConfig(ctx, config)
 }
 
-func migrate(ctx context.Context, pool *pgxpool.Pool, migrations fs.FS, table string) error {
+func Migrate(ctx context.Context, pool *pgxpool.Pool, migrations fs.FS, table string) error {
 	sessions, err := locker.NewPostgresSessionLocker()
 	if err != nil {
 		return err
 	}
-	database := stdlib.OpenDBFromPool(pool)
-	defer func() { _ = database.Close() }()
-	provider, err := goose.NewProvider(goose.DialectPostgres, database, migrations, goose.WithSessionLocker(sessions), goose.WithTableName(table))
+	connection := stdlib.OpenDBFromPool(pool)
+	defer func() { _ = connection.Close() }()
+	provider, err := goose.NewProvider(goose.DialectPostgres, connection, migrations, goose.WithSessionLocker(sessions), goose.WithTableName(table))
 	if err != nil {
 		return err
 	}
-	_, err = provider.Up(ctx)
-	return err
+	if _, err := provider.Up(ctx); err != nil {
+		return fmt.Errorf("migrate database: %w", err)
+	}
+	return nil
+}
+
+func Check(ctx context.Context, pool *pgxpool.Pool, migrations fs.FS, table string) error {
+	connection := stdlib.OpenDBFromPool(pool)
+	defer func() { _ = connection.Close() }()
+	provider, err := goose.NewProvider(goose.DialectPostgres, connection, migrations, goose.WithTableName(table))
+	if err != nil {
+		return err
+	}
+	store, err := database.NewStore(database.DialectPostgres, table)
+	if err != nil {
+		return err
+	}
+	exists, err := store.(database.StoreExtender).TableExists(ctx, connection)
+	if err != nil {
+		return fmt.Errorf("check database schema: %w", err)
+	}
+	if !exists {
+		return ErrPending
+	}
+	rows, err := store.ListMigrations(ctx, connection)
+	if err != nil {
+		return fmt.Errorf("check database schema: %w", err)
+	}
+	applied := make(map[int64]bool, len(rows))
+	for _, row := range rows {
+		if row.IsApplied {
+			applied[row.Version] = true
+		}
+	}
+	for _, source := range provider.ListSources() {
+		if !applied[source.Version] {
+			return ErrPending
+		}
+	}
+	return nil
 }
 
 func Missing(err error) bool {
@@ -54,5 +88,5 @@ func Missing(err error) bool {
 
 func Duplicate(err error) bool {
 	var failure *pgconn.PgError
-	return errors.As(err, &failure) && failure.Code == "23505"
+	return errors.As(err, &failure) && failure.Code == pgerrcode.UniqueViolation
 }

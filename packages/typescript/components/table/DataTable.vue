@@ -2,17 +2,15 @@
 import type { Features, Width } from './columns'
 import type { useDataTable } from './table'
 import type { Column, RowData } from '@tanstack/vue-table'
-import { ArrowDown, ArrowUp, ChevronsUpDown, Columns3 } from '@lucide/vue'
-import { Button } from '@skillroute/shadcn/components/button'
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from '@skillroute/shadcn/components/dropdown-menu'
-import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@skillroute/shadcn/components/table'
+import { ArrowDown, ArrowUp, ChevronsUpDown, Columns3, ListFilter } from '@lucide/vue'
+import { Button, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger, Skeleton, Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@skillroute/shadcn'
 import { FlexRender } from '@tanstack/vue-table'
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Notice from '../page/Notice.vue'
 
-const props = withDefaults(defineProps<{ table: ReturnType<typeof useDataTable<T>>; message?: string }>(), { message: undefined })
+const props = withDefaults(defineProps<{ table: ReturnType<typeof useDataTable<T>>; loading?: boolean }>(), { loading: false })
 
 const slots = defineSlots<{
   filters?: () => unknown
@@ -26,6 +24,7 @@ const frame = useTemplateRef<HTMLElement>('frame')
 
 const rows = computed(() => props.table.getRowModel().rows)
 const filtered = computed(() => props.table.getPreFilteredRowModel().rows.length > 0)
+const columns = computed(() => props.table.getVisibleLeafColumns())
 const virtualizer = useVirtualizer(
   computed(() => ({
     count: rows.value.length,
@@ -45,6 +44,11 @@ const title = (column: Column<Features, T, unknown>) => {
 }
 const hideable = computed(() => props.table.getAllLeafColumns().filter((column) => column.getCanHide() && column.columnDef.header))
 const toolbar = computed(() => hideable.value.length > 1 || !!slots.filters || !!slots.actions)
+
+function clear() {
+  props.table.resetColumnFilters(true)
+  props.table.resetGlobalFilter(true)
+}
 
 const widths: Record<Width, string> = {
   '2xl': 'hidden @2xl/table:table-cell',
@@ -118,12 +122,21 @@ const sorted = (value: false | 'asc' | 'desc') => (value === 'asc' ? 'ascending'
             </TableRow>
             <tr v-if="after" :style="{ height: `${after}px` }" aria-hidden="true" />
           </template>
-          <TableEmpty v-else :colspan="table.getVisibleLeafColumns().length">
-            <Notice :description="filtered ? t('ui.empty') : (message ?? t('ui.empty'))" class="border-0 bg-transparent p-4 shadow-none md:p-4">
-              <template v-if="!filtered && slots.empty" #default>
-                <slot name="empty" />
-              </template>
+          <template v-else-if="loading">
+            <TableRow v-for="index in 6" :key="index" class="hover:bg-transparent" aria-hidden="true">
+              <TableCell v-for="column in columns" :key="column.id" :class="[narrow(column.columnDef.meta?.from), 'h-12 first:pl-5 last:pr-5']">
+                <Skeleton class="h-4 w-full max-w-40" />
+              </TableCell>
+            </TableRow>
+          </template>
+          <TableEmpty v-else :colspan="columns.length">
+            <Notice v-if="filtered" :icon="ListFilter" :description="t('ui.filtered')" class="border-0 bg-transparent p-4 shadow-none md:p-4">
+              <Button variant="outline" size="sm" @click="clear">
+                {{ t('ui.clear') }}
+              </Button>
             </Notice>
+            <slot v-else-if="slots.empty" name="empty" />
+            <Notice v-else :description="t('ui.empty')" class="border-0 bg-transparent p-4 shadow-none md:p-4" />
           </TableEmpty>
         </TableBody>
       </Table>

@@ -26,8 +26,7 @@ type Task struct {
 	Active      []string `json:"active,omitempty" doc:"Skill URIs already loaded in the session, in load order"`
 	Explicit    []string `json:"explicit,omitempty" doc:"Skill URIs matched by project rules, filled in by Edge"`
 	OS          string   `json:"os,omitempty" doc:"Operating system, such as linux, macos or windows; no OS filter when omitted"`
-	Commands    []string `json:"commands,omitempty" doc:"Available commands; no command filter when omitted"`
-	Harness     string   `json:"harness,omitempty" doc:"Harness name, taken from the host's clientInfo"`
+	Commands    []string `json:"commands,omitzero" doc:"Available commands; no command filter when omitted; an empty list keeps only skills that need no commands"`
 	Interactive *bool    `json:"interactive,omitempty" doc:"Whether the user can be asked a question; defaults to true"`
 }
 

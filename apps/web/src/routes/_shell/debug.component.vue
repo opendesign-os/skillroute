@@ -1,19 +1,14 @@
 <script setup lang="ts">
-import type * as router from '@skillroute/models/router'
+import type * as models from '@skillroute/models'
 import { Play } from '@lucide/vue'
 import { columnHelper, DataTable, Enum, Page, Panel, Picker, useDataTable } from '@skillroute/components'
 import { useOptions } from '@skillroute/composables'
-import { Badge } from '@skillroute/shadcn/components/badge'
-import { Field, FieldContent, FieldGroup, FieldLabel } from '@skillroute/shadcn/components/field'
-import { Input } from '@skillroute/shadcn/components/input'
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupText, InputGroupTextarea } from '@skillroute/shadcn/components/input-group'
-import { Spinner } from '@skillroute/shadcn/components/spinner'
-import { Switch } from '@skillroute/shadcn/components/switch'
-import { useCreateTrace } from '@skillroute/queries/router'
+import { Badge, Field, FieldContent, FieldGroup, FieldLabel, Input, InputGroup, InputGroupAddon, InputGroupButton, InputGroupText, InputGroupTextarea, Spinner, Switch } from '@skillroute/shadcn'
+import { router } from '@skillroute/queries'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Uri } from '../../components'
-import { short, uriOf } from '../../utils'
+import { absolute, short } from '../../utils'
 
 const { t, n } = useI18n()
 
@@ -22,15 +17,13 @@ const request = ref('')
 const form = reactive({
   os: 'linux',
   commands: '',
-  harness: 'claude-code',
   active: '',
   explicit: '',
   interactive: true,
 })
 const systems = useOptions('os', ['linux', 'macos', 'windows'])
 const texts = [
-  { key: 'commands', placeholder: '' },
-  { key: 'harness', placeholder: '' },
+  { key: 'commands', placeholder: 'git, python3' },
   { key: 'active', placeholder: 'acme/billing/invoices' },
   { key: 'explicit', placeholder: 'acme/devops/rollback' },
 ] as const
@@ -38,12 +31,12 @@ const texts = [
 const split = (value: string) => value.split(',').map((item) => item.trim()).filter(Boolean)
 const invalid = computed(() => !request.value.trim() || request.value.length > limit)
 
-const route = reactive(useCreateTrace())
+const route = reactive(router.useCreateTrace())
 const result = computed(() => route.data)
 
 function run() {
   if (invalid.value || route.isPending) return
-  const data = { ...form, request: request.value, commands: split(form.commands), active: split(form.active).map(uriOf), explicit: split(form.explicit).map(uriOf) }
+  const data = { ...form, request: request.value, commands: form.commands.trim() ? split(form.commands) : undefined, active: split(form.active).map(absolute), explicit: split(form.explicit).map(absolute) }
   route.mutate({ data, params: { dry_run: true } })
 }
 
@@ -53,7 +46,7 @@ const stages = computed(() => Object.entries(timings.value).map(([key, value], i
 
 const rank = (value: number | undefined) => (value === undefined ? '—' : String(value))
 
-const column = columnHelper<router.Candidate>()
+const column = columnHelper<models.router.Candidate>()
 const columns = column.columns([
   column.display({ id: 'rank', header: () => t('debug.rank'), cell: ({ row }) => row.index + 1, meta: { muted: true } }),
   column.accessor('uri', {

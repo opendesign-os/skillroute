@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Series } from './series'
-import type { ChartConfig } from '@skillroute/shadcn/components/chart'
-import { ChartContainer, ChartCrosshair, ChartLegendContent, ChartTooltip, ChartTooltipContent, componentToString } from '@skillroute/shadcn/components/chart'
+import type { ChartConfig } from '@skillroute/shadcn'
+import { ChartContainer, ChartCrosshair, ChartLegendContent, ChartTooltip, ChartTooltipContent, componentToString } from '@skillroute/shadcn'
 import { CurveType } from '@unovis/ts'
 import { VisArea, VisAxis, VisLine, VisStackedBar, VisXYContainer } from '@unovis/vue'
 import { useElementSize } from '@vueuse/core'

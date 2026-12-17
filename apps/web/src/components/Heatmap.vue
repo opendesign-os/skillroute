@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { ChartConfig } from '@skillroute/shadcn/components/chart'
+import type { ChartConfig } from '@skillroute/shadcn'
+import { ChartContainer, ChartTooltip, ChartTooltipContent, componentToString } from '@skillroute/shadcn'
 import type { HeatmapCellDatum } from '@unovis/ts'
-import { ChartContainer, ChartTooltip, ChartTooltipContent, componentToString } from '@skillroute/shadcn/components/chart'
 import { Heatmap, HeatmapLayoutType } from '@unovis/ts'
 import { VisHeatmap, VisSingleContainer } from '@unovis/vue'
 import { computed } from 'vue'

@@ -1,173 +1,72 @@
 <script setup lang="ts">
-import type { Symptom } from '@skillroute/models'
-import type { Listing } from '@skillroute/models/ingest'
-import { ChevronRight } from '@lucide/vue'
-import { Board, Enum, Page, Panel, Strip } from '@skillroute/components'
-import { useTime } from '@skillroute/composables'
-import { useListReviews } from '@skillroute/queries/ingest'
-import { Button } from '@skillroute/shadcn/components/button'
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@skillroute/shadcn/components/item'
-import { Link, linkOptions } from '@tanstack/vue-router'
+import { Boxes, ChevronRight, Upload } from '@lucide/vue'
+import { Notice, Page, Panel, Strip } from '@skillroute/components'
+import * as models from '@skillroute/models'
+import { Button, Item, ItemContent, ItemDescription, ItemTitle } from '@skillroute/shadcn'
+import { Link } from '@tanstack/vue-router'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Activity } from '../../components'
-import { useCatalog, useFeed, useRecent, useViewer } from '../../composables'
-import { short, versionOf } from '../../utils'
+import { Problem } from '../../components'
+import { useCatalog } from '../../composables'
+import { useQueue } from './-components'
 
 const { t, n } = useI18n()
-const time = useTime()
-const { allowed } = useViewer()
-const { skills, find, diagnoses } = useCatalog()
-const recent = useRecent()
-const week = useFeed(7)
+const { skills, diagnoses } = useCatalog()
+const queue = useQueue()
 
-const reviewer = computed(() => allowed('/reviews'))
-const maintainer = computed(() => allowed('/health'))
-const reviews = useListReviews({ query: { enabled: reviewer } })
-const approvals = computed(() => (reviewer.value ? (reviews.data.value?.approvals ?? []) : []))
-const waiting = computed(() => approvals.value.filter((item) => item.version))
-const asking = computed(() => approvals.value.filter((item) => !item.version))
-const issues = computed(() => (maintainer.value ? diagnoses.value : []))
 const listings = computed(() => skills.data.value ?? [])
-const latest = computed(() => recent.data.value?.events.slice(0, 6) ?? [])
-const happened = (action: string) => (week.data.value ?? []).filter((event) => event.action === action).length
-
-const visible = (visibility: Listing['visibility']) => listings.value.filter((skill) => skill.visibility === visibility).length
-const diagnosed = (symptom: Symptom) => issues.value.filter((item) => item.symptom === symptom).length
-const parts = (items: Array<[string, number]>) => items.map(([label, value]) => ({ label, value, detail: n(value, 'integer') }))
+const opened = computed(() => listings.value.filter((skill) => skill.availability?.on).length)
+const pending = computed(() => queue.value.versions.length + queue.value.visibility.length)
 
 const metrics = computed(() => [
-  {
-    label: t('overview.metrics.skills'),
-    value: n(listings.value.length, 'integer'),
-    parts: parts([
-      [t('visibility.public'), visible('public')],
-      [t('visibility.internal'), visible('internal')],
-      [t('visibility.private'), visible('private')],
-    ]),
-  },
-  {
-    label: t('overview.metrics.versions'),
-    value: n(happened('ingest'), 'integer'),
-    parts: parts([
-      [t('action.approve'), happened('approve')],
-      [t('action.reject'), happened('reject')],
-      [t('action.channel'), happened('channel')],
-    ]),
-  },
-  {
-    label: t('overview.metrics.pending'),
-    value: n(approvals.value.length, 'integer'),
-    parts: parts([
-      [t('reviews.tabs.versions'), waiting.value.length],
-      [t('reviews.tabs.visibility'), asking.value.length],
-      [t('overview.failed'), waiting.value.filter((item) => item.scan === 'fail').length],
-    ]),
-  },
-  {
-    label: t('overview.metrics.issues'),
-    value: n(issues.value.length, 'integer'),
-    parts: parts([
-      [t('health.tabs.silent'), diagnosed('silent')],
-      [t('health.tabs.rivals'), diagnosed('rivals')],
-      [t('health.tabs.duplicates'), diagnosed('duplicates')],
-    ]),
-  },
+  { label: t('overview.metrics.on'), value: n(opened.value, 'integer'), detail: t('overview.metrics.visible', { n: n(listings.value.length, 'integer'), off: n(listings.value.length - opened.value, 'integer') }) },
+  ...(pending.value
+    ? [{ label: t('overview.metrics.pending'), value: n(pending.value, 'integer'), detail: t('overview.metrics.queue', { versions: n(queue.value.versions.length, 'integer'), visibility: n(queue.value.visibility.length, 'integer') }) }]
+    : []),
 ])
 
-const label = (visibility?: Listing['visibility']) => (visibility ? t(`visibility.${visibility}`) : '')
-
-const queue = computed(() =>
-  [
-    ...waiting.value.map((item) => ({
-      key: `${item.uri}@${item.version}`,
-      uri: item.uri,
-      title: versionOf({ id: item.version!, label: item.label }),
-      version: item.version,
-      scan: item.scan,
-      meta: `${item.created_by} · ${time(item.created_at)}`,
-      link: linkOptions({ to: '/skills/$skill/versions/$version', params: { skill: short(item.uri), version: item.version! } }),
-    })),
-    ...asking.value.map((item) => ({
-      key: `${item.uri}:${item.visibility}`,
-      uri: item.uri,
-      title: t('reviews.change', { from: label(find(item.uri)?.visibility), to: label(item.visibility) }),
-      version: undefined,
-      scan: undefined,
-      meta: `${item.created_by} · ${time(item.created_at)}`,
-      link: linkOptions({ to: '/reviews', search: { tab: 'visibility' } }),
-    })),
-  ].slice(0, 5),
-)
-
-const symptoms = computed(() => (['silent', 'rivals', 'duplicates', 'short'] as const).map((symptom) => ({ symptom, count: diagnosed(symptom) })))
+const symptoms = computed(() => models.Symptom.options.map((symptom) => ({ symptom, count: diagnoses.value.filter((item) => item.symptom === symptom).length })))
 </script>
 
 <template>
   <Page :title="t('overview.title')" :description="t('overview.description')">
-    <Strip :items="metrics" />
+    <Problem v-if="skills.isError.value" :error="skills.error.value" class="rounded-xl bg-card shadow-card" @retry="skills.refetch()" />
+    <Notice v-else-if="skills.isSuccess.value && !listings.length" :icon="Boxes" :title="t('skills.first')" :description="t('skills.firstNote')">
+      <Button size="sm" as-child>
+        <Link to="/upload">
+          <Upload />
+          {{ t('skills.upload') }}
+        </Link>
+      </Button>
+    </Notice>
+    <template v-else>
+      <Strip :items="metrics" />
 
-    <Board class="items-stretch lg:grid-cols-3">
-      <Panel class="lg:col-span-2" :title="t('overview.pending')" :message="queue.length ? undefined : t('overview.idle')">
-        <template v-if="reviewer" #actions>
+      <Panel :title="t('overview.health')" :description="t('overview.healthNote')">
+        <template #actions>
           <Button variant="ghost" size="xs" class="text-muted-foreground" as-child>
-            <Link to="/reviews">
+            <Link to="/health">
               {{ t('ui.view') }}
               <ChevronRight />
             </Link>
           </Button>
         </template>
-        <ItemGroup class="-mx-2 gap-0.5">
-          <Item v-for="item in queue" :key="item.key" size="sm" class="px-2 py-2.5" as-child>
-            <Link v-bind="item.link">
-              <ItemContent class="min-w-0 gap-0.5">
-                <ItemTitle class="w-full truncate">
-                  {{ short(item.uri) }}
+        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Item v-for="item in symptoms" :key="item.symptom" size="sm" class="items-start rounded-lg bg-muted/60 hover:bg-muted" as-child>
+            <Link to="/health" :search="{ tab: item.symptom }">
+              <ItemContent class="gap-1.5">
+                <ItemTitle class="w-full justify-between">
+                  {{ t(`health.tabs.${item.symptom}`) }}
+                  <span class="text-lg font-semibold tabular-nums" :class="item.count ? 'text-bad' : 'text-muted-foreground'">{{ n(item.count, 'integer') }}</span>
                 </ItemTitle>
-                <ItemDescription class="truncate text-xs">
-                  {{ item.meta }}
+                <ItemDescription class="text-xs">
+                  {{ t(`health.suggestions.${item.symptom}`) }}
                 </ItemDescription>
               </ItemContent>
-              <ItemActions>
-                <span class="font-mono text-xs text-foreground/80">{{ item.title }}</span>
-                <span v-if="item.scan" class="text-xs text-muted-foreground">{{ t('term.scan') }}</span>
-                <Enum v-if="item.scan" kind="verdict" :value="item.scan" dot />
-                <Enum v-else-if="item.version" kind="state" value="review" dot />
-                <Enum v-else kind="kind" value="visibility" dot />
-              </ItemActions>
             </Link>
           </Item>
-        </ItemGroup>
+        </div>
       </Panel>
-      <Panel :title="t('overview.recent')" :message="latest.length ? undefined : t('ui.quiet')">
-        <Activity :events="latest" class="-mx-2" />
-      </Panel>
-    </Board>
-
-    <Panel v-if="maintainer" :title="t('overview.health')">
-      <template #actions>
-        <Button variant="ghost" size="xs" class="text-muted-foreground" as-child>
-          <Link to="/health">
-            {{ t('ui.view') }}
-            <ChevronRight />
-          </Link>
-        </Button>
-      </template>
-      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Item v-for="item in symptoms" :key="item.symptom" size="sm" class="items-start rounded-lg bg-muted/60 hover:bg-muted" as-child>
-          <Link to="/health" :search="{ tab: item.symptom }">
-            <ItemContent class="gap-1.5">
-              <ItemTitle class="w-full justify-between">
-                {{ t(`health.tabs.${item.symptom}`) }}
-                <span class="text-lg font-semibold tabular-nums" :class="item.count ? 'text-bad' : 'text-muted-foreground'">{{ n(item.count, 'integer') }}</span>
-              </ItemTitle>
-              <ItemDescription class="text-xs">
-                {{ t(`health.suggestions.${item.symptom}`) }}
-              </ItemDescription>
-            </ItemContent>
-          </Link>
-        </Item>
-      </div>
-    </Panel>
+    </template>
   </Page>
 </template>

@@ -1,8 +1,8 @@
-import { AtlasSearch } from '@skillroute/models'
+import * as models from '@skillroute/models'
 import { createFileRoute, stripSearchParams } from '@tanstack/vue-router'
 
 export const Route = createFileRoute('/_shell/atlas')({
-  validateSearch: AtlasSearch,
-  search: { middlewares: [stripSearchParams(AtlasSearch.parse({}))] },
+  validateSearch: models.AtlasSearch,
+  search: { middlewares: [stripSearchParams(models.AtlasSearch.parse({}))] },
   staticData: { area: 'library', page: 'atlas' },
 })

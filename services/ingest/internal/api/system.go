@@ -3,7 +3,7 @@ package api
 import (
 	"context"
 
-	"github.com/opendesign-os/skillroute/packages/go/access"
+	"github.com/opendesign-os/skillroute/packages/go/iam"
 	"github.com/opendesign-os/skillroute/packages/go/problem"
 	"github.com/opendesign-os/skillroute/packages/go/protocol"
 	"github.com/opendesign-os/skillroute/packages/go/rest"
@@ -18,10 +18,5 @@ func (h *handlers) Health(ctx context.Context, _ *struct{}) (*rest.Output[protoc
 }
 
 func (h *handlers) Rebuild(ctx context.Context, _ *struct{}) (*rest.Output[models.Rebuild], error) {
-	return rest.Respond(h.services.Derive.Rebuild(ctx, access.FromContext(ctx)))
-}
-
-func (h *handlers) GetCaller(ctx context.Context, _ *struct{}) (*rest.Output[models.Caller], error) {
-	caller := access.FromContext(ctx)
-	return rest.Respond(models.Caller{User: caller.User, Orgs: caller.Orgs, Teams: caller.Teams, Admins: caller.Admins, Reviewer: caller.Reviewer}, nil)
+	return rest.Respond(h.services.Derive.Rebuild(ctx, iam.FromContext(ctx)))
 }

@@ -15,6 +15,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM python:3.12.16-slim-trixie
 COPY --from=build /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH
+WORKDIR /etc/skillroute
 USER nobody
 ENTRYPOINT ["encoder"]
-CMD ["serve", "--host", "0.0.0.0"]
+CMD ["serve"]

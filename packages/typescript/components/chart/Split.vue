@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Bar } from './series'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@skillroute/shadcn/components/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@skillroute/shadcn'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 

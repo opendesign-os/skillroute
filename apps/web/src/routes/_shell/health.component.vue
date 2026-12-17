@@ -1,20 +1,20 @@
 <script setup lang="ts">
 import type { Diagnosis } from '../../composables'
-import { columnHelper, DataTable, Page, Panel, Segments, Strip, useDataTable } from '@skillroute/components'
+import { HeartPulse } from '@lucide/vue'
+import { columnHelper, DataTable, Notice, Page, Panel, Segments, Strip, useDataTable } from '@skillroute/components'
 import { useOptions } from '@skillroute/composables'
-import { Symptom } from '@skillroute/models'
-import { Button } from '@skillroute/shadcn/components/button'
+import * as models from '@skillroute/models'
+import { Button } from '@skillroute/shadcn'
 import { Link } from '@tanstack/vue-router'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Uri } from '../../components'
-import { useCatalog, useEmpty, useSearchParams } from '../../composables'
-import { namespaceOf, short } from '../../utils'
+import { Problem, Uri } from '../../components'
+import { useCatalog, useSearchParams } from '../../composables'
+import { dirname, short } from '../../utils'
 
 const { search, update } = useSearchParams('/_shell/health')
 
 const { t, n } = useI18n()
-const empty = useEmpty()
 const { skills, stats, diagnoses } = useCatalog()
 
 function finding(item: Diagnosis) {
@@ -41,7 +41,7 @@ const go = (item: Diagnosis, tab: 'overrides' | 'settings', variant: 'outline' |
 const column = columnHelper<Diagnosis>()
 const columns = column.columns([
   column.accessor('uri', { header: () => t('term.skill'), cell: ({ getValue }) => h(Uri, { uri: getValue() }) }),
-  column.display({ id: 'namespace', header: () => t('term.namespace'), cell: ({ row }) => namespaceOf(row.original.uri), meta: { muted: true } }),
+  column.display({ id: 'namespace', header: () => t('term.namespace'), cell: ({ row }) => dirname(row.original.uri), meta: { muted: true } }),
   column.display({ id: 'metric', header: () => t('term.metric'), cell: ({ row }) => measure(row.original) }),
   column.accessor('symptom', { header: () => t('term.suggestion'), cell: ({ getValue }) => t(`health.suggestions.${getValue()}`), filterFn: 'equals', meta: { muted: true } }),
   column.display({
@@ -53,7 +53,7 @@ const columns = column.columns([
 const columnFilters = computed<Array<{ id: string; value: unknown }>>({
   get: () => [{ id: 'symptom', value: search.value.tab }],
   set: (filters) => {
-    const tab = Symptom.safeParse(filters.find((filter) => filter.id === 'symptom')?.value)
+    const tab = models.Symptom.safeParse(filters.find((filter) => filter.id === 'symptom')?.value)
     if (tab.success) update({ tab: tab.data })
   },
 })
@@ -61,13 +61,13 @@ const columnFilters = computed<Array<{ id: string; value: unknown }>>({
 const table = useDataTable({ name: 'health', columns, data: diagnoses, columnFilters })
 
 const counts = computed(() => table.getColumn('symptom')?.getFacetedUniqueValues())
-const count = (symptom: Symptom): number => counts.value?.get(symptom) ?? 0
+const count = (symptom: models.Symptom): number => counts.value?.get(symptom) ?? 0
 
-const tabs = useOptions('health.tabs', Symptom.options)
+const tabs = useOptions('health.tabs', models.Symptom.options)
 const segments = computed(() => tabs.value.map((tab) => ({ ...tab, count: count(tab.value) })))
 
 const metrics = computed(() =>
-  Symptom.options.map((symptom) => ({
+  models.Symptom.options.map((symptom) => ({
     label: t(`health.tabs.${symptom}`),
     value: n(count(symptom), 'integer'),
     hint: t(`health.rules.${symptom}`),
@@ -81,9 +81,13 @@ const metrics = computed(() =>
     <Strip :items="metrics" />
 
     <Panel :title="t(`health.tabs.${search.tab}`)" :description="t(`health.rules.${search.tab}`)" flush>
-      <DataTable :table="table" :message="empty(skills, stats)">
+      <DataTable :table="table" :loading="skills.isPending.value || stats.isPending.value">
         <template #filters>
           <Segments :model-value="search.tab" :options="segments" @update:model-value="(tab) => update({ tab })" />
+        </template>
+        <template #empty>
+          <Problem v-if="skills.isError.value || stats.isError.value" :error="skills.error.value ?? stats.error.value" @retry="skills.refetch(); stats.refetch()" />
+          <Notice v-else :icon="HeartPulse" :description="t('health.clean')" class="border-0 bg-transparent p-4 shadow-none md:p-4" />
         </template>
       </DataTable>
     </Panel>

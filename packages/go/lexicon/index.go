@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -39,10 +40,13 @@ var (
 )
 
 type Document struct {
+	ID          int64
 	URI         string
-	Version     string
+	Node        int64
 	Owner       string
 	Visibility  string
+	Listed      bool
+	Version     string
 	Description string
 	Headings    string
 	Triggers    string
@@ -60,6 +64,7 @@ type Index struct {
 	segmenter gse.Segmenter
 	mutex     sync.RWMutex
 	documents map[string]Document
+	ids       map[int64]string
 	rows      map[string]int64
 	common    map[string]int64
 	next      int64
@@ -75,7 +80,7 @@ func OpenIndex(ctx context.Context) (*Index, error) {
 	if err == nil {
 		_, err = database.ExecContext(ctx, schema)
 	}
-	index := &Index{database: database, directory: directory, documents: map[string]Document{}, rows: map[string]int64{}, common: map[string]int64{}}
+	index := &Index{database: database, directory: directory, documents: map[string]Document{}, ids: map[int64]string{}, rows: map[string]int64{}, common: map[string]int64{}}
 	if err == nil {
 		err = errors.Join(index.segmenter.LoadDictEmbed("zh"), index.segmenter.LoadStopEmbed())
 	}
@@ -123,6 +128,21 @@ func (x *Index) Document(uri string) (Document, bool) {
 	return document, ok
 }
 
+func (x *Index) Find(id int64) (Document, bool) {
+	x.mutex.RLock()
+	defer x.mutex.RUnlock()
+	document, ok := x.documents[x.ids[id]]
+	return document, ok
+}
+
+func (x *Index) Documents() []Document {
+	x.mutex.RLock()
+	defer x.mutex.RUnlock()
+	documents := slices.Collect(maps.Values(x.documents))
+	slices.SortFunc(documents, func(first, second Document) int { return strings.Compare(first.URI, second.URI) })
+	return documents
+}
+
 func (x *Index) Size() int {
 	x.mutex.RLock()
 	defer x.mutex.RUnlock()
@@ -168,12 +188,14 @@ func (x *Index) Apply(ctx context.Context, put []Document, remove []string) erro
 		return err
 	}
 	for _, uri := range remove {
+		delete(x.ids, x.documents[uri].ID)
 		delete(x.rows, uri)
 		delete(x.documents, uri)
 	}
 	for _, document := range put {
 		document.Description, document.Headings, document.Triggers, document.Summary, document.Tags, document.Questions = "", "", "", "", nil, nil
-		x.documents[document.URI], x.rows[document.URI] = document, rows[document.URI]
+		delete(x.ids, x.documents[document.URI].ID)
+		x.documents[document.URI], x.rows[document.URI], x.ids[document.ID] = document, rows[document.URI], document.URI
 	}
 	x.next, x.common = next, common
 	return nil

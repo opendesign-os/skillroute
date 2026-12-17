@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1964" height="1220" viewBox="0 0 1964 1220" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC','Segoe UI',sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1964" height="1240" viewBox="0 0 1964 1240" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC','Segoe UI',sans-serif">
   <defs>
     <marker id="kind" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="11" markerHeight="11" orient="auto">
       <path d="M1,1 L11,6 L1,11 z" fill="#ffffff" stroke="#64748b" stroke-width="1.2"/>
@@ -18,41 +18,43 @@
       .lg{font-size:12.5px;fill:#475569}
     </style>
   </defs>
-  <rect width="1964" height="1220" fill="#ffffff"/>
+  <rect width="1964" height="1240" fill="#ffffff"/>
   <text x="30" y="52" font-size="26" font-weight="700" fill="#0f172a">组织与权限模型</text>
-  <text x="30" y="82" font-size="14" fill="#64748b">节点和授权各只有一种：资源层级是一棵节点树，各产品只是叫法不同；授权 = 主体 × 角色（功能权限）× 范围（数据权限），可见性和使用授权也是授权</text>
-    <rect x="18" y="118" width="264" height="596" rx="12" fill="#f5f3ff" stroke="#8b5cf6" stroke-opacity=".35"/>
+  <text x="30" y="82" font-size="14" fill="#64748b">节点和授权各只有一种：资源层级是一棵节点树，各产品只是叫法不同；授权 = 主体 × 角色（功能权限）× 范围（数据权限），效果是允许或拒绝，可以到期；可见性和使用授权也是授权</text>
+  <rect x="18" y="118" width="264" height="596" rx="12" fill="#f5f3ff" stroke="#8b5cf6" stroke-opacity=".35"/>
   <text x="22" y="108" class="rt" fill="#8b5cf6">身份</text>
-  <rect x="285" y="118" width="270" height="1076" rx="12" fill="#eff6ff" stroke="#3b82f6" stroke-opacity=".35"/>
+  <rect x="285" y="118" width="270" height="878" rx="12" fill="#eff6ff" stroke="#3b82f6" stroke-opacity=".35"/>
   <text x="289" y="108" class="rt" fill="#3b82f6">主体</text>
   <rect x="572" y="118" width="834" height="650" rx="12" fill="#fff7ed" stroke="#f97316" stroke-opacity=".35"/>
   <text x="576" y="108" class="rt" fill="#f97316">授权</text>
   <rect x="572" y="820" width="834" height="218" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-opacity=".35"/>
   <text x="576" y="810" class="rt" fill="#64748b">审计</text>
+  <rect x="572" y="1080" width="834" height="140" rx="12" fill="#fef2f2" stroke="#ef4444" stroke-opacity=".35"/>
+  <text x="576" y="1070" class="rt" fill="#ef4444">模拟</text>
   <rect x="1420" y="118" width="532" height="506" rx="12" fill="#f0fdfa" stroke="#10b981" stroke-opacity=".35"/>
   <text x="1424" y="108" class="rt" fill="#10b981">层级与资源</text>
   <rect x="30" y="160" width="240" height="152" rx="8" class="box"/>
   <path d="M30,190 V168 a8,8 0 0 1 8,-8 H262 a8,8 0 0 1 8,8 V190 Z" fill="#8b5cf6"/>
-  <text x="42" y="180" class="ht" fill="#ffffff">账号 account</text>
+  <text x="42" y="180" class="ht" fill="#ffffff">账号 account<tspan class="hv" dx="6">登录服务</tspan></text>
   <text x="42" y="213" class="fn">id</text>
   <text x="126" y="213" class="fd"></text>
   <text x="42" y="235" class="fn">slug</text>
-  <text x="126" y="235" class="fd">全局唯一，同个人空间</text>
+  <text x="126" y="235" class="fd">全局唯一，不能改</text>
   <text x="42" y="257" class="fn">email</text>
-  <text x="126" y="257" class="fd">已验证的邮箱</text>
+  <text x="126" y="257" class="fd">验证过才能登录</text>
   <text x="42" y="279" class="fn">name</text>
-  <text x="126" y="279" class="fd">显示名</text>
+  <text x="126" y="279" class="fd">姓名</text>
   <text x="42" y="301" class="fn">status</text>
   <text x="126" y="301" class="fd">active、inactive</text>
   <rect x="30" y="350" width="240" height="130" rx="8" class="box"/>
   <path d="M30,380 V358 a8,8 0 0 1 8,-8 H262 a8,8 0 0 1 8,8 V380 Z" fill="#8b5cf6"/>
-  <text x="42" y="370" class="ht" fill="#ffffff">身份绑定 identity</text>
+  <text x="42" y="370" class="ht" fill="#ffffff">身份绑定 identity<tspan class="hv" dx="6">登录服务</tspan></text>
   <text x="42" y="403" class="fn">id</text>
   <text x="126" y="403" class="fd"></text>
   <text x="42" y="425" class="fn">account_id</text>
   <text x="126" y="425" class="fk">→ 账号</text>
   <text x="42" y="447" class="fn">issuer</text>
-  <text x="126" y="447" class="fd">身份提供方的签发方</text>
+  <text x="126" y="447" class="fd">签发方；密码登录为本地</text>
   <text x="42" y="469" class="fn">subject</text>
   <text x="126" y="469" class="fd">对方的用户 ID</text>
   <rect x="30" y="520" width="240" height="174" rx="8" class="box"/>
@@ -67,16 +69,16 @@
   <text x="42" y="639" class="fn">issuer</text>
   <text x="126" y="639" class="fd">信任的签发方</text>
   <text x="42" y="661" class="fn">mapping</text>
-  <text x="126" y="661" class="fd">声明到用户组的映射</text>
+  <text x="126" y="661" class="fd">分组到用户组的映射</text>
   <text x="42" y="683" class="fn">domains</text>
-  <text x="126" y="683" class="fd">平台核实过的邮箱域名</text>
-  <rect x="295" y="160" width="250" height="234" rx="8" class="box"/>
+  <text x="126" y="683" class="fd">按 DNS TXT 核实的域名</text>
+  <rect x="295" y="160" width="250" height="250" rx="8" class="box"/>
   <path d="M295,190 V168 a8,8 0 0 1 8,-8 H537 a8,8 0 0 1 8,8 V190 Z" fill="#3b82f6"/>
   <text x="307" y="180" class="ht" fill="#ffffff">成员 member</text>
   <text x="307" y="213" class="fn">id</text>
   <text x="391" y="213" class="fd"></text>
   <text x="307" y="235" class="fn">account_id</text>
-  <text x="391" y="235" class="fk">→ 账号</text>
+  <text x="391" y="235" class="fk">→ 账号；未加入时为空</text>
   <text x="307" y="257" class="fn">node_id</text>
   <text x="391" y="257" class="fk">→ 节点，所在节点；</text>
   <text x="391" y="273" class="fd">租户 = 未分配</text>
@@ -87,9 +89,10 @@
   <text x="307" y="339" class="fn">type</text>
   <text x="391" y="339" class="fd">member、guest</text>
   <text x="307" y="361" class="fn">status</text>
-  <text x="391" y="361" class="fd">active、inactive</text>
-  <text x="307" y="383" class="fn">source</text>
-  <text x="391" y="383" class="fd">manual、api、scim、oidc</text>
+  <text x="391" y="361" class="fd">invited、active、</text>
+  <text x="391" y="377" class="fd">inactive</text>
+  <text x="307" y="399" class="fn">source</text>
+  <text x="391" y="399" class="fd">manual、api、scim、oidc</text>
   <rect x="295" y="440" width="250" height="108" rx="8" class="box"/>
   <path d="M295,470 V448 a8,8 0 0 1 8,-8 H537 a8,8 0 0 1 8,8 V470 Z" fill="#3b82f6"/>
   <text x="307" y="460" class="ht" fill="#ffffff">组成员 membership</text>
@@ -112,37 +115,23 @@
   <text x="391" y="709" class="fd"></text>
   <text x="307" y="731" class="fn">source</text>
   <text x="391" y="731" class="fd">manual、api、scim、oidc</text>
-  <rect x="295" y="780" width="250" height="152" rx="8" class="box"/>
+  <rect x="295" y="780" width="250" height="196" rx="8" class="box"/>
   <path d="M295,810 V788 a8,8 0 0 1 8,-8 H537 a8,8 0 0 1 8,8 V810 Z" fill="#3b82f6"/>
-  <text x="307" y="800" class="ht" fill="#ffffff">服务 service</text>
+  <text x="307" y="800" class="ht" fill="#ffffff">密钥 key<tspan class="hv" dx="6">系统、租户、用户三级</tspan></text>
   <text x="307" y="833" class="fn">id</text>
-  <text x="391" y="833" class="fd"></text>
+  <text x="401" y="833" class="fd"></text>
   <text x="307" y="855" class="fn">node_id</text>
-  <text x="391" y="855" class="fk">→ 节点，租户或平台</text>
-  <text x="307" y="877" class="fn">slug</text>
-  <text x="391" y="877" class="fd">如 zorvex-prod</text>
-  <text x="307" y="899" class="fn">name</text>
-  <text x="391" y="899" class="fd"></text>
-  <text x="307" y="921" class="fn">status</text>
-  <text x="391" y="921" class="fd">active、inactive</text>
-  <rect x="295" y="970" width="250" height="212" rx="8" class="box"/>
-  <path d="M295,1000 V978 a8,8 0 0 1 8,-8 H537 a8,8 0 0 1 8,8 V1000 Z" fill="#3b82f6"/>
-  <text x="307" y="990" class="ht" fill="#ffffff">密钥 key</text>
-  <text x="307" y="1023" class="fn">id</text>
-  <text x="412" y="1023" class="fd"></text>
-  <text x="307" y="1045" class="fn">node_id</text>
-  <text x="412" y="1045" class="fk">→ 节点，租户或平台</text>
-  <text x="307" y="1067" class="fn">principal_type</text>
-  <text x="412" y="1067" class="fd">service、member</text>
-  <text x="307" y="1089" class="fn">principal_id</text>
-  <text x="412" y="1089" class="fk">→ 服务或成员；</text>
-  <text x="412" y="1105" class="fd">都为空 = 代表密钥自己</text>
-  <text x="307" y="1127" class="fn">path</text>
-  <text x="412" y="1127" class="fd">签发链：最先的到自己</text>
-  <text x="307" y="1149" class="fn">expires_at</text>
-  <text x="412" y="1149" class="fd"></text>
-  <text x="307" y="1171" class="fn">revoked_at</text>
-  <text x="412" y="1171" class="fd"></text>
+  <text x="401" y="855" class="fk">→ 节点，租户或平台</text>
+  <text x="307" y="877" class="fn">member_id</text>
+  <text x="401" y="877" class="fk">→ 成员，只有用户级有</text>
+  <text x="307" y="899" class="fn">path</text>
+  <text x="401" y="899" class="fd">签发链：最先的到自己</text>
+  <text x="307" y="921" class="fn">expires_at</text>
+  <text x="401" y="921" class="fd">最长 365 天</text>
+  <text x="307" y="943" class="fn">used_at</text>
+  <text x="401" y="943" class="fd">最近一次使用</text>
+  <text x="307" y="965" class="fn">revoked_at</text>
+  <text x="401" y="965" class="fd"></text>
   <rect x="584" y="236" width="240" height="108" rx="8" class="box" stroke-dasharray="6 4"/>
   <path d="M584,266 V244 a8,8 0 0 1 8,-8 H816 a8,8 0 0 1 8,8 V266 Z" fill="#f97316" fill-opacity=".18"/>
   <text x="596" y="256" class="ht" fill="#f97316">权限 permission<tspan class="hv" dx="6">注册表</tspan></text>
@@ -152,20 +141,18 @@
   <text x="680" y="311" class="fd">能授在哪些范围</text>
   <text x="596" y="333" class="fn">principals</text>
   <text x="680" y="333" class="fd">能授给哪些主体</text>
-  <rect x="584" y="440" width="240" height="168" rx="8" class="box" stroke-dasharray="6 4"/>
+  <rect x="584" y="440" width="240" height="146" rx="8" class="box" stroke-dasharray="6 4"/>
   <path d="M584,470 V448 a8,8 0 0 1 8,-8 H816 a8,8 0 0 1 8,8 V470 Z" fill="#f97316" fill-opacity=".18"/>
   <text x="596" y="460" class="ht" fill="#f97316">主体 principal<tspan class="hv" dx="6">不存表</tspan></text>
   <text x="596" y="493" class="fn">member:&lt;ID&gt;</text>
   <text x="688" y="493" class="fk">→ 成员</text>
   <text x="596" y="515" class="fn">group:&lt;ID&gt;</text>
   <text x="688" y="515" class="fk">→ 用户组</text>
-  <text x="596" y="537" class="fn">service:&lt;ID&gt;</text>
-  <text x="688" y="537" class="fk">→ 服务</text>
-  <text x="596" y="559" class="fn">key:&lt;ID&gt;</text>
-  <text x="688" y="559" class="fk">→ 密钥</text>
-  <text x="596" y="581" class="fn">node:&lt;ID&gt;</text>
-  <text x="688" y="581" class="fk">→ 节点：其下全体成员</text>
-  <text x="688" y="597" class="fd">* 表示全部账号</text>
+  <text x="596" y="537" class="fn">key:&lt;ID&gt;</text>
+  <text x="688" y="537" class="fk">→ 密钥</text>
+  <text x="596" y="559" class="fn">node:&lt;ID&gt;</text>
+  <text x="688" y="559" class="fk">→ 节点：其下在职成员</text>
+  <text x="688" y="575" class="fd">* 表示全部账号</text>
   <rect x="844" y="190" width="270" height="152" rx="8" class="box"/>
   <path d="M844,220 V198 a8,8 0 0 1 8,-8 H1106 a8,8 0 0 1 8,8 V220 Z" fill="#f97316"/>
   <text x="856" y="210" class="ht" fill="#ffffff">角色 role</text>
@@ -179,7 +166,7 @@
   <text x="960" y="309" class="fd"></text>
   <text x="856" y="331" class="fn">permissions</text>
   <text x="960" y="331" class="fd">权限列表</text>
-  <rect x="844" y="400" width="270" height="240" rx="8" class="box"/>
+  <rect x="844" y="400" width="270" height="306" rx="8" class="box"/>
   <path d="M844,430 V408 a8,8 0 0 1 8,-8 H1106 a8,8 0 0 1 8,8 V430 Z" fill="#f97316"/>
   <text x="856" y="420" class="ht" fill="#ffffff">授权 binding</text>
   <text x="856" y="453" class="fn">id</text>
@@ -200,6 +187,12 @@
   <text x="960" y="607" class="fk">→ 范围，数据权限</text>
   <text x="856" y="629" class="fn">source</text>
   <text x="960" y="629" class="fd">manual、api、scim、oidc</text>
+  <text x="856" y="651" class="fn">effect</text>
+  <text x="960" y="651" class="fd">allow、deny（拒绝规则）</text>
+  <text x="856" y="673" class="fn">exceptions</text>
+  <text x="960" y="673" class="fd">拒绝规则的例外</text>
+  <text x="856" y="695" class="fn">expires_at</text>
+  <text x="960" y="695" class="fd">到期时间，空为一直有效</text>
   <rect x="1164" y="440" width="230" height="152" rx="8" class="box" stroke-dasharray="6 4"/>
   <path d="M1164,470 V448 a8,8 0 0 1 8,-8 H1386 a8,8 0 0 1 8,8 V470 Z" fill="#f97316" fill-opacity=".18"/>
   <text x="1176" y="460" class="ht" fill="#f97316">范围 scope<tspan class="hv" dx="6">不存表</tspan></text>
@@ -208,7 +201,7 @@
   <text x="1176" y="515" class="fn">&lt;类型&gt;:&lt;ID&gt;</text>
   <text x="1290" y="515" class="fk">→ 资源，单个</text>
   <text x="1176" y="537" class="fn">relative:self</text>
-  <text x="1290" y="537" class="fd">本人</text>
+  <text x="1290" y="537" class="fd">本人和个人空间</text>
   <text x="1176" y="559" class="fn">relative:node</text>
   <text x="1290" y="559" class="fd">所在节点及下级</text>
   <text x="1176" y="581" class="fn">relative:member</text>
@@ -216,31 +209,52 @@
   <rect x="584" y="860" width="810" height="152" rx="8" class="box"/>
   <path d="M584,890 V868 a8,8 0 0 1 8,-8 H1386 a8,8 0 0 1 8,8 V890 Z" fill="#64748b"/>
   <text x="596" y="880" class="ht" fill="#ffffff">审计 audit</text>
-  <text x="596" y="913" class="fn">created_at</text>
-  <text x="704" y="913" class="fd"></text>
-  <text x="596" y="935" class="fn">node_id</text>
-  <text x="704" y="935" class="fk">→ 节点，租户或平台</text>
-  <text x="596" y="957" class="fn">member_id</text>
-  <text x="704" y="957" class="fk">→ 成员：以谁的身份，机器操作为空</text>
-  <text x="596" y="979" class="fn">principal_type</text>
-  <text x="704" y="979" class="fd">member、key、admin、system</text>
-  <text x="596" y="1001" class="fn">principal_id</text>
-  <text x="704" y="1001" class="fk">→ 发起的成员或密钥；admin、system 为空</text>
-  <text x="984" y="913" class="fn">action</text>
-  <text x="1068" y="913" class="fd">&lt;域&gt;.&lt;资源&gt;.&lt;动作&gt;</text>
-  <text x="984" y="935" class="fn">object_type</text>
-  <text x="1068" y="935" class="fd">对象的类型</text>
-  <text x="984" y="957" class="fn">object_id</text>
-  <text x="1068" y="957" class="fk">→ 操作的对象</text>
-  <text x="984" y="979" class="fn">details</text>
-  <text x="1068" y="979" class="fd">改了什么，不含密钥</text>
+  <text x="596" y="913" class="fn">id</text>
+  <text x="704" y="913" class="fd">提交顺序编号</text>
+  <text x="596" y="935" class="fn">created_at</text>
+  <text x="704" y="935" class="fd"></text>
+  <text x="596" y="957" class="fn">node_id</text>
+  <text x="704" y="957" class="fk">→ 对象所在的节点</text>
+  <text x="596" y="979" class="fn">member_id</text>
+  <text x="704" y="979" class="fk">→ 以谁的身份</text>
+  <text x="596" y="1001" class="fn">principal_type</text>
+  <text x="704" y="1001" class="fd">member、key、system</text>
+  <text x="866" y="913" class="fn">principal_id</text>
+  <text x="966" y="913" class="fk">→ 发起的成员或密钥</text>
+  <text x="866" y="935" class="fn">client</text>
+  <text x="966" y="935" class="fd">OAuth 客户端</text>
+  <text x="866" y="957" class="fn">address</text>
+  <text x="966" y="957" class="fd">来源 IP</text>
+  <text x="866" y="979" class="fn">action</text>
+  <text x="966" y="979" class="fd">&lt;域&gt;.&lt;资源&gt;.&lt;动作&gt;</text>
+  <text x="866" y="1001" class="fn">object_type</text>
+  <text x="966" y="1001" class="fd">对象的类型</text>
+  <text x="1136" y="913" class="fn">object_id</text>
+  <text x="1224" y="913" class="fk">→ 操作的对象</text>
+  <text x="1136" y="935" class="fn">outcome</text>
+  <text x="1224" y="935" class="fd">success、denied</text>
+  <text x="1136" y="957" class="fn">details</text>
+  <text x="1224" y="957" class="fd">改前改后，模拟时的 act</text>
+  <rect x="584" y="1100" width="810" height="108" rx="8" class="box"/>
+  <path d="M584,1130 V1108 a8,8 0 0 1 8,-8 H1386 a8,8 0 0 1 8,8 V1130 Z" fill="#ef4444"/>
+  <text x="596" y="1120" class="ht" fill="#ffffff">模拟许可 impersonation<tspan class="hv" dx="6">系统管理员发起，登录服务凭它建会话</tspan></text>
+  <text x="596" y="1153" class="fn">id</text>
+  <text x="704" y="1153" class="fd"></text>
+  <text x="596" y="1175" class="fn">member_id</text>
+  <text x="704" y="1175" class="fk">→ 成员：被模拟的人</text>
+  <text x="596" y="1197" class="fn">principal_id</text>
+  <text x="704" y="1197" class="fk">→ 成员：发起的系统管理员</text>
+  <text x="984" y="1153" class="fn">expires_at</text>
+  <text x="1068" y="1153" class="fd">1 分钟内有效</text>
+  <text x="984" y="1175" class="fn">used_at</text>
+  <text x="1068" y="1175" class="fd">只能用一次；会话最长 1 小时</text>
   <rect x="1432" y="160" width="250" height="190" rx="8" class="box"/>
   <path d="M1432,190 V168 a8,8 0 0 1 8,-8 H1674 a8,8 0 0 1 8,8 V190 Z" fill="#10b981"/>
   <text x="1444" y="180" class="ht" fill="#ffffff">节点 node</text>
   <text x="1444" y="213" class="fn">id</text>
   <text x="1528" y="213" class="fd"></text>
   <text x="1444" y="235" class="fn">type</text>
-  <text x="1528" y="235" class="fd">只决定显示名</text>
+  <text x="1528" y="235" class="fd">显示名；个人空间不继承</text>
   <text x="1444" y="257" class="fn">slug</text>
   <text x="1528" y="257" class="fd">组成外部路径</text>
   <text x="1444" y="279" class="fn">name</text>
@@ -302,17 +316,16 @@
   <text x="501" y="154" class="cd" text-anchor="start">N</text>
   <text x="1563" y="154" class="cd" text-anchor="start">1</text>
   <text x="960" y="131" class="rn" text-anchor="middle">node_id：成员所在的节点</text>
-  <path d="M420,440 V394" class="ln"/>
-  <text x="426" y="434" class="cd" text-anchor="start">N</text>
-  <text x="426" y="408" class="cd" text-anchor="start">1</text>
+  <path d="M420,440 V410" class="ln"/>
+  <text x="426" y="438" class="cd" text-anchor="start">N</text>
+  <text x="426" y="423" class="cd" text-anchor="start">1</text>
   <path d="M420,548 V590" class="ln"/>
   <text x="426" y="562" class="cd" text-anchor="start">N</text>
   <text x="426" y="584" class="cd" text-anchor="start">1</text>
   <path d="M545,332 H563" class="ln"/>
   <path d="M545,654 H563" class="ln"/>
-  <path d="M545,828 H563" class="ln"/>
-  <path d="M545,1004 H563" class="ln"/>
-  <path d="M563,332 V1004" class="ln"/>
+  <path d="M545,824 H563" class="ln"/>
+  <path d="M563,332 V824" class="ln"/>
   <path d="M563,484 H584" class="ln" marker-end="url(#kind)"/>
   <path d="M824,462 H844" class="ln"/>
   <text x="830" y="456" class="cd" text-anchor="start">1</text>
@@ -353,8 +366,7 @@
   <text x="80" y="812" class="lg" text-anchor="start">不存表：注册表或虚拟</text>
   <text x="30" y="846" class="lg" text-anchor="start">字段里的 → 是外键。指向节点的</text>
   <text x="30" y="866" class="lg" text-anchor="start">连线只画了成员和右侧几张表，</text>
-  <text x="30" y="886" class="lg" text-anchor="start">审计的连线也省略。</text>
-  <text x="30" y="906" class="lg" text-anchor="start"></text>
+  <text x="30" y="886" class="lg" text-anchor="start">审计、申请和模拟的连线也省略。</text>
   <text x="30" y="926" class="lg" text-anchor="start">命名只描述结构，不用业务叫法：</text>
   <text x="30" y="946" class="lg" text-anchor="start">引用一条记录用 &lt;实体&gt;_id，如</text>
   <text x="30" y="966" class="lg" text-anchor="start">account_id、node_id；能引用多</text>
@@ -362,8 +374,40 @@
   <text x="30" y="1006" class="lg" text-anchor="start">&lt;总称&gt;_id，如 principal_type、</text>
   <text x="30" y="1026" class="lg" text-anchor="start">principal_id；上下级不设字段，</text>
   <text x="30" y="1046" class="lg" text-anchor="start">用 path 存从最上级到自己的 ID。</text>
-  <text x="30" y="1066" class="lg" text-anchor="start"></text>
-  <text x="30" y="1086" class="lg" text-anchor="start">节点只有一种：平台、组织、个人</text>
-  <text x="30" y="1106" class="lg" text-anchor="start">空间、部门、项目、命名空间都是</text>
-  <text x="30" y="1126" class="lg" text-anchor="start">节点，各产品叫法不同。</text>
+  <text x="30" y="1086" class="lg" text-anchor="start">节点只有一种：平台、租户、部门、</text>
+  <text x="30" y="1106" class="lg" text-anchor="start">项目、命名空间、个人空间都是节</text>
+  <text x="30" y="1126" class="lg" text-anchor="start">点，各产品叫法不同。</text>
+  <text x="30" y="1166" class="lg" text-anchor="start">账号和身份绑定存在登录服务里，</text>
+  <text x="30" y="1186" class="lg" text-anchor="start">其余的表由组织与权限模块写。</text>
+  <rect x="1420" y="660" width="532" height="244" rx="12" fill="#fefce8" stroke="#ca8a04" stroke-opacity=".35"/>
+  <text x="1424" y="650" class="rt" fill="#ca8a04">申请</text>
+  <rect x="1432" y="680" width="508" height="208" rx="8" class="box"/>
+  <path d="M1432,710 V688 a8,8 0 0 1 8,-8 H1932 a8,8 0 0 1 8,8 V710 Z" fill="#ca8a04"/>
+  <text x="1444" y="700" class="ht" fill="#ffffff">申请 request<tspan class="hv" dx="6">类型在注册表里声明</tspan></text>
+  <text x="1444" y="733" class="fn">id</text>
+  <text x="1540" y="733" class="fd"></text>
+  <text x="1444" y="755" class="fn">node_id</text>
+  <text x="1540" y="755" class="fk">→ 节点，对象所在</text>
+  <text x="1444" y="777" class="fn">type</text>
+  <text x="1540" y="777" class="fd">iam.access、产品的类型</text>
+  <text x="1444" y="799" class="fn">member_id</text>
+  <text x="1540" y="799" class="fk">→ 成员，申请人</text>
+  <text x="1444" y="821" class="fn">object_type</text>
+  <text x="1540" y="821" class="fd">对象的类型</text>
+  <text x="1444" y="843" class="fn">object_id</text>
+  <text x="1540" y="843" class="fk">→ 申请的对象</text>
+  <text x="1444" y="865" class="fn">details</text>
+  <text x="1540" y="865" class="fd">角色、期限、档位</text>
+  <text x="1700" y="733" class="fn">reason</text>
+  <text x="1796" y="733" class="fd">申请理由</text>
+  <text x="1700" y="755" class="fn">status</text>
+  <text x="1796" y="755" class="fd">pending、approved 等</text>
+  <text x="1700" y="777" class="fn">decided_by</text>
+  <text x="1796" y="777" class="fk">→ 成员，审批人</text>
+  <text x="1700" y="799" class="fn">decided_at</text>
+  <text x="1796" y="799" class="fd">审批时间</text>
+  <text x="1700" y="821" class="fn">comment</text>
+  <text x="1796" y="821" class="fd">审批意见</text>
+  <text x="1700" y="843" class="fn">expires_at</text>
+  <text x="1796" y="843" class="fd">7 天没处理就失效</text>
 </svg>

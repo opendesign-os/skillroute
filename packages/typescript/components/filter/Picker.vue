@@ -2,19 +2,7 @@
 import type { Option } from './option'
 import type { Component } from 'vue'
 import { Check, ChevronsUpDown } from '@lucide/vue'
-import { Button } from '@skillroute/shadcn/components/button'
-import {
-  Combobox,
-  ComboboxAnchor,
-  ComboboxEmpty,
-  ComboboxGroup,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxItemIndicator,
-  ComboboxList,
-  ComboboxTrigger,
-  ComboboxViewport,
-} from '@skillroute/shadcn/components/combobox'
+import { Button, Combobox, ComboboxAnchor, ComboboxEmpty, ComboboxGroup, ComboboxInput, ComboboxItem, ComboboxItemIndicator, ComboboxList, ComboboxTrigger, ComboboxViewport } from '@skillroute/shadcn'
 import { ComboboxVirtualizer, useFilter } from 'reka-ui'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'

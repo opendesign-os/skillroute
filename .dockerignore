@@ -13,6 +13,7 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !tsconfig.base.json
+!apps/login
 !apps/web
 !packages/typescript
 **/.*
@@ -24,3 +25,4 @@ services/*/*.yaml
 services/*/*.exe
 services/ingest/ingest
 services/router/router
+!apps/login/server/routes/.well-known

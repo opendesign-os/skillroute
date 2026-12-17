@@ -11,5 +11,6 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=build /out/router /usr/local/bin/router
+WORKDIR /etc/skillroute
 ENTRYPOINT ["/usr/local/bin/router"]
 CMD ["serve"]

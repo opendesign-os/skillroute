@@ -47,14 +47,12 @@ func (q *Queries) InsertOutcome(ctx context.Context, arg InsertOutcomeParams) er
 }
 
 const insertTrace = `-- name: InsertTrace :exec
-INSERT INTO traces (id, harness, caller, request, context, decision, fallback, timings, config, catalog)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO traces (id, request, context, decision, fallback, timings, config, catalog)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type InsertTraceParams struct {
 	ID       string          `db:"id"`
-	Harness  *string         `db:"harness"`
-	Caller   string          `db:"caller"`
 	Request  string          `db:"request"`
 	Context  json.RawMessage `db:"context"`
 	Decision string          `db:"decision"`
@@ -67,8 +65,6 @@ type InsertTraceParams struct {
 func (q *Queries) InsertTrace(ctx context.Context, arg InsertTraceParams) error {
 	_, err := q.db.Exec(ctx, insertTrace,
 		arg.ID,
-		arg.Harness,
-		arg.Caller,
 		arg.Request,
 		arg.Context,
 		arg.Decision,

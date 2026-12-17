@@ -2,7 +2,7 @@ name: codex
 title: Codex
 detect: codex
 command:
-  install: [codex, mcp, add, skillroute, --, "{edge}", serve]
+  install: [codex, mcp, add, skillroute, --, "{edge}", serve, --host, "{host}"]
   remove: [codex, mcp, remove, skillroute]
   check: [codex, mcp, get, skillroute]
 hook:

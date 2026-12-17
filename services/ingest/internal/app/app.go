@@ -6,14 +6,16 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
 
-	"github.com/opendesign-os/skillroute/packages/go/access"
 	"github.com/opendesign-os/skillroute/packages/go/content"
 	"github.com/opendesign-os/skillroute/packages/go/encoder"
+	"github.com/opendesign-os/skillroute/packages/go/iam"
+	"github.com/opendesign-os/skillroute/packages/go/policy"
 	"github.com/opendesign-os/skillroute/packages/go/rest"
 	"github.com/opendesign-os/skillroute/packages/go/telemetry"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/api"
@@ -27,13 +29,35 @@ import (
 type App struct {
 	Handler http.Handler
 	Queue   *river.Client[pgx.Tx]
+	IAM     *iam.Module
 	Log     *slog.Logger
 	closers []func() error
 }
 
 func Contract() ([]byte, error) {
-	server := api.New(api.Options{Services: services.New(services.Options{})})
+	module, err := iam.New(context.Background(), iam.Options{Products: []iam.Registry{policy.Registry()}})
+	if err != nil {
+		return nil, err
+	}
+	server := api.New(api.Options{Services: services.New(services.Options{}), IAM: module})
 	return json.MarshalIndent(server.OpenAPI(), "", "  ")
+}
+
+func Migrate(ctx context.Context, config Config) error {
+	return repositories.Migrate(ctx, config.Database)
+}
+
+func Recover(ctx context.Context, config Config, email string) error {
+	pool, err := repositories.Connect(ctx, config.Database)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	module, err := iam.New(ctx, iam.Options{Pool: pool, Products: []iam.Registry{policy.Registry()}})
+	if err != nil {
+		return err
+	}
+	return module.Recover(ctx, email)
 }
 
 func Open(ctx context.Context, config Config) (*App, error) {
@@ -47,10 +71,6 @@ func Open(ctx context.Context, config Config) (*App, error) {
 			_ = closer()
 		}
 		return nil, err
-	}
-	verifier, err := access.NewVerifier(ctx, access.Options{Identity: *config.Identity})
-	if err != nil {
-		return fail(err)
 	}
 	pool, err := repositories.Connect(ctx, config.Database)
 	if err != nil {
@@ -85,15 +105,29 @@ func Open(ctx context.Context, config Config) (*App, error) {
 		options.Annotator = clients.NewChat(config.Annotate, config.Domains)
 	}
 	service := services.New(options)
-	tasks.Register(workers, service)
+	address, _ := url.Parse(config.URL)
+	module, err := iam.New(ctx, iam.Options{
+		Pool: pool, Products: []iam.Registry{policy.Registry()}, Hooks: service.Hooks(),
+		Issuer: config.Identity.Issuer, Audience: config.Identity.Audience, Resources: []string{config.URL},
+		Origin: address.Scheme + "://" + address.Host, Log: signals.Log,
+	})
+	if err != nil {
+		return fail(err)
+	}
+	service.Use(module)
+	tasks.Register(workers, service, module)
 	if err := service.Sources.Observe(); err != nil {
 		return fail(err)
 	}
-	server := api.New(api.Options{Services: service, Verifier: verifier, Ping: pool.Ping, Log: signals.Log})
-	return &App{Handler: api.Console(config.Console, server), Queue: queue, Log: signals.Log, closers: closers}, nil
+	server := api.New(api.Options{Services: service, IAM: module, Ping: pool.Ping, Log: signals.Log})
+	return &App{Handler: api.Console(config.Console, server), Queue: queue, IAM: module, Log: signals.Log, closers: closers}, nil
 }
 
 func (a *App) Serve(ctx context.Context, listen string) error {
+	go a.IAM.Watch(ctx)
+	if err := a.IAM.Install(ctx); err != nil {
+		return err
+	}
 	if err := a.Queue.Start(ctx); err != nil {
 		return err
 	}

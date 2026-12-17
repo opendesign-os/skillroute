@@ -34,14 +34,17 @@ func load(command *cobra.Command) (app.Config, error) {
 }
 
 func serve() *cobra.Command {
-	return &cobra.Command{Use: "serve", Short: "Run as a stdio MCP server for a host", Args: cobra.NoArgs,
+	var host string
+	command := &cobra.Command{Use: "serve", Short: "Run as a stdio MCP server for a host", Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			config, err := load(command)
 			if err != nil {
 				return err
 			}
-			return app.Run(command.Context(), config)
+			return app.Run(command.Context(), config, host)
 		}}
+	command.Flags().StringVar(&host, "host", "", "host that starts Edge, such as claude-code; used as the harness when the host sends no clientInfo")
+	return command
 }
 
 func login() *cobra.Command {

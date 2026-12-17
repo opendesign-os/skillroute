@@ -1,7 +1,6 @@
 <script setup lang="ts" generic="T extends string">
 import type { Option } from './option'
-import { Badge } from '@skillroute/shadcn/components/badge'
-import { Tabs, TabsList, TabsTrigger } from '@skillroute/shadcn/components/tabs'
+import { Badge, Tabs, TabsList, TabsTrigger } from '@skillroute/shadcn'
 import { useI18n } from 'vue-i18n'
 
 defineProps<{ options: (Option<T> & { count: number })[] }>()

@@ -30,3 +30,7 @@ func CheckVisibility(visibility string) error {
 	}
 	return nil
 }
+
+func Released(state string) bool {
+	return state == Published || state == Yanked
+}

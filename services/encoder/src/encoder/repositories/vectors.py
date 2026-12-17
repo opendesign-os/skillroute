@@ -5,9 +5,9 @@ from typing import Any
 import numpy as np
 from qdrant_client import AsyncQdrantClient, models
 
-from encoder.domain import EVERYTHING, Hit, Scope, Skill, owner, paths
+from encoder.domain import EVERYTHING, Access, Availability, Environment, Hit, Scope, Skill, paths, person, tenant
 
-KEYWORDS = ("uri", "visibility", "paths", "os", "commands")
+KEYWORDS = ("uri", "visibility", "paths", "person", "os", "commands")
 RECORD = [item.name for item in fields(Skill)]
 
 
@@ -19,34 +19,71 @@ def match(key: str, value: str | int) -> models.FieldCondition:
     return models.FieldCondition(key=key, match=models.MatchValue(value=value))
 
 
+def among(key: str, values: list[str]) -> list[models.Condition]:
+    return [models.FieldCondition(key=key, match=models.MatchAny(any=values))] if values else []
+
+
+def empty(key: str) -> models.IsEmptyCondition:
+    return models.IsEmptyCondition(is_empty=models.PayloadField(key=key))
+
+
+def below(path: str, candidates: list[str]) -> list[str]:
+    return [candidate for candidate in candidates if candidate.startswith(path + "/")]
+
+
 SKILL = match("position", 0)
+PUBLIC = match("visibility", "public")
+IMPERSONAL = empty("person")
 
 
-def allowed(scope: Scope) -> list[models.Condition]:
-    conditions: list[models.Condition] = [match("visibility", "public")]
-    if scope.user:
-        conditions.append(match("paths", scope.user))
-    if scope.orgs:
-        orgs = models.FieldCondition(key="paths", match=models.MatchAny(any=scope.orgs))
-        conditions.append(models.Filter(must=[match("visibility", "internal"), orgs]))
-    if scope.prefixes:
-        prefixes = [prefix.strip("/") for prefix in scope.prefixes]
-        conditions.append(models.FieldCondition(key="paths", match=models.MatchAny(any=prefixes)))
-    return conditions
+def visible(access: Access) -> models.Filter:
+    reach: list[models.Condition] = [PUBLIC]
+    if access.person:
+        reach.append(match("person", access.person))
+    if access.tenant:
+        reach.append(models.Filter(must=[match("visibility", "internal"), match("paths", access.tenant)]))
+    if EVERYTHING in access.allow:
+        reach.append(IMPERSONAL)
+    elif access.allow:
+        reach.append(models.Filter(must=[*among("paths", access.allow), IMPERSONAL]))
+    denied = [models.Filter(must=[*among("paths", access.deny), IMPERSONAL])] if access.deny else []
+    return models.Filter(should=reach, must_not=denied)
 
 
-def visible(scope: Scope) -> models.Filter:
+def available(availability: Availability, access: Access) -> models.Filter:
+    closed = [
+        models.Filter(must=[match("paths", path)], must_not=among("paths", below(path, availability.on)))
+        for path in availability.off
+    ]
+    kept: list[models.Condition] = []
+    if access.tenant:
+        kept.append(match("paths", access.tenant))
+    if access.person:
+        kept.append(match("person", access.person))
+    if availability.defaults.public:
+        kept.append(PUBLIC)
+    if availability.defaults.shared:
+        kept.append(models.Filter(must_not=[PUBLIC]))
+    unset = models.Filter(must_not=[*among("paths", availability.on + availability.off), *kept])
+    return models.Filter(must_not=[*closed, unset])
+
+
+def runnable(environment: Environment) -> models.Filter:
     must: list[models.Condition] = []
-    if EVERYTHING not in scope.prefixes:
-        must.append(models.Filter(should=allowed(scope)))
-    if scope.os:
-        anywhere = models.IsEmptyCondition(is_empty=models.PayloadField(key="os"))
-        must.append(models.Filter(should=[anywhere, match("os", scope.os)]))
+    if environment.os:
+        must.append(models.Filter(should=[empty("os"), match("os", environment.os)]))
     must_not: list[models.Condition] = []
-    if scope.commands is not None:
-        missing = models.MatchExcept(**{"except": scope.commands})
+    if environment.commands is not None:
+        missing = models.MatchExcept(**{"except": environment.commands})
         must_not.append(models.FieldCondition(key="commands", match=missing))
     return models.Filter(must=must, must_not=must_not)
+
+
+def eligible(scope: Scope) -> models.Filter:
+    must = [visible(scope.access), runnable(scope.environment)]
+    if scope.availability:
+        must.append(available(scope.availability, scope.access))
+    return models.Filter(must=must)
 
 
 class Store:
@@ -87,6 +124,8 @@ class Store:
             "os": skill.os,
             "commands": skill.commands,
         }
+        if space := person(skill.uri):
+            shared["person"] = space
         record = {name: getattr(skill, name) for name in RECORD} | {"position": 0}
         points = [models.PointStruct(id=point(skill.uri, 0), vector=matrix[0].tolist(), payload=shared | record)]
         points += [
@@ -156,7 +195,7 @@ class Store:
             model,
             group_by="uri",
             query=vector.tolist(),
-            query_filter=visible(scope),
+            query_filter=eligible(scope),
             limit=limit,
             group_size=1,
             with_payload=["question"],
@@ -167,7 +206,9 @@ class Store:
     async def near(self, model: str, vector: np.ndarray, uri: str, threshold: float, limit: int) -> list[Hit]:
         if not await self.readable(model):
             return []
-        reachable = models.Filter(should=[match("visibility", "public"), match("paths", owner(uri))])
+        space = person(uri)
+        own = match("person", space) if space else models.Filter(must=[match("paths", tenant(uri)), IMPERSONAL])
+        reachable = models.Filter(should=[PUBLIC, own])
         nearby = models.Filter(must=[SKILL, reachable], must_not=[match("uri", uri)])
         result = await self.client.query_points(
             model,

@@ -2,10 +2,10 @@
 SELECT * FROM sources WHERE id = $1;
 
 -- name: Sources :many
-SELECT * FROM sources ORDER BY namespace, kind, id;
+SELECT * FROM sources ORDER BY node_id, kind, id;
 
 -- name: InsertSource :one
-INSERT INTO sources (kind, location, namespace, channel) VALUES ($1, $2, $3, $4) RETURNING *;
+INSERT INTO sources (kind, location, node_id, channel) VALUES ($1, $2, $3, $4) RETURNING *;
 
 -- name: DeleteSource :exec
 DELETE FROM sources WHERE id = $1;

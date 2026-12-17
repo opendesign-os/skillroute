@@ -26,8 +26,8 @@ const clearRivals = `-- name: ClearRivals :exec
 DELETE FROM rivals WHERE day = $1::date
 `
 
-func (q *Queries) ClearRivals(ctx context.Context, target time.Time) error {
-	_, err := q.db.Exec(ctx, clearRivals, target)
+func (q *Queries) ClearRivals(ctx context.Context, day time.Time) error {
+	_, err := q.db.Exec(ctx, clearRivals, day)
 	return err
 }
 
@@ -35,13 +35,24 @@ const clearUsage = `-- name: ClearUsage :exec
 DELETE FROM usage WHERE day = $1::date
 `
 
-func (q *Queries) ClearUsage(ctx context.Context, target time.Time) error {
-	_, err := q.db.Exec(ctx, clearUsage, target)
+func (q *Queries) ClearUsage(ctx context.Context, day time.Time) error {
+	_, err := q.db.Exec(ctx, clearUsage, day)
 	return err
 }
 
+const earliest = `-- name: Earliest :one
+SELECT coalesce(least((SELECT min(created_at) FROM traces), (SELECT min(created_at) FROM calls)), now())::timestamptz
+`
+
+func (q *Queries) Earliest(ctx context.Context) (time.Time, error) {
+	row := q.db.QueryRow(ctx, earliest)
+	var column_1 time.Time
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const expireOutcomes = `-- name: ExpireOutcomes :exec
-DELETE FROM outcomes WHERE at < $1::timestamptz
+DELETE FROM outcomes WHERE created_at < $1::timestamptz
 `
 
 func (q *Queries) ExpireOutcomes(ctx context.Context, before time.Time) error {
@@ -50,7 +61,7 @@ func (q *Queries) ExpireOutcomes(ctx context.Context, before time.Time) error {
 }
 
 const expireTraces = `-- name: ExpireTraces :exec
-DELETE FROM traces WHERE at < $1::timestamptz
+DELETE FROM traces WHERE created_at < $1::timestamptz
 `
 
 func (q *Queries) ExpireTraces(ctx context.Context, before time.Time) error {
@@ -65,7 +76,7 @@ SELECT t.id, t.request, t.context,
 FROM traces t
 LEFT JOIN trace_candidates c ON c.trace_id = t.id
 LEFT JOIN outcomes o ON o.trace_id = t.id
-WHERE t.at >= $1::timestamptz
+WHERE t.created_at >= $1::timestamptz
 GROUP BY t.id, t.request, t.context
 ORDER BY t.id
 `
@@ -105,52 +116,43 @@ func (q *Queries) Labels(ctx context.Context, since time.Time) ([]LabelsRow, err
 }
 
 const relations = `-- name: Relations :many
-WITH visible AS (
-  SELECT s.uri, s.successor
+WITH links AS (
+  SELECT s.uri AS source, r.target, 'requires'::text AS kind, 1::float8 AS weight
+  FROM skills s JOIN entries e ON e.skill_uri = s.uri CROSS JOIN unnest(e.requires) AS r(target)
+  UNION ALL
+  SELECT s.uri, s.successor, 'successor', 1::float8 FROM skills s WHERE s.successor IS NOT NULL
+  UNION ALL
+  SELECT s.uri, d->>'uri', 'duplicate', (d->>'similarity')::float8
   FROM skills s
-  WHERE visible(s, $2::text, $3::text[], $4::bool, $5::text[])
-), links AS (
-  SELECT v.uri AS source, r.target, 'requires' AS kind, 1::float8 AS weight
-  FROM visible v JOIN entries e ON e.skill_uri = v.uri CROSS JOIN unnest(e.requires) AS r(target)
-  UNION ALL
-  SELECT v.uri, v.successor, 'successor', 1::float8 FROM visible v WHERE v.successor IS NOT NULL
-  UNION ALL
-  SELECT v.uri, d->>'uri', 'duplicate', (d->>'similarity')::float8
-  FROM visible v
-  JOIN channels c ON c.skill_uri = v.uri AND c.name = 'stable'
-  JOIN reviews w ON w.skill_uri = v.uri AND w.version_id = c.version_id AND w.kind = 'duplicates'
+  JOIN channels c ON c.skill_uri = s.uri AND c.name = 'stable'
+  JOIN reviews w ON w.skill_uri = s.uri AND w.version_id = c.version_id AND w.kind = 'duplicates'
   CROSS JOIN jsonb_array_elements(coalesce(w.detail->'duplicates', '[]')) AS d
 )
-SELECT l.source::text AS source, l.target::text AS target, l.kind::text AS kind, l.weight::float8 AS weight
+SELECT l.source::text AS source, l.target::text AS target, l.kind::text AS kind, l.weight::float8 AS weight,
+  a.id AS source_id, a.node_id AS source_node, a.visibility AS source_visibility,
+  b.id AS target_id, b.node_id AS target_node, b.visibility AS target_visibility
 FROM links l
-JOIN visible t ON t.uri = l.target
+JOIN skills a ON a.uri = l.source
+JOIN skills b ON b.uri = l.target
 WHERE $1::text = '' OR starts_with(l.source, $1::text) OR starts_with(l.target, $1::text)
 ORDER BY 3, 1, 2
 `
 
-type RelationsParams struct {
-	Namespace  string   `db:"namespace"`
-	Caller     string   `db:"caller"`
-	Orgs       []string `db:"orgs"`
-	Everything bool     `db:"everything"`
-	Paths      []string `db:"paths"`
-}
-
 type RelationsRow struct {
-	Source string  `db:"source"`
-	Target string  `db:"target"`
-	Kind   string  `db:"kind"`
-	Weight float64 `db:"weight"`
+	Source           string  `db:"source"`
+	Target           string  `db:"target"`
+	Kind             string  `db:"kind"`
+	Weight           float64 `db:"weight"`
+	SourceID         int64   `db:"source_id"`
+	SourceNode       int64   `db:"source_node"`
+	SourceVisibility string  `db:"source_visibility"`
+	TargetID         int64   `db:"target_id"`
+	TargetNode       int64   `db:"target_node"`
+	TargetVisibility string  `db:"target_visibility"`
 }
 
-func (q *Queries) Relations(ctx context.Context, arg RelationsParams) ([]RelationsRow, error) {
-	rows, err := q.db.Query(ctx, relations,
-		arg.Namespace,
-		arg.Caller,
-		arg.Orgs,
-		arg.Everything,
-		arg.Paths,
-	)
+func (q *Queries) Relations(ctx context.Context, namespace string) ([]RelationsRow, error) {
+	rows, err := q.db.Query(ctx, relations, namespace)
 	if err != nil {
 		return nil, err
 	}
@@ -163,6 +165,12 @@ func (q *Queries) Relations(ctx context.Context, arg RelationsParams) ([]Relatio
 			&i.Target,
 			&i.Kind,
 			&i.Weight,
+			&i.SourceID,
+			&i.SourceNode,
+			&i.SourceVisibility,
+			&i.TargetID,
+			&i.TargetNode,
+			&i.TargetVisibility,
 		); err != nil {
 			return nil, err
 		}
@@ -175,46 +183,39 @@ func (q *Queries) Relations(ctx context.Context, arg RelationsParams) ([]Relatio
 }
 
 const rivals = `-- name: Rivals :many
-SELECT r.first::text AS source, r.second::text AS target, sum(r.together)::bigint AS together
+SELECT r.first::text AS source, r.second::text AS target, sum(r.together)::bigint AS together,
+  a.id AS source_id, a.node_id AS source_node, a.visibility AS source_visibility,
+  b.id AS target_id, b.node_id AS target_node, b.visibility AS target_visibility
 FROM rivals r
 JOIN skills a ON a.uri = r.first
 JOIN skills b ON b.uri = r.second
 WHERE r.day >= $1::date
   AND ($2::text = '' OR starts_with(a.uri, $2::text) OR starts_with(b.uri, $2::text))
-  AND visible(a, $3::text, $4::text[], $5::bool, $6::text[])
-  AND visible(b, $3::text, $4::text[], $5::bool, $6::text[])
-GROUP BY r.first, r.second
-HAVING sum(r.together) >= $7::bigint
+GROUP BY r.first, r.second, a.id, a.node_id, a.visibility, b.id, b.node_id, b.visibility
+HAVING sum(r.together) >= $3::bigint
 ORDER BY 3 DESC, 1, 2
-LIMIT 500
 `
 
 type RivalsParams struct {
-	Since      time.Time `db:"since"`
-	Namespace  string    `db:"namespace"`
-	Caller     string    `db:"caller"`
-	Orgs       []string  `db:"orgs"`
-	Everything bool      `db:"everything"`
-	Paths      []string  `db:"paths"`
-	Least      int64     `db:"least"`
+	Since     time.Time `db:"since"`
+	Namespace string    `db:"namespace"`
+	Least     int64     `db:"least"`
 }
 
 type RivalsRow struct {
-	Source   string `db:"source"`
-	Target   string `db:"target"`
-	Together int64  `db:"together"`
+	Source           string `db:"source"`
+	Target           string `db:"target"`
+	Together         int64  `db:"together"`
+	SourceID         int64  `db:"source_id"`
+	SourceNode       int64  `db:"source_node"`
+	SourceVisibility string `db:"source_visibility"`
+	TargetID         int64  `db:"target_id"`
+	TargetNode       int64  `db:"target_node"`
+	TargetVisibility string `db:"target_visibility"`
 }
 
 func (q *Queries) Rivals(ctx context.Context, arg RivalsParams) ([]RivalsRow, error) {
-	rows, err := q.db.Query(ctx, rivals,
-		arg.Since,
-		arg.Namespace,
-		arg.Caller,
-		arg.Orgs,
-		arg.Everything,
-		arg.Paths,
-		arg.Least,
-	)
+	rows, err := q.db.Query(ctx, rivals, arg.Since, arg.Namespace, arg.Least)
 	if err != nil {
 		return nil, err
 	}
@@ -222,7 +223,92 @@ func (q *Queries) Rivals(ctx context.Context, arg RivalsParams) ([]RivalsRow, er
 	var items []RivalsRow
 	for rows.Next() {
 		var i RivalsRow
-		if err := rows.Scan(&i.Source, &i.Target, &i.Together); err != nil {
+		if err := rows.Scan(
+			&i.Source,
+			&i.Target,
+			&i.Together,
+			&i.SourceID,
+			&i.SourceNode,
+			&i.SourceVisibility,
+			&i.TargetID,
+			&i.TargetNode,
+			&i.TargetVisibility,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const skillUsage = `-- name: SkillUsage :many
+SELECT u.skill_uri::text AS uri, s.id, s.node_id, s.visibility,
+  sum(u.candidates)::bigint AS candidates,
+  sum(u.recommended)::bigint AS recommended,
+  sum(u.adopted)::bigint AS adopted,
+  sum(u.helpful)::bigint AS helpful,
+  sum(u.unhelpful)::bigint AS unhelpful
+FROM usage u
+JOIN skills s ON s.uri = u.skill_uri
+JOIN nodes sn ON sn.id = s.node_id
+JOIN nodes tn ON tn.id = u.node_id
+WHERE u.day >= $1::date
+  AND ($2::text = '' OR starts_with(u.skill_uri, $2::text))
+  AND ($3::boolean OR ((sn.type <> 'personal' AND sn.path <@ ANY ($4::text[]::ltree[])) OR tn.path <@ ANY ($4::text[]::ltree[]))
+    AND NOT (sn.path <@ ANY ($5::text[]::ltree[]) OR tn.path <@ ANY ($5::text[]::ltree[])))
+GROUP BY u.skill_uri, s.id, s.node_id, s.visibility
+ORDER BY 1
+`
+
+type SkillUsageParams struct {
+	Since      time.Time `db:"since"`
+	Namespace  string    `db:"namespace"`
+	Everything bool      `db:"everything"`
+	Nodes      []string  `db:"nodes"`
+	Denied     []string  `db:"denied"`
+}
+
+type SkillUsageRow struct {
+	URI         string `db:"uri"`
+	ID          int64  `db:"id"`
+	NodeID      int64  `db:"node_id"`
+	Visibility  string `db:"visibility"`
+	Candidates  int64  `db:"candidates"`
+	Recommended int64  `db:"recommended"`
+	Adopted     int64  `db:"adopted"`
+	Helpful     int64  `db:"helpful"`
+	Unhelpful   int64  `db:"unhelpful"`
+}
+
+func (q *Queries) SkillUsage(ctx context.Context, arg SkillUsageParams) ([]SkillUsageRow, error) {
+	rows, err := q.db.Query(ctx, skillUsage,
+		arg.Since,
+		arg.Namespace,
+		arg.Everything,
+		arg.Nodes,
+		arg.Denied,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SkillUsageRow
+	for rows.Next() {
+		var i SkillUsageRow
+		if err := rows.Scan(
+			&i.URI,
+			&i.ID,
+			&i.NodeID,
+			&i.Visibility,
+			&i.Candidates,
+			&i.Recommended,
+			&i.Adopted,
+			&i.Helpful,
+			&i.Unhelpful,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -235,52 +321,72 @@ func (q *Queries) Rivals(ctx context.Context, arg RivalsParams) ([]RivalsRow, er
 
 const summarizeRivals = `-- name: SummarizeRivals :exec
 INSERT INTO rivals (day, first, second, together)
-SELECT b.day, x.skill_uri, y.skill_uri, count(x.trace_id)
-FROM (SELECT $1::date AS day) b
-JOIN traces t ON t.at >= b.day::timestamp AT TIME ZONE 'UTC' AND t.at < (b.day + 1)::timestamp AT TIME ZONE 'UTC'
+SELECT $1::date, x.skill_uri, y.skill_uri, count(x.trace_id)
+FROM traces t
 JOIN trace_candidates x ON x.trace_id = t.id AND x.position < 5
 JOIN trace_candidates y ON y.trace_id = t.id AND y.position < 5 AND x.skill_uri < y.skill_uri
-GROUP BY b.day, x.skill_uri, y.skill_uri
+WHERE t.created_at >= $2::timestamptz AND t.created_at < $3::timestamptz
+GROUP BY x.skill_uri, y.skill_uri
 `
 
-func (q *Queries) SummarizeRivals(ctx context.Context, target time.Time) error {
-	_, err := q.db.Exec(ctx, summarizeRivals, target)
+type SummarizeRivalsParams struct {
+	Day   time.Time `db:"day"`
+	Since time.Time `db:"since"`
+	Until time.Time `db:"until"`
+}
+
+func (q *Queries) SummarizeRivals(ctx context.Context, arg SummarizeRivalsParams) error {
+	_, err := q.db.Exec(ctx, summarizeRivals, arg.Day, arg.Since, arg.Until)
 	return err
 }
 
 const summarizeUsage = `-- name: SummarizeUsage :exec
-INSERT INTO usage (day, skill_uri, candidates, recommended, loaded, helpful, unhelpful)
-SELECT b.day, c.skill_uri,
-  count(c.trace_id),
-  count(c.trace_id) FILTER (WHERE c.selected),
-  count(c.trace_id) FILTER (WHERE c.selected AND EXISTS (SELECT 1 FROM outcomes o WHERE o.trace_id = c.trace_id AND o.skill_uri = c.skill_uri AND o.used)),
-  count(c.trace_id) FILTER (WHERE EXISTS (SELECT 1 FROM outcomes o WHERE o.trace_id = c.trace_id AND o.skill_uri = c.skill_uri AND o.helpful)),
-  count(c.trace_id) FILTER (WHERE EXISTS (SELECT 1 FROM outcomes o WHERE o.trace_id = c.trace_id AND o.skill_uri = c.skill_uri AND NOT o.helpful))
-FROM (SELECT $1::date AS day) b
-JOIN traces t ON t.at >= b.day::timestamp AT TIME ZONE 'UTC' AND t.at < (b.day + 1)::timestamp AT TIME ZONE 'UTC'
-JOIN trace_candidates c ON c.trace_id = t.id
-GROUP BY b.day, c.skill_uri
+INSERT INTO usage (day, node_id, skill_uri, harness, candidates, recommended, adopted, loaded, read, helpful, unhelpful, members)
+SELECT $1::date,
+  CASE WHEN nlevel(n.path) > 1 THEN subpath(n.path, 1, 1)::text::bigint ELSE n.id END,
+  f.skill_uri, f.harness,
+  sum(f.candidates), sum(f.recommended), sum(f.adopted), sum(f.loaded), sum(f.read), sum(f.helpful), sum(f.unhelpful),
+  count(DISTINCT f.member_id) FILTER (WHERE f.loaded > 0 OR f.read > 0)
+FROM facts f
+JOIN nodes n ON n.id = f.node_id
+WHERE f.created_at >= $2::timestamptz AND f.created_at < $3::timestamptz
+GROUP BY 2, f.skill_uri, f.harness
 `
 
-func (q *Queries) SummarizeUsage(ctx context.Context, target time.Time) error {
-	_, err := q.db.Exec(ctx, summarizeUsage, target)
+type SummarizeUsageParams struct {
+	Day   time.Time `db:"day"`
+	Since time.Time `db:"since"`
+	Until time.Time `db:"until"`
+}
+
+func (q *Queries) SummarizeUsage(ctx context.Context, arg SummarizeUsageParams) error {
+	_, err := q.db.Exec(ctx, summarizeUsage, arg.Day, arg.Since, arg.Until)
 	return err
 }
 
-const summarized = `-- name: Summarized :one
-SELECT coalesce(max(day), (coalesce(min(t.at), now()) AT TIME ZONE 'UTC')::date)::date
-FROM usage FULL JOIN (SELECT min(at) AS at FROM traces) t ON false
+const summarized = `-- name: Summarized :exec
+INSERT INTO summaries (created_at) VALUES ($1::timestamptz)
+ON CONFLICT (id) DO UPDATE SET created_at = excluded.created_at
 `
 
-func (q *Queries) Summarized(ctx context.Context) (time.Time, error) {
-	row := q.db.QueryRow(ctx, summarized)
-	var column_1 time.Time
-	err := row.Scan(&column_1)
-	return column_1, err
+func (q *Queries) Summarized(ctx context.Context, createdAt time.Time) error {
+	_, err := q.db.Exec(ctx, summarized, createdAt)
+	return err
+}
+
+const summary = `-- name: Summary :one
+SELECT created_at FROM summaries
+`
+
+func (q *Queries) Summary(ctx context.Context) (time.Time, error) {
+	row := q.db.QueryRow(ctx, summary)
+	var created_at time.Time
+	err := row.Scan(&created_at)
+	return created_at, err
 }
 
 const totals = `-- name: Totals :many
-SELECT skill_uri::text AS uri, sum(recommended)::bigint AS recommended, sum(loaded)::bigint AS loaded
+SELECT skill_uri::text AS uri, sum(recommended)::bigint AS recommended, sum(adopted)::bigint AS adopted
 FROM usage
 WHERE day >= $1::date
 GROUP BY skill_uri
@@ -290,7 +396,7 @@ ORDER BY 1
 type TotalsRow struct {
 	URI         string `db:"uri"`
 	Recommended int64  `db:"recommended"`
-	Loaded      int64  `db:"loaded"`
+	Adopted     int64  `db:"adopted"`
 }
 
 func (q *Queries) Totals(ctx context.Context, since time.Time) ([]TotalsRow, error) {
@@ -302,7 +408,7 @@ func (q *Queries) Totals(ctx context.Context, since time.Time) ([]TotalsRow, err
 	var items []TotalsRow
 	for rows.Next() {
 		var i TotalsRow
-		if err := rows.Scan(&i.URI, &i.Recommended, &i.Loaded); err != nil {
+		if err := rows.Scan(&i.URI, &i.Recommended, &i.Adopted); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -313,63 +419,368 @@ func (q *Queries) Totals(ctx context.Context, since time.Time) ([]TotalsRow, err
 	return items, nil
 }
 
-const usage = `-- name: Usage :many
-SELECT u.skill_uri::text AS uri,
+const usageCounts = `-- name: UsageCounts :many
+SELECT (u.day >= $1::date)::boolean AS current,
+  GROUPING(date_trunc($2::text, u.day::timestamp)::date, CASE WHEN $3::text = 'harness' THEN coalesce(u.harness, '') ELSE u.skill_uri END)::int AS level,
+  coalesce(date_trunc($2::text, u.day::timestamp)::date, 'epoch'::date)::date AS start,
+  coalesce(CASE WHEN $3::text = 'harness' THEN coalesce(u.harness, '') ELSE u.skill_uri END, '')::text AS key,
   sum(u.candidates)::bigint AS candidates,
   sum(u.recommended)::bigint AS recommended,
+  sum(u.adopted)::bigint AS adopted,
   sum(u.loaded)::bigint AS loaded,
+  sum(u.read)::bigint AS read,
   sum(u.helpful)::bigint AS helpful,
   sum(u.unhelpful)::bigint AS unhelpful
 FROM usage u
-JOIN skills s ON s.uri = u.skill_uri
-WHERE u.day >= $1::date
-  AND ($2::text = '' OR starts_with(s.uri, $2::text))
-  AND visible(s, $3::text, $4::text[], $5::bool, $6::text[])
-GROUP BY u.skill_uri
-ORDER BY 1
+JOIN nodes tn ON tn.id = u.node_id
+LEFT JOIN skills s ON s.uri = u.skill_uri
+LEFT JOIN nodes sn ON sn.id = s.node_id
+WHERE u.day >= $4::date AND u.day < $5::date
+  AND ($6::boolean OR coalesce((sn.type <> 'personal' AND sn.path <@ ANY ($7::text[]::ltree[])) OR tn.path <@ ANY ($7::text[]::ltree[]), false)
+    AND NOT coalesce(sn.path <@ ANY ($8::text[]::ltree[]) OR tn.path <@ ANY ($8::text[]::ltree[]), false))
+  AND ($9::text = '' OR u.skill_uri LIKE $9::text)
+  AND ($10::text = '' OR CASE WHEN sn.type = 'personal' THEN 'personal' WHEN subpath(sn.path, 0, least(nlevel(sn.path), 2))::text = $11::text THEN 'tenant' WHEN s.visibility = 'public' THEN 'public' ELSE 'shared' END = $10::text)
+GROUP BY GROUPING SETS (
+  ((u.day >= $1::date)),
+  ((u.day >= $1::date), date_trunc($2::text, u.day::timestamp)::date),
+  ((u.day >= $1::date), CASE WHEN $3::text = 'harness' THEN coalesce(u.harness, '') ELSE u.skill_uri END)
+)
 `
 
-type UsageParams struct {
+type UsageCountsParams struct {
 	Since      time.Time `db:"since"`
-	Namespace  string    `db:"namespace"`
-	Caller     string    `db:"caller"`
-	Orgs       []string  `db:"orgs"`
+	Bucket     string    `db:"bucket"`
+	By         string    `db:"by"`
+	Previous   time.Time `db:"previous"`
+	Until      time.Time `db:"until"`
 	Everything bool      `db:"everything"`
-	Paths      []string  `db:"paths"`
+	Nodes      []string  `db:"nodes"`
+	Denied     []string  `db:"denied"`
+	Skill      string    `db:"skill"`
+	Source     string    `db:"source"`
+	Tenant     string    `db:"tenant"`
 }
 
-type UsageRow struct {
-	URI         string `db:"uri"`
-	Candidates  int64  `db:"candidates"`
-	Recommended int64  `db:"recommended"`
-	Loaded      int64  `db:"loaded"`
-	Helpful     int64  `db:"helpful"`
-	Unhelpful   int64  `db:"unhelpful"`
+type UsageCountsRow struct {
+	Current     bool      `db:"current"`
+	Level       int32     `db:"level"`
+	Start       time.Time `db:"start"`
+	Key         string    `db:"key"`
+	Candidates  int64     `db:"candidates"`
+	Recommended int64     `db:"recommended"`
+	Adopted     int64     `db:"adopted"`
+	Loaded      int64     `db:"loaded"`
+	Read        int64     `db:"read"`
+	Helpful     int64     `db:"helpful"`
+	Unhelpful   int64     `db:"unhelpful"`
 }
 
-func (q *Queries) Usage(ctx context.Context, arg UsageParams) ([]UsageRow, error) {
-	rows, err := q.db.Query(ctx, usage,
+func (q *Queries) UsageCounts(ctx context.Context, arg UsageCountsParams) ([]UsageCountsRow, error) {
+	rows, err := q.db.Query(ctx, usageCounts,
 		arg.Since,
-		arg.Namespace,
-		arg.Caller,
-		arg.Orgs,
+		arg.Bucket,
+		arg.By,
+		arg.Previous,
+		arg.Until,
 		arg.Everything,
-		arg.Paths,
+		arg.Nodes,
+		arg.Denied,
+		arg.Skill,
+		arg.Source,
+		arg.Tenant,
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []UsageRow
+	var items []UsageCountsRow
 	for rows.Next() {
-		var i UsageRow
+		var i UsageCountsRow
 		if err := rows.Scan(
-			&i.URI,
+			&i.Current,
+			&i.Level,
+			&i.Start,
+			&i.Key,
 			&i.Candidates,
 			&i.Recommended,
+			&i.Adopted,
 			&i.Loaded,
+			&i.Read,
 			&i.Helpful,
 			&i.Unhelpful,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const usageGroups = `-- name: UsageGroups :many
+SELECT ms.group_id::text AS key,
+  sum(f.candidates)::bigint AS candidates,
+  sum(f.recommended)::bigint AS recommended,
+  sum(f.adopted)::bigint AS adopted,
+  sum(f.loaded)::bigint AS loaded,
+  sum(f.read)::bigint AS read,
+  sum(f.helpful)::bigint AS helpful,
+  sum(f.unhelpful)::bigint AS unhelpful,
+  count(DISTINCT f.member_id) FILTER (WHERE f.loaded > 0 OR f.read > 0)::bigint AS members
+FROM facts f
+JOIN memberships ms ON ms.member_id = f.member_id
+JOIN nodes n ON n.id = f.node_id
+LEFT JOIN skills s ON s.uri = f.skill_uri
+LEFT JOIN nodes sn ON sn.id = s.node_id
+WHERE f.created_at >= $1::timestamptz AND f.created_at < $2::timestamptz
+  AND ($3::boolean OR coalesce((sn.type <> 'personal' AND sn.path <@ ANY ($4::text[]::ltree[])) OR subpath(n.path, 0, least(nlevel(n.path), 2)) <@ ANY ($4::text[]::ltree[]), false)
+    AND NOT coalesce(sn.path <@ ANY ($5::text[]::ltree[]) OR subpath(n.path, 0, least(nlevel(n.path), 2)) <@ ANY ($5::text[]::ltree[]), false))
+  AND ($6::text = '' OR f.skill_uri LIKE $6::text)
+  AND ($7::text = '' OR CASE WHEN sn.type = 'personal' THEN 'personal' WHEN subpath(sn.path, 0, least(nlevel(sn.path), 2))::text = $8::text THEN 'tenant' WHEN s.visibility = 'public' THEN 'public' ELSE 'shared' END = $7::text)
+GROUP BY ms.group_id
+HAVING count(DISTINCT f.member_id) >= $9::bigint
+ORDER BY 1
+`
+
+type UsageGroupsParams struct {
+	Since      time.Time `db:"since"`
+	Until      time.Time `db:"until"`
+	Everything bool      `db:"everything"`
+	Nodes      []string  `db:"nodes"`
+	Denied     []string  `db:"denied"`
+	Skill      string    `db:"skill"`
+	Source     string    `db:"source"`
+	Tenant     string    `db:"tenant"`
+	Least      int64     `db:"least"`
+}
+
+type UsageGroupsRow struct {
+	Key         string `db:"key"`
+	Candidates  int64  `db:"candidates"`
+	Recommended int64  `db:"recommended"`
+	Adopted     int64  `db:"adopted"`
+	Loaded      int64  `db:"loaded"`
+	Read        int64  `db:"read"`
+	Helpful     int64  `db:"helpful"`
+	Unhelpful   int64  `db:"unhelpful"`
+	Members     int64  `db:"members"`
+}
+
+func (q *Queries) UsageGroups(ctx context.Context, arg UsageGroupsParams) ([]UsageGroupsRow, error) {
+	rows, err := q.db.Query(ctx, usageGroups,
+		arg.Since,
+		arg.Until,
+		arg.Everything,
+		arg.Nodes,
+		arg.Denied,
+		arg.Skill,
+		arg.Source,
+		arg.Tenant,
+		arg.Least,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UsageGroupsRow
+	for rows.Next() {
+		var i UsageGroupsRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.Candidates,
+			&i.Recommended,
+			&i.Adopted,
+			&i.Loaded,
+			&i.Read,
+			&i.Helpful,
+			&i.Unhelpful,
+			&i.Members,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const usageMembers = `-- name: UsageMembers :many
+SELECT (c.created_at >= $1::timestamptz)::boolean AS current,
+  GROUPING(date_trunc($2::text, c.created_at AT TIME ZONE 'UTC')::date, CASE WHEN $3::text = 'harness' THEN coalesce(c.harness, '') ELSE c.skill_uri END)::int AS level,
+  coalesce(date_trunc($2::text, c.created_at AT TIME ZONE 'UTC')::date, 'epoch'::date)::date AS start,
+  coalesce(CASE WHEN $3::text = 'harness' THEN coalesce(c.harness, '') ELSE c.skill_uri END, '')::text AS key,
+  count(DISTINCT c.member_id)::bigint AS members
+FROM calls c
+JOIN nodes n ON n.id = c.node_id
+LEFT JOIN skills s ON s.uri = c.skill_uri
+LEFT JOIN nodes sn ON sn.id = s.node_id
+WHERE c.method = 'read' AND c.outcome = 'ok'
+  AND c.created_at >= $4::timestamptz AND c.created_at < $5::timestamptz
+  AND ($6::boolean OR coalesce((sn.type <> 'personal' AND sn.path <@ ANY ($7::text[]::ltree[])) OR subpath(n.path, 0, least(nlevel(n.path), 2)) <@ ANY ($7::text[]::ltree[]), false)
+    AND NOT coalesce(sn.path <@ ANY ($8::text[]::ltree[]) OR subpath(n.path, 0, least(nlevel(n.path), 2)) <@ ANY ($8::text[]::ltree[]), false))
+  AND ($9::text = '' OR c.skill_uri LIKE $9::text)
+  AND ($10::text = '' OR CASE WHEN sn.type = 'personal' THEN 'personal' WHEN subpath(sn.path, 0, least(nlevel(sn.path), 2))::text = $11::text THEN 'tenant' WHEN s.visibility = 'public' THEN 'public' ELSE 'shared' END = $10::text)
+GROUP BY GROUPING SETS (
+  ((c.created_at >= $1::timestamptz)),
+  ((c.created_at >= $1::timestamptz), date_trunc($2::text, c.created_at AT TIME ZONE 'UTC')::date),
+  ((c.created_at >= $1::timestamptz), CASE WHEN $3::text = 'harness' THEN coalesce(c.harness, '') ELSE c.skill_uri END)
+)
+`
+
+type UsageMembersParams struct {
+	Since      time.Time `db:"since"`
+	Bucket     string    `db:"bucket"`
+	By         string    `db:"by"`
+	Previous   time.Time `db:"previous"`
+	Until      time.Time `db:"until"`
+	Everything bool      `db:"everything"`
+	Nodes      []string  `db:"nodes"`
+	Denied     []string  `db:"denied"`
+	Skill      string    `db:"skill"`
+	Source     string    `db:"source"`
+	Tenant     string    `db:"tenant"`
+}
+
+type UsageMembersRow struct {
+	Current bool      `db:"current"`
+	Level   int32     `db:"level"`
+	Start   time.Time `db:"start"`
+	Key     string    `db:"key"`
+	Members int64     `db:"members"`
+}
+
+func (q *Queries) UsageMembers(ctx context.Context, arg UsageMembersParams) ([]UsageMembersRow, error) {
+	rows, err := q.db.Query(ctx, usageMembers,
+		arg.Since,
+		arg.Bucket,
+		arg.By,
+		arg.Previous,
+		arg.Until,
+		arg.Everything,
+		arg.Nodes,
+		arg.Denied,
+		arg.Skill,
+		arg.Source,
+		arg.Tenant,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UsageMembersRow
+	for rows.Next() {
+		var i UsageMembersRow
+		if err := rows.Scan(
+			&i.Current,
+			&i.Level,
+			&i.Start,
+			&i.Key,
+			&i.Members,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const usagePeople = `-- name: UsagePeople :many
+SELECT f.member_id::text AS key,
+  sum(f.candidates)::bigint AS candidates,
+  sum(f.recommended)::bigint AS recommended,
+  sum(f.adopted)::bigint AS adopted,
+  sum(f.loaded)::bigint AS loaded,
+  sum(f.read)::bigint AS read,
+  sum(f.helpful)::bigint AS helpful,
+  sum(f.unhelpful)::bigint AS unhelpful,
+  1::bigint AS members
+FROM facts f
+JOIN nodes n ON n.id = f.node_id
+JOIN members m ON m.id = f.member_id
+JOIN nodes mn ON mn.id = m.node_id
+LEFT JOIN skills s ON s.uri = f.skill_uri
+LEFT JOIN nodes sn ON sn.id = s.node_id
+WHERE f.created_at >= $1::timestamptz AND f.created_at < $2::timestamptz
+  AND ($3::boolean OR coalesce((n.type <> 'personal' AND n.path <@ ANY ($4::text[]::ltree[]))
+      OR mn.path <@ ANY ($4::text[]::ltree[])
+      OR m.path <@ ANY ($5::text[]::ltree[])
+      OR f.member_id::text = ANY ($6::text[]), false)
+    AND NOT coalesce(n.path <@ ANY ($7::text[]::ltree[])
+      OR mn.path <@ ANY ($7::text[]::ltree[])
+      OR m.path <@ ANY ($8::text[]::ltree[])
+      OR f.member_id::text = ANY ($9::text[]), false))
+  AND ($10::text = '' OR f.skill_uri LIKE $10::text)
+  AND ($11::text = '' OR CASE WHEN sn.type = 'personal' THEN 'personal' WHEN subpath(sn.path, 0, least(nlevel(sn.path), 2))::text = $12::text THEN 'tenant' WHEN s.visibility = 'public' THEN 'public' ELSE 'shared' END = $11::text)
+GROUP BY f.member_id
+ORDER BY 1
+`
+
+type UsagePeopleParams struct {
+	Since      time.Time `db:"since"`
+	Until      time.Time `db:"until"`
+	Everything bool      `db:"everything"`
+	Nodes      []string  `db:"nodes"`
+	Chains     []string  `db:"chains"`
+	Members    []string  `db:"members"`
+	Denied     []string  `db:"denied"`
+	Barred     []string  `db:"barred"`
+	Excluded   []string  `db:"excluded"`
+	Skill      string    `db:"skill"`
+	Source     string    `db:"source"`
+	Tenant     string    `db:"tenant"`
+}
+
+type UsagePeopleRow struct {
+	Key         string `db:"key"`
+	Candidates  int64  `db:"candidates"`
+	Recommended int64  `db:"recommended"`
+	Adopted     int64  `db:"adopted"`
+	Loaded      int64  `db:"loaded"`
+	Read        int64  `db:"read"`
+	Helpful     int64  `db:"helpful"`
+	Unhelpful   int64  `db:"unhelpful"`
+	Members     int64  `db:"members"`
+}
+
+func (q *Queries) UsagePeople(ctx context.Context, arg UsagePeopleParams) ([]UsagePeopleRow, error) {
+	rows, err := q.db.Query(ctx, usagePeople,
+		arg.Since,
+		arg.Until,
+		arg.Everything,
+		arg.Nodes,
+		arg.Chains,
+		arg.Members,
+		arg.Denied,
+		arg.Barred,
+		arg.Excluded,
+		arg.Skill,
+		arg.Source,
+		arg.Tenant,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UsagePeopleRow
+	for rows.Next() {
+		var i UsagePeopleRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.Candidates,
+			&i.Recommended,
+			&i.Adopted,
+			&i.Loaded,
+			&i.Read,
+			&i.Helpful,
+			&i.Unhelpful,
+			&i.Members,
 		); err != nil {
 			return nil, err
 		}

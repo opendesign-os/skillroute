@@ -56,12 +56,48 @@ func (e VisibilityVisibility) Valid() bool {
 	}
 }
 
+// Access defines model for Access.
+type Access struct {
+	// Allow Granted paths; their skills outside personal spaces are visible, and * covers every tenant
+	Allow []string `json:"allow,omitempty"`
+
+	// Deny Paths covered by deny rules; their skills outside personal spaces are excluded
+	Deny []string `json:"deny,omitempty"`
+
+	// Person Personal space of the caller, such as acme/~alice; its skills are visible
+	Person *string `json:"person,omitempty"`
+
+	// Tenant Tenant of the caller; its internal skills are visible
+	Tenant *string `json:"tenant,omitempty"`
+}
+
+// Availability defines model for Availability.
+type Availability struct {
+	// Defaults Whether skills under no path in on or off are on, by source; skills of the caller's tenant and personal space are on
+	Defaults Defaults `json:"defaults"`
+
+	// Off Paths of skills and namespaces turned off
+	Off []string `json:"off,omitempty"`
+
+	// On Paths of skills and namespaces turned on
+	On []string `json:"on,omitempty"`
+}
+
 // Comparison defines model for Comparison.
 type Comparison struct {
 	// Model Model to use; defaults to the default model
 	Model *string  `json:"model"`
 	Text  string   `json:"text"`
 	URIs  []string `json:"uris"`
+}
+
+// Defaults defines model for Defaults.
+type Defaults struct {
+	// Public Whether platform skills are on: public skills of other tenants
+	Public bool `json:"public"`
+
+	// Shared Whether non-public skills of other tenants, granted through allow, are on
+	Shared bool `json:"shared"`
 }
 
 // Draft defines model for Draft.
@@ -91,6 +127,15 @@ type Duplicates struct {
 // Encoding defines model for Encoding.
 type Encoding struct {
 	Model string `json:"model"`
+}
+
+// Environment defines model for Environment.
+type Environment struct {
+	// Commands Commands available to the caller; null disables command filtering
+	Commands []string `json:"commands"`
+
+	// OS Operating system of the caller; empty disables OS filtering
+	OS *string `json:"os,omitempty"`
 }
 
 // ErrorDetail defines model for ErrorDetail.
@@ -128,14 +173,14 @@ type ErrorModel struct {
 
 // Filter defines model for Filter.
 type Filter struct {
-	// Commands Commands available to the caller; null disables command filtering
-	Commands []string `json:"commands"`
-	Orgs     []string `json:"orgs,omitempty"`
-	OS       *string  `json:"os,omitempty"`
+	// Access What the caller can see; only public skills if omitted
+	Access *Access `json:"access,omitempty"`
 
-	// Prefixes Granted namespace prefixes; * disables visibility filtering
-	Prefixes []string `json:"prefixes,omitempty"`
-	User     *string  `json:"user,omitempty"`
+	// Availability Which skills are on for the caller; the deepest path in on or off decides; null turns all on
+	Availability *Availability `json:"availability"`
+
+	// Environment What the caller can run
+	Environment *Environment `json:"environment,omitempty"`
 }
 
 // Health defines model for Health.

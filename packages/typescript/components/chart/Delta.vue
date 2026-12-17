@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Change } from './series'
 import { ArrowDownRight, ArrowRight, ArrowUpRight } from '@lucide/vue'
-import { Badge } from '@skillroute/shadcn/components/badge'
+import { Badge } from '@skillroute/shadcn'
 
 defineProps<{ change: Change }>()
 

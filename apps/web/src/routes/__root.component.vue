@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useLanguage, useTheme } from '@skillroute/composables'
-import { Toaster } from '@skillroute/shadcn/components/sonner'
+import { Toaster } from '@skillroute/shadcn'
 import { Outlet } from '@tanstack/vue-router'
 import { TanStackRouterDevtools } from '@tanstack/vue-router-devtools'
 

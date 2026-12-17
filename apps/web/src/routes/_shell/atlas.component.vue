@@ -1,16 +1,10 @@
 <script setup lang="ts">
-import type { Listing } from '@skillroute/models/ingest'
 import type { Branch, Dot, Group, Line } from '../../utils'
 import { ArrowUpRight, Search, Shapes } from '@lucide/vue'
 import { columnHelper, Enum, Page, Panel, Picker, useDataTable } from '@skillroute/components'
 import { useOptions } from '@skillroute/composables'
-import { Facet, Heat, Relation, View } from '@skillroute/models'
-import { Badge } from '@skillroute/shadcn/components/badge'
-import { Button } from '@skillroute/shadcn/components/button'
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@skillroute/shadcn/components/input-group'
-import { Label } from '@skillroute/shadcn/components/label'
-import { Switch } from '@skillroute/shadcn/components/switch'
-import { ToggleGroup, ToggleGroupItem } from '@skillroute/shadcn/components/toggle-group'
+import * as models from '@skillroute/models'
+import { Badge, Button, InputGroup, InputGroupAddon, InputGroupInput, Label, Switch, ToggleGroup, ToggleGroupItem } from '@skillroute/shadcn'
 import { Link } from '@tanstack/vue-router'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -18,27 +12,29 @@ import { Branches, Heatmap, Network } from '../../components'
 import { useCatalog, useSearchParams } from '../../composables'
 import { hues, other, ranking, relations, short, swatches } from '../../utils'
 
+type Listing = models.ingest.Listing
+
 const { search, update } = useSearchParams('/_shell/atlas')
 const keyword = computed({ get: () => search.value.q, set: (q: string) => update({ q }) })
 
 const { t, n } = useI18n()
 
 const catalog = useCatalog()
-const { pairs, usageOf, find } = catalog
+const { pairs, find } = catalog
 const skills = computed(() => catalog.skills.data.value ?? [])
-const heat = (skill: Listing) => usageOf(skill.uri).recommended
+const heat = (skill: Listing) => catalog.usage(skill.uri).recommended
 
-const views = useOptions('atlas.views', View.options)
-const facets = useOptions('atlas.facets', Facet.options)
-const heats = useOptions('atlas.heats', Heat.options)
+const views = useOptions('atlas.views', models.View.options)
+const facets = useOptions('atlas.facets', models.Facet.options)
+const heats = useOptions('atlas.heats', models.Heat.options)
 
-const domainOf = (skill: Listing) => skill.domain || other
+const domain = (skill: Listing) => skill.domain || other
 const named = (key: string) => (key === other ? t('atlas.other') : key)
-const tally = (domain: string) => skills.value.filter((skill) => domainOf(skill) === domain).length
-const domains = computed(() => [...new Set(skills.value.map(domainOf))].sort((a, b) => tally(b) - tally(a) || a.localeCompare(b)))
+const tally = (key: string) => skills.value.filter((skill) => domain(skill) === key).length
+const domains = computed(() => [...new Set(skills.value.map(domain))].sort((a, b) => tally(b) - tally(a) || a.localeCompare(b)))
 const leaders = computed(() => ranking(skills.value).slice(0, 12).map(([tag]) => tag))
 
-const groupOf = (skill: Listing) => (search.value.facet === 'domain' ? domainOf(skill) : (skill.tags.find((tag) => leaders.value.includes(tag)) ?? other))
+const group = (skill: Listing) => (search.value.facet === 'domain' ? domain(skill) : (skill.tags.find((tag) => leaders.value.includes(tag)) ?? other))
 
 const all = computed(() => relations(pairs.value, new Set(skills.value.map((skill) => short(skill.uri)))))
 const enabled = computed(() => all.value.filter((line) => search.value.relations.includes(line.kind)))
@@ -60,7 +56,7 @@ interface Row {
 }
 
 const data = computed<Row[]>(() =>
-  skills.value.map((skill) => ({ skill, group: groupOf(skill), orphan: !degree.value.get(short(skill.uri)), rival: rivalry.value.has(short(skill.uri)) })),
+  skills.value.map((skill) => ({ skill, group: group(skill), orphan: !degree.value.get(short(skill.uri)), rival: rivalry.value.has(short(skill.uri)) })),
 )
 const column = columnHelper<Row>()
 const columnFilters = computed<Array<{ id: string; value: unknown }>>({
@@ -88,8 +84,8 @@ const orphans = computed(() => count('orphan', true))
 const rivals = computed(() => count('rival', true))
 
 const keys = computed(() => (search.value.facet === 'domain' ? domains.value : [...leaders.value, other]))
-const colorOf = (key: string) => swatches[keys.value.indexOf(key) % swatches.length] ?? swatches.at(-1)!
-const groups = computed<Group[]>(() => keys.value.map((key) => ({ key, label: named(key), color: colorOf(key), count: count('group', key) })).filter((group) => group.count))
+const color = (key: string) => swatches[keys.value.findIndex((item) => item === key) % swatches.length] ?? swatches.at(-1)!
+const groups = computed<Group[]>(() => keys.value.map((key) => ({ key, label: named(key), color: color(key), count: count('group', key) })).filter((item) => item.count))
 
 const query = computed(() => search.value.q.trim().toLowerCase())
 const matches = (skill: Listing) => !query.value || `${short(skill.uri)} ${skill.description} ${skill.domain} ${skill.tags.join(' ')}`.toLowerCase().includes(query.value)
@@ -100,8 +96,8 @@ const dots = computed<Dot[]>(() =>
   visible.value.map((skill) => ({
     id: short(skill.uri),
     label: short(skill.uri).split('/').at(-1)!,
-    group: groupOf(skill),
-    color: colorOf(groupOf(skill)),
+    group: group(skill),
+    color: color(group(skill)),
     size: 3 + Math.sqrt(heat(skill)) * 0.42,
     heat: heat(skill),
     dim: !matches(skill),
@@ -109,26 +105,26 @@ const dots = computed<Dot[]>(() =>
 )
 const ids = computed(() => new Set(dots.value.map((dot) => dot.id)))
 const lines = computed<Line[]>(() => enabled.value.filter((line) => ids.value.has(line.source) && ids.value.has(line.target)))
-const legend = computed(() => Relation.options.filter((kind) => search.value.relations.includes(kind)).map((kind) => ({ label: t(`atlas.relations.${kind}`), color: hues[kind], dashed: kind === 'duplicates' || kind === 'rivals' })))
+const legend = computed(() => models.Relation.options.filter((kind) => search.value.relations.includes(kind)).map((kind) => ({ label: t(`atlas.relations.${kind}`), color: hues[kind], dashed: kind === 'duplicates' || kind === 'rivals' })))
 const found = computed(() => (query.value ? visible.value.filter(matches).length : 0))
 
 function flip(key: string) {
   update({ hidden: search.value.hidden.includes(key) ? search.value.hidden.filter((item) => item !== key) : [...search.value.hidden, key] })
 }
 function solo(key: string) {
-  update({ hidden: groups.value.map((group) => group.key).filter((item) => item !== key) })
+  update({ hidden: groups.value.map((item) => item.key).filter((item) => item !== key) })
 }
-function toggle(kind: Relation) {
+function toggle(kind: models.Relation) {
   update({ relations: search.value.relations.includes(kind) ? search.value.relations.filter((item) => item !== kind) : [...search.value.relations, kind] })
 }
 
 const cell = ref<{ row: string; column: string } | null>(null)
-const rows = computed(() => domains.value.map((domain) => ({ key: domain, label: named(domain) })))
+const rows = computed(() => domains.value.map((key) => ({ key, label: named(key) })))
 const columns = computed(() => leaders.value.map((tag) => ({ key: tag, label: tag })))
-const value = (domain: string, tag: string) =>
-  skills.value.filter((skill) => domainOf(skill) === domain && skill.tags.includes(tag)).reduce((sum, skill) => sum + (search.value.heat === 'routed' ? heat(skill) : 1), 0)
+const value = (key: string, tag: string) =>
+  skills.value.filter((skill) => domain(skill) === key && skill.tags.includes(tag)).reduce((sum, skill) => sum + (search.value.heat === 'routed' ? heat(skill) : 1), 0)
 const format = (amount: number) => (search.value.heat === 'routed' ? n(amount, 'compact') : n(amount, 'integer'))
-const members = computed(() => (cell.value ? skills.value.filter((skill) => domainOf(skill) === cell.value!.row && skill.tags.includes(cell.value!.column)).sort((a, b) => heat(b) - heat(a)) : []))
+const members = computed(() => (cell.value ? skills.value.filter((skill) => domain(skill) === cell.value!.row && skill.tags.includes(cell.value!.column)).sort((a, b) => heat(b) - heat(a)) : []))
 
 function pick(id: string) {
   cell.value = null
@@ -141,7 +137,7 @@ function choose(row: string, column: string) {
 
 const focus = computed(() => (search.value.focus ? find(search.value.focus) : undefined))
 const path = computed(() => (focus.value ? short(focus.value.uri) : ''))
-const usage = computed(() => (focus.value ? usageOf(focus.value.uri) : undefined))
+const usage = computed(() => (focus.value ? catalog.usage(focus.value.uri) : undefined))
 const outgoing = computed(() => all.value.filter((line) => line.source === path.value))
 const incoming = computed(() => all.value.filter((line) => line.target === path.value))
 const hottest = computed(() => [...skills.value].sort((a, b) => heat(b) - heat(a)).slice(0, 8))
@@ -153,12 +149,12 @@ const tree = computed(() => {
   const id = short(skill.uri)
   const leaf = (other: string) => {
     const found = find(other)
-    return { id: other, label: other, color: found ? colorOf(groupOf(found)) : swatches.at(-1)! }
+    return { id: other, label: other, color: found ? color(group(found)) : swatches.at(-1)! }
   }
   const pick = (kind: Line['kind'], side: 'source' | 'target') => all.value.filter((line) => line.kind === kind && line[side] === id).map((line) => leaf(side === 'source' ? line.target : line.source))
   const pairs = (kind: Line['kind']) => all.value.filter((line) => line.kind === kind && (line.source === id || line.target === id)).map((line) => leaf(line.source === id ? line.target : line.source))
   const siblings = skills.value
-    .filter((item) => domainOf(item) === domainOf(skill) && item.uri !== skill.uri)
+    .filter((item) => domain(item) === domain(skill) && item.uri !== skill.uri)
     .sort((a, b) => heat(b) - heat(a))
     .slice(0, 6)
     .map((item) => leaf(short(item.uri)))
@@ -169,10 +165,10 @@ const tree = computed(() => {
     { key: 'predecessor', label: t('atlas.branches.predecessor'), color: hues.successor, items: pick('successor', 'target') },
     { key: 'duplicates', label: t('atlas.branches.duplicates'), color: hues.duplicates, items: pairs('duplicates') },
     { key: 'rivals', label: t('atlas.branches.rivals'), color: hues.rivals, items: pairs('rivals') },
-    { key: 'siblings', label: t('atlas.branches.siblings', { domain: named(domainOf(skill)) }), color: colorOf(groupOf(skill)), items: siblings },
+    { key: 'siblings', label: t('atlas.branches.siblings', { domain: named(domain(skill)) }), color: color(group(skill)), items: siblings },
   ].filter((branch) => branch.items.length)
   return {
-    root: { id, label: id, color: colorOf(groupOf(skill)), meta: t('atlas.rootMeta', { n: n(heat(skill), 'integer'), domain: named(domainOf(skill)) }) },
+    root: { id, label: id, color: color(group(skill)), meta: t('atlas.rootMeta', { n: n(heat(skill), 'integer'), domain: named(domain(skill)) }) },
     branches,
   }
 })
@@ -188,7 +184,7 @@ const tree = computed(() => {
         <InputGroupInput v-model="keyword" class="text-[13px]" :placeholder="t('atlas.search')" :aria-label="t('atlas.search')" />
       </InputGroup>
       <Picker v-if="search.view !== 'matrix'" :model-value="search.facet" :options="facets" :label="t('atlas.facet')" :icon="Shapes" @update:model-value="(facet) => facet && update({ facet, hidden: [] })" />
-      <ToggleGroup type="single" variant="segment" :spacing="1" :model-value="search.view" :aria-label="t('atlas.view')" @update:model-value="(value) => value && update({ view: value as View })">
+      <ToggleGroup type="single" variant="segment" :spacing="1" :model-value="search.view" :aria-label="t('atlas.view')" @update:model-value="(value) => value && update({ view: value as models.View })">
         <ToggleGroupItem v-for="option in views" :key="option.value" :value="option.value">
           {{ option.label }}
         </ToggleGroupItem>
@@ -237,7 +233,7 @@ const tree = computed(() => {
               {{ t('atlas.relationTypes') }}
             </h3>
             <ul class="-mx-2 space-y-0.5">
-              <li v-for="kind in Relation.options" :key="kind">
+              <li v-for="kind in models.Relation.options" :key="kind">
                 <button
                   type="button"
                   class="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[13px] outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -278,7 +274,7 @@ const tree = computed(() => {
           <span v-if="search.view !== 'matrix' && query" class="text-xs text-muted-foreground">{{ t('atlas.found', { n: found }) }}</span>
           <span v-if="search.view === 'tree' && tree" class="text-xs text-muted-foreground">{{ t('atlas.treeRoot', { uri: tree.root.id }) }}</span>
           <span v-else-if="search.view !== 'matrix'" class="text-xs text-muted-foreground">{{ t('atlas.shown', { n: dots.length, lines: lines.length }) }}</span>
-          <ToggleGroup v-else type="single" variant="segment" :spacing="1" :model-value="search.heat" :aria-label="t('atlas.heat')" @update:model-value="(value) => value && update({ heat: value as Heat })">
+          <ToggleGroup v-else type="single" variant="segment" :spacing="1" :model-value="search.heat" :aria-label="t('atlas.heat')" @update:model-value="(value) => value && update({ heat: value as models.Heat })">
             <ToggleGroupItem v-for="option in heats" :key="option.value" :value="option.value">
               {{ option.label }}
             </ToggleGroupItem>

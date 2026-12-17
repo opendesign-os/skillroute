@@ -6,7 +6,6 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/opendesign-os/skillroute/packages/go/access"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/domain"
 )
 
@@ -25,7 +24,7 @@ type Results struct {
 }
 
 type Upload struct {
-	Namespace string `query:"namespace" doc:"Target namespace, which needs write permission; defaults to the caller's own namespace" example:"acme/billing"`
+	Namespace string `query:"namespace" doc:"Target namespace, which needs skills.versions.write; defaults to the caller's personal space" example:"acme/billing"`
 	Channel   string `query:"channel" default:"stable" doc:"Channel moved after approval"`
 }
 
@@ -35,14 +34,14 @@ type UploadInput struct {
 }
 
 type Source struct {
-	ID        int64           `json:"id"`
+	ID        int64           `json:"id" readOnly:"true"`
 	Kind      string          `json:"kind" enum:"git" doc:"Source kind"`
-	Location  domain.Location `json:"location" doc:"Location in the source; fields depend on the kind: repo, ref and path for git"`
-	Namespace string          `json:"namespace"`
-	Channel   string          `json:"channel" doc:"Channel moved after approval"`
-	Revision  string          `json:"revision,omitempty" doc:"Revision of the last sync: the commit for git"`
-	Error     string          `json:"error,omitempty" doc:"Error of the last sync"`
-	SyncedAt  time.Time       `json:"synced_at,omitzero" doc:"Time of the last sync"`
+	Location  domain.Location `json:"location" doc:"Location in the source. For git: repo is the repository address (https or ssh), ref is the branch, and path is a directory in the repository that is a skill itself or holds one skill per subdirectory; omit it for the repository root" example:"{\"repo\": \"https://github.com/acme/skills.git\", \"ref\": \"main\", \"path\": \"skills\"}"`
+	Namespace string          `json:"namespace" example:"acme/billing"`
+	Channel   string          `json:"channel,omitempty" default:"stable" doc:"Channel moved after approval"`
+	Revision  string          `json:"revision,omitempty" readOnly:"true" doc:"Revision of the last sync: the commit for git"`
+	Error     string          `json:"error,omitempty" readOnly:"true" doc:"Error of the last sync"`
+	SyncedAt  time.Time       `json:"synced_at,omitzero" readOnly:"true" doc:"Time of the last sync"`
 }
 
 type Sources struct {
@@ -50,18 +49,11 @@ type Sources struct {
 }
 
 type SourceQuery struct {
-	Namespace string `query:"namespace" doc:"Namespace prefix"`
-}
-
-type Binding struct {
-	Kind      string          `json:"kind" enum:"git" doc:"Source kind"`
-	Location  domain.Location `json:"location" doc:"Location in the source. For git: repo is the repository address (https or ssh), ref is the branch, and path is a directory in the repository that is a skill itself or holds one skill per subdirectory; omit it for the repository root" example:"{\"repo\": \"https://github.com/acme/skills.git\", \"ref\": \"main\", \"path\": \"skills\"}"`
-	Namespace string          `json:"namespace" example:"acme/billing"`
-	Channel   string          `json:"channel,omitempty" default:"stable" doc:"Channel moved after approval"`
+	Namespace string `query:"namespace" doc:"Namespace, matched by whole segments"`
 }
 
 type BindInput struct {
-	Body Binding
+	Body Source
 }
 
 type SourcePath struct {
@@ -84,45 +76,12 @@ type Push struct {
 	Sources []int64 `json:"sources" doc:"Sources to sync"`
 }
 
-type NamespacePath struct {
-	Namespace string `path:"namespace" doc:"Namespace prefix, URL-encoded as a whole" example:"acme/billing"`
-}
-
-type GrantPath struct {
-	NamespacePath
-	Principal string `path:"principal" doc:"user:<user> or team:<org>/<team>, URL-encoded as a whole" example:"team:acme/billing"`
-}
-
-type Assignment struct {
-	Role string `json:"role" enum:"read,write,admin"`
-}
-
-type GrantInput struct {
-	GrantPath
-	Body Assignment
-}
-
-type Grants struct {
-	Grants []access.Grant `json:"grants"`
-}
-
-type Policy struct {
-	Prefix string `json:"prefix" readOnly:"true" doc:"Prefix the rule is set on; empty for the default rule"`
-	Review string `json:"review" enum:"manual,auto" doc:"manual: a person approves; auto: approved when the scan has no error; public skills are always manual"`
-}
-
-type PolicyInput struct {
-	NamespacePath
-	Body Policy
-}
-
 type Namespace struct {
-	Prefix    string `json:"prefix" example:"acme/billing"`
-	Role      string `json:"role" enum:"write,admin" doc:"Caller's role on this prefix"`
-	Skills    int64  `json:"skills" doc:"Number of skills under the prefix"`
-	Grants    int64  `json:"grants" doc:"Number of grants on the prefix and the prefixes below it"`
-	Review    string `json:"review" enum:"manual,auto" doc:"Effective review policy"`
-	Inherited bool   `json:"inherited" doc:"Whether the review policy is inherited from a parent prefix or the default rule"`
+	Path   string `json:"path" example:"acme/billing"`
+	Name   string `json:"name"`
+	Type   string `json:"type" doc:"Node type: tenant, a namespace type such as department, or personal"`
+	Skills int64  `json:"skills" doc:"Number of skills directly in the namespace"`
+	Review string `json:"review" enum:"manual,auto" doc:"Effective review setting skills.review"`
 }
 
 type Namespaces struct {

@@ -30,7 +30,7 @@ import {
   unref
 } from 'vue';
 
-import { request } from '../client/fetch';
+import { send } from '../client/fetch';
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
@@ -46,9 +46,9 @@ export const getHealthUrl = () => {
 /**
  * @summary Default model, models with vectors and skill count
  */
-export const health = async ( options?: Parameters<typeof request>[1]): Promise<Health> => {
+export const health = async ( options?: Parameters<typeof send>[1]): Promise<Health> => {
 
-  return request<Health>(getHealthUrl(),
+  return send<Health>(getHealthUrl(),
   {
     ...options,
     method: 'GET'
@@ -68,7 +68,7 @@ export const getHealthQueryKey = () => {
     }
 
 
-export const getHealthQueryOptions = <TData = Awaited<ReturnType<typeof health>>, TError = ErrorModel>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof health>>, TError, TData>>, request?: SecondParameter<typeof request>}
+export const getHealthQueryOptions = <TData = Awaited<ReturnType<typeof health>>, TError = ErrorModel>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof health>>, TError, TData>>, request?: SecondParameter<typeof send>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -92,7 +92,7 @@ export type HealthQueryError = ErrorModel
 
 /** @summary Default model, models with vectors and skill count */
 export function useHealth<TData = Awaited<ReturnType<typeof health>>, TError = ErrorModel>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof health>>, TError, TData>>, request?: SecondParameter<typeof request>}
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof health>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
  ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 

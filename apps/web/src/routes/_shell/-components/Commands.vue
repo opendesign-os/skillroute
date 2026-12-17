@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { ArrowRight, Boxes } from '@lucide/vue'
-import { CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, useCommand } from '@skillroute/shadcn/components/command'
-import { Kbd } from '@skillroute/shadcn/components/kbd'
+import { ingest } from '@skillroute/queries'
+import { CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, Kbd, useCommand } from '@skillroute/shadcn'
+import { keepPreviousData } from '@tanstack/vue-query'
 import { useNavigate } from '@tanstack/vue-router'
+import { refDebounced } from '@vueuse/core'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useSkills } from '../../../composables'
 import { isUri, short } from '../../../utils'
 import { useActions, useAreas } from './menu'
 
@@ -16,10 +17,11 @@ const navigate = useNavigate()
 const { filterState } = useCommand()
 const areas = useAreas()
 const actions = useActions()
-const catalog = useSkills()
-const skills = computed(() => catalog.data.value ?? [])
 
-const target = computed(() => (isUri(filterState.search) && !filterState.filtered.count ? short(filterState.search.trim()) : ''))
+const term = refDebounced(computed(() => filterState.search.trim()), 200)
+const found = ingest.useListSkills(() => ({ q: term.value, limit: 8 }), { query: { enabled: () => term.value.length > 0, placeholderData: keepPreviousData } })
+const skills = computed(() => (term.value ? (found.data.value?.skills ?? []) : []))
+const target = computed(() => (isUri(filterState.search) ? short(filterState.search.trim()) : ''))
 
 function open(skill: string) {
   emit('done')
@@ -43,22 +45,23 @@ function jump(event: KeyboardEvent) {
         <Kbd class="ml-auto">↵</Kbd>
       </button>
     </div>
-    <CommandEmpty v-else>
+    <CommandEmpty v-else-if="!skills.length">
       {{ t('shell.nothing') }}
     </CommandEmpty>
-    <CommandGroup v-for="area in areas" :key="area.key" :heading="area.label">
-      <template v-for="section in area.sections" :key="section.key">
-        <CommandItem v-for="entry in section.entries" :key="entry.key" :value="`${area.key} ${entry.key}`" @select="emit('done'); navigate(entry.link)">
-          <component :is="entry.icon" />
-          {{ entry.label }}
-        </CommandItem>
-      </template>
-    </CommandGroup>
-    <CommandGroup :heading="t('shell.skills')">
-      <CommandItem v-for="skill in skills" :key="skill.uri" :value="skill.uri" @select="open(short(skill.uri))">
+    <div v-if="skills.length" class="p-1">
+      <p class="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+        {{ t('shell.skills') }}
+      </p>
+      <CommandItem v-for="skill in skills" :key="`${term}:${skill.uri}`" :value="skill.uri" @select="open(short(skill.uri))">
         <Boxes />
-        {{ short(skill.uri) }}
-        <span class="sr-only">{{ skill.uri }}</span>
+        <span class="truncate">{{ short(skill.uri) }}</span>
+        <span class="ml-auto max-w-56 truncate text-xs text-muted-foreground">{{ skill.description }}</span>
+      </CommandItem>
+    </div>
+    <CommandGroup v-for="area in areas" :key="area.key" :heading="area.label">
+      <CommandItem v-for="entry in area.pages" :key="entry.key" :value="`${area.key} ${entry.key}`" @select="emit('done'); navigate(entry.link)">
+        <component :is="entry.icon" />
+        {{ entry.label }}
       </CommandItem>
     </CommandGroup>
     <CommandGroup :heading="t('shell.quick')">

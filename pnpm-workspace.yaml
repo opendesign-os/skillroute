@@ -1,7 +1,10 @@
 packages:
+  - apps/login
   - apps/web
   - packages/typescript/*
 
 allowBuilds:
   esbuild: true
+  protobufjs: false
   vue-demi: true
+

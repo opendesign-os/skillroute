@@ -39,7 +39,7 @@ func (q *Queries) Certified(ctx context.Context, skillUri string) ([]string, err
 }
 
 const insertReview = `-- name: InsertReview :exec
-INSERT INTO reviews (skill_uri, version_id, kind, verdict, detail, actor) VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO reviews (skill_uri, version_id, kind, verdict, detail, created_by) VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type InsertReviewParams struct {
@@ -48,7 +48,7 @@ type InsertReviewParams struct {
 	Kind      string          `db:"kind"`
 	Verdict   string          `db:"verdict"`
 	Detail    json.RawMessage `db:"detail"`
-	Actor     string          `db:"actor"`
+	CreatedBy string          `db:"created_by"`
 }
 
 func (q *Queries) InsertReview(ctx context.Context, arg InsertReviewParams) error {
@@ -58,7 +58,7 @@ func (q *Queries) InsertReview(ctx context.Context, arg InsertReviewParams) erro
 		arg.Kind,
 		arg.Verdict,
 		arg.Detail,
-		arg.Actor,
+		arg.CreatedBy,
 	)
 	return err
 }
@@ -83,7 +83,7 @@ func (q *Queries) PlatformApproved(ctx context.Context, arg PlatformApprovedPara
 }
 
 const reviews = `-- name: Reviews :many
-SELECT id, skill_uri, version_id, kind, verdict, detail, actor, at FROM reviews WHERE skill_uri = $1 AND version_id IS NOT DISTINCT FROM $2 ORDER BY id
+SELECT id, skill_uri, version_id, kind, verdict, detail, created_by, created_at FROM reviews WHERE skill_uri = $1 AND version_id IS NOT DISTINCT FROM $2 ORDER BY id
 `
 
 type ReviewsParams struct {
@@ -107,8 +107,8 @@ func (q *Queries) Reviews(ctx context.Context, arg ReviewsParams) ([]Review, err
 			&i.Kind,
 			&i.Verdict,
 			&i.Detail,
-			&i.Actor,
-			&i.At,
+			&i.CreatedBy,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

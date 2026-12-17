@@ -84,30 +84,40 @@ func (q *Queries) Labeled(ctx context.Context, arg LabeledParams) ([]string, err
 }
 
 const pending = `-- name: Pending :many
-SELECT v.skill_uri, v.id, coalesce(v.label, '')::text AS label, s.visibility, v.created_by, v.created_at,
+SELECT v.skill_uri, v.id, coalesce(v.label, '')::text AS label, s.id AS skill_id, s.node_id, s.visibility, v.created_by, v.created_at,
   coalesce((SELECT r.verdict FROM reviews r
     WHERE r.skill_uri = v.skill_uri AND r.version_id = v.id AND r.kind = 'scan'
     ORDER BY r.id DESC LIMIT 1), '')::text AS scan
 FROM versions v
 JOIN skills s ON s.uri = v.skill_uri
+JOIN nodes n ON n.id = s.node_id
 WHERE v.state = 'review'
-  AND ((s.visibility <> 'public' AND visible(s, $1::text, '{}'::text[], $2::bool, $3::text[]))
-    OR ($4::bool AND s.visibility = 'public'))
+  AND ((s.visibility = 'public' AND $1::bool)
+    OR (s.visibility <> 'public' AND (s.node_id = $2::bigint OR (n.type <> 'personal' AND ($3::bool OR (
+      ($4::bool OR n.path <@ $5::text[]::ltree[] OR s.id = ANY($6::bigint[]))
+      AND NOT n.path <@ $7::text[]::ltree[]
+      AND NOT s.id = ANY($8::bigint[])))))))
 ORDER BY v.created_at, v.skill_uri
 LIMIT 500
 `
 
 type PendingParams struct {
-	Caller     string   `db:"caller"`
+	Certify    bool     `db:"certify"`
+	Space      int64    `db:"space"`
+	Platform   bool     `db:"platform"`
 	Everything bool     `db:"everything"`
-	Paths      []string `db:"paths"`
-	Reviewer   bool     `db:"reviewer"`
+	Allow      []string `db:"allow"`
+	Resources  []int64  `db:"resources"`
+	Deny       []string `db:"deny"`
+	Denied     []int64  `db:"denied"`
 }
 
 type PendingRow struct {
 	SkillURI   string    `db:"skill_uri"`
 	ID         string    `db:"id"`
 	Label      string    `db:"label"`
+	SkillID    int64     `db:"skill_id"`
+	NodeID     int64     `db:"node_id"`
 	Visibility string    `db:"visibility"`
 	CreatedBy  string    `db:"created_by"`
 	CreatedAt  time.Time `db:"created_at"`
@@ -116,10 +126,14 @@ type PendingRow struct {
 
 func (q *Queries) Pending(ctx context.Context, arg PendingParams) ([]PendingRow, error) {
 	rows, err := q.db.Query(ctx, pending,
-		arg.Caller,
+		arg.Certify,
+		arg.Space,
+		arg.Platform,
 		arg.Everything,
-		arg.Paths,
-		arg.Reviewer,
+		arg.Allow,
+		arg.Resources,
+		arg.Deny,
+		arg.Denied,
 	)
 	if err != nil {
 		return nil, err
@@ -132,6 +146,8 @@ func (q *Queries) Pending(ctx context.Context, arg PendingParams) ([]PendingRow,
 			&i.SkillURI,
 			&i.ID,
 			&i.Label,
+			&i.SkillID,
+			&i.NodeID,
 			&i.Visibility,
 			&i.CreatedBy,
 			&i.CreatedAt,

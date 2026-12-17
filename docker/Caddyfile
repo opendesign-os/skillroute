@@ -3,6 +3,16 @@
 		span {http.request.method}
 	}
 
+	handle /auth/* {
+		reverse_proxy login:3000
+	}
+
+	@issuer path /.well-known/oauth-authorization-server/auth /.well-known/openid-configuration/auth
+	handle @issuer {
+		rewrite * /auth/.well-known/{http.request.uri.path.1}
+		reverse_proxy login:3000
+	}
+
 	handle_path /router/* {
 		reverse_proxy router:8300
 	}

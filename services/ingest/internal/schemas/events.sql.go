@@ -12,138 +12,24 @@ import (
 	"github.com/jackc/pgx/v5/pgtype/zeronull"
 )
 
-const events = `-- name: Events :many
-SELECT e.id, e.at, e.actor, e.action, e.skill_uri, e.version_id, e.detail, coalesce(v.label, '')::text AS label
-FROM events e
-LEFT JOIN versions v ON v.skill_uri = e.skill_uri AND v.id = e.version_id
-WHERE e.skill_uri = $1::text AND ($2::bigint = 0 OR e.id < $2::bigint)
-ORDER BY e.id DESC
-LIMIT $3::bigint
-`
-
-type EventsParams struct {
-	URI   string `db:"uri"`
-	After int64  `db:"after"`
-	Count int64  `db:"count"`
-}
-
-type EventsRow struct {
-	Event Event  `db:"event"`
-	Label string `db:"label"`
-}
-
-func (q *Queries) Events(ctx context.Context, arg EventsParams) ([]EventsRow, error) {
-	rows, err := q.db.Query(ctx, events, arg.URI, arg.After, arg.Count)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []EventsRow
-	for rows.Next() {
-		var i EventsRow
-		if err := rows.Scan(
-			&i.Event.ID,
-			&i.Event.At,
-			&i.Event.Actor,
-			&i.Event.Action,
-			&i.Event.SkillURI,
-			&i.Event.VersionID,
-			&i.Event.Detail,
-			&i.Label,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const feed = `-- name: Feed :many
-SELECT e.id, e.at, e.actor, e.action, e.skill_uri, e.version_id, e.detail, coalesce(v.label, '')::text AS label
-FROM events e
-LEFT JOIN skills s ON s.uri = e.skill_uri
-LEFT JOIN versions v ON v.skill_uri = e.skill_uri AND v.id = e.version_id
-WHERE ($1::bigint = 0 OR e.id < $1::bigint)
-  AND ($2::bool
-    OR (e.skill_uri IS NULL AND (
-      split_part(coalesce(e.detail->>'prefix', e.detail->>'namespace', ''), '/', 1) = $3::text
-      OR EXISTS (SELECT 1 FROM unnest($4::text[]) AS p(path) WHERE starts_with('skill://' || coalesce(e.detail->>'prefix', e.detail->>'namespace', '') || '/', p.path))))
-    OR (e.skill_uri IS NOT NULL AND visible(s, $3::text, $5::text[], $2::bool, $4::text[])))
-ORDER BY e.id DESC
-LIMIT $6::bigint
-`
-
-type FeedParams struct {
-	After      int64    `db:"after"`
-	Everything bool     `db:"everything"`
-	Caller     string   `db:"caller"`
-	Paths      []string `db:"paths"`
-	Orgs       []string `db:"orgs"`
-	Count      int64    `db:"count"`
-}
-
-type FeedRow struct {
-	Event Event  `db:"event"`
-	Label string `db:"label"`
-}
-
-func (q *Queries) Feed(ctx context.Context, arg FeedParams) ([]FeedRow, error) {
-	rows, err := q.db.Query(ctx, feed,
-		arg.After,
-		arg.Everything,
-		arg.Caller,
-		arg.Paths,
-		arg.Orgs,
-		arg.Count,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []FeedRow
-	for rows.Next() {
-		var i FeedRow
-		if err := rows.Scan(
-			&i.Event.ID,
-			&i.Event.At,
-			&i.Event.Actor,
-			&i.Event.Action,
-			&i.Event.SkillURI,
-			&i.Event.VersionID,
-			&i.Event.Detail,
-			&i.Label,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const insertEvent = `-- name: InsertEvent :exec
-INSERT INTO events (actor, action, skill_uri, version_id, detail) VALUES ($1, $2, $3, $4, $5)
+INSERT INTO events (action, skill_uri, version_id, node_id, detail) VALUES ($1, $2, $3, $4, $5)
 `
 
 type InsertEventParams struct {
-	Actor     string          `db:"actor"`
 	Action    string          `db:"action"`
 	SkillURI  zeronull.Text   `db:"skill_uri"`
 	VersionID zeronull.Text   `db:"version_id"`
+	NodeID    zeronull.Int8   `db:"node_id"`
 	Detail    json.RawMessage `db:"detail"`
 }
 
 func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) error {
 	_, err := q.db.Exec(ctx, insertEvent,
-		arg.Actor,
 		arg.Action,
 		arg.SkillURI,
 		arg.VersionID,
+		arg.NodeID,
 		arg.Detail,
 	)
 	return err

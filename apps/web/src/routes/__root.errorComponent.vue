@@ -3,7 +3,7 @@ import type { ErrorComponentProps } from '@tanstack/vue-router'
 import { TriangleAlert } from '@lucide/vue'
 import { Notice } from '@skillroute/components'
 import { reason } from '@skillroute/queries'
-import { Button } from '@skillroute/shadcn/components/button'
+import { Button } from '@skillroute/shadcn'
 import { useRouter } from '@tanstack/vue-router'
 import { useI18n } from 'vue-i18n'
 

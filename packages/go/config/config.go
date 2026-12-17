@@ -1,52 +1,65 @@
 package config
 
 import (
-	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"net"
+	"net/url"
 	"os"
+	"strconv"
+	"strings"
 
+	"github.com/caarlos0/env/v11"
 	"go.yaml.in/yaml/v3"
 )
 
 type Identity struct {
-	Issuer   string              `yaml:"issuer"`
-	Audience string              `yaml:"audience"`
-	User     string              `yaml:"user"`
-	Groups   string              `yaml:"groups"`
-	Roles    map[string][]string `yaml:"roles"`
+	Issuer   string `yaml:"-" env:"ISSUER"`
+	Audience string `yaml:"-" env:"AUDIENCE"`
 }
 
 type Service struct {
-	Listen   string    `yaml:"listen"`
-	Database string    `yaml:"database"`
-	Storage  string    `yaml:"storage"`
-	Encoder  string    `yaml:"encoder"`
-	Identity *Identity `yaml:"identity"`
+	Host     string   `yaml:"-" env:"HOST,notEmpty"`
+	Port     uint16   `yaml:"-" env:"PORT,notEmpty"`
+	URL      string   `yaml:"-" env:"URL"`
+	Database string   `yaml:"-" env:"DATABASE_URL,notEmpty"`
+	Storage  string   `yaml:"-" env:"STORAGE_URL,notEmpty"`
+	Encoder  string   `yaml:"-" env:"ENCODER_URL"`
+	Identity Identity `yaml:"-" envPrefix:"IDENTITY_"`
 }
 
-func (s Service) Check() error {
-	switch {
-	case s.Database == "":
-		return errors.New("database is required: the Postgres connection URL")
-	case s.Storage == "":
-		return errors.New("storage is required: the content storage URL, such as s3://bucket or file:///path")
-	case s.Identity == nil:
-		return errors.New("identity is required: the API authenticates tokens issued by the identity provider; use a test identity provider for local development")
+func (s *Service) Address() string {
+	return net.JoinHostPort(s.Host, strconv.Itoa(int(s.Port)))
+}
+
+func (s *Service) Resolve() error {
+	s.URL = strings.TrimSuffix(cmp.Or(s.URL, "http://"+s.Address()), "/")
+	address, err := url.Parse(s.URL)
+	if err != nil || address.Scheme == "" || address.Host == "" {
+		return fmt.Errorf("URL must be an absolute URL, such as https://skills.example.com: %q", s.URL)
 	}
+	origin := address.Scheme + "://" + address.Host
+	s.Identity.Issuer = cmp.Or(s.Identity.Issuer, origin+"/auth")
+	s.Identity.Audience = cmp.Or(s.Identity.Audience, origin)
 	return nil
 }
 
 func Load(path string, target any) error {
-	raw, err := os.ReadFile(path)
-	if err != nil {
+	file, err := os.Open(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return env.Parse(target)
+	case err != nil:
 		return err
 	}
-	decoder := yaml.NewDecoder(bytes.NewReader(raw))
+	defer file.Close()
+	decoder := yaml.NewDecoder(file)
 	decoder.KnownFields(true)
 	if err := decoder.Decode(target); err != nil && !errors.Is(err, io.EOF) {
 		return fmt.Errorf("parse %s: %w", path, err)
 	}
-	return nil
+	return env.Parse(target)
 }

@@ -36,12 +36,16 @@ type Router struct {
 	client *Client
 }
 
-func New(server string, source oauth2.TokenSource) (*Router, error) {
+func New(server string, source oauth2.TokenSource, agent func(context.Context) string) (*Router, error) {
 	transport := otelhttp.NewTransport(nil)
 	if source != nil {
 		transport = &oauth2.Transport{Source: source, Base: transport}
 	}
-	client, err := NewClient(server, WithHTTPClient(doer{client: &http.Client{Timeout: 30 * time.Second, Transport: transport}}))
+	identify := WithRequestEditorFn(func(ctx context.Context, request *http.Request) error {
+		request.Header.Set("User-Agent", agent(ctx))
+		return nil
+	})
+	client, err := NewClient(server, WithHTTPClient(doer{client: &http.Client{Timeout: 30 * time.Second, Transport: transport}}), identify)
 	if err != nil {
 		return nil, err
 	}
@@ -82,6 +86,18 @@ func (r *Router) Feedback(ctx context.Context, outcome protocol.Outcome) error {
 		return err
 	}
 	response, err := r.client.CreateOutcomeWithBody(ctx, contentType, bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	return response.Body.Close()
+}
+
+func (r *Router) Report(ctx context.Context, reports protocol.Reports) error {
+	data, err := json.Marshal(reports)
+	if err != nil {
+		return err
+	}
+	response, err := r.client.CreateCallsWithBody(ctx, contentType, bytes.NewReader(data))
 	if err != nil {
 		return err
 	}

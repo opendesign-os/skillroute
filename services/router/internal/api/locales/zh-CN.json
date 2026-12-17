@@ -3,6 +3,9 @@
   "File %s not found": "文件 %s 不存在",
   "Skill %s has no published version": "技能 %s 没有已发布的版本",
   "Evaluation %d not found": "评测 %d 不存在",
-  "Evaluations are only available to platform admins (admin:*)": "评测只对平台管理员（admin:*）开放",
+  "Evaluations need %s on the platform": "评测需要平台上的 %s 权限",
+  "Token scope does not include %s": "令牌的 scope 不包含 %s",
+  "Permission %s required": "需要 %s 权限",
+  "At most %d calls can be exported at once; narrow the filters": "一次最多导出 %d 条调用记录，请缩小筛选范围",
   "Content storage unavailable: %v": "内容层不可用：%v"
 }

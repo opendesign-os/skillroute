@@ -12,7 +12,7 @@ import (
 )
 
 const adoption = `-- name: Adoption :one
-SELECT coalesce(sum(loaded)::float8 / nullif(sum(recommended), 0), 0)::float8
+SELECT coalesce(sum(adopted)::float8 / nullif(sum(recommended), 0), 0)::float8
 FROM usage
 WHERE day >= $1::date
 `
@@ -25,7 +25,7 @@ func (q *Queries) Adoption(ctx context.Context, since time.Time) (float64, error
 }
 
 const baseline = `-- name: Baseline :one
-SELECT id, at, dataset, cases, config, catalog, model, passed, report FROM evals WHERE dataset = $1 AND passed ORDER BY id DESC LIMIT 1
+SELECT id, created_at, dataset, cases, config, catalog, model, passed, report FROM evals WHERE dataset = $1 AND passed ORDER BY id DESC LIMIT 1
 `
 
 func (q *Queries) Baseline(ctx context.Context, dataset string) (Eval, error) {
@@ -33,7 +33,7 @@ func (q *Queries) Baseline(ctx context.Context, dataset string) (Eval, error) {
 	var i Eval
 	err := row.Scan(
 		&i.ID,
-		&i.At,
+		&i.CreatedAt,
 		&i.Dataset,
 		&i.Cases,
 		&i.Config,
@@ -46,7 +46,7 @@ func (q *Queries) Baseline(ctx context.Context, dataset string) (Eval, error) {
 }
 
 const eval = `-- name: Eval :one
-SELECT id, at, dataset, cases, config, catalog, model, passed, report FROM evals WHERE id = $1
+SELECT id, created_at, dataset, cases, config, catalog, model, passed, report FROM evals WHERE id = $1
 `
 
 func (q *Queries) Eval(ctx context.Context, id int64) (Eval, error) {
@@ -54,7 +54,7 @@ func (q *Queries) Eval(ctx context.Context, id int64) (Eval, error) {
 	var i Eval
 	err := row.Scan(
 		&i.ID,
-		&i.At,
+		&i.CreatedAt,
 		&i.Dataset,
 		&i.Cases,
 		&i.Config,
@@ -67,7 +67,7 @@ func (q *Queries) Eval(ctx context.Context, id int64) (Eval, error) {
 }
 
 const evals = `-- name: Evals :many
-SELECT id, at, dataset, cases, config, catalog, model, passed, report FROM evals
+SELECT id, created_at, dataset, cases, config, catalog, model, passed, report FROM evals
 WHERE $1::bigint = 0 OR id < $1::bigint
 ORDER BY id DESC
 LIMIT $2::bigint
@@ -89,7 +89,7 @@ func (q *Queries) Evals(ctx context.Context, arg EvalsParams) ([]Eval, error) {
 		var i Eval
 		if err := rows.Scan(
 			&i.ID,
-			&i.At,
+			&i.CreatedAt,
 			&i.Dataset,
 			&i.Cases,
 			&i.Config,
@@ -111,7 +111,7 @@ func (q *Queries) Evals(ctx context.Context, arg EvalsParams) ([]Eval, error) {
 const insertEval = `-- name: InsertEval :one
 INSERT INTO evals (dataset, cases, config, catalog, model, passed, report)
 VALUES ($1, $2::bigint, $3, $4, $5, $6, $7)
-RETURNING id, at, dataset, cases, config, catalog, model, passed, report
+RETURNING id, created_at, dataset, cases, config, catalog, model, passed, report
 `
 
 type InsertEvalParams struct {
@@ -137,7 +137,7 @@ func (q *Queries) InsertEval(ctx context.Context, arg InsertEvalParams) (Eval, e
 	var i Eval
 	err := row.Scan(
 		&i.ID,
-		&i.At,
+		&i.CreatedAt,
 		&i.Dataset,
 		&i.Cases,
 		&i.Config,

@@ -14,13 +14,17 @@ x-telemetry: &telemetry
   OTEL_TRACES_SAMPLER_ARG:
   OTEL_SDK_DISABLED:
 
-x-service: &service
-  environment: *telemetry
-  restart: unless-stopped
+x-database: &database
+  DATABASE_URL: ${DATABASE_URL:?}
+
+x-backend: &backend
+  <<: [*telemetry, *database]
+  HOST: 0.0.0.0
+  STORAGE_URL: file:///var/lib/skillroute/content?create_dir=true&no_tmp_dir=true&metadata=skip
+  ENCODER_URL: http://encoder:8100
 
 services:
   gateway:
-    <<: *service
     image: caddy:2.11.9-alpine
     ports:
       - "8400:80"
@@ -31,63 +35,77 @@ services:
       <<: *telemetry
       OTEL_SERVICE_NAME: skillroute-gateway
       OTEL_TRACES_EXPORTER: ${OTEL_TRACES_EXPORTER:-none}
-    depends_on: [ingest, router, encoder]
+    depends_on: [login, ingest, router, encoder]
+    restart: unless-stopped
+
+  login:
+    build:
+      context: ..
+      dockerfile: apps/login/Dockerfile
+    env_file:
+      - path: ../apps/login/.env
+        required: false
+    environment:
+      <<: [*telemetry, *database]
+      HOST: 0.0.0.0
+      PORT: 3000
+      BETTER_AUTH_URL: ${URL:?}
+      SMTP_URL: ${SMTP_URL:-smtp://mail:1025}
+    restart: unless-stopped
 
   ingest:
-    <<: *service
     build:
       context: ..
       dockerfile: services/ingest/Dockerfile
-      args: [VITE_OIDC_ISSUER, VITE_OIDC_CLIENT]
-    command: [serve, --config, /run/secrets/ingest]
-    secrets: [ingest]
+    env_file:
+      - path: ../services/ingest/.env
+        required: false
+    environment:
+      <<: *backend
+      PORT: 8200
+      URL: ${URL:?}
     volumes:
       - content:/var/lib/skillroute/content
     healthcheck:
       test: [CMD, wget, -qO, /dev/null, http://127.0.0.1:8200/health]
       interval: 5s
       start_period: 60s
-    depends_on:
-      postgres:
-        condition: service_healthy
-      oauth:
-        condition: service_started
-        required: false
+    restart: unless-stopped
 
   router:
-    <<: *service
     build:
       context: ..
       dockerfile: services/router/Dockerfile
-    command: [serve, --config, /run/secrets/router]
-    secrets: [router]
+    env_file:
+      - path: ../services/router/.env
+        required: false
+    environment:
+      <<: *backend
+      PORT: 8300
+      URL: ${URL:?}/router
     volumes:
       - content:/var/lib/skillroute/content:ro
     depends_on:
       ingest:
         condition: service_healthy
+    restart: unless-stopped
 
   encoder:
-    <<: *service
     build:
       context: ..
       dockerfile: services/encoder/Dockerfile
-    command: [serve, --host, 0.0.0.0, --config, /run/secrets/encoder]
-    secrets: [encoder]
-    depends_on: [qdrant]
-
-  postgres:
-    image: postgres:17.12-alpine
+    env_file:
+      - path: ../services/encoder/.env
+        required: false
     environment:
-      POSTGRES_USER: skillroute
-      POSTGRES_DB: skillroute
-      POSTGRES_PASSWORD_FILE: /run/secrets/postgres
-    secrets: [postgres]
-    volumes:
-      - postgres:/var/lib/postgresql/data
-    healthcheck:
-      test: [CMD, pg_isready, -U, skillroute, -d, skillroute]
-      interval: 2s
+      <<: *telemetry
+      HOST: 0.0.0.0
+      PORT: 8100
+      QDRANT_URL: http://qdrant:6333
+    configs:
+      - source: encoder
+        target: /etc/skillroute/config.yaml
+    depends_on: [qdrant]
     restart: unless-stopped
 
   qdrant:
@@ -96,38 +114,21 @@ services:
       - qdrant:/qdrant/storage
     restart: unless-stopped
 
-  oauth:
-    image: ghcr.io/navikt/mock-oauth2-server:7.0.2
+  mail:
+    image: axllent/mailpit:v1.35.1
     profiles: [local]
     ports:
-      - "127.0.0.1:8401:8401"
-    networks:
-      default:
-        aliases: [oauth.localhost]
-    environment:
-      SERVER_PORT: 8401
-      JSON_CONFIG: >-
-        {"interactiveLogin":false,"httpServer":"NettyWrapper","tokenCallbacks":[{"issuerId":"default","requestMappings":[
-        {"requestParam":"client_id","match":"console","claims":{"sub":"admin","preferred_username":"admin","name":"admin","groups":["platform"],"aud":["console","skillroute"]}},
-        {"requestParam":"client_id","match":"admin","claims":{"sub":"admin","preferred_username":"admin","groups":["platform"],"aud":["skillroute"]}},
-        {"requestParam":"client_id","match":"*","claims":{"sub":"$${clientId}","preferred_username":"$${clientId}","aud":["skillroute"]}}]}]}
+      - "127.0.0.1:8402:8025"
     restart: unless-stopped
 
 configs:
   gateway:
     file: Caddyfile
-
-secrets:
-  postgres:
-    file: postgres.password
-  ingest:
-    file: ingest.yaml
-  router:
-    file: router.yaml
   encoder:
-    file: encoder.yaml
+    content: |
+      qdrant:
+        prefer_grpc: true
 
 volumes:
-  postgres:
   qdrant:
   content:

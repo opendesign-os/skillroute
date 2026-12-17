@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from 'vue'
-import { Button } from '@skillroute/shadcn/components/button'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@skillroute/shadcn/components/dialog'
-import { Spinner } from '@skillroute/shadcn/components/spinner'
+import { Button, Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Spinner } from '@skillroute/shadcn'
 import { useI18n } from 'vue-i18n'
 
 const props = withDefaults(

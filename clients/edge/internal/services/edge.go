@@ -21,7 +21,11 @@ import (
 	"github.com/opendesign-os/skillroute/packages/go/skill"
 )
 
-const probePeriod = 10 * time.Minute
+const (
+	probePeriod = 10 * time.Minute
+	reportLimit = 10000
+	reportBatch = 1000
+)
 
 type EdgeOptions struct {
 	Remote      *router.Router
@@ -46,6 +50,12 @@ type Edge struct {
 	probed   time.Time
 	index    *lexicon.Index
 	indexed  []string
+	pending  []pending
+}
+
+type pending struct {
+	product string
+	report  protocol.Report
 }
 
 func NewEdge(options EdgeOptions) *Edge {
@@ -62,7 +72,10 @@ func (e *Edge) Route(ctx context.Context, task protocol.Task) (protocol.Trace, e
 		return trace, err
 	}
 	e.log.WarnContext(ctx, "router unavailable, falling back to keyword routing over cached skills", "error", err)
-	return e.offline(ctx, task)
+	if trace, err = e.offline(ctx, task); err == nil {
+		e.report(ctx, protocol.Report{Method: protocol.Route})
+	}
+	return trace, err
 }
 
 func (e *Edge) List(ctx context.Context, query protocol.SkillQuery) (protocol.Skills, error) {
@@ -70,23 +83,31 @@ func (e *Edge) List(ctx context.Context, query protocol.SkillQuery) (protocol.Sk
 }
 
 func (e *Edge) Get(ctx context.Context, in protocol.SkillPath) (protocol.Manifest, error) {
+	manifest, local, err := e.fetch(ctx, in)
+	if local {
+		e.report(ctx, protocol.Report{Method: protocol.Get, SkillURI: manifest.URI, VersionID: manifest.Version})
+	}
+	return manifest, err
+}
+
+func (e *Edge) fetch(ctx context.Context, in protocol.SkillPath) (protocol.Manifest, bool, error) {
 	uri := in.URI()
 	if in.Version != "" {
 		if manifest, ok := e.manifest(repositories.Key{URI: uri, Version: in.Version}); ok {
-			return manifest, nil
+			return manifest, true, nil
 		}
 	}
 	manifest, err := e.remote.Get(ctx, in)
 	if unreachable(err) && in.Version == "" {
 		if cached, ok := e.latest(ctx)[uri]; ok {
-			return cached, nil
+			return cached, true, nil
 		}
 	}
 	if err != nil {
-		return protocol.Manifest{}, err
+		return protocol.Manifest{}, false, err
 	}
 	e.remember(ctx, manifest)
-	return manifest, nil
+	return manifest, false, nil
 }
 
 func (e *Edge) Read(ctx context.Context, in protocol.FilePath) (skill.Content, error) {
@@ -106,6 +127,7 @@ func (e *Edge) Read(ctx context.Context, in protocol.FilePath) (skill.Content, e
 	key := repositories.Key{URI: manifest.URI, Version: manifest.Version}
 	if path, data, ok := e.cache.File(key, entry); ok {
 		content.Path, content.Data = path, data
+		e.report(ctx, protocol.Report{Method: protocol.Read, SkillURI: manifest.URI, VersionID: manifest.Version, Paths: []string{name}})
 		return content, nil
 	}
 	data, err := e.remote.Read(ctx, protocol.FilePath{File: in.File, Version: manifest.Version})
@@ -135,6 +157,7 @@ func (e *Edge) Watch(ctx context.Context, interval time.Duration) {
 		} else {
 			after = e.sync(ctx, after)
 		}
+		e.Flush(ctx)
 		select {
 		case <-ctx.Done():
 			return
@@ -153,21 +176,63 @@ func (e *Edge) Close() error {
 }
 
 func (e *Edge) sync(ctx context.Context, after int64) int64 {
+	changed := false
+	defer func() {
+		if changed {
+			e.recheck(ctx)
+		}
+	}()
 	for {
 		page, err := e.remote.Events(ctx, protocol.EventQuery{After: after})
 		if err != nil {
 			return after
 		}
 		for _, event := range page.Events {
-			if event.Action == "revoke" && event.Version != "" {
-				if err := e.cache.Drop(ctx, repositories.Key{URI: event.URI, Version: event.Version}); err != nil {
-					e.log.WarnContext(ctx, "failed to remove cached retracted version", "uri", event.URI, "version", event.Version, "error", err)
-				}
+			switch {
+			case event.Action == protocol.Availability:
+				changed = true
+			case event.Action == protocol.Move:
+				e.evict(ctx, event.Origin)
+			case event.Action == protocol.Delete && event.Version == "":
+				e.evict(ctx, event.URI)
+			case event.Action == protocol.Revoke || event.Action == protocol.Delete:
+				e.drop(ctx, repositories.Key{URI: event.URI, Version: event.Version})
 			}
 			after = event.ID
 		}
 		if page.Next == 0 {
 			return after
+		}
+		after = page.Next
+	}
+}
+
+func (e *Edge) drop(ctx context.Context, key repositories.Key) {
+	if err := e.cache.Drop(ctx, key); err != nil {
+		e.log.WarnContext(ctx, "failed to remove a cached version", "uri", key.URI, "version", key.Version, "error", err)
+	}
+}
+
+func (e *Edge) evict(ctx context.Context, uri string) {
+	all, err := e.cache.Manifests()
+	if err != nil {
+		e.log.WarnContext(ctx, "failed to read cached skill manifests", "error", err)
+	}
+	for _, data := range all {
+		var manifest protocol.Manifest
+		if json.Unmarshal(data, &manifest) == nil && manifest.URI == uri {
+			e.drop(ctx, repositories.Key{URI: uri, Version: manifest.Version})
+		}
+	}
+	e.mutex.Lock()
+	delete(e.roots, uri)
+	e.mutex.Unlock()
+}
+
+func (e *Edge) recheck(ctx context.Context) {
+	for uri := range e.latest(ctx) {
+		if _, err := e.remote.Get(ctx, protocol.SkillPath{Skill: skill.Path(uri)}); problem.Status(err) == http.StatusNotFound {
+			e.evict(ctx, uri)
 		}
 	}
 }
@@ -196,12 +261,13 @@ func (e *Edge) locate(ctx context.Context, in protocol.FilePath) (protocol.Manif
 	for i := len(prefixes) - 1; i >= 0; i-- {
 		if e.roots[skill.URI(prefixes[i])] {
 			e.mutex.Unlock()
-			return e.Get(ctx, protocol.SkillPath{Skill: prefixes[i], Version: in.Version})
+			manifest, _, err := e.fetch(ctx, protocol.SkillPath{Skill: prefixes[i], Version: in.Version})
+			return manifest, err
 		}
 	}
 	e.mutex.Unlock()
 	for i := len(prefixes) - 2; i >= 0; i-- {
-		manifest, err := e.Get(ctx, protocol.SkillPath{Skill: prefixes[i], Version: in.Version})
+		manifest, _, err := e.fetch(ctx, protocol.SkillPath{Skill: prefixes[i], Version: in.Version})
 		if problem.Status(err) != http.StatusNotFound {
 			return manifest, err
 		}
@@ -319,4 +385,42 @@ func (e *Edge) search(ctx context.Context, latest map[string]protocol.Manifest, 
 func unreachable(err error) bool {
 	status := problem.Status(err)
 	return status >= http.StatusInternalServerError || status == 0 && err != nil && !errors.Is(err, context.Canceled)
+}
+
+func (e *Edge) report(ctx context.Context, report protocol.Report) {
+	report.CreatedAt = time.Now()
+	e.mutex.Lock()
+	defer e.mutex.Unlock()
+	if len(e.pending) >= reportLimit {
+		e.pending = e.pending[1:]
+	}
+	e.pending = append(e.pending, pending{product: protocol.Harness(ctx), report: report})
+}
+
+func (e *Edge) Flush(ctx context.Context) {
+	e.mutex.Lock()
+	queued := e.pending
+	e.pending = nil
+	e.mutex.Unlock()
+	for len(queued) > 0 {
+		product := queued[0].product
+		var batch []protocol.Report
+		var rest []pending
+		for _, item := range queued {
+			if item.product == product && len(batch) < reportBatch {
+				batch = append(batch, item.report)
+			} else {
+				rest = append(rest, item)
+			}
+		}
+		if err := e.remote.Report(protocol.NewContext(ctx, product), protocol.Reports{Reports: batch}); err != nil {
+			e.log.WarnContext(ctx, "report locally served calls later", "calls", len(queued), "error", err)
+			e.mutex.Lock()
+			e.pending = append(queued, e.pending...)
+			e.pending = e.pending[max(0, len(e.pending)-reportLimit):]
+			e.mutex.Unlock()
+			return
+		}
+		queued = rest
+	}
 }

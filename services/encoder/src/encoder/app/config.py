@@ -2,16 +2,21 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict
+from pydantic import Field
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 from encoder.clients import Model
 
 
-class Settings(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        extra="forbid", env_ignore_empty=True, env_nested_delimiter="_", env_nested_max_split=1
+    )
 
+    host: str
+    port: int
+    model: str = Field(validation_alias="openai_model")
     models: list[Model] = []
-    model: str = ""
     qdrant: dict[str, Any] = {}
     collection: dict[str, Any] = {
         "quantization_config": {"scalar": {"type": "int8", "always_ram": True}},
@@ -21,6 +26,18 @@ class Settings(BaseModel):
     duplicate: float = 0.95
     cache: int = 10000
 
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        return env_settings, init_settings
+
 
 def load(path: Path) -> Settings:
-    return Settings.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
+    values = yaml.safe_load(path.read_text(encoding="utf-8")) if path.is_file() else None
+    return Settings(**(values or {}))

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@skillroute/shadcn/components/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@skillroute/shadcn'
 
 defineProps<{ items: Array<{ label: string; icon?: Component; destructive?: boolean; select: () => void }> }>()
 </script>

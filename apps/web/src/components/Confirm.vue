@@ -1,16 +1,5 @@
 <script setup lang="ts">
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@skillroute/shadcn/components/alert-dialog'
-import { Button } from '@skillroute/shadcn/components/button'
-import { Spinner } from '@skillroute/shadcn/components/spinner'
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger, Button, Spinner } from '@skillroute/shadcn'
 import { useI18n } from 'vue-i18n'
 
 withDefaults(defineProps<{ title: string; description: string; action: string; busy?: boolean }>(), { busy: false })

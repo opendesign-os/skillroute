@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
@@ -9,12 +9,37 @@ class Hit:
 
 
 @dataclass(frozen=True)
+class Access:
+    tenant: str
+    person: str
+    allow: list[str]
+    deny: list[str]
+
+
+@dataclass(frozen=True)
+class Defaults:
+    public: bool
+    shared: bool
+
+
+@dataclass(frozen=True)
+class Availability:
+    on: list[str]
+    off: list[str]
+    defaults: Defaults
+
+
+@dataclass(frozen=True)
+class Environment:
+    os: str
+    commands: list[str] | None
+
+
+@dataclass(frozen=True)
 class Scope:
-    user: str = ""
-    orgs: list[str] = field(default_factory=list)
-    prefixes: list[str] = field(default_factory=list)
-    os: str = ""
-    commands: list[str] | None = None
+    access: Access
+    availability: Availability | None
+    environment: Environment
 
 
 def query(template: str, text: str) -> str:

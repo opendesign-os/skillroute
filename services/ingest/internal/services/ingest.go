@@ -8,12 +8,14 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype/zeronull"
 
-	"github.com/opendesign-os/skillroute/packages/go/access"
 	"github.com/opendesign-os/skillroute/packages/go/content"
+	"github.com/opendesign-os/skillroute/packages/go/iam"
+	"github.com/opendesign-os/skillroute/packages/go/policy"
 	"github.com/opendesign-os/skillroute/packages/go/postgres"
 	"github.com/opendesign-os/skillroute/packages/go/problem"
 	"github.com/opendesign-os/skillroute/packages/go/skill"
@@ -31,36 +33,95 @@ type Ingest struct {
 }
 
 type delivery struct {
-	Actor     string
-	Namespace string
-	Channel   string
-	Source    int64
-	Snapshot  domain.Snapshot
+	Caller   iam.Caller
+	Author   string
+	Node     iam.Node
+	Channel  string
+	Source   int64
+	Snapshot domain.Snapshot
 }
 
 type submission struct {
-	Actor     string
-	Namespace string
-	Bundle    domain.Bundle
-	Origin    domain.Origin
+	Caller iam.Caller
+	Author string
+	Node   iam.Node
+	Bundle domain.Bundle
+	Origin domain.Origin
 }
 
-func (s *Ingest) Upload(ctx context.Context, caller access.Caller, in models.UploadInput) (models.Results, error) {
-	namespace := cmp.Or(in.Namespace, caller.User)
-	if err := skill.CheckNamespace(namespace); err != nil {
-		return models.Results{}, problem.Invalid("%v", err)
+func (b *base) namespace(ctx context.Context, caller iam.Caller, address string) (iam.Node, error) {
+	if address == "" {
+		return b.space(ctx, caller)
 	}
+	if err := skill.CheckNamespace(address); err != nil {
+		return iam.Node{}, problem.Invalid("%v", err)
+	}
+	node, ok := b.iam.Tree().Resolve(address)
+	if !ok && address == b.address(caller) {
+		return b.space(ctx, caller)
+	}
+	if !ok || node.Root() {
+		return iam.Node{}, problem.NotFound("Namespace %s not found", address)
+	}
+	if node.Status != iam.Active {
+		return iam.Node{}, problem.Conflict("Namespace %s is %s", address, node.Status)
+	}
+	return node, nil
+}
+
+func (b *base) space(ctx context.Context, caller iam.Caller) (iam.Node, error) {
+	if node, ok := b.home(caller); ok {
+		return node, nil
+	}
+	if caller.Member == nil || caller.Username == "" || caller.Member.Type == iam.Guest {
+		return iam.Node{}, problem.Invalid("namespace is required: the caller has no personal space")
+	}
+	tenant, _ := b.iam.Tree().Node(caller.Member.TenantID)
+	slug := skill.Personal + caller.Username
+	if err := skill.CheckNamespace(b.iam.Tree().Address(tenant.ID) + "/" + slug); err != nil {
+		return iam.Node{}, problem.Invalid("%v", err)
+	}
+	var enabled bool
+	if err := b.setting(ctx, tenant.ID, policy.Space, &enabled); err != nil {
+		return iam.Node{}, err
+	}
+	if !enabled {
+		return iam.Node{}, problem.Forbidden("Personal skills are turned off in this tenant")
+	}
+	err := b.store.Tx(ctx, func(tx *repositories.Tx) error {
+		_, err := b.iam.CreateSpace(ctx, tx, caller, tenant.ID, slug)
+		return err
+	})
+	if err != nil && !postgres.Duplicate(err) {
+		return iam.Node{}, err
+	}
+	if err := b.iam.Refresh(ctx); err != nil {
+		return iam.Node{}, err
+	}
+	node, ok := b.home(caller)
+	if !ok {
+		return node, problem.Conflict("Personal space %s could not be created", slug)
+	}
+	return node, nil
+}
+
+func (s *Ingest) Upload(ctx context.Context, caller iam.Caller, in models.UploadInput) (models.Results, error) {
 	if err := skill.CheckChannel(in.Channel); err != nil {
 		return models.Results{}, problem.Invalid("%v", err)
 	}
-	if err := s.require(ctx, caller, namespace, access.Write); err != nil {
+	node, err := s.namespace(ctx, caller, in.Namespace)
+	if err != nil {
+		return models.Results{}, err
+	}
+	object := iam.Reference{Type: iam.TypeNode, ID: strconv.FormatInt(node.ID, 10)}
+	if err := s.authorize(ctx, caller, policy.Write, s.place(caller, node), "skills.versions.create", node.ID, object); err != nil {
 		return models.Results{}, err
 	}
 	snapshot, err := s.archive.Read(ctx, domain.Request{Body: in.RawBody})
 	if err != nil {
 		return models.Results{}, problem.Invalid("%v", err)
 	}
-	results := s.receive(ctx, delivery{Actor: caller.User, Namespace: namespace, Channel: in.Channel, Snapshot: snapshot})
+	results := s.receive(ctx, delivery{Caller: caller, Author: author(caller), Node: node, Channel: in.Channel, Snapshot: snapshot})
 	if len(results) == 0 {
 		return models.Results{}, problem.Invalid("No SKILL.md in the zip: put a skill at the root, or one skill in each top-level directory")
 	}
@@ -76,22 +137,23 @@ func (s *Ingest) receive(ctx context.Context, delivered delivery) []models.Resul
 		if !rooted {
 			origin.Path = path.Join(origin.Path, bundle.Dir)
 		}
-		results = append(results, s.submit(ctx, submission{Actor: delivered.Actor, Namespace: delivered.Namespace, Bundle: bundle, Origin: origin}))
+		results = append(results, s.submit(ctx, submission{Caller: delivered.Caller, Author: delivered.Author, Node: delivered.Node, Bundle: bundle, Origin: origin}))
 	}
 	return results
 }
 
 func (s *Ingest) submit(ctx context.Context, submitted submission) models.Result {
+	namespace := s.iam.Tree().Address(submitted.Node.ID)
 	parsed, err := domain.Inspect(submitted.Bundle)
 	if err != nil {
-		out := models.Result{URI: skill.Join(submitted.Namespace, cmp.Or(submitted.Bundle.Dir, "?")), Error: err.Error()}
+		out := models.Result{URI: skill.Join(namespace, cmp.Or(submitted.Bundle.Dir, "?")), Error: err.Error()}
 		var invalid *domain.Invalid
 		if errors.As(err, &invalid) {
 			out.Findings = invalid.Findings
 		}
 		return out
 	}
-	uri := skill.Join(submitted.Namespace, parsed.Document.Name)
+	uri := skill.Join(namespace, parsed.Document.Name)
 	out := models.Result{URI: uri, Version: parsed.Version, Label: parsed.Document.Label, Findings: parsed.Warnings}
 	version, created, err := s.write(ctx, uri, parsed, submitted)
 	if err != nil {
@@ -110,9 +172,29 @@ func (s *Ingest) write(ctx context.Context, uri string, parsed domain.Content, s
 			return tx.Enqueue(ctx, domain.Annotate{URI: uri, Version: existing.ID})
 		})
 	case err == nil:
-		return existing, false, s.follow(ctx, submitted.Actor, existing, submitted.Origin)
+		return existing, false, s.follow(ctx, submitted.Caller, existing, submitted.Origin)
 	case !postgres.Missing(err):
 		return schemas.Version{}, false, err
+	}
+	owner := skill.Owner(uri)
+	blobs := map[string][]byte{}
+	for _, file := range parsed.Files {
+		blobs[file.Digest] = parsed.Data[file.Path]
+	}
+	digests := slices.Sorted(maps.Keys(blobs))
+	tracked := slices.Clone(digests)
+	if !slices.Contains(tracked, parsed.Version) {
+		tracked = append(tracked, parsed.Version)
+	}
+	barred, err := s.store.Barred(ctx, schemas.BarredParams{Owner: owner, Digests: tracked})
+	if err != nil {
+		return schemas.Version{}, false, err
+	}
+	if len(barred) > 0 {
+		if row := barred[0]; row.Digest != parsed.Version || !row.Revoked {
+			return schemas.Version{}, false, problem.Conflict("Content %s was erased under %s and cannot be ingested again", row.Digest, owner)
+		}
+		return schemas.Version{}, false, problem.Conflict("Version %s was revoked under %s and cannot be ingested again; change the content to make a new version", parsed.Version, owner)
 	}
 	if label := parsed.Document.Label; label != "" {
 		ids, err := s.store.Labeled(ctx, schemas.LabeledParams{SkillURI: uri, Label: label})
@@ -125,16 +207,6 @@ func (s *Ingest) write(ctx context.Context, uri string, parsed domain.Content, s
 	}
 	if err := s.claim(ctx, s.store.Queries, uri, submitted.Origin); err != nil {
 		return schemas.Version{}, false, err
-	}
-	owner := skill.Owner(uri)
-	blobs := map[string][]byte{}
-	for _, file := range parsed.Files {
-		blobs[file.Digest] = parsed.Data[file.Path]
-	}
-	digests := slices.Sorted(maps.Keys(blobs))
-	tracked := slices.Clone(digests)
-	if !slices.Contains(tracked, parsed.Version) {
-		tracked = append(tracked, parsed.Version)
 	}
 	known, err := s.store.KnownBlobs(ctx, schemas.KnownBlobsParams{Owner: owner, Digests: tracked})
 	if err != nil {
@@ -159,10 +231,8 @@ func (s *Ingest) write(ctx context.Context, uri string, parsed domain.Content, s
 	source, _ := json.Marshal(submitted.Origin)
 	created := false
 	err = s.store.Tx(ctx, func(tx *repositories.Tx) error {
-		if err := s.create(ctx, tx, uri); err != nil {
-			return err
-		}
-		if _, err := tx.LockSkill(ctx, uri); err != nil {
+		row, err := s.create(ctx, tx, uri, submitted.Node)
+		if err != nil {
 			return err
 		}
 		if err := tx.TouchBlobs(ctx, schemas.TouchBlobsParams{Owner: owner, Digests: tracked}); err != nil {
@@ -176,7 +246,7 @@ func (s *Ingest) write(ctx context.Context, uri string, parsed domain.Content, s
 		if err := s.storage.Ensure(ctx, content.Manifest(owner, parsed.Version), parsed.Manifest); err != nil {
 			return problem.BadGateway("Failed to write to content storage: %v", err)
 		}
-		added, err := tx.InsertVersion(ctx, schemas.InsertVersionParams{SkillURI: uri, ID: parsed.Version, Label: zeronull.Text(parsed.Document.Label), Source: source, CreatedBy: submitted.Actor})
+		added, err := tx.InsertVersion(ctx, schemas.InsertVersionParams{SkillURI: uri, ID: parsed.Version, Label: zeronull.Text(parsed.Document.Label), Source: source, CreatedBy: submitted.Author})
 		if err != nil || added == 0 {
 			return err
 		}
@@ -187,7 +257,10 @@ func (s *Ingest) write(ctx context.Context, uri string, parsed domain.Content, s
 		if _, err := tx.InsertFiles(ctx, files); err != nil {
 			return err
 		}
-		if err := tx.Emit(ctx, domain.Event{Actor: submitted.Actor, Action: "ingest", URI: uri, Version: parsed.Version, Detail: submitted.Origin}); err != nil {
+		if err := tx.Record(ctx, submitted.Caller, "skills.versions.create", row.NodeID, reference(row, parsed.Version), map[string]any{"uri": uri, "source": submitted.Origin}); err != nil {
+			return err
+		}
+		if err := tx.Emit(ctx, domain.Event{Action: "ingest", URI: uri, Version: parsed.Version, Node: row.NodeID, Detail: submitted.Origin}); err != nil {
 			return err
 		}
 		created = true
@@ -203,21 +276,25 @@ func (s *Ingest) write(ctx context.Context, uri string, parsed domain.Content, s
 	return version, created, err
 }
 
-func (s *Ingest) create(ctx context.Context, tx *repositories.Tx, uri string) error {
-	if _, err := tx.Skill(ctx, uri); !postgres.Missing(err) {
-		return err
+func (s *Ingest) create(ctx context.Context, tx *repositories.Tx, uri string, node iam.Node) (schemas.Skill, error) {
+	if row, err := tx.LockSkill(ctx, uri); !postgres.Missing(err) {
+		return row, err
 	}
-	if err := tx.Lock(ctx, "skills:"+skill.Owner(uri)); err != nil {
-		return err
+	owner := skill.Owner(uri)
+	if err := tx.Lock(ctx, "skills:"+owner); err != nil {
+		return schemas.Skill{}, err
 	}
-	nested, err := tx.Nested(ctx, uri)
+	nested, err := tx.Nested(ctx, schemas.NestedParams{Owner: owner, URI: uri})
 	if err != nil {
-		return err
+		return schemas.Skill{}, err
 	}
 	if nested != "" {
-		return problem.Conflict("Skill %s and the existing skill %s are prefixes of each other, so their files cannot be told apart", uri, nested)
+		return schemas.Skill{}, problem.Conflict("Skill %s and the existing skill %s are prefixes of each other, so their files cannot be told apart", uri, nested)
 	}
-	return tx.InsertSkill(ctx, uri)
+	if err := tx.InsertSkill(ctx, schemas.InsertSkillParams{URI: uri, NodeID: node.ID}); err != nil {
+		return schemas.Skill{}, err
+	}
+	return tx.LockSkill(ctx, uri)
 }
 
 func (s *Ingest) claim(ctx context.Context, queries *schemas.Queries, uri string, incoming domain.Origin) error {
@@ -241,11 +318,11 @@ func (s *Ingest) claim(ctx context.Context, queries *schemas.Queries, uri string
 	return problem.Conflict("Skill %s: channel %s is written by source %d (%s), and a channel can have only one source", uri, incoming.Channel, writer.Source, writer.Kind)
 }
 
-func (s *Ingest) follow(ctx context.Context, actor string, version schemas.Version, incoming domain.Origin) error {
+func (s *Ingest) follow(ctx context.Context, caller iam.Caller, version schemas.Version, incoming domain.Origin) error {
 	if version.State != skill.Published {
 		return nil
 	}
-	err := s.change(ctx, version.SkillURI, func(tx *repositories.Tx, owner schemas.Skill) error {
+	err := s.change(ctx, version.SkillURI, func(tx *repositories.Tx, row schemas.Skill) error {
 		current, err := tx.Channel(ctx, schemas.ChannelParams{SkillURI: version.SkillURI, Name: incoming.Channel})
 		if err != nil || current == version.ID {
 			return err
@@ -253,7 +330,7 @@ func (s *Ingest) follow(ctx context.Context, actor string, version schemas.Versi
 		if err := s.claim(ctx, tx.Queries, version.SkillURI, incoming); err != nil {
 			return err
 		}
-		return s.release.move(ctx, tx, actor, owner, schemas.Channel{Name: incoming.Channel, VersionID: version.ID})
+		return s.release.move(ctx, tx, caller, row, schemas.Channel{Name: incoming.Channel, VersionID: version.ID})
 	})
 	if errors.Is(err, errUnreviewed) {
 		return nil

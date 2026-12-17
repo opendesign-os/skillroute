@@ -9,6 +9,7 @@ import (
 
 const (
 	Scheme       = "skill://"
+	Personal     = "~"
 	Everything   = "*"
 	segmentLimit = 64
 	depthLimit   = 8
@@ -25,17 +26,16 @@ func CheckNamespace(namespace string) error {
 	if namespace == "" || len(parts) > depthLimit {
 		return locale.Errorf("Invalid namespace %q: it needs 1 to %d segments", namespace, depthLimit)
 	}
-	for _, part := range parts {
-		if len(part) > segmentLimit || !segmentPattern.MatchString(part) {
-			return locale.Errorf("Invalid namespace %q: each segment may contain only lowercase letters, digits, '.', '_' and '-', must start and end with a letter or digit, and must be at most %d characters", namespace, segmentLimit)
+	for index, part := range parts {
+		if index == 1 && strings.HasPrefix(part, Personal) {
+			part = part[len(Personal):]
+			if len(parts) > 2 {
+				return locale.Errorf("Invalid namespace %q: a personal space has no namespaces below it", namespace)
+			}
 		}
-	}
-	return nil
-}
-
-func CheckOwner(owner string) error {
-	if len(owner) > segmentLimit || !segmentPattern.MatchString(owner) {
-		return locale.Errorf("Invalid owner %q: it may contain only lowercase letters, digits, '.', '_' and '-', and must start and end with a letter or digit", owner)
+		if len(part) > segmentLimit || !namePattern.MatchString(part) {
+			return locale.Errorf("Invalid namespace %q: each segment may contain only lowercase letters, digits and single hyphens, must not start or end with a hyphen, and must be at most %d characters", namespace, segmentLimit)
+		}
 	}
 	return nil
 }
@@ -52,17 +52,6 @@ func CheckChannel(channel string) error {
 		return locale.Errorf("Invalid channel %q: it may contain only lowercase letters, digits, '.', '_' and '-', and must be at most %d characters", channel, channelLimit)
 	}
 	return nil
-}
-
-func CheckPrincipal(principal string) error {
-	kind, name, _ := strings.Cut(principal, ":")
-	switch {
-	case kind == "user" && CheckOwner(name) == nil:
-		return nil
-	case kind == "team" && strings.Contains(name, "/") && CheckNamespace(name) == nil:
-		return nil
-	}
-	return locale.Errorf("Invalid principal %q: write user:<user> or team:<org>/<team>", principal)
 }
 
 func Join(namespace, name string) string {
@@ -97,8 +86,20 @@ func Path(uri string) string {
 }
 
 func Owner(path string) string {
-	owner, _, _ := strings.Cut(Path(path), "/")
-	return owner
+	parts := strings.SplitN(Path(path), "/", 3)
+	if len(parts) == 3 && strings.HasPrefix(parts[1], Personal) {
+		return parts[0] + "/" + parts[1]
+	}
+	return parts[0]
+}
+
+func Tenant(path string) string {
+	tenant, _, _ := strings.Cut(Path(path), "/")
+	return tenant
+}
+
+func Space(path string) bool {
+	return Owner(path) != Tenant(path)
 }
 
 func Name(uri string) string {

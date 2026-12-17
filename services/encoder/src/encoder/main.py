@@ -8,10 +8,13 @@ from typing import Annotated
 
 import typer
 import uvicorn
+from dotenv import load_dotenv
+from openai import OpenAIError
 
-from encoder.app import CONFIG, DEFAULT, LOGGING, build, create
+from encoder.app import CONFIG, DEFAULT, LOGGING, build, create, load
 from encoder.services import Encoder, Missing
 
+load_dotenv(".env")
 cli = typer.Typer(help="skillroute encoder", no_args_is_help=True)
 Config = Annotated[Path, typer.Option("--config", help="Configuration file")]
 
@@ -19,15 +22,27 @@ Config = Annotated[Path, typer.Option("--config", help="Configuration file")]
 def run(command: Callable[[Encoder], Awaitable[object]], path: Path) -> object:
     try:
         return asyncio.run(command(build(path)))
-    except (OSError, ValueError, Missing) as error:
+    except (OSError, ValueError, OpenAIError, Missing) as error:
         typer.echo(error, err=True)
         raise typer.Exit(1) from error
 
 
 @cli.command(help="Serve the HTTP API")
-def serve(config: Config = DEFAULT, host: str = "127.0.0.1", port: int = 8100, workers: int = 1) -> None:
+def serve(config: Config = DEFAULT, workers: int = 1) -> None:
+    try:
+        settings = load(config)
+    except (OSError, ValueError) as error:
+        typer.echo(error, err=True)
+        raise typer.Exit(1) from error
     os.environ[CONFIG] = str(config.resolve())
-    uvicorn.run("encoder.app:application", factory=True, host=host, port=port, workers=workers, log_config=LOGGING)
+    uvicorn.run(
+        "encoder.app:application",
+        factory=True,
+        host=settings.host,
+        port=settings.port,
+        workers=workers,
+        log_config=LOGGING,
+    )
 
 
 @cli.command(help="Re-encode every skill with the given model, alongside the default model's vectors")

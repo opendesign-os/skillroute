@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Tile } from './series'
-import { Card } from '@skillroute/shadcn/components/card'
+import { Card } from '@skillroute/shadcn'
 import { computed } from 'vue'
 import Metric from './Metric.vue'
 

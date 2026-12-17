@@ -31,26 +31,27 @@ The author already declared the following in the frontmatter, and it takes prece
 )
 
 type Endpoint struct {
-	URL   string `yaml:"url"`
-	Model string `yaml:"model"`
-	Key   string `yaml:"key"`
+	URL   string `yaml:"-" env:"BASE_URL"`
+	Model string `yaml:"-" env:"MODEL"`
+	Key   string `yaml:"-" env:"API_KEY"`
 }
 
 type Chat struct {
 	client  openai.Client
 	model   string
+	url     string
 	domains []string
 }
 
 func NewChat(endpoint Endpoint, domains []string) *Chat {
 	client := openai.NewClient(option.WithBaseURL(endpoint.URL), option.WithAPIKey(endpoint.Key), option.WithHTTPClient(&http.Client{Transport: otelhttp.NewTransport(nil)}),
 		option.WithMaxRetries(0), option.WithRequestTimeout(3*time.Minute))
-	return &Chat{client: client, model: endpoint.Model, domains: domains}
+	return &Chat{client: client, model: endpoint.Model, url: endpoint.URL, domains: domains}
 }
 
 func (c *Chat) Annotate(ctx context.Context, uri string, document domain.Document, declared domain.Annotation) (annotation domain.Annotation, err error) {
-	ctx, span := telemetry.Model{Operation: "chat", Provider: "openai", Name: c.model}.Start(ctx)
-	defer func() { telemetry.End(span, err) }()
+	ctx, call := telemetry.Model{Operation: "chat", Provider: "openai", Name: c.model, URL: c.url}.Start(ctx)
+	defer func() { call.End(err) }()
 	body := []rune(document.Body)
 	if len(body) > bodyLimit {
 		body = body[:bodyLimit]
@@ -68,10 +69,24 @@ func (c *Chat) Annotate(ctx context.Context, uri string, document domain.Documen
 		Temperature:    openai.Float(0.2),
 		ResponseFormat: openai.ChatCompletionNewParamsResponseFormatUnion{OfJSONObject: &openai.ResponseFormatJSONObjectParam{}},
 	})
+	var failure *openai.Error
+	if errors.As(err, &failure) && failure.Message != "" {
+		return domain.Annotation{}, fmt.Errorf("call model: %w: %s", err, failure.Message)
+	}
 	if err != nil {
 		return domain.Annotation{}, fmt.Errorf("call model: %w", err)
 	}
-	span.SetAttributes(telemetry.ResponseModel.String(completion.Model), telemetry.InputTokens.Int64(completion.Usage.PromptTokens), telemetry.OutputTokens.Int64(completion.Usage.CompletionTokens))
+	reasons := make([]string, len(completion.Choices))
+	for i, choice := range completion.Choices {
+		reasons[i] = choice.FinishReason
+	}
+	call.Response = &telemetry.Response{ID: completion.ID, Model: completion.Model, Reasons: reasons, Usage: telemetry.Usage{
+		Input:      completion.Usage.PromptTokens,
+		Output:     completion.Usage.CompletionTokens,
+		CacheRead:  completion.Usage.PromptTokensDetails.CachedTokens,
+		CacheWrite: completion.Usage.PromptTokensDetails.CacheWriteTokens,
+		Reasoning:  completion.Usage.CompletionTokensDetails.ReasoningTokens,
+	}}
 	if len(completion.Choices) == 0 {
 		return domain.Annotation{}, errors.New("model returned no choices")
 	}

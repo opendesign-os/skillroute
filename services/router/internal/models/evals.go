@@ -23,7 +23,7 @@ type Cell struct {
 
 type Eval struct {
 	ID          int64               `json:"id"`
-	At          time.Time           `json:"at"`
+	CreatedAt   time.Time           `json:"created_at"`
 	Dataset     string              `json:"dataset" doc:"Evaluation set name; the gate only compares against the last passing run of the same set"`
 	Cases       int                 `json:"cases" doc:"Number of tasks"`
 	Config      string              `json:"config" doc:"Routing configuration version"`

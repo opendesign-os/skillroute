@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { Picker } from '@skillroute/components'
-import { Field, FieldLabel } from '@skillroute/shadcn/components/field'
-import { useWithdrawVersion } from '@skillroute/queries/ingest'
+import { ingest } from '@skillroute/queries'
+import { Field, FieldLabel } from '@skillroute/shadcn'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Modal } from '../../../../../components'
-import { affected, versionOf } from '../../../../../utils'
+import { affected, label } from '../../../../../utils'
 import { useSkill } from './skill'
 
 const props = defineProps<{ skill: string }>()
@@ -13,19 +13,19 @@ const props = defineProps<{ skill: string }>()
 const open = defineModel<boolean>('open', { required: true })
 
 const { t } = useI18n()
-const { key, versions, label } = useSkill(() => props.skill)
+const { key, versions, caption } = useSkill(() => props.skill)
 
 const revocable = computed(() => versions.value.filter((version) => version.state === 'published' || version.state === 'yanked'))
-const options = computed(() => revocable.value.map((version) => ({ value: version.id, label: versionOf(version), detail: t(`state.${version.state}`) })))
+const options = computed(() => revocable.value.map((version) => ({ value: version.id, label: label(version), detail: t(`state.${version.state}`) })))
 const target = ref('')
 
 watch(open, (value) => value && (target.value = revocable.value[0]?.id ?? ''))
 
-const withdraw = reactive(useWithdrawVersion({
+const withdraw = reactive(ingest.useWithdrawVersion({
   mutation: {
     meta: {
       invalidates: affected,
-      success: (_result: unknown, variables: { version: string }) => ({ key: 'version.done.revoke', params: { version: label(variables.version) } }),
+      success: (_result: unknown, variables: { version: string }) => ({ key: 'version.done.revoke', params: { version: caption(variables.version) } }),
     },
   },
 }))
@@ -39,7 +39,7 @@ function submit() {
   <Modal
     v-model:open="open"
     :title="t('skill.menu.revoke')"
-    :description="t('version.confirm.revokeDetail')"
+    :description="t('version.confirm.revokeNote')"
     :action="t('version.revoke')"
     :busy="withdraw.isPending"
     :disabled="!target"

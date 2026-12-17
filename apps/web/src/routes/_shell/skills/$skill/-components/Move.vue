@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import type { Version } from '@skillroute/models/ingest'
+import type * as models from '@skillroute/models'
 import { Picker } from '@skillroute/components'
 import { useLabel, useOptions } from '@skillroute/composables'
-import { Button } from '@skillroute/shadcn/components/button'
-import { Field, FieldDescription, FieldGroup, FieldLabel } from '@skillroute/shadcn/components/field'
-import { useMoveChannel, useRemoveChannel } from '@skillroute/queries/ingest'
+import { ingest } from '@skillroute/queries'
+import { Button, Field, FieldDescription, FieldGroup, FieldLabel } from '@skillroute/shadcn'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Confirm, Modal } from '../../../../../components'
-import { affected, channels, versionOf } from '../../../../../utils'
+import { affected, channels, label } from '../../../../../utils'
 import { useSkill } from './skill'
 
 const props = defineProps<{ skill: string }>()
@@ -17,8 +16,8 @@ const open = defineModel<boolean>('open', { required: true })
 
 const { t } = useI18n()
 const display = useLabel()
-const channelOptions = useOptions('channel', channels)
-const { key, detail, versions, label } = useSkill(() => props.skill)
+const choices = useOptions('channel', channels)
+const { key, detail, versions, caption } = useSkill(() => props.skill)
 
 const channel = ref('stable')
 const target = ref('')
@@ -30,24 +29,24 @@ watch(open, (value) => {
   target.value = detail.value?.channels.find((item) => item.name === 'stable')?.version ?? ''
 })
 
-function blocked(version: Version) {
+function blocked(version: models.ingest.Version) {
   if (version.state !== 'published') return t('skill.move.blocked', { state: t(`state.${version.state}`) })
-  if (detail.value?.visibility === 'public' && !detail.value.certified.includes(version.id)) return t('skill.move.unreviewed')
+  if (detail.value?.visibility === 'public' && !detail.value.certified.includes(version.id)) return t('skill.move.uncertified')
   return ''
 }
 
-const options = computed(() => versions.value.map((version) => ({ value: version.id, label: versionOf(version), disabled: !!blocked(version), detail: blocked(version) })))
+const options = computed(() => versions.value.map((version) => ({ value: version.id, label: label(version), disabled: !!blocked(version), detail: blocked(version) })))
 const pointed = computed(() => detail.value?.channels.some((item) => item.name === channel.value) ?? false)
 
-const move = reactive(useMoveChannel({
+const move = reactive(ingest.useMoveChannel({
   mutation: {
     meta: {
       invalidates: affected,
-      success: (_result: unknown, variables: { channel: string; data: { version: string } }) => ({ key: 'skill.move.done', params: { channel: display('channel', variables.channel), version: label(variables.data.version) } }),
+      success: (_result: unknown, variables: { channel: string; data: { version: string } }) => ({ key: 'skill.move.done', params: { channel: display('channel', variables.channel), version: caption(variables.data.version) } }),
     },
   },
 }))
-const clear = reactive(useRemoveChannel({
+const clear = reactive(ingest.useRemoveChannel({
   mutation: {
     meta: {
       invalidates: affected,
@@ -85,7 +84,7 @@ function empty() {
         <FieldLabel for="channel">
           {{ t('term.channel') }}
         </FieldLabel>
-        <Picker id="channel" v-model="channel" :options="channelOptions" :label="t('term.channel')" class="w-full" />
+        <Picker id="channel" v-model="channel" :options="choices" :label="t('term.channel')" class="w-full" />
       </Field>
       <Field>
         <FieldLabel for="version">
@@ -104,7 +103,7 @@ function empty() {
   <Confirm
     v-model:open="clearing"
     :title="t('skill.move.clearTitle', { channel: display('channel', channel) })"
-    :description="t('skill.move.clearDetail')"
+    :description="t('skill.move.clearNote')"
     :action="t('skill.move.clear', { channel: display('channel', channel) })"
     :busy="clear.isPending"
     @confirm="empty"

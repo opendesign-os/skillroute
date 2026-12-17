@@ -1,31 +1,28 @@
 <script setup lang="ts">
-import type { Choice } from '@skillroute/models'
-import type { Eval, Scores } from '@skillroute/models/router'
 import { Board, Chart, columnHelper, DataTable, Metric, Page, Panel, useDataTable } from '@skillroute/components'
-import { Choice as Choices } from '@skillroute/models'
-import { useGetEval, useListEvals } from '@skillroute/queries/router'
-import { Badge } from '@skillroute/shadcn/components/badge'
-import { Button } from '@skillroute/shadcn/components/button'
-import { Card } from '@skillroute/shadcn/components/card'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@skillroute/shadcn/components/table'
+import * as models from '@skillroute/models'
+import { router } from '@skillroute/queries'
+import { Badge, Button, Card, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@skillroute/shadcn'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useEmpty, useSearchParams } from '../../composables'
+import { Problem } from '../../components'
+import { useSearchParams } from '../../composables'
 
-type Score = keyof Scores
+type Score = keyof models.router.Scores
+type Eval = models.router.Eval
+type Choice = models.Choice
 
 const { search, update } = useSearchParams('/_shell/evals')
 
 const { t, n, d } = useI18n()
-const empty = useEmpty()
 
-const list = useListEvals({ limit: 100 })
+const list = router.useListEvals({ limit: 100 })
 const runs = computed(() => list.data.value?.evals ?? [])
 const chosen = computed(() => search.value.run || runs.value[0]?.id || 0)
-const selected = useGetEval(chosen, { query: { enabled: () => Boolean(chosen.value) } })
+const selected = router.useGetEval(chosen, { query: { enabled: () => Boolean(chosen.value) } })
 const run = computed(() => selected.data.value)
 const baseline = computed(() => run.value?.baseline ?? 0)
-const previous = useGetEval(baseline, { query: { enabled: () => Boolean(baseline.value) } })
+const previous = router.useGetEval(baseline, { query: { enabled: () => Boolean(baseline.value) } })
 const basis = computed(() => (baseline.value ? previous.data.value : undefined))
 
 const lower = new Set<Score>(['ece', 'cost', 'negative', 'ask', 'latency'])
@@ -85,11 +82,11 @@ const gates = computed(() =>
 )
 
 const count = (expected: Choice, actual: Choice) => run.value?.confusion.find((cell) => cell.expected === expected && cell.actual === actual)?.count ?? 0
-const total = (expected: Choice) => Choices.options.reduce((sum, actual) => sum + count(expected, actual), 0)
+const total = (expected: Choice) => models.Choice.options.reduce((sum, actual) => sum + count(expected, actual), 0)
 
 const column = columnHelper<Eval>()
 const columns = column.columns([
-  column.accessor('at', { header: () => t('term.time'), cell: ({ getValue }) => d(new Date(getValue()), 'time'), meta: { muted: true } }),
+  column.accessor('created_at', { header: () => t('term.time'), cell: ({ getValue }) => d(new Date(getValue()), 'time'), meta: { muted: true } }),
   column.accessor('dataset', { header: () => t('evals.dataset') }),
   column.accessor('config', { header: () => t('evals.config'), meta: { class: 'font-mono text-xs' } }),
   column.accessor('catalog', { header: () => t('evals.catalog'), meta: { muted: true, class: 'font-mono text-xs', from: '4xl' } }),
@@ -113,11 +110,12 @@ const table = useDataTable({ columns, data: runs })
       <Badge :variant="run.passed ? 'green' : 'red'" dot>
         {{ t(run.passed ? 'evals.passed' : 'evals.failed') }}
       </Badge>
-      <span class="text-xs text-muted-foreground">{{ t('evals.summary', { dataset: run.dataset, cases: n(run.cases, 'integer'), config: run.config, time: d(new Date(run.at), 'time') }) }}</span>
+      <span class="text-xs text-muted-foreground">{{ t('evals.summary', { dataset: run.dataset, cases: n(run.cases, 'integer'), config: run.config, time: d(new Date(run.created_at), 'time') }) }}</span>
     </template>
 
-    <p v-if="!run" class="py-10 text-center text-muted-foreground">
-      {{ list.isSuccess.value && !runs.length ? t('evals.empty') : empty(list, selected) }}
+    <Problem v-if="!run && (list.isError.value || selected.isError.value)" :error="list.error.value ?? selected.error.value" class="rounded-xl bg-card shadow-card" @retry="list.refetch()" />
+    <p v-else-if="!run" class="py-10 text-center text-muted-foreground">
+      {{ list.isSuccess.value && !runs.length ? t('evals.empty') : t('ui.loading') }}
     </p>
 
     <template v-else>
@@ -163,17 +161,17 @@ const table = useDataTable({ columns, data: runs })
                 <TableHead class="h-9 pl-5 text-xs font-normal text-muted-foreground">
                   {{ t('evals.expected') }} \ {{ t('evals.actual') }}
                 </TableHead>
-                <TableHead v-for="actual in Choices.options" :key="actual" class="h-9 text-right text-xs font-normal text-muted-foreground last:pr-5">
+                <TableHead v-for="actual in models.Choice.options" :key="actual" class="h-9 text-right text-xs font-normal text-muted-foreground last:pr-5">
                   {{ t(`choice.${actual}`) }}
                 </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              <TableRow v-for="expected in Choices.options" :key="expected" class="hover:bg-transparent">
+              <TableRow v-for="expected in models.Choice.options" :key="expected" class="hover:bg-transparent">
                 <TableHead class="pl-5 font-medium text-foreground">
                   {{ t(`choice.${expected}`) }}
                 </TableHead>
-                <TableCell v-for="actual in Choices.options" :key="actual" class="text-right tabular-nums last:pr-5">
+                <TableCell v-for="actual in models.Choice.options" :key="actual" class="text-right tabular-nums last:pr-5">
                   <span
                     class="inline-block min-w-12 rounded-md px-1.5 py-0.5"
                     :class="actual === expected ? 'bg-good/10 font-semibold text-good' : count(expected, actual) / (total(expected) || 1) > 0.1 ? 'bg-bad/10 text-bad' : ''"

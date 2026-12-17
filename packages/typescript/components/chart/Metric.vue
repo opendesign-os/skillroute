@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Tile } from './series'
 import { CircleHelp } from '@lucide/vue'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@skillroute/shadcn/components/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@skillroute/shadcn'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Delta from './Delta.vue'
@@ -12,7 +12,7 @@ const props = defineProps<Tile>()
 
 const { t } = useI18n()
 
-const legend = computed(() => props.parts?.map((part, index) => ({ ...part, color: part.color ?? palette[index % palette.length] })))
+const legend = computed(() => props.parts?.map((part, index) => ({ ...part, color: part.color ?? palette[index % palette.length]! })))
 </script>
 
 <template>

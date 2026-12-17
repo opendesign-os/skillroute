@@ -21,8 +21,27 @@ type Store struct {
 	database Database
 }
 
+const versions = "router_migrations"
+
 func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
-	return postgres.Open(ctx, url, migrations.Files, "router_migrations")
+	pool, err := postgres.Open(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	if err := postgres.Check(ctx, pool, migrations.Files, versions); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	return pool, nil
+}
+
+func Migrate(ctx context.Context, url string) error {
+	pool, err := postgres.Open(ctx, url)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	return postgres.Migrate(ctx, pool, migrations.Files, versions)
 }
 
 func New(database Database) *Store {
@@ -40,8 +59,8 @@ func (s *Store) Record(ctx context.Context, trace schemas.InsertTraceParams, can
 	})
 }
 
-func (s *Store) Tx(ctx context.Context, run func(queries *schemas.Queries) error) error {
+func (s *Store) Tx(ctx context.Context, run func(pgx.Tx, *schemas.Queries) error) error {
 	return pgx.BeginFunc(ctx, s.database, func(tx pgx.Tx) error {
-		return run(s.WithTx(tx))
+		return run(tx, s.WithTx(tx))
 	})
 }

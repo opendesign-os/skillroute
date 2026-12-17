@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	_ "github.com/joho/godotenv/autoload"
 	"github.com/spf13/cobra"
 
 	"github.com/opendesign-os/skillroute/packages/go/problem"
@@ -27,7 +28,7 @@ const tokenVariable = "SKILLROUTE_TOKEN"
 
 func main() {
 	root := &cobra.Command{Use: "ingest", Short: "skillroute ingest service", SilenceUsage: true}
-	root.AddCommand(serve(), upload(), watch(), contract())
+	root.AddCommand(serve(), migrate(), admin(), upload(), watch(), contract())
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := root.ExecuteContext(ctx); err != nil {
@@ -48,10 +49,46 @@ func serve() *cobra.Command {
 				return err
 			}
 			defer func() { _ = service.Close() }()
-			service.Log.Info("ingest service started", "address", config.Listen)
-			return service.Serve(command.Context(), config.Listen)
+			service.Log.Info("ingest service started", "address", config.Address())
+			return service.Serve(command.Context(), config.Address())
 		}}
-	command.Flags().StringVar(&path, "config", "ingest.yaml", "Configuration file")
+	command.Flags().StringVar(&path, "config", "config.yaml", "Configuration file")
+	return command
+}
+
+func migrate() *cobra.Command {
+	var path string
+	command := &cobra.Command{Use: "migrate", Short: "Apply database migrations, including the job queue tables", Args: cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error {
+			config, err := app.Load(path)
+			if err != nil {
+				return err
+			}
+			if err := app.Migrate(command.Context(), config); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintln(command.OutOrStdout(), "Database is up to date")
+			return err
+		}}
+	command.Flags().StringVar(&path, "config", "config.yaml", "Configuration file")
+	return command
+}
+
+func admin() *cobra.Command {
+	var path string
+	command := &cobra.Command{Use: "admin <email>", Short: "Grant the platform admin role to the account with this email, joining it to the system tenant first if needed", Args: cobra.ExactArgs(1),
+		RunE: func(command *cobra.Command, args []string) error {
+			config, err := app.Load(path)
+			if err != nil {
+				return err
+			}
+			if err := app.Recover(command.Context(), config, args[0]); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintln(command.OutOrStdout(), args[0], "is a platform admin")
+			return err
+		}}
+	command.Flags().StringVar(&path, "config", "config.yaml", "Configuration file")
 	return command
 }
 
@@ -105,7 +142,7 @@ type target struct {
 func uploader(command *cobra.Command) *target {
 	destination := &target{client: &http.Client{Timeout: 5 * time.Minute}, out: command.OutOrStdout()}
 	command.Flags().StringVar(&destination.server, "server", "http://127.0.0.1:8200", "Address of the ingest service")
-	command.Flags().StringVar(&destination.namespace, "namespace", "", "Target namespace; defaults to the caller's own namespace")
+	command.Flags().StringVar(&destination.namespace, "namespace", "", "Target namespace; defaults to the caller's personal space")
 	command.Flags().StringVar(&destination.channel, "channel", "stable", "Channel moved after approval")
 	return destination
 }
@@ -113,7 +150,7 @@ func uploader(command *cobra.Command) *target {
 func (t *target) send(ctx context.Context, directory string) error {
 	token := os.Getenv(tokenVariable)
 	if token == "" {
-		return errors.New(tokenVariable + " is not set: export the bearer token issued by the identity provider")
+		return errors.New(tokenVariable + " is not set: export an API key or a bearer token issued by the login service")
 	}
 	archive, err := clients.Pack(directory)
 	if err != nil {

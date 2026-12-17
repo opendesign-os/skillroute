@@ -1,57 +1,53 @@
 <script setup lang="ts">
-import type { Source } from '@skillroute/models/ingest'
-import { Copy, FolderTree, GitCommitHorizontal, Plus, RefreshCw, Webhook } from '@lucide/vue'
-import { columnHelper, DataTable, Enum, Page, Panel, Picker, Strip, useDataTable, useFacets } from '@skillroute/components'
+import { Copy, FolderTree, GitBranch, GitCommitHorizontal, Plus, RefreshCw, Webhook } from '@lucide/vue'
+import { columnHelper, DataTable, Enum, Notice, Page, Panel, Picker, Strip, useDataTable, useFacets } from '@skillroute/components'
 import { useCopy, useOptions, useTime } from '@skillroute/composables'
-import { Binding } from '@skillroute/models/ingest'
-import { violations } from '@skillroute/queries'
-import { syncSource, useBindSource, useListSources, useUnbindSource } from '@skillroute/queries/ingest'
-import { Badge } from '@skillroute/shadcn/components/badge'
-import { Button } from '@skillroute/shadcn/components/button'
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@skillroute/shadcn/components/field'
-import { Input } from '@skillroute/shadcn/components/input'
-import { Spinner } from '@skillroute/shadcn/components/spinner'
+import * as models from '@skillroute/models'
+import { ingest, violations } from '@skillroute/queries'
+import { Badge, Button, Field, FieldDescription, FieldError, FieldGroup, FieldLabel, Input, Spinner } from '@skillroute/shadcn'
 import { useForm } from '@tanstack/vue-form'
 import { useMutation, useMutationState } from '@tanstack/vue-query'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Confirm, Modal } from '../../components'
-import { useEmpty, useSearchParams, useViewer } from '../../composables'
-import { channels } from '../../utils'
+import { Confirm, Modal, Problem } from '../../components'
+import { useSearchParams } from '../../composables'
+import { affected, channels } from '../../utils'
+
+type Source = models.ingest.Source
 
 const { search, update } = useSearchParams('/_shell/sources')
 
 const { t, n } = useI18n()
 const time = useTime()
 const copy = useCopy()
-const channelOptions = useOptions('channel', channels)
-const empty = useEmpty()
+const choices = useOptions('channel', channels)
 const facets = useFacets()
-const { owned } = useViewer()
-const list = useListSources()
+const list = ingest.useListSources()
 const sources = computed(() => list.data.value?.sources ?? [])
-
-const prefixes = computed(() => owned.value.map((item) => ({ value: item.prefix, label: item.prefix })))
+const writable = ingest.useListNamespaces()
+const namespaces = computed(() => (writable.data.value?.namespaces ?? []).map((item) => ({ value: item.path, label: item.path })))
 
 const binding = ref(false)
-const bind = reactive(useBindSource({
+const bind = reactive(ingest.useBindSource({
   mutation: {
     meta: {
-      invalidates: [['sources'], ['events']],
+      invalidates: [['sources']],
       success: (source: Source) => ({ key: 'sources.done.bind', params: { repo: source.location.repo } }),
     },
   },
 }))
 
 const tainted = (repo: string) => /^[a-z][\w+.-]*:\/\/[^/]*@/i.test(repo) || /^[^/@\s]+:[^/@\s]+@/.test(repo)
-const required = ({ value }: { value: string | undefined }) => (value?.trim() ? undefined : t('sources.dialog.required'))
+const required = ({ value }: { value: string | undefined }) => (value?.trim() ? undefined : t('ui.required'))
 const credential = ({ value }: { value: string | undefined }) => (value && tainted(value) ? t('sources.dialog.credential') : undefined)
 
+const blank = (namespace: string): models.ingest.BindSourceBody => ({ kind: 'git', namespace, location: { repo: '', ref: 'main', path: '' }, channel: 'stable' })
+
 const form = useForm({
-  defaultValues: { kind: 'git', namespace: '', location: { repo: '', ref: 'main', path: '' }, channel: 'stable' } as Binding,
-  validators: { onSubmit: Binding },
+  defaultValues: blank(''),
+  validators: { onSubmit: models.ingest.BindSourceBody },
   onSubmit: ({ value }) => {
-    const location = Object.fromEntries(Object.entries(value.location).map(([name, text]) => [name, text.trim()]))
+    const location = Object.fromEntries(Object.entries(value.location).map(([name, text]) => [name, text.trim()]).filter(([, text]) => text))
     bind.mutate(
       { data: { ...value, location } },
       {
@@ -67,26 +63,26 @@ const form = useForm({
 const ready = form.useStore((state) => state.canSubmit)
 
 function start() {
-  form.reset({ kind: 'git', namespace: search.value.namespace === 'all' ? (owned.value[0]?.prefix ?? '') : search.value.namespace, location: { repo: '', ref: 'main', path: '' }, channel: 'stable' })
+  form.reset(blank(search.value.namespace === 'all' ? (namespaces.value[0]?.value ?? '') : search.value.namespace))
   bind.reset()
   binding.value = true
 }
 
 const sync = reactive(useMutation({
   mutationKey: ['sources', 'sync'],
-  mutationFn: (source: Source) => syncSource(source.id),
+  mutationFn: (source: Source) => ingest.syncSource(source.id),
   meta: {
-    invalidates: [['sources'], ['skills'], ['events'], ['reviews']],
+    invalidates: [['sources'], ...affected],
     success: (_result: unknown, source: Source) => ({ key: 'sources.done.sync', params: { repo: source.location.repo } }),
   },
 }))
 const syncing = useMutationState({ filters: { mutationKey: ['sources', 'sync'], status: 'pending' }, select: (mutation) => (mutation.state.variables as Source).id })
 
 const unbinding = ref<Source | null>(null)
-const unbind = reactive(useUnbindSource({
+const unbind = reactive(ingest.useUnbindSource({
   mutation: {
     meta: {
-      invalidates: [['sources'], ['events']],
+      invalidates: [['sources']],
       success: () => ({ key: 'sources.done.unbind', params: { repo: unbinding.value?.location.repo ?? '' } }),
     },
   },
@@ -107,22 +103,22 @@ function status(source: Source) {
 const column = columnHelper<Source>()
 const columns = column.columns([
   column.accessor('namespace', { header: () => t('term.namespace'), cell: ({ getValue }) => h('span', { class: 'font-medium' }, getValue()), filterFn: 'equals' }),
-  column.accessor('location.repo', { header: () => t('term.repo'), meta: { class: 'font-mono text-xs' } }),
-  column.accessor('location.ref', { header: () => t('term.branch'), meta: { class: 'font-mono text-xs' } }),
-  column.accessor('location.path', { header: () => t('term.path'), cell: ({ getValue }) => getValue() || t('sources.root'), meta: { muted: true } }),
-  column.accessor('channel', { header: () => t('term.channel'), cell: ({ getValue }) => h(Enum, { kind: 'channel', value: getValue() }) }),
+  column.accessor((row) => row.location.repo ?? '', { id: 'repo', header: () => t('term.repo'), meta: { class: 'max-w-64 truncate font-mono text-xs' } }),
+  column.accessor((row) => row.location.ref ?? '', { id: 'ref', header: () => t('term.branch'), meta: { class: 'font-mono text-xs', from: '3xl' } }),
+  column.accessor((row) => row.location.path ?? '', { id: 'path', header: () => t('term.path'), cell: ({ getValue }) => getValue() || t('sources.root'), meta: { muted: true, from: '4xl' } }),
+  column.accessor('channel', { header: () => t('term.channel'), cell: ({ getValue }) => (getValue() ? h(Enum, { kind: 'channel', value: getValue()! }) : '—'), meta: { from: '3xl' } }),
   column.accessor('synced_at', {
     header: () => t('term.synced'),
     cell: ({ row }) =>
       row.original.synced_at
         ? h('span', { class: 'flex items-center gap-2' }, [
             h(GitCommitHorizontal, { class: 'size-3.5 text-muted-foreground', 'aria-hidden': 'true' }),
-            h('span', { class: 'font-mono text-xs' }, row.original.revision),
+            h('span', { class: 'font-mono text-xs' }, row.original.revision?.slice(0, 7)),
             h('span', { class: 'text-xs text-muted-foreground' }, time(row.original.synced_at)),
           ])
         : h('span', { class: 'text-xs text-muted-foreground' }, t('sources.never')),
   }),
-  column.accessor('error', { header: () => t('term.status'), cell: ({ row }) => status(row.original) }),
+  column.accessor('error', { header: () => t('term.status'), cell: ({ row }) => status(row.original), enableSorting: false }),
   column.display({
     id: 'actions',
     cell: ({ row }) =>
@@ -143,12 +139,12 @@ const columnFilters = computed<Array<{ id: string; value: unknown }>>({
 
 const table = useDataTable({ columns, data: sources, columnFilters })
 
-const namespaces = computed(() => [{ value: 'all', label: t('namespaces.all') }, ...facets(table.getColumn('namespace'))])
+const filters = computed(() => [{ value: 'all', label: t('skills.namespaces') }, ...facets(table.getColumn('namespace'))])
 const rows = computed(() => table.getFilteredRowModel().rows.map((row) => row.original))
 
 const metrics = computed(() => [
   { label: t('sources.metrics.total'), value: n(rows.value.length, 'integer') },
-  { label: t('sources.metrics.ok'), value: n(rows.value.filter((source) => !source.error).length, 'integer') },
+  { label: t('sources.metrics.ok'), value: n(rows.value.filter((source) => source.synced_at && !source.error).length, 'integer') },
   { label: t('sources.metrics.failed'), value: n(rows.value.filter((source) => source.error).length, 'integer') },
 ])
 
@@ -158,22 +154,28 @@ const webhook = `${window.location.origin}/webhooks/git`
 <template>
   <Page :title="t('sources.title')" :description="t('sources.description')">
     <template #actions>
-      <Picker :model-value="search.namespace" :options="namespaces" :label="t('term.namespace')" :icon="FolderTree" @update:model-value="(namespace) => namespace && update({ namespace })" />
       <Button size="sm" @click="start">
         <Plus />
         {{ t('sources.bind') }}
       </Button>
     </template>
 
+    <template #filters>
+      <Picker :model-value="search.namespace" :options="filters" :label="t('term.namespace')" :icon="FolderTree" @update:model-value="(namespace) => update({ namespace })" />
+    </template>
+
     <Strip :items="metrics" />
 
-    <Panel :title="t('sources.list')" flush>
-      <DataTable :table="table" :message="list.isLoading.value || list.isError.value ? empty(list) : t('sources.empty')">
-        <template v-if="list.isSuccess.value" #empty>
-          <Button variant="outline" size="sm" @click="start">
-            <Plus />
-            {{ t('sources.bind') }}
-          </Button>
+    <Panel :title="t('sources.list')" :description="t('sources.listNote')" flush>
+      <DataTable :table="table" :loading="list.isPending.value">
+        <template #empty>
+          <Problem v-if="list.isError.value" :error="list.error.value" @retry="list.refetch()" />
+          <Notice v-else :icon="GitBranch" :title="t('sources.empty')" :description="t('sources.emptyNote')" class="border-0 bg-transparent p-4 shadow-none md:p-4">
+            <Button variant="outline" size="sm" @click="start">
+              <Plus />
+              {{ t('sources.bind') }}
+            </Button>
+          </Notice>
         </template>
       </DataTable>
     </Panel>
@@ -194,10 +196,10 @@ const webhook = `${window.location.origin}/webhooks/git`
         </div>
         <div class="space-y-1.5">
           <p class="text-xs text-muted-foreground">
-            {{ t('sources.webhook.secret') }}
+            {{ t('sources.webhook.signature') }}
           </p>
           <div class="rounded-lg border bg-muted/60 p-3 text-xs leading-relaxed">
-            {{ t('sources.webhook.secretValue') }}
+            {{ t('sources.webhook.signatureNote') }}
           </div>
         </div>
       </div>
@@ -216,12 +218,13 @@ const webhook = `${window.location.origin}/webhooks/git`
       @submit="form.handleSubmit()"
     >
       <FieldGroup>
-        <form.Field v-slot="{ field }" name="namespace">
-          <Field>
+        <form.Field v-slot="{ field }" name="namespace" :validators="{ onSubmit: required }">
+          <Field :data-invalid="field.state.meta.errors.length > 0 || undefined">
             <FieldLabel :for="field.name">
               {{ t('term.namespace') }}
             </FieldLabel>
-            <Picker :id="field.name" :model-value="field.state.value" :options="prefixes" :label="t('term.namespace')" class="w-full" @update:model-value="field.handleChange" />
+            <Picker :id="field.name" :model-value="field.state.value" :options="namespaces" :label="t('term.namespace')" class="w-full" @update:model-value="field.handleChange" />
+            <FieldError v-if="field.state.meta.errors.length" :errors="field.state.meta.errors" />
           </Field>
         </form.Field>
         <form.Field v-slot="{ field }" name="location.repo" :validators="{ onChange: credential, onSubmit: required }">
@@ -254,7 +257,6 @@ const webhook = `${window.location.origin}/webhooks/git`
                 :id="field.name"
                 :model-value="field.state.value"
                 class="font-mono shadow-none"
-                :placeholder="t('sources.dialog.ref')"
                 :aria-invalid="field.state.meta.errors.length > 0"
                 @update:model-value="(value) => field.handleChange(String(value))"
                 @blur="field.handleBlur"
@@ -284,7 +286,7 @@ const webhook = `${window.location.origin}/webhooks/git`
             <FieldLabel :for="field.name">
               {{ t('term.channel') }}
             </FieldLabel>
-            <Picker :id="field.name" :model-value="field.state.value ?? ''" :options="channelOptions" :label="t('term.channel')" class="w-full" @update:model-value="field.handleChange" />
+            <Picker :id="field.name" :model-value="field.state.value ?? 'stable'" :options="choices" :label="t('term.channel')" class="w-full" @update:model-value="field.handleChange" />
             <FieldDescription>{{ t('sources.dialog.channel') }}</FieldDescription>
           </Field>
         </form.Field>
@@ -293,8 +295,8 @@ const webhook = `${window.location.origin}/webhooks/git`
 
     <Confirm
       :open="unbinding !== null"
-      :title="unbinding ? t('sources.confirm', { repo: unbinding.location.repo, ref: unbinding.location.ref }) : ''"
-      :description="unbinding ? t('sources.confirmDetail', { channel: unbinding.channel }) : ''"
+      :title="unbinding ? t('sources.confirm', { repo: unbinding.location.repo ?? '', ref: unbinding.location.ref ?? '' }) : ''"
+      :description="unbinding ? t('sources.confirmNote', { channel: unbinding.channel ?? '' }) : ''"
       :action="t('sources.unbind')"
       :busy="unbind.isPending"
       @update:open="unbinding = null"
