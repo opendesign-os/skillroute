@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from 'vue'
-import { Button, Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Spinner } from '@skillroute/shadcn'
+import { Titlebar } from '@skillroute/components'
+import { Button, Dialog, DialogClose, DialogContent, DialogFooter, Spinner } from '@skillroute/shadcn'
 import { useI18n } from 'vue-i18n'
 
 const props = withDefaults(
@@ -29,14 +30,13 @@ function submit() {
 
 <template>
   <Dialog :open="open" @update:open="(value) => (value || !busy) && (open = value)">
-    <DialogContent :class="props.class">
-      <form class="grid min-w-0 gap-4" @submit.prevent="submit">
-        <DialogHeader>
-          <DialogTitle>{{ title }}</DialogTitle>
-          <DialogDescription>{{ description }}</DialogDescription>
-        </DialogHeader>
-        <slot />
-        <DialogFooter v-if="action">
+    <DialogContent :class="['gap-0 p-0', props.class]" :show-close-button="false">
+      <form class="grid min-w-0" @submit.prevent="submit">
+        <Titlebar :title="title" :description="description" />
+        <div class="grid min-w-0 gap-4 p-5">
+          <slot />
+        </div>
+        <DialogFooter v-if="action" class="border-t px-5 py-3">
           <slot name="footer" />
           <DialogClose as-child>
             <Button type="button" variant="outline" :disabled="busy">

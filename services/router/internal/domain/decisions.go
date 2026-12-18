@@ -8,8 +8,8 @@ import (
 )
 
 type Calibration struct {
-	A float64 `yaml:"a" json:"a"`
-	B float64 `yaml:"b" json:"b"`
+	A float64 `yaml:"a" json:"a" doc:"Slope: weight of the rerank score in probability = 1 / (1 + exp(-(a * score + b)))"`
+	B float64 `yaml:"b" json:"b" doc:"Intercept: offset added to a * score in probability = 1 / (1 + exp(-(a * score + b)))"`
 }
 
 func (c Calibration) Probability(score float64) float64 {

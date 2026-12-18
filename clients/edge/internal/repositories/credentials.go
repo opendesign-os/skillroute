@@ -58,7 +58,7 @@ func (c *Credentials) Load() (*Credential, error) {
 		return nil, err
 	}
 	var credential Credential
-	if json.Unmarshal(data, &credential) != nil || credential.Issuer == "" || credential.AccessToken == "" {
+	if json.Unmarshal(data, &credential) != nil || credential.AccessToken == "" {
 		return nil, nil
 	}
 	return &credential, nil

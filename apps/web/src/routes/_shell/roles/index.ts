@@ -1,5 +1,8 @@
-import { createFileRoute } from '@tanstack/vue-router'
+import * as models from '@skillroute/models'
+import { createFileRoute, stripSearchParams } from '@tanstack/vue-router'
 
 export const Route = createFileRoute('/_shell/roles/')({
-  staticData: { area: 'admin', page: 'roles' },
+  validateSearch: models.RolesSearch,
+  search: { middlewares: [stripSearchParams(models.RolesSearch.parse({}))] },
+  staticData: { page: 'roles' },
 })

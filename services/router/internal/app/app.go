@@ -85,7 +85,7 @@ func Open(ctx context.Context, config Config) (*App, error) {
 		return fail(err)
 	}
 	app.closers = append(app.closers, index.Close)
-	options := services.Options{Store: repositories.New(pool), Module: app.Module, Index: index, Storage: storage, Policy: config.Policy, Retention: config.Retention, Redact: config.Redact, Log: signals.Log}
+	options := services.Options{Store: repositories.New(pool), Module: app.Module, Index: index, Storage: storage, Policy: config.Policy, Retention: config.Retention, Redact: config.Redact, Secret: config.Secret, Log: signals.Log}
 	if config.Encoder != "" {
 		if options.Encoder, err = encoder.New(config.Encoder); err != nil {
 			return fail(err)

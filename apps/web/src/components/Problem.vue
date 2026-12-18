@@ -23,7 +23,6 @@ const forbidden = computed(() => (props.error as ApiError | null)?.status === 40
     :icon="forbidden ? ShieldOff : TriangleAlert"
     :title="forbidden ? t('ui.forbidden') : t('ui.unavailable')"
     :description="reason(error) || t('ui.failed')"
-    class="border-0 bg-transparent p-4 shadow-none md:p-4"
   >
     <Button v-if="forbidden" variant="outline" size="sm" @click="applying = true">
       {{ t('apply.title') }}

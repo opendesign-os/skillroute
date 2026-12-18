@@ -28,13 +28,15 @@ WITH matched AS (
     AND ($12::text = '' OR a.outcome = $12::text)
     AND a.created_at >= $13::timestamptz AND a.created_at < $14::timestamptz
 )
-SELECT 'action'::text AS field, action AS value, count(*) AS total FROM matched GROUP BY action
-UNION ALL SELECT 'outcome', outcome, count(*) FROM matched GROUP BY outcome
-UNION ALL SELECT 'principal_type', principal_type, count(*) FROM matched GROUP BY principal_type
-UNION ALL SELECT 'member_id', coalesce(member_id::text, ''), count(*) FROM matched GROUP BY member_id
-UNION ALL SELECT 'client', coalesce(client, ''), count(*) FROM matched GROUP BY client
-UNION ALL SELECT 'object_type', coalesce(object_type, ''), count(*) FROM matched GROUP BY object_type
-UNION ALL SELECT 'time', to_char(date_trunc($15::text, created_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), count(*) FROM matched GROUP BY 2
+SELECT 'action'::text AS field, action AS value, ''::text AS label, count(*) AS total FROM matched GROUP BY action
+UNION ALL SELECT 'outcome', outcome, '', count(*) FROM matched GROUP BY outcome
+UNION ALL SELECT 'principal_type', principal_type, '', count(*) FROM matched GROUP BY principal_type
+UNION ALL SELECT 'member_id', coalesce(matched.member_id::text, ''), coalesce(nullif(mu.name, ''), mb.email, ''), count(*)
+  FROM matched LEFT JOIN members mb ON mb.id = matched.member_id LEFT JOIN "user" mu ON mu.id = mb.account_id
+  GROUP BY matched.member_id, mb.email, mu.name
+UNION ALL SELECT 'client', coalesce(client, ''), '', count(*) FROM matched GROUP BY client
+UNION ALL SELECT 'object_type', coalesce(object_type, ''), '', count(*) FROM matched GROUP BY object_type
+UNION ALL SELECT 'time', to_char(date_trunc($15::text, created_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), '', count(*) FROM matched GROUP BY 2
 `
 
 type FacetAuditsParams struct {
@@ -58,6 +60,7 @@ type FacetAuditsParams struct {
 type FacetAuditsRow struct {
 	Field string `db:"field"`
 	Value string `db:"value"`
+	Label string `db:"label"`
 	Total int64  `db:"total"`
 }
 
@@ -86,7 +89,12 @@ func (q *Queries) FacetAudits(ctx context.Context, arg FacetAuditsParams) ([]Fac
 	var items []FacetAuditsRow
 	for rows.Next() {
 		var i FacetAuditsRow
-		if err := rows.Scan(&i.Field, &i.Value, &i.Total); err != nil {
+		if err := rows.Scan(
+			&i.Field,
+			&i.Value,
+			&i.Label,
+			&i.Total,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -137,7 +145,13 @@ func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) (int64
 }
 
 const listAudits = `-- name: ListAudits :many
-SELECT a.id, a.created_at, a.node_id, a.member_id, a.principal_type, a.principal_id, a.client, a.address, a.action, a.object_type, a.object_id, a.outcome, a.details FROM audits a LEFT JOIN nodes n ON n.id = a.node_id
+SELECT a.id, a.created_at, a.node_id, a.member_id, a.principal_type, a.principal_id, a.client, a.address, a.action, a.object_type, a.object_id, a.outcome, a.details, coalesce(nullif(mu.name, ''), mb.email, '')::text AS member_name, coalesce(nullif(pu.name, ''), pb.email, '')::text AS principal_name
+FROM audits a
+LEFT JOIN nodes n ON n.id = a.node_id
+LEFT JOIN members mb ON mb.id = a.member_id
+LEFT JOIN "user" mu ON mu.id = mb.account_id
+LEFT JOIN members pb ON a.principal_type = 'member' AND pb.id::text = a.principal_id
+LEFT JOIN "user" pu ON pu.id = pb.account_id
 WHERE ($1::boolean OR n.path <@ ANY ($2::text[]::ltree[]) OR ($3::text <> '' AND a.member_id::text = $3::text))
   AND ($4::text = '' OR a.member_id::text = $4::text)
   AND ($5::text = '' OR a.member_id IN (SELECT m.id FROM members m WHERE m.account_id = $5::text))
@@ -174,7 +188,13 @@ type ListAuditsParams struct {
 	Count         int32     `db:"count"`
 }
 
-func (q *Queries) ListAudits(ctx context.Context, arg ListAuditsParams) ([]Audit, error) {
+type ListAuditsRow struct {
+	Audit         Audit  `db:"audit"`
+	MemberName    string `db:"member_name"`
+	PrincipalName string `db:"principal_name"`
+}
+
+func (q *Queries) ListAudits(ctx context.Context, arg ListAuditsParams) ([]ListAuditsRow, error) {
 	rows, err := q.db.Query(ctx, listAudits,
 		arg.Everything,
 		arg.Nodes,
@@ -198,23 +218,25 @@ func (q *Queries) ListAudits(ctx context.Context, arg ListAuditsParams) ([]Audit
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Audit
+	var items []ListAuditsRow
 	for rows.Next() {
-		var i Audit
+		var i ListAuditsRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.CreatedAt,
-			&i.NodeID,
-			&i.MemberID,
-			&i.PrincipalType,
-			&i.PrincipalID,
-			&i.Client,
-			&i.Address,
-			&i.Action,
-			&i.ObjectType,
-			&i.ObjectID,
-			&i.Outcome,
-			&i.Details,
+			&i.Audit.ID,
+			&i.Audit.CreatedAt,
+			&i.Audit.NodeID,
+			&i.Audit.MemberID,
+			&i.Audit.PrincipalType,
+			&i.Audit.PrincipalID,
+			&i.Audit.Client,
+			&i.Audit.Address,
+			&i.Audit.Action,
+			&i.Audit.ObjectType,
+			&i.Audit.ObjectID,
+			&i.Audit.Outcome,
+			&i.Audit.Details,
+			&i.MemberName,
+			&i.PrincipalName,
 		); err != nil {
 			return nil, err
 		}

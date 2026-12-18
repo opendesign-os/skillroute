@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ArrowRight, ArrowRightLeft } from '@lucide/vue'
-import { Enum, Panel } from '@skillroute/components'
+import { ArrowRight, ArrowRightLeft, Signpost } from '@lucide/vue'
+import { Enum, Notice, Panel } from '@skillroute/components'
+import { useLabel } from '@skillroute/composables'
 import { ingest } from '@skillroute/queries'
-import { Badge, Button, Item, ItemActions, ItemContent, ItemGroup } from '@skillroute/shadcn'
+import { Badge, Button, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle } from '@skillroute/shadcn'
 import { Link } from '@tanstack/vue-router'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -15,6 +16,7 @@ const props = defineProps<{ skill: string }>()
 const emit = defineEmits<{ move: [] }>()
 
 const { t } = useI18n()
+const display = useLabel()
 const { path, key, detail, can, stable, pointers } = useSkill(() => props.skill)
 
 const version = ingest.useGetVersion(key, () => stable.value ?? '', { query: { enabled: () => Boolean(stable.value) } })
@@ -54,50 +56,54 @@ const frontmatter = computed(() =>
           </Link>
         </Item>
       </ItemGroup>
-      <p v-else class="py-4 text-center text-muted-foreground">
-        {{ t('skill.unpointed') }}
-      </p>
+      <Notice v-else :icon="Signpost" :description="t('skill.unpointed')" />
     </Panel>
     <Panel v-if="current" :title="t('skill.effective')" :description="t('skill.effectiveNote', { version: label(current) })">
-      <dl class="divide-y">
-        <div v-for="row in effective" :key="row.field" class="grid grid-cols-[7rem_1fr] gap-4 py-3 first:pt-0 last:pb-0">
-          <dt class="flex flex-col items-start gap-1 text-muted-foreground">
-            {{ t(`field.${row.field}`) }}
-            <Badge v-if="row.overridden" variant="blue">
-              {{ t('skill.overridden') }}
-            </Badge>
-          </dt>
-          <dd class="min-w-0">
-            <span v-if="!row.values.length" class="text-muted-foreground">{{ t('ui.none') }}</span>
-            <span v-else-if="row.field === 'domain'">{{ row.values[0] }}</span>
-            <span v-else-if="row.field === 'tags'" class="flex flex-wrap gap-1">
-              <Badge v-for="value in row.values" :key="value" variant="gray">{{ value }}</Badge>
-            </span>
-            <ul v-else-if="row.field === 'requires'" class="space-y-1">
-              <li v-for="value in row.values" :key="value">
-                <Uri :uri="value" />
-              </li>
-            </ul>
-            <ul v-else class="space-y-1 text-[13px]">
-              <li v-for="value in row.values" :key="value" class="truncate">
-                {{ value }}
-              </li>
-            </ul>
-          </dd>
-        </div>
-      </dl>
+      <ItemGroup>
+        <template v-for="(row, index) in effective" :key="row.field">
+          <ItemSeparator v-if="index" class="my-3" />
+          <Item size="sm" class="items-start p-0">
+            <ItemContent class="min-w-0 flex-row items-start gap-4">
+              <div class="flex w-28 shrink-0 flex-col items-start gap-1">
+                <ItemTitle class="font-normal text-muted-foreground">
+                  {{ t(`field.${row.field}`) }}
+                </ItemTitle>
+                <Badge v-if="row.overridden" variant="blue">
+                  {{ t('skill.overridden') }}
+                </Badge>
+              </div>
+              <div class="flex min-w-0 flex-1 flex-col gap-1">
+                <span v-if="!row.values.length" class="text-muted-foreground">{{ t('ui.none') }}</span>
+                <span v-else-if="row.field === 'domain'">{{ display('domain', row.values[0]!) }}</span>
+                <span v-else-if="row.field === 'tags'" class="flex flex-wrap gap-1">
+                  <Badge v-for="value in row.values" :key="value" variant="gray">{{ value }}</Badge>
+                </span>
+                <template v-else-if="row.field === 'requires'">
+                  <Uri v-for="value in row.values" :key="value" :uri="value" />
+                </template>
+                <template v-else>
+                  <span v-for="value in row.values" :key="value" class="truncate text-[13px]">{{ value }}</span>
+                </template>
+              </div>
+            </ItemContent>
+          </Item>
+        </template>
+      </ItemGroup>
     </Panel>
     <Panel v-if="current" :title="t('skill.frontmatter')">
-      <dl class="divide-y">
-        <div v-for="row in frontmatter" :key="row.key" class="grid grid-cols-[10rem_1fr] gap-4 py-2.5 first:pt-0 last:pb-0">
-          <dt class="font-mono text-xs leading-5 text-muted-foreground">
-            {{ row.key }}
-          </dt>
-          <dd class="min-w-0 break-words">
-            {{ row.value }}
-          </dd>
-        </div>
-      </dl>
+      <ItemGroup>
+        <template v-for="(row, index) in frontmatter" :key="row.key">
+          <ItemSeparator v-if="index" class="my-2.5" />
+          <Item size="sm" class="items-start p-0">
+            <ItemContent class="min-w-0 flex-row items-start gap-4">
+              <ItemDescription class="w-40 shrink-0 font-mono text-xs leading-5">
+                {{ row.key }}
+              </ItemDescription>
+              <span class="min-w-0 flex-1 break-words">{{ row.value }}</span>
+            </ItemContent>
+          </Item>
+        </template>
+      </ItemGroup>
     </Panel>
   </div>
 </template>

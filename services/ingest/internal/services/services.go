@@ -108,7 +108,7 @@ func (b *base) authorize(ctx context.Context, caller iam.Caller, permission stri
 		return err
 	}
 	b.iam.Deny(ctx, caller, action, node, object)
-	return b.iam.Forbidden(ctx, caller, permission, target, problem.Forbidden("Requires %s", permission))
+	return b.iam.Forbidden(ctx, caller, permission, target, problem.Forbidden("Permission %s is required", permission))
 }
 
 func (b *base) allow(ctx context.Context, caller iam.Caller, row schemas.Skill, permission, action string) error {

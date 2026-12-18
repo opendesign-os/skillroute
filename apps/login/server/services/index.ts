@@ -1,2 +1,3 @@
-export { auth, providers } from './auth'
+export type { Auth } from './auth'
+export { providers } from './auth'
 export { prepare, ready } from './registry'

@@ -1,9 +1,4 @@
 import { oauthProviderOpenIdConfigMetadata } from '@better-auth/oauth-provider'
-import { auth, ready } from '../../services'
+import { ready } from '../../services'
 
-const metadata = oauthProviderOpenIdConfigMetadata(auth)
-
-export default defineEventHandler(async (event) => {
-  await ready
-  return metadata(toWebRequest(event))
-})
+export default defineEventHandler(async (event) => oauthProviderOpenIdConfigMetadata(await ready)(toWebRequest(event)))

@@ -77,6 +77,21 @@ func Split(uri string) (string, string, error) {
 	return namespace, name, nil
 }
 
+func Entry(uri string) string {
+	return uri + "/" + Filename
+}
+
+func Root(uri string) (string, error) {
+	root, ok := strings.CutSuffix(uri, "/"+Filename)
+	if !ok {
+		return "", locale.Errorf("Invalid skill %q: use the URI of its SKILL.md, such as skill://acme/billing/refunds/SKILL.md", uri)
+	}
+	if _, _, err := Split(root); err != nil {
+		return "", err
+	}
+	return root, nil
+}
+
 func URI(path string) string {
 	return Scheme + Path(path)
 }

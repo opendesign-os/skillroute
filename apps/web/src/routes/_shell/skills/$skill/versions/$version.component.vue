@@ -1,28 +1,30 @@
 <script setup lang="ts">
 import type { ApiError } from '@skillroute/queries'
-import { ArrowDownToLine, ArrowLeft, Check, Copy, Ellipsis, Eye, SearchX, ShieldX, Trash2, UserRoundX, X } from '@lucide/vue'
+import { ArrowDownToLine, ArrowLeft, Check, ClipboardList, Copy, Ellipsis, SearchX, ShieldX, Trash2, UserRoundX, X } from '@lucide/vue'
 import { columnHelper, DataTable, Enum, Menu, Notice, Page, Panel, useDataTable } from '@skillroute/components'
-import { useCopy, useTime } from '@skillroute/composables'
-import type * as models from '@skillroute/models'
-import { ingest, reason, router, violations } from '@skillroute/queries'
-import { Alert, AlertDescription, AlertTitle, Badge, Button, Field, FieldDescription, FieldError, FieldLabel, Skeleton, Textarea } from '@skillroute/shadcn'
+import { useCopy, useLabel, useSize, useTime } from '@skillroute/composables'
+import * as models from '@skillroute/models'
+import { ingest, violations } from '@skillroute/queries'
+import { Alert, AlertDescription, AlertTitle, Badge, Button, Field, FieldDescription, FieldError, FieldLabel, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemHeader, ItemSeparator, ItemTitle, Skeleton, Textarea } from '@skillroute/shadcn'
 import { useForm } from '@tanstack/vue-form'
-import { useQuery } from '@tanstack/vue-query'
 import { getRouteApi, Link } from '@tanstack/vue-router'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Confirm, Modal, Problem, Reviews, Uri } from '../../../../../components'
+import { Confirm, Files, Modal, Problem, Reviews, Uri } from '../../../../../components'
 import { affected, digest, fields, label, param, personal, short, subject } from '../../../../../utils'
 
 type Decision = models.ingest.ReviewVersionBody['decision']
 
 const route = getRouteApi('/_shell/skills/$skill/versions/$version')
 const params = route.useParams()
+const search = route.useSearch()
 const navigate = route.useNavigate()
 
-const { t, n } = useI18n()
+const { t } = useI18n()
 const time = useTime()
 const copy = useCopy()
+const size = useSize()
+const display = useLabel()
 
 const path = computed(() => short(params.value.skill))
 const key = computed(() => param(path.value))
@@ -55,6 +57,7 @@ const review = reactive(ingest.useReviewVersion({
 
 const form = useForm({
   defaultValues: { decision: 'approved' as Decision, comment: '' },
+  validators: { onSubmit: models.ingest.ReviewVersionBody.required() },
   onSubmit: ({ value }) => {
     const found = detail.value
     if (!found) return
@@ -64,7 +67,7 @@ const form = useForm({
     )
   },
 })
-const decision = form.useStore((state) => state.values.decision)
+const decision = form.useSelector((state) => state.values.decision)
 
 function start(value: Decision) {
   form.reset({ decision: value, comment: '' })
@@ -111,37 +114,19 @@ const menu = computed(() => {
   ]
 })
 
-const size = (bytes: number) => (bytes < 1024 ? `${n(bytes, 'integer')} B` : `${n(bytes / 1024, 'decimal')} KiB`)
-const readable = /\.(md|ya?ml|py|sh|txt|json|toml|js|ts)$/
 const order = new Map(['SKILL.md', 'scripts.yaml'].map((name, index) => [name, index]))
 const files = computed(() => [...(detail.value?.manifest ?? [])].sort((a, b) => (order.get(a.path) ?? order.size) - (order.get(b.path) ?? order.size) || a.path.localeCompare(b.path)))
 
-const previewing = ref<models.ingest.File | null>(null)
-const file = computed(() => (previewing.value ? encodeURIComponent(`${path.value}/${previewing.value.path}`) : ''))
-const preview = useQuery({
-  queryKey: ['router', 'files', file, () => params.value.version],
-  enabled: () => Boolean(previewing.value),
-  staleTime: Infinity,
-  queryFn: async () => {
-    const data: unknown = await router.readFile(file.value, { version: params.value.version })
-    return data instanceof Blob ? data.text() : JSON.stringify(data, null, 2)
-  },
-})
-const content = computed(() => {
-  if (preview.isError.value) return reason(preview.error.value)
-  return preview.data.value ?? t('ui.loading')
-})
+const show = (file: string, replace = false) => navigate({ search: (previous) => ({ ...previous, file }), replace })
 
 const column = columnHelper<models.ingest.File>()
 const columns = column.columns([
-  column.accessor('path', { header: () => t('term.file'), meta: { class: 'font-mono text-xs' } }),
+  column.accessor('path', {
+    header: () => t('term.file'),
+    cell: ({ getValue }) => h(Button, { variant: 'link', size: 'xs', class: 'h-auto max-w-full justify-start p-0 font-mono text-xs', onClick: () => show(getValue()) }, () => h('span', { class: 'truncate' }, getValue())),
+  }),
   column.accessor('size', { header: () => t('term.size'), cell: ({ getValue }) => size(getValue()), meta: { muted: true, align: 'end' } }),
   column.accessor('digest', { header: () => t('term.digest'), cell: ({ getValue }) => h('span', { title: getValue() }, digest(getValue())), meta: { muted: true, class: 'font-mono text-xs', from: '3xl' } }),
-  column.display({
-    id: 'preview',
-    cell: ({ row }) =>
-      readable.test(row.original.path) ? h(Button, { variant: 'ghost', size: 'icon-xs', 'aria-label': t('version.preview'), onClick: () => (previewing.value = row.original) }, () => h(Eye)) : null,
-  }),
 ])
 
 const table = useDataTable({ columns, data: files })
@@ -163,14 +148,14 @@ const origin = computed(() => {
     { key: 'term.branch', value: source.location?.ref ?? '' },
     { key: 'term.revision', value: source.revision ?? '' },
     { key: 'term.path', value: source.path || t('sources.root') },
-    { key: 'term.channel', value: source.channel },
+    { key: 'term.channel', value: display('channel', source.channel) },
   ]
 })
 </script>
 
 <template>
   <Page v-if="!detail" :title="`${path} · ${digest(params.version)}`">
-    <Notice v-if="missing" :icon="SearchX" :title="t('version.missing')" :description="t('skill.missingNote')">
+    <Notice card v-if="missing" :icon="SearchX" :title="t('version.missing')" :description="t('skill.missingNote')">
       <Button variant="outline" size="sm" as-child>
         <Link to="/skills/$skill" :params="{ skill: path }" :search="{ tab: 'versions' }">
           {{ t('version.back') }}
@@ -219,9 +204,7 @@ const origin = computed(() => {
       <div class="flex min-w-0 flex-col gap-4">
         <Panel :title="t('version.reviews')">
           <Reviews v-if="detail.reviews.length" :reviews="detail.reviews" />
-          <p v-else class="text-muted-foreground">
-            {{ t('version.unreviewed') }}
-          </p>
+          <Notice v-else :icon="ClipboardList" :description="t('version.unreviewed')" />
         </Panel>
         <Panel :title="t('version.files')" :description="t('version.total', { n: detail.manifest.length, size: size(detail.manifest.reduce((sum, item) => sum + item.size, 0)) })" flush>
           <DataTable :table="table" />
@@ -229,58 +212,60 @@ const origin = computed(() => {
       </div>
       <div class="flex min-w-0 flex-col gap-4">
         <Panel :title="t('version.source')">
-          <dl class="divide-y">
-            <div v-for="row in origin" :key="row.key" class="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
-              <dt class="text-muted-foreground">
-                {{ t(row.key) }}
-              </dt>
-              <dd class="truncate font-mono text-xs">
-                {{ row.value }}
-              </dd>
-            </div>
-          </dl>
+          <ItemGroup>
+            <template v-for="(row, index) in origin" :key="row.key">
+              <ItemSeparator v-if="index" class="my-2.5" />
+              <Item size="sm" class="flex-nowrap p-0">
+                <ItemContent>
+                  <ItemDescription class="text-sm">
+                    {{ t(row.key) }}
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions class="min-w-0">
+                  <span class="truncate font-mono text-xs">{{ row.value }}</span>
+                </ItemActions>
+              </Item>
+            </template>
+          </ItemGroup>
         </Panel>
         <Panel :title="t('version.values')" :description="t('version.model', { model: detail.annotation?.model || '—' })">
-          <dl class="divide-y">
-            <div v-for="row in values" :key="row.field" class="space-y-2 py-3 first:pt-0 last:pb-0">
-              <dt class="flex items-center gap-1.5 font-medium">
-                {{ t(`field.${row.field}`) }}
-                <Badge v-if="row.conflict" variant="orange">
-                  {{ t('version.conflict') }}
-                </Badge>
-              </dt>
-              <dd v-if="row.field === 'requires'" class="space-y-1.5">
-                <div v-for="item in detail.annotation?.requires" :key="item.ref" class="flex items-center gap-2">
-                  <Uri v-if="item.uri" :uri="item.uri" />
-                  <span v-else class="text-muted-foreground">{{ item.ref }}</span>
-                  <Enum kind="basis" :value="item.from" />
+          <ItemGroup>
+            <template v-for="(row, index) in values" :key="row.field">
+              <ItemSeparator v-if="index" class="my-3" />
+              <Item size="sm" class="flex-col items-stretch gap-2 p-0">
+                <ItemHeader class="justify-start gap-1.5">
+                  <ItemTitle>{{ t(`field.${row.field}`) }}</ItemTitle>
+                  <Badge v-if="row.conflict" variant="orange">
+                    {{ t('version.conflict') }}
+                  </Badge>
+                </ItemHeader>
+                <div v-if="row.field === 'requires'" class="flex flex-col gap-1.5">
+                  <div v-for="item in detail.annotation?.requires" :key="item.ref" class="flex items-center gap-2">
+                    <Uri v-if="item.uri" :uri="item.uri" />
+                    <span v-else class="text-muted-foreground">{{ item.ref }}</span>
+                    <Enum kind="basis" :value="item.from" />
+                  </div>
+                  <span v-if="!detail.annotation?.requires.length" class="text-[13px] text-muted-foreground">{{ t('ui.none') }}</span>
                 </div>
-                <p v-if="!detail.annotation?.requires.length" class="text-[13px] text-muted-foreground">
-                  {{ t('ui.none') }}
-                </p>
-              </dd>
-              <dd v-else-if="row.field === 'questions'" class="space-y-1 text-[13px]">
-                <p v-for="value in row.effective" :key="value" class="truncate">
-                  {{ value }}
-                </p>
-                <p v-if="!row.effective.length" class="text-muted-foreground">
-                  {{ t('ui.none') }}
-                </p>
-              </dd>
-              <dd v-else class="grid grid-cols-[4.5rem_1fr] gap-x-3 gap-y-1.5 text-[13px]">
-                <span class="text-muted-foreground">{{ t('version.generated') }}</span>
-                <span class="flex flex-wrap gap-1">
-                  <Badge v-for="value in row.generated" :key="value" variant="gray">{{ value }}</Badge>
-                  <span v-if="!row.generated.length" class="text-muted-foreground">{{ t('ui.none') }}</span>
-                </span>
-                <span class="text-muted-foreground">{{ t('version.effective') }}</span>
-                <span class="flex flex-wrap gap-1">
-                  <Badge v-for="value in row.effective" :key="value" variant="blue">{{ value }}</Badge>
+                <div v-else-if="row.field === 'questions'" class="flex flex-col gap-1 text-[13px]">
+                  <span v-for="value in row.effective" :key="value" class="truncate">{{ value }}</span>
                   <span v-if="!row.effective.length" class="text-muted-foreground">{{ t('ui.none') }}</span>
-                </span>
-              </dd>
-            </div>
-          </dl>
+                </div>
+                <div v-else class="grid grid-cols-[4.5rem_1fr] gap-x-3 gap-y-1.5 text-[13px]">
+                  <span class="text-muted-foreground">{{ t('version.generated') }}</span>
+                  <span class="flex flex-wrap gap-1">
+                    <Badge v-for="value in row.generated" :key="value" variant="gray">{{ value }}</Badge>
+                    <span v-if="!row.generated.length" class="text-muted-foreground">{{ t('ui.none') }}</span>
+                  </span>
+                  <span class="text-muted-foreground">{{ t('version.effective') }}</span>
+                  <span class="flex flex-wrap gap-1">
+                    <Badge v-for="value in row.effective" :key="value" variant="blue">{{ value }}</Badge>
+                    <span v-if="!row.effective.length" class="text-muted-foreground">{{ t('ui.none') }}</span>
+                  </span>
+                </div>
+              </Item>
+            </template>
+          </ItemGroup>
         </Panel>
       </div>
     </div>
@@ -308,9 +293,15 @@ const origin = computed(() => {
       </form.Field>
     </Modal>
 
-    <Modal :open="previewing !== null" :title="previewing?.path ?? ''" :description="previewing?.digest ?? ''" class="sm:max-w-2xl" @update:open="previewing = null">
-      <pre class="max-h-96 overflow-auto rounded-lg border bg-muted/60 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">{{ content }}</pre>
-    </Modal>
+    <Files
+      :skill="path"
+      :version="params.version"
+      :files="files"
+      :file="search.file"
+      :editable="can('skills.versions.write')"
+      @update:file="(file) => show(file, true)"
+      @saved="(version) => navigate({ to: '/skills/$skill/versions/$version', params: { skill: path, version }, search: (previous) => previous })"
+    />
 
     <Confirm
       :open="confirming !== null"

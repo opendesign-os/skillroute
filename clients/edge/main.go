@@ -48,20 +48,22 @@ func serve() *cobra.Command {
 }
 
 func login() *cobra.Command {
-	var device bool
+	var device, key bool
 	command := &cobra.Command{Use: "login", Short: "Log in to the router's authorization server and store the credentials", Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			config, err := load(command)
 			if err != nil {
 				return err
 			}
-			if err := app.Login(command.Context(), config, app.LoginOptions{Device: device, Output: command.ErrOrStderr()}); err != nil {
+			if err := app.Login(command.Context(), config, app.LoginOptions{Device: device, Key: key, Input: command.InOrStdin(), Output: command.ErrOrStderr()}); err != nil {
 				return err
 			}
 			_, err = fmt.Fprintln(command.OutOrStdout(), "Logged in to", config.Server)
 			return err
 		}}
 	command.Flags().BoolVar(&device, "device", false, "use the device authorization flow instead of a local browser; used automatically when no browser opens and the server supports it")
+	command.Flags().BoolVar(&key, "key", false, "read a user API key (ak_usr_...) from standard input and store it instead of logging in with OAuth")
+	command.MarkFlagsMutuallyExclusive("device", "key")
 	return command
 }
 

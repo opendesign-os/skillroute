@@ -5,6 +5,7 @@ export * from './audits'
 export * from './calls'
 export * from './members'
 export * from './namespace'
+export * from './overview'
 export * from './requests'
 export * from './roles'
 export * from './usage'
@@ -29,6 +30,10 @@ export type SkillTab = z.infer<typeof SkillTab>
 
 export const SkillSearch = z.object({
   tab: SkillTab.default('overview').catch('overview'),
+})
+
+export const VersionSearch = z.object({
+  file: z.string().default('').catch(''),
 })
 
 export const SourcesSearch = z.object({

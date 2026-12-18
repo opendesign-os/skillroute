@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { Copy, FolderTree, GitBranch, GitCommitHorizontal, Plus, RefreshCw, Webhook } from '@lucide/vue'
-import { columnHelper, DataTable, Enum, Notice, Page, Panel, Picker, Strip, useDataTable, useFacets } from '@skillroute/components'
-import { useCopy, useOptions, useTime } from '@skillroute/composables'
+import type { Tile } from '@skillroute/components'
+import { CircleAlert, FolderTree, GitBranch, GitCommitHorizontal, Plus, RefreshCw } from '@lucide/vue'
+import { Board, columnHelper, DataTable, Donut, Enum, Notice, Page, Panel, Picker, Strip, useDataTable, useFacets } from '@skillroute/components'
+import { useLabel, useOptions, useTime } from '@skillroute/composables'
 import * as models from '@skillroute/models'
 import { ingest, violations } from '@skillroute/queries'
-import { Badge, Button, Field, FieldDescription, FieldError, FieldGroup, FieldLabel, Input, Spinner } from '@skillroute/shadcn'
+import { Badge, Button, Field, FieldDescription, FieldError, FieldGroup, FieldLabel, Input, Item, ItemContent, ItemDescription, Skeleton, Spinner } from '@skillroute/shadcn'
 import { useForm } from '@tanstack/vue-form'
 import { useMutation, useMutationState } from '@tanstack/vue-query'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Confirm, Modal, Problem } from '../../components'
+import { Confirm, Entity, Modal, Problem, Snippet } from '../../components'
 import { useSearchParams } from '../../composables'
 import { affected, channels } from '../../utils'
 
@@ -19,7 +20,7 @@ const { search, update } = useSearchParams('/_shell/sources')
 
 const { t, n } = useI18n()
 const time = useTime()
-const copy = useCopy()
+const display = useLabel()
 const choices = useOptions('channel', channels)
 const facets = useFacets()
 const list = ingest.useListSources()
@@ -60,7 +61,7 @@ const form = useForm({
     )
   },
 })
-const ready = form.useStore((state) => state.canSubmit)
+const ready = form.useSelector((state) => state.canSubmit)
 
 function start() {
   form.reset(blank(search.value.namespace === 'all' ? (namespaces.value[0]?.value ?? '') : search.value.namespace))
@@ -102,9 +103,11 @@ function status(source: Source) {
 
 const column = columnHelper<Source>()
 const columns = column.columns([
-  column.accessor('namespace', { header: () => t('term.namespace'), cell: ({ getValue }) => h('span', { class: 'font-medium' }, getValue()), filterFn: 'equals' }),
-  column.accessor((row) => row.location.repo ?? '', { id: 'repo', header: () => t('term.repo'), meta: { class: 'max-w-64 truncate font-mono text-xs' } }),
-  column.accessor((row) => row.location.ref ?? '', { id: 'ref', header: () => t('term.branch'), meta: { class: 'font-mono text-xs', from: '3xl' } }),
+  column.accessor('namespace', {
+    header: () => t('term.namespace'),
+    cell: ({ row }) => h(Entity, { name: row.original.namespace, detail: [row.original.location.repo, row.original.location.ref].filter(Boolean).join(' · '), class: 'max-w-80' }),
+    filterFn: 'equals',
+  }),
   column.accessor((row) => row.location.path ?? '', { id: 'path', header: () => t('term.path'), cell: ({ getValue }) => getValue() || t('sources.root'), meta: { muted: true, from: '4xl' } }),
   column.accessor('channel', { header: () => t('term.channel'), cell: ({ getValue }) => (getValue() ? h(Enum, { kind: 'channel', value: getValue()! }) : '—'), meta: { from: '3xl' } }),
   column.accessor('synced_at', {
@@ -142,11 +145,53 @@ const table = useDataTable({ columns, data: sources, columnFilters })
 const filters = computed(() => [{ value: 'all', label: t('skills.namespaces') }, ...facets(table.getColumn('namespace'))])
 const rows = computed(() => table.getFilteredRowModel().rows.map((row) => row.original))
 
-const metrics = computed(() => [
-  { label: t('sources.metrics.total'), value: n(rows.value.length, 'integer') },
-  { label: t('sources.metrics.ok'), value: n(rows.value.filter((source) => source.synced_at && !source.error).length, 'integer') },
-  { label: t('sources.metrics.failed'), value: n(rows.value.filter((source) => source.error).length, 'integer') },
-])
+const slice = (label: string, value: number, color?: string) => ({ label, value, detail: n(value, 'integer'), color })
+const hour = 3_600_000
+const ages = [['hour', 0, hour], ['day', hour, 24 * hour], ['older', 24 * hour, Infinity]] as const
+const metrics = computed<Tile[]>(() => {
+  const failed = rows.value.filter((source) => source.error).length
+  const bound = new Set(sources.value.map((source) => source.namespace))
+  const spaces = writable.data.value?.namespaces ?? []
+  const covered = spaces.filter((item) => bound.has(item.path)).length
+  const elapsed = rows.value.flatMap((source) => (source.synced_at ? [Date.now() - Date.parse(source.synced_at)] : []))
+  return [
+    {
+      label: t('sources.metrics.total'),
+      icon: GitBranch,
+      value: n(rows.value.length, 'integer'),
+      detail: t('sources.metrics.totalNote'),
+      parts: [
+        ...ages.map(([age, low, high]) => slice(t(`sources.metrics.ages.${age}`), elapsed.filter((value) => value >= low && value < high).length)),
+        slice(t('sources.never'), rows.value.length - elapsed.length, 'var(--chart-muted)'),
+      ],
+    },
+    {
+      label: t('sources.metrics.failed'),
+      icon: CircleAlert,
+      color: 'var(--bad)',
+      value: n(failed, 'integer'),
+      detail: t('sources.metrics.failedNote'),
+      parts: [
+        slice(t('sources.ok'), rows.value.filter((source) => source.synced_at && !source.error).length, 'var(--good)'),
+        slice(t('sources.failed'), failed, 'var(--bad)'),
+        slice(t('sources.waiting'), rows.value.filter((source) => !source.synced_at && !source.error).length, 'var(--chart-muted)'),
+      ],
+    },
+    {
+      label: t('sources.metrics.namespaces'),
+      icon: FolderTree,
+      value: n(covered, 'integer'),
+      detail: t('sources.metrics.namespacesNote'),
+      parts: [slice(t('sources.metrics.bound'), covered), slice(t('sources.metrics.unbound'), spaces.length - covered)],
+    },
+  ]
+})
+
+const mix = computed(() => {
+  const tally = new Map<string, number>()
+  for (const source of rows.value) tally.set(source.channel ?? 'stable', (tally.get(source.channel ?? 'stable') ?? 0) + 1)
+  return [...tally].sort((first, second) => second[1] - first[1]).map(([channel, value]) => slice(display('channel', channel), value))
+})
 
 const webhook = `${window.location.origin}/webhooks/git`
 </script>
@@ -166,11 +211,43 @@ const webhook = `${window.location.origin}/webhooks/git`
 
     <Strip :items="metrics" />
 
+    <Board class="xl:grid-cols-3">
+      <Panel class="xl:col-span-2" :title="t('sources.webhook.title')" :description="t('sources.webhook.description')">
+        <div class="grid gap-4 lg:grid-cols-2">
+          <Snippet :label="t('sources.webhook.url')" :value="webhook" />
+          <div class="space-y-1.5">
+            <p class="text-xs text-muted-foreground">
+              {{ t('sources.webhook.signature') }}
+            </p>
+            <Item variant="muted" size="sm" class="border-border p-3">
+              <ItemContent>
+                <ItemDescription class="line-clamp-none text-xs leading-relaxed text-foreground">
+                  {{ t('sources.webhook.signatureNote') }}
+                </ItemDescription>
+              </ItemContent>
+            </Item>
+          </div>
+        </div>
+        <p class="text-xs text-muted-foreground">
+          {{ t('sources.webhook.note') }}
+        </p>
+      </Panel>
+
+      <Panel :title="t('sources.mix.title')" :description="t('sources.mix.description')">
+        <Skeleton v-if="list.isPending.value" class="h-60 w-full" />
+        <Notice v-else-if="!mix.length" :icon="GitBranch" :description="t('sources.empty')" class="flex-1" />
+        <Donut v-else :parts="mix" pie />
+      </Panel>
+    </Board>
+
     <Panel :title="t('sources.list')" :description="t('sources.listNote')" flush>
+      <template #badges>
+        <Badge v-if="rows.length" variant="count">{{ t('sources.count', { n: rows.length }, rows.length) }}</Badge>
+      </template>
       <DataTable :table="table" :loading="list.isPending.value">
         <template #empty>
           <Problem v-if="list.isError.value" :error="list.error.value" @retry="list.refetch()" />
-          <Notice v-else :icon="GitBranch" :title="t('sources.empty')" :description="t('sources.emptyNote')" class="border-0 bg-transparent p-4 shadow-none md:p-4">
+          <Notice v-else :icon="GitBranch" :title="t('sources.empty')" :description="t('sources.emptyNote')">
             <Button variant="outline" size="sm" @click="start">
               <Plus />
               {{ t('sources.bind') }}
@@ -178,34 +255,6 @@ const webhook = `${window.location.origin}/webhooks/git`
           </Notice>
         </template>
       </DataTable>
-    </Panel>
-
-    <Panel :title="t('sources.webhook.title')" :description="t('sources.webhook.description')">
-      <div class="grid gap-4 lg:grid-cols-2">
-        <div class="space-y-1.5">
-          <p class="text-xs text-muted-foreground">
-            {{ t('sources.webhook.url') }}
-          </p>
-          <div class="flex items-start gap-2 rounded-lg border bg-muted/60 p-3">
-            <Webhook class="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <code class="min-w-0 flex-1 font-mono text-xs leading-relaxed break-all">POST {{ webhook }}</code>
-            <Button variant="ghost" size="icon-xs" :aria-label="t('ui.copy')" @click="copy(webhook)">
-              <Copy />
-            </Button>
-          </div>
-        </div>
-        <div class="space-y-1.5">
-          <p class="text-xs text-muted-foreground">
-            {{ t('sources.webhook.signature') }}
-          </p>
-          <div class="rounded-lg border bg-muted/60 p-3 text-xs leading-relaxed">
-            {{ t('sources.webhook.signatureNote') }}
-          </div>
-        </div>
-      </div>
-      <p class="text-xs text-muted-foreground">
-        {{ t('sources.webhook.note') }}
-      </p>
     </Panel>
 
     <Modal
@@ -296,7 +345,7 @@ const webhook = `${window.location.origin}/webhooks/git`
     <Confirm
       :open="unbinding !== null"
       :title="unbinding ? t('sources.confirm', { repo: unbinding.location.repo ?? '', ref: unbinding.location.ref ?? '' }) : ''"
-      :description="unbinding ? t('sources.confirmNote', { channel: unbinding.channel ?? '' }) : ''"
+      :description="unbinding ? t('sources.confirmNote', { channel: display('channel', unbinding.channel ?? 'stable') }) : ''"
       :action="t('sources.unbind')"
       :busy="unbind.isPending"
       @update:open="unbinding = null"

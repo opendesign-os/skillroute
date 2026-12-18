@@ -16,11 +16,11 @@ export const badgeVariants = cva(
          "border-transparent bg-destructive text-white [a&]:hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
         outline:
           "text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
-        gray: "border-transparent bg-tone-gray text-tone-gray-foreground",
-        orange: "border-transparent bg-tone-orange text-tone-orange-foreground",
-        blue: "border-transparent bg-tone-blue text-tone-blue-foreground",
-        green: "border-transparent bg-tone-green text-tone-green-foreground",
-        red: "border-transparent bg-tone-red text-tone-red-foreground",
+        gray: "border-tone-gray-foreground/20 bg-tone-gray text-tone-gray-foreground",
+        orange: "border-tone-orange-foreground/20 bg-tone-orange text-tone-orange-foreground",
+        blue: "border-tone-blue-foreground/20 bg-tone-blue text-tone-blue-foreground",
+        green: "border-tone-green-foreground/20 bg-tone-green text-tone-green-foreground",
+        red: "border-tone-red-foreground/20 bg-tone-red text-tone-red-foreground",
         count: "border-transparent bg-foreground/6 px-1.5 py-px text-[11px] text-muted-foreground tabular-nums group-data-[state=active]:bg-primary/10 group-data-[state=active]:text-primary",
       },
       dot: {

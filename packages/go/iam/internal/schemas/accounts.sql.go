@@ -13,16 +13,11 @@ import (
 )
 
 const claimInstallation = `-- name: ClaimInstallation :one
-UPDATE installation SET digest = NULL, tenant_id = $1 WHERE digest = $2 AND tenant_id IS NULL RETURNING tenant_id
+UPDATE installation SET tenant_id = $1 WHERE tenant_id IS NULL RETURNING tenant_id
 `
 
-type ClaimInstallationParams struct {
-	TenantID zeronull.Int8 `db:"tenant_id"`
-	Digest   []byte        `db:"digest"`
-}
-
-func (q *Queries) ClaimInstallation(ctx context.Context, arg ClaimInstallationParams) (zeronull.Int8, error) {
-	row := q.db.QueryRow(ctx, claimInstallation, arg.TenantID, arg.Digest)
+func (q *Queries) ClaimInstallation(ctx context.Context, tenantID zeronull.Int8) (zeronull.Int8, error) {
+	row := q.db.QueryRow(ctx, claimInstallation, tenantID)
 	var tenant_id zeronull.Int8
 	err := row.Scan(&tenant_id)
 	return tenant_id, err
@@ -58,6 +53,15 @@ func (q *Queries) CreateImpersonation(ctx context.Context, arg CreateImpersonati
 		&i.ExpiresAt,
 	)
 	return i, err
+}
+
+const deleteImpersonation = `-- name: DeleteImpersonation :exec
+DELETE FROM impersonations WHERE id = $1
+`
+
+func (q *Queries) DeleteImpersonation(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, deleteImpersonation, id)
+	return err
 }
 
 const findAccount = `-- name: FindAccount :one
@@ -125,19 +129,14 @@ func (q *Queries) GetImpersonation(ctx context.Context, id string) (Impersonatio
 }
 
 const getInstallation = `-- name: GetInstallation :one
-SELECT digest, tenant_id FROM installation
+SELECT tenant_id FROM installation
 `
 
-type GetInstallationRow struct {
-	Digest   []byte        `db:"digest"`
-	TenantID zeronull.Int8 `db:"tenant_id"`
-}
-
-func (q *Queries) GetInstallation(ctx context.Context) (GetInstallationRow, error) {
+func (q *Queries) GetInstallation(ctx context.Context) (zeronull.Int8, error) {
 	row := q.db.QueryRow(ctx, getInstallation)
-	var i GetInstallationRow
-	err := row.Scan(&i.Digest, &i.TenantID)
-	return i, err
+	var tenant_id zeronull.Int8
+	err := row.Scan(&tenant_id)
+	return tenant_id, err
 }
 
 const latestImpersonation = `-- name: LatestImpersonation :one
@@ -164,7 +163,7 @@ func (q *Queries) LatestImpersonation(ctx context.Context, arg LatestImpersonati
 }
 
 const listSigningKeys = `-- name: ListSigningKeys :many
-SELECT id, public_key, coalesce(alg, '') AS alg FROM jwks
+SELECT id, public_key, coalesce(alg, '') AS alg FROM jwks WHERE expires_at IS NULL OR expires_at > now() - interval '30 days'
 `
 
 type ListSigningKeysRow struct {
@@ -227,13 +226,4 @@ func (q *Queries) SessionAccount(ctx context.Context, token string) (SessionAcco
 		&i.EmailVerified,
 	)
 	return i, err
-}
-
-const setInstallation = `-- name: SetInstallation :exec
-UPDATE installation SET digest = $1 WHERE tenant_id IS NULL
-`
-
-func (q *Queries) SetInstallation(ctx context.Context, digest []byte) error {
-	_, err := q.db.Exec(ctx, setInstallation, digest)
-	return err
 }

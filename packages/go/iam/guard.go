@@ -2,7 +2,9 @@ package iam
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -63,6 +65,33 @@ func (g *Guard) Require(next http.Handler) http.Handler {
 		if caller, ok := g.authenticate(writer, request); ok {
 			next.ServeHTTP(writer, request.WithContext(NewContext(request.Context(), caller)))
 		}
+	})
+}
+
+func (g *Guard) Demand(permission string, log *slog.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		ctx := request.Context()
+		caller := FromContext(ctx)
+		decision, err := g.module.Decide(ctx, caller, permission)
+		if err == nil && !decision.Capped {
+			next.ServeHTTP(writer, request)
+			return
+		}
+		if err == nil {
+			err = g.Forbidden(ctx, caller, permission, Target{Personal: true, Owner: caller.MemberID()}, problem.Forbidden("Permission %s is required", permission))
+		}
+		var headered huma.HeadersError
+		if errors.As(err, &headered) {
+			for name, values := range headered.GetHeaders() {
+				writer.Header()[name] = values
+			}
+		}
+		var failure *problem.ErrorModel
+		if !errors.As(err, &failure) {
+			log.ErrorContext(ctx, "request failed", "error", err)
+			failure = problem.Fail(http.StatusInternalServerError, "Internal error; see the service logs")
+		}
+		rest.Refuse(writer, request, failure)
 	})
 }
 

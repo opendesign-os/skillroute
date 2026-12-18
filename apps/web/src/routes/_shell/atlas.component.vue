@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import type { Branch, Dot, Group, Line } from '../../utils'
 import { ArrowUpRight, Search, Shapes } from '@lucide/vue'
-import { columnHelper, Enum, Page, Panel, Picker, useDataTable } from '@skillroute/components'
-import { useOptions } from '@skillroute/composables'
+import { columnHelper, Enum, Heatmap, Page, Panel, Picker, useDataTable } from '@skillroute/components'
+import { useLabel, useOptions } from '@skillroute/composables'
 import * as models from '@skillroute/models'
-import { Badge, Button, InputGroup, InputGroupAddon, InputGroupInput, Label, Switch, ToggleGroup, ToggleGroupItem } from '@skillroute/shadcn'
+import { Badge, Button, InputGroup, InputGroupAddon, InputGroupInput, Label, Skeleton, Switch, ToggleGroup, ToggleGroupItem } from '@skillroute/shadcn'
 import { Link } from '@tanstack/vue-router'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Branches, Heatmap, Network } from '../../components'
+import { Branches, Network, Stage } from '../../components'
 import { useCatalog, useSearchParams } from '../../composables'
 import { hues, other, ranking, relations, short, swatches } from '../../utils'
 
@@ -18,6 +18,7 @@ const { search, update } = useSearchParams('/_shell/atlas')
 const keyword = computed({ get: () => search.value.q, set: (q: string) => update({ q }) })
 
 const { t, n } = useI18n()
+const display = useLabel()
 
 const catalog = useCatalog()
 const { pairs, find } = catalog
@@ -28,8 +29,8 @@ const views = useOptions('atlas.views', models.View.options)
 const facets = useOptions('atlas.facets', models.Facet.options)
 const heats = useOptions('atlas.heats', models.Heat.options)
 
-const domain = (skill: Listing) => skill.domain || other
-const named = (key: string) => (key === other ? t('atlas.other') : key)
+const domain = (skill: Listing) => (skill.domain && skill.domain !== 'other' ? skill.domain : other)
+const named = (key: string, facet = search.value.facet) => (key === other ? t('atlas.other') : facet === 'domain' ? display('domain', key) : key)
 const tally = (key: string) => skills.value.filter((skill) => domain(skill) === key).length
 const domains = computed(() => [...new Set(skills.value.map(domain))].sort((a, b) => tally(b) - tally(a) || a.localeCompare(b)))
 const leaders = computed(() => ranking(skills.value).slice(0, 12).map(([tag]) => tag))
@@ -88,7 +89,7 @@ const color = (key: string) => swatches[keys.value.findIndex((item) => item === 
 const groups = computed<Group[]>(() => keys.value.map((key) => ({ key, label: named(key), color: color(key), count: count('group', key) })).filter((item) => item.count))
 
 const query = computed(() => search.value.q.trim().toLowerCase())
-const matches = (skill: Listing) => !query.value || `${short(skill.uri)} ${skill.description} ${skill.domain} ${skill.tags.join(' ')}`.toLowerCase().includes(query.value)
+const matches = (skill: Listing) => !query.value || `${short(skill.uri)} ${skill.description} ${skill.domain} ${display('domain', skill.domain)} ${skill.tags.join(' ')}`.toLowerCase().includes(query.value)
 
 const visible = computed(() => table.getFilteredRowModel().rows.map((row) => row.original.skill))
 
@@ -119,7 +120,7 @@ function toggle(kind: models.Relation) {
 }
 
 const cell = ref<{ row: string; column: string } | null>(null)
-const rows = computed(() => domains.value.map((key) => ({ key, label: named(key) })))
+const rows = computed(() => domains.value.map((key) => ({ key, label: named(key, 'domain') })))
 const columns = computed(() => leaders.value.map((tag) => ({ key: tag, label: tag })))
 const value = (key: string, tag: string) =>
   skills.value.filter((skill) => domain(skill) === key && skill.tags.includes(tag)).reduce((sum, skill) => sum + (search.value.heat === 'routed' ? heat(skill) : 1), 0)
@@ -165,10 +166,10 @@ const tree = computed(() => {
     { key: 'predecessor', label: t('atlas.branches.predecessor'), color: hues.successor, items: pick('successor', 'target') },
     { key: 'duplicates', label: t('atlas.branches.duplicates'), color: hues.duplicates, items: pairs('duplicates') },
     { key: 'rivals', label: t('atlas.branches.rivals'), color: hues.rivals, items: pairs('rivals') },
-    { key: 'siblings', label: t('atlas.branches.siblings', { domain: named(domain(skill)) }), color: color(group(skill)), items: siblings },
+    { key: 'siblings', label: t('atlas.branches.siblings', { domain: named(domain(skill), 'domain') }), color: color(group(skill)), items: siblings },
   ].filter((branch) => branch.items.length)
   return {
-    root: { id, label: id, color: color(group(skill)), meta: t('atlas.rootMeta', { n: n(heat(skill), 'integer'), domain: named(domain(skill)) }) },
+    root: { id, label: id, color: color(group(skill)), meta: t('atlas.rootMeta', { n: n(heat(skill), 'integer'), domain: named(domain(skill), 'domain') }) },
     branches,
   }
 })
@@ -294,11 +295,18 @@ const tree = computed(() => {
             @select="(id) => update({ focus: id })"
           />
           <Branches v-else-if="search.view === 'tree' && tree" key="tree" :root="tree.root" :branches="tree.branches" @select="(id) => update({ focus: id })" />
-          <div v-else key="matrix" class="flex flex-1 flex-col">
+          <Stage v-else-if="search.view === 'tree' && catalog.skills.isPending.value" key="pending">
+            <Skeleton class="absolute inset-5" />
+          </Stage>
+          <div v-else-if="search.view === 'matrix'" key="matrix" class="flex flex-1 flex-col">
             <p class="border-b px-5 py-2.5 text-xs text-muted-foreground">
               {{ t(`atlas.matrixNote.${search.heat}`) }}
             </p>
-            <Heatmap :rows="rows" :columns="columns" :value="value" :format="format" :measure="t(`atlas.heats.${search.heat}`)" :selected="cell ? `${cell.row}|${cell.column}` : ''" @select="choose" />
+            <Stage>
+              <div class="absolute inset-x-6 top-5 bottom-5">
+                <Heatmap :rows="rows" :columns="columns" :value="value" :format="format" :measure="t(`atlas.heats.${search.heat}`)" :padding="5" :radius="7" :selected="cell ? `${cell.row}|${cell.column}` : ''" @select="choose" />
+              </div>
+            </Stage>
           </div>
         </Transition>
       </Panel>
@@ -323,7 +331,7 @@ const tree = computed(() => {
                   <Enum kind="visibility" :value="focus.visibility" />
                   <Enum kind="status" :value="focus.status" dot />
                   <Badge v-if="focus.domain" variant="blue">
-                    {{ focus.domain }}
+                    {{ named(focus.domain, 'domain') }}
                   </Badge>
                   <Badge variant="gray" v-for="tag in focus.tags" :key="tag">
                     {{ tag }}

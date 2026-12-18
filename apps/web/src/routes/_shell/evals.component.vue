@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { Board, Chart, columnHelper, DataTable, Metric, Page, Panel, useDataTable } from '@skillroute/components'
+import type { Series } from '@skillroute/components'
+import { FlaskConical } from '@lucide/vue'
+import { Board, Chart, columnHelper, DataTable, Heatmap, Metric, Notice, Page, Panel, useDataTable } from '@skillroute/components'
 import * as models from '@skillroute/models'
 import { router } from '@skillroute/queries'
-import { Badge, Button, Card, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@skillroute/shadcn'
+import { Badge, Button, Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle, Skeleton } from '@skillroute/shadcn'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Problem } from '../../components'
@@ -10,7 +12,6 @@ import { useSearchParams } from '../../composables'
 
 type Score = keyof models.router.Scores
 type Eval = models.router.Eval
-type Choice = models.Choice
 
 const { search, update } = useSearchParams('/_shell/evals')
 
@@ -67,11 +68,19 @@ const metrics = computed(() => {
 const reliability = computed(() =>
   (run.value?.reliability ?? []).flatMap((bin, index, bins) => (bin.count ? [{ bucket: ((index + 0.5) / bins.length).toFixed(2), observed: bin.accuracy, ideal: (index + 0.5) / bins.length }] : [])),
 )
-const curves = computed(() => [
-  { key: 'observed', label: t('evals.observed'), color: 'var(--chart-1)', mark: 'line' as const, values: reliability.value.map((bin) => bin.observed) },
-  { key: 'ideal', label: t('evals.ideal'), color: 'var(--chart-muted)', mark: 'line' as const, values: reliability.value.map((bin) => bin.ideal) },
+const curves = computed<Series[]>(() => [
+  { key: 'observed', label: t('evals.observed'), color: 'var(--chart-1)', mark: 'line', values: reliability.value.map((bin) => bin.observed) },
+  { key: 'ideal', label: t('evals.ideal'), color: 'var(--chart-muted)', mark: 'line', values: reliability.value.map((bin) => bin.ideal) },
 ])
 const buckets = computed(() => reliability.value.map((bin) => bin.bucket))
+
+const tracked = ['recall', 'hit', 'success'] as const
+const history = computed(() => [...runs.value].filter((item) => item.dataset === run.value?.dataset).reverse())
+const moments = computed(() => history.value.map((item) => d(new Date(item.created_at), 'day')))
+const stamps = computed(() => history.value.map((item) => `${d(new Date(item.created_at), 'time')} · ${item.config}`))
+const trend = computed<Series[]>(() =>
+  tracked.map((score, index) => ({ key: score, label: t(`evals.metrics.${score}`), color: `var(--chart-${index + 1})`, mark: 'line', values: history.value.map((item) => item.scores[score]) })),
+)
 
 const gates = computed(() =>
   (run.value?.checks ?? []).map((check) => {
@@ -81,8 +90,8 @@ const gates = computed(() =>
   }),
 )
 
-const count = (expected: Choice, actual: Choice) => run.value?.confusion.find((cell) => cell.expected === expected && cell.actual === actual)?.count ?? 0
-const total = (expected: Choice) => models.Choice.options.reduce((sum, actual) => sum + count(expected, actual), 0)
+const choices = computed(() => models.Choice.options.map((choice) => ({ key: choice, label: t(`choice.${choice}`) })))
+const count = (expected: string, actual: string) => run.value?.confusion.find((cell) => cell.expected === expected && cell.actual === actual)?.count ?? 0
 
 const column = columnHelper<Eval>()
 const columns = column.columns([
@@ -114,77 +123,57 @@ const table = useDataTable({ columns, data: runs })
     </template>
 
     <Problem v-if="!run && (list.isError.value || selected.isError.value)" :error="list.error.value ?? selected.error.value" class="rounded-xl bg-card shadow-card" @retry="list.refetch()" />
-    <p v-else-if="!run" class="py-10 text-center text-muted-foreground">
-      {{ list.isSuccess.value && !runs.length ? t('evals.empty') : t('ui.loading') }}
-    </p>
+    <Notice card v-else-if="list.isSuccess.value && !runs.length" :icon="FlaskConical" :description="t('evals.empty')" />
+    <Skeleton v-else-if="!run" class="h-64 w-full rounded-xl" />
 
     <template v-else>
-    <Board class="sm:grid-cols-2 xl:grid-cols-5">
-      <Card v-for="metric in metrics" :key="metric.label" class="gap-0 py-0">
-        <Metric v-bind="metric" />
-      </Card>
-    </Board>
+      <Board class="sm:grid-cols-2 xl:grid-cols-5">
+        <Metric v-for="metric in metrics" :key="metric.label" v-bind="metric" />
+      </Board>
 
-    <div class="grid items-start gap-4 xl:grid-cols-[1.55fr_1fr]">
-      <div class="flex min-w-0 flex-col gap-4">
-        <Panel :title="t('evals.reliability')" :description="`ECE ${format('ece', run.scores.ece)}`" :message="reliability.length ? undefined : t('evals.uncalibrated')">
-          <Chart :labels="buckets" :titles="buckets" :series="curves" :format="(value: number) => value.toFixed(2)" :height="220" />
-          <p class="text-xs text-muted-foreground">
-            {{ t('evals.predicted') }}
-          </p>
-          <p v-if="run.calibration" class="font-mono text-xs text-muted-foreground">
-            {{ t('evals.calibration', { a: run.calibration.a.toFixed(3), b: run.calibration.b.toFixed(3) }) }}
-          </p>
-        </Panel>
-        <Panel :title="t('evals.runs')" flush>
-          <DataTable :table="table" />
-        </Panel>
+      <div class="grid items-start gap-4 xl:grid-cols-[1.55fr_1fr]">
+        <div class="flex min-w-0 flex-col gap-4">
+          <Panel :title="t('evals.reliability')" :description="`${t('evals.metrics.ece')} ${format('ece', run.scores.ece)}`" :message="reliability.length ? undefined : t('evals.uncalibrated')">
+            <Chart :labels="buckets" :titles="buckets" :series="curves" :format="(value: number) => value.toFixed(2)" :height="220" />
+            <p class="text-xs text-muted-foreground">
+              {{ t('evals.predicted') }}
+            </p>
+            <p v-if="run.calibration" class="font-mono text-xs text-muted-foreground">
+              {{ t('evals.calibration', { a: run.calibration.a.toFixed(3), b: run.calibration.b.toFixed(3) }) }}
+            </p>
+          </Panel>
+          <Panel :title="t('evals.trend.title')" :description="t('evals.trend.description', { dataset: run.dataset })" :message="history.length > 1 ? undefined : t('evals.trend.single')">
+            <Chart :labels="moments" :titles="stamps" :series="trend" :format="(value: number) => n(value, 'precise')" :height="220" />
+          </Panel>
+          <Panel :title="t('evals.runs')" flush>
+            <DataTable :table="table" />
+          </Panel>
+        </div>
+        <div class="flex min-w-0 flex-col gap-4">
+          <Panel :title="t('evals.gates')" :description="basis ? t('evals.against', { config: basis.config }) : run.baseline ? '' : t('evals.nobasis')">
+            <ItemGroup class="-mx-2 gap-0.5">
+              <Item v-for="gate in gates" :key="gate.key" size="sm" class="items-start px-2 py-2">
+                <ItemMedia>
+                  <Badge :variant="gate.passed ? 'green' : 'red'" dot>
+                    {{ t(gate.passed ? 'evals.passed' : 'evals.failed') }}
+                  </Badge>
+                </ItemMedia>
+                <ItemContent class="min-w-0 gap-0.5">
+                  <ItemTitle class="font-normal">
+                    {{ t(`evals.rules.${gate.key}`) }}
+                  </ItemTitle>
+                  <ItemDescription class="font-mono text-xs">
+                    {{ gate.detail }}
+                  </ItemDescription>
+                </ItemContent>
+              </Item>
+            </ItemGroup>
+          </Panel>
+          <Panel :title="t('evals.confusion')" :description="t('evals.axes', { rows: t('evals.expected'), columns: t('evals.actual') })">
+            <Heatmap class="h-60" :rows="choices" :columns="choices" :value="count" :format="(value) => n(value, 'integer')" :measure="t('evals.cases')" />
+          </Panel>
+        </div>
       </div>
-      <div class="flex min-w-0 flex-col gap-4">
-        <Panel :title="t('evals.gates')" :description="basis ? t('evals.against', { config: basis.config }) : run.baseline ? '' : t('evals.nobasis')">
-          <ul class="space-y-3">
-            <li v-for="gate in gates" :key="gate.key" class="flex items-start gap-3">
-              <Badge :variant="gate.passed ? 'green' : 'red'" dot>
-                {{ t(gate.passed ? 'evals.passed' : 'evals.failed') }}
-              </Badge>
-              <span class="min-w-0 flex-1">
-                <span class="block">{{ t(`evals.rules.${gate.key}`) }}</span>
-                <span class="block font-mono text-xs text-muted-foreground">{{ gate.detail }}</span>
-              </span>
-            </li>
-          </ul>
-        </Panel>
-        <Panel :title="t('evals.confusion')" flush>
-          <Table class="text-[13px]">
-            <TableHeader>
-              <TableRow class="hover:bg-transparent">
-                <TableHead class="h-9 pl-5 text-xs font-normal text-muted-foreground">
-                  {{ t('evals.expected') }} \ {{ t('evals.actual') }}
-                </TableHead>
-                <TableHead v-for="actual in models.Choice.options" :key="actual" class="h-9 text-right text-xs font-normal text-muted-foreground last:pr-5">
-                  {{ t(`choice.${actual}`) }}
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow v-for="expected in models.Choice.options" :key="expected" class="hover:bg-transparent">
-                <TableHead class="pl-5 font-medium text-foreground">
-                  {{ t(`choice.${expected}`) }}
-                </TableHead>
-                <TableCell v-for="actual in models.Choice.options" :key="actual" class="text-right tabular-nums last:pr-5">
-                  <span
-                    class="inline-block min-w-12 rounded-md px-1.5 py-0.5"
-                    :class="actual === expected ? 'bg-good/10 font-semibold text-good' : count(expected, actual) / (total(expected) || 1) > 0.1 ? 'bg-bad/10 text-bad' : ''"
-                  >
-                    {{ n(count(expected, actual), 'integer') }}
-                  </span>
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-        </Panel>
-      </div>
-    </div>
     </template>
   </Page>
 </template>

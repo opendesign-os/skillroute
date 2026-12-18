@@ -83,6 +83,7 @@ services:
       <<: *backend
       PORT: 8300
       URL: ${URL:?}/router
+      SECRET_KEY: ${SECRET_KEY:?}
     volumes:
       - content:/var/lib/skillroute/content:ro
     depends_on:

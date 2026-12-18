@@ -70,7 +70,7 @@ const fill = (_rows: Row[], layer: number) => `url(#${id}-${layer})`
 const stops = (color: string, from: number, to: number) => `<stop offset="0%" style="stop-color:${color};stop-opacity:${from}"/><stop offset="100%" style="stop-color:${color};stop-opacity:${to}"/>`
 const defs = computed(() => areas.value.map((item, layer) => `<linearGradient id="${id}-${layer}" x1="0" y1="0" x2="0" y2="1">${areas.value.length > 1 ? stops(item.color, 0.5, 0.18) : stops(item.color, 0.28, 0.02)}</linearGradient>`).join(''))
 const stroke = (_rows: Row[], index: number) => strokes.value[index]?.color ?? ''
-const tooltip = computed(() => componentToString(config.value, ChartTooltipContent, { labelFormatter: (index: number | Date) => props.titles[Number(index)] ?? '', valueFormatter: props.format, indicator: 'line' }))
+const tooltip = () => componentToString(config.value, ChartTooltipContent, { labelFormatter: (index: number | Date) => props.titles[Number(index)] ?? '', valueFormatter: props.format, indicator: 'line' })
 </script>
 
 <template>
@@ -78,7 +78,7 @@ const tooltip = computed(() => componentToString(config.value, ChartTooltipConte
     <ChartContainer :config="config" :cursor="strokes.length > 0" class="aspect-auto h-auto justify-start">
       <ChartLegendContent v-if="series.length > 1" vertical-align="top" class="justify-start gap-x-4 gap-y-1 pt-0 pb-3 flex-wrap text-muted-foreground" />
       <VisXYContainer :data="rows" :height="height" :y-domain="domain" :margin="{ top: 4, right: 4 }" :svg-defs="defs">
-        <VisStackedBar v-if="bars.length" :x="x" :y="capsule" color="var(--muted)" :rounded-corners="true" :bar-max-width="20" :bar-padding="0.3" />
+        <VisStackedBar v-if="bars.length" :x="x" :y="capsule" color="var(--ramp-1)" :rounded-corners="true" :bar-max-width="20" :bar-padding="0.3" />
         <VisStackedBar
           v-if="bars.length"
           :x="x"
@@ -95,7 +95,7 @@ const tooltip = computed(() => componentToString(config.value, ChartTooltipConte
         <VisAxis type="x" :tick-values="ticks" :tick-format="(index: number | Date) => labels[Number(index)] ?? ''" :tick-line="false" :grid-line="false" />
         <VisAxis type="y" :num-ticks="4" :tick-values="steps" :tick-format="(value: number | Date) => (tick ?? format)(Number(value))" :tick-line="false" :domain-line="false" />
         <ChartTooltip />
-        <ChartCrosshair :template="tooltip" :x="x" :y="strokes.map((item) => item.read)" :color="(_row: Row, index: number) => strokes[index]?.color ?? ''" />
+        <ChartCrosshair :template="tooltip()":x="x" :y="strokes.map((item) => item.read)" :color="(_row: Row, index: number) => strokes[index]?.color ?? ''" />
       </VisXYContainer>
     </ChartContainer>
     <table class="sr-only">

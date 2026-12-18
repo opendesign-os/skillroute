@@ -10,7 +10,7 @@ const host = computed(() => (URL.canParse(props.client) ? new URL(props.client).
 <template>
   <div class="flex flex-col gap-5">
     <div class="flex flex-col gap-0.5">
-      <span class="text-sm font-semibold">{{ name ?? client }}</span>
+      <span class="text-sm font-semibold">{{ te(`client.${client}`) ? t(`client.${client}`) : (name ?? client) }}</span>
       <span v-if="host" class="font-mono text-xs text-muted-foreground">{{ host }}</span>
     </div>
     <section v-if="resources.length" class="flex flex-col gap-2">

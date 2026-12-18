@@ -122,13 +122,12 @@ const width = (link: Link) => link.width
 const particle = (link: Link) => (link.width > 1.4 ? 2.4 : 1.8)
 
 const config = computed(() => ({ count: { label: t('atlas.stats.skills'), color: 'var(--atlas-focus)' } }) satisfies ChartConfig)
-const tooltip = computed(() => componentToString(config.value, ChartTooltipContent, { labelKey: 'label', class: tip }))
-const triggers = computed(() => {
-  const template = tooltip.value
+const triggers = () => {
+  const template = componentToString(config.value, ChartTooltipContent, { labelKey: 'label', class: tip })
   return {
-    [Graph.selectors.node]: (node: Node) => (node.kind === 'branch' ? template?.({ label: node.label, count: node.count }, 0) : ''),
+    [Graph.selectors.node]: (node: Node) => (node.kind === 'branch' ? template?.({ label: node.label, count: node.count }, 0) : null),
   }
-})
+}
 
 function choose(node: Node) {
   if (node.kind === 'leaf') return emit('select', node.key)
@@ -179,7 +178,7 @@ watch(data, () => graph.value?.component?.fitView(800), { flush: 'post' })
           :link-curvature="1"
           :events="events"
         />
-        <ChartTooltip :triggers="triggers" />
+        <ChartTooltip :triggers="triggers()" />
       </VisSingleContainer>
     </ChartContainer>
     <p class="pointer-events-none absolute bottom-4 left-5 text-[11px] text-muted-foreground">

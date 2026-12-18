@@ -12,6 +12,10 @@ func (h *handlers) ListVersions(ctx context.Context, in *models.SkillPath) (*res
 	return rest.Respond(h.services.Catalog.Versions(ctx, iam.FromContext(ctx), *in))
 }
 
+func (h *handlers) CreateVersion(ctx context.Context, in *models.RevisionInput) (*rest.Output[models.Results], error) {
+	return rest.Respond(h.services.Ingest.Update(ctx, iam.FromContext(ctx), in.Update()))
+}
+
 func (h *handlers) GetVersion(ctx context.Context, in *models.VersionPath) (*rest.Output[models.VersionDetail], error) {
 	return rest.Respond(h.services.Catalog.Version(ctx, iam.FromContext(ctx), *in))
 }

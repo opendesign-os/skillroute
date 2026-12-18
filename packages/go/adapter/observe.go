@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"net/http"
 	"reflect"
 	"slices"
 	"strconv"
@@ -18,6 +20,9 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/opendesign-os/skillroute/packages/go/problem"
+	"github.com/opendesign-os/skillroute/packages/go/protocol"
 )
 
 const (
@@ -31,16 +36,61 @@ var (
 	rejected = []int64{jsonrpc.CodeParseError, jsonrpc.CodeInvalidRequest, jsonrpc.CodeMethodNotFound, jsonrpc.CodeInvalidParams, resourceNotFound}
 )
 
-func measure() (metric.Float64Histogram, error) {
-	return otel.Meter(scope).Float64Histogram("mcp.server.operation.duration", metric.WithUnit("s"),
-		metric.WithDescription("Duration of an MCP request or notification as observed by the server"),
-		metric.WithExplicitBucketBoundaries(0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300))
+type observer struct {
+	duration metric.Float64Histogram
+	tools    []string
+	log      *slog.Logger
 }
 
-func (a *adapter) observe(next mcp.MethodHandler) mcp.MethodHandler {
+func newObserver(log *slog.Logger) *observer {
+	duration, err := otel.Meter(scope).Float64Histogram("mcp.server.operation.duration", metric.WithUnit("s"),
+		metric.WithDescription("Duration of an MCP request or notification as observed by the server"),
+		metric.WithExplicitBucketBoundaries(0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300))
+	if err != nil {
+		panic(err)
+	}
+	return &observer{duration: duration, log: log}
+}
+
+func register[In, Out any](server *mcp.Server, watcher *observer, tool *mcp.Tool, run mcp.ToolHandlerFor[In, Out]) {
+	mcp.AddTool(server, tool, func(ctx context.Context, request *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
+		result, out, err := run(ctx, request, in)
+		return result, out, watcher.conceal(ctx, err)
+	})
+	watcher.tools = append(watcher.tools, tool.Name)
+}
+
+func (o *observer) identify(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, request mcp.Request) (mcp.Result, error) {
+		if informed, ok := request.(interface{ ClientInfo() *mcp.Implementation }); ok {
+			if client := informed.ClientInfo(); client != nil && client.Name != "" {
+				product := client.Name
+				if client.Version != "" {
+					product += "/" + client.Version
+				}
+				ctx = protocol.NewContext(ctx, product)
+			}
+		}
+		return next(ctx, method, request)
+	}
+}
+
+func (o *observer) conceal(ctx context.Context, err error) error {
+	var failure *jsonrpc.Error
+	if err == nil || errors.As(err, &failure) || errors.Is(err, context.Canceled) {
+		return err
+	}
+	if status := problem.Status(err); status > 0 && status < http.StatusInternalServerError {
+		return err
+	}
+	o.log.ErrorContext(ctx, "request failed", "error", err)
+	return &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: concealed}
+}
+
+func (o *observer) observe(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, request mcp.Request) (mcp.Result, error) {
 		began := time.Now()
-		ctx, span, dimensions := a.start(ctx, method, request)
+		ctx, span, dimensions := o.start(ctx, method, request)
 		result, err := next(ctx, method, request)
 		outcome, failure := conclude(result, err)
 		span.SetAttributes(outcome...)
@@ -48,12 +98,12 @@ func (a *adapter) observe(next mcp.MethodHandler) mcp.MethodHandler {
 			span.SetStatus(codes.Error, failure.Error())
 		}
 		span.End()
-		a.duration.Record(ctx, time.Since(began).Seconds(), metric.WithAttributes(slices.Concat(dimensions, outcome)...))
-		return result, a.conceal(ctx, err)
+		o.duration.Record(ctx, time.Since(began).Seconds(), metric.WithAttributes(slices.Concat(dimensions, outcome)...))
+		return result, o.conceal(ctx, err)
 	}
 }
 
-func (a *adapter) start(ctx context.Context, method string, request mcp.Request) (context.Context, trace.Span, []attribute.KeyValue) {
+func (o *observer) start(ctx context.Context, method string, request mcp.Request) (context.Context, trace.Span, []attribute.KeyValue) {
 	name, transport := method, semconv.NetworkTransportPipe
 	if extra := request.GetExtra(); extra != nil && extra.Header != nil {
 		transport = semconv.NetworkTransportTCP
@@ -73,7 +123,7 @@ func (a *adapter) start(ctx context.Context, method string, request mcp.Request)
 		case *mcp.CallToolParamsRaw:
 			tool := attribute.String("gen_ai.tool.name", parameters.Name)
 			dimensions = append(dimensions, attribute.String("gen_ai.operation.name", "execute_tool"))
-			if slices.Contains(a.tools, parameters.Name) {
+			if slices.Contains(o.tools, parameters.Name) {
 				name += " " + parameters.Name
 				dimensions = append(dimensions, tool)
 			} else {

@@ -71,33 +71,33 @@ func (c *Coverage) Merge(other Coverage) {
 }
 
 func (c Coverage) Intersect(cap Coverage, tenant string) Coverage {
-	switch {
-	case cap.All:
+	if cap.All {
 		c.Expires = earliest(c.Expires, cap.Expires)
 		return c
-	case c.All:
-		cap.Expires = earliest(c.Expires, cap.Expires)
-		return cap
 	}
 	result := Coverage{Expires: earliest(c.Expires, cap.Expires)}
-	for _, node := range c.Nodes {
-		for _, limit := range cap.Nodes {
-			switch {
-			case Below(node, limit):
-				result.Nodes = union(result.Nodes, []string{node})
-			case Below(limit, node):
-				result.Nodes = union(result.Nodes, []string{limit})
+	if c.All {
+		result.Nodes, result.Resources = cap.Nodes, cap.Resources
+	} else {
+		for _, node := range c.Nodes {
+			for _, limit := range cap.Nodes {
+				switch {
+				case Below(node, limit):
+					result.Nodes = union(result.Nodes, []string{node})
+				case Below(limit, node):
+					result.Nodes = union(result.Nodes, []string{limit})
+				}
 			}
 		}
-	}
-	for _, item := range c.Resources {
-		if cap.Covers(Target{Path: item.Path, Type: item.Type, ID: item.ID}) {
-			result.Resources = append(result.Resources, item)
+		for _, item := range c.Resources {
+			if cap.Covers(Target{Path: item.Path, Type: item.Type, ID: item.ID}) {
+				result.Resources = append(result.Resources, item)
+			}
 		}
-	}
-	for _, item := range cap.Resources {
-		if c.Covers(Target{Path: item.Path, Type: item.Type, ID: item.ID}) && !slices.Contains(result.Resources, item) {
-			result.Resources = append(result.Resources, item)
+		for _, item := range cap.Resources {
+			if c.Covers(Target{Path: item.Path, Type: item.Type, ID: item.ID}) && !slices.Contains(result.Resources, item) {
+				result.Resources = append(result.Resources, item)
+			}
 		}
 	}
 	if cap.Self != "" || slices.ContainsFunc(cap.Nodes, func(node string) bool { return Below(tenant, node) }) {

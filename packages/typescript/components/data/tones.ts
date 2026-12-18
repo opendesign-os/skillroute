@@ -25,7 +25,7 @@ export const tones = {
   effect: { allow: 'green', deny: 'red' },
   level: { system: 'red', tenant: 'blue', user: 'gray' },
   principal: { member: 'gray', group: 'blue', key: 'orange', node: 'gray', system: 'gray' },
-  source: { public: 'blue', shared: 'orange', tenant: 'gray', personal: 'gray', manual: 'gray', api: 'blue', scim: 'blue', oidc: 'blue', router: 'gray', edge: 'orange' },
+  source: { public: 'blue', shared: 'orange', tenant: 'gray', personal: 'gray', router: 'gray', edge: 'orange' },
   choice: { route: 'green', ambiguous: 'orange', no_route: 'gray' },
   basis: { author: 'blue', rule: 'gray', model: 'orange' },
   mode: { manual: 'orange', auto: 'green' },

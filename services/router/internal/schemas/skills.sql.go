@@ -254,6 +254,66 @@ func (q *Queries) Files(ctx context.Context, arg FilesParams) ([]FilesRow, error
 	return items, nil
 }
 
+const latest = `-- name: Latest :many
+SELECT e.id, e.created_at, e.action, coalesce(e.skill_uri, '')::text AS uri, coalesce(e.version_id, '')::text AS version,
+  coalesce(s.id, (e.detail->>'id')::bigint, 0)::bigint AS skill_id,
+  coalesce(s.node_id, e.node_id, 0)::bigint AS node_id,
+  coalesce(s.visibility, e.detail->>'visibility', '')::text AS visibility,
+  coalesce(e.detail->>'from', '')::text AS origin
+FROM events e
+LEFT JOIN skills s ON s.uri = e.skill_uri
+WHERE $1::bigint = 0 OR e.id < $1::bigint
+ORDER BY e.id DESC
+LIMIT $2::bigint
+`
+
+type LatestParams struct {
+	Before int64 `db:"before"`
+	Count  int64 `db:"count"`
+}
+
+type LatestRow struct {
+	ID         int64     `db:"id"`
+	CreatedAt  time.Time `db:"created_at"`
+	Action     string    `db:"action"`
+	URI        string    `db:"uri"`
+	Version    string    `db:"version"`
+	SkillID    int64     `db:"skill_id"`
+	NodeID     int64     `db:"node_id"`
+	Visibility string    `db:"visibility"`
+	Origin     string    `db:"origin"`
+}
+
+func (q *Queries) Latest(ctx context.Context, arg LatestParams) ([]LatestRow, error) {
+	rows, err := q.db.Query(ctx, latest, arg.Before, arg.Count)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LatestRow
+	for rows.Next() {
+		var i LatestRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.Action,
+			&i.URI,
+			&i.Version,
+			&i.SkillID,
+			&i.NodeID,
+			&i.Visibility,
+			&i.Origin,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const passages = `-- name: Passages :many
 SELECT skill_uri, description, headings, triggers, summary, body FROM entries WHERE skill_uri = ANY($1::text[])
 `

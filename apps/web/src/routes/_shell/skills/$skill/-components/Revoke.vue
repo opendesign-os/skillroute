@@ -1,12 +1,18 @@
 <script setup lang="ts">
 import { Picker } from '@skillroute/components'
-import { ingest } from '@skillroute/queries'
-import { Field, FieldLabel } from '@skillroute/shadcn'
-import { computed, reactive, ref, watch } from 'vue'
+import * as models from '@skillroute/models'
+import { ingest, violations } from '@skillroute/queries'
+import { Field, FieldError, FieldLabel } from '@skillroute/shadcn'
+import { useForm } from '@tanstack/vue-form'
+import { computed, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { z } from 'zod'
 import { Modal } from '../../../../../components'
 import { affected, label } from '../../../../../utils'
 import { useSkill } from './skill'
+
+const Withdrawal = models.ingest.WithdrawVersionBody.extend({ version: z.string().min(1) })
+type Withdrawal = z.input<typeof Withdrawal>
 
 const props = defineProps<{ skill: string }>()
 
@@ -17,9 +23,6 @@ const { key, versions, caption } = useSkill(() => props.skill)
 
 const revocable = computed(() => versions.value.filter((version) => version.state === 'published' || version.state === 'yanked'))
 const options = computed(() => revocable.value.map((version) => ({ value: version.id, label: label(version), detail: t(`state.${version.state}`) })))
-const target = ref('')
-
-watch(open, (value) => value && (target.value = revocable.value[0]?.id ?? ''))
 
 const withdraw = reactive(ingest.useWithdrawVersion({
   mutation: {
@@ -30,9 +33,25 @@ const withdraw = reactive(ingest.useWithdrawVersion({
   },
 }))
 
-function submit() {
-  withdraw.mutate({ skill: key.value, version: target.value, data: { state: 'revoked' } }, { onSuccess: () => (open.value = false) })
-}
+const blank = (): Withdrawal => ({ state: 'revoked', version: revocable.value[0]?.id ?? '' })
+
+const form = useForm({
+  defaultValues: blank(),
+  validators: { onSubmit: Withdrawal },
+  onSubmit: ({ value }) =>
+    withdraw.mutate({ skill: key.value, version: value.version, data: { state: value.state } }, {
+      onSuccess: () => (open.value = false),
+      onError: (error) => form.setErrorMap({ onSubmit: { fields: violations(error) } }),
+    }),
+})
+const target = form.useSelector((state) => state.values.version)
+const ready = form.useSelector((state) => state.canSubmit)
+
+watch(open, (value) => {
+  if (!value) return
+  form.reset(blank())
+  withdraw.reset()
+})
 </script>
 
 <template>
@@ -42,15 +61,18 @@ function submit() {
     :description="t('version.confirm.revokeNote')"
     :action="t('version.revoke')"
     :busy="withdraw.isPending"
-    :disabled="!target"
+    :disabled="!target || !ready"
     destructive
-    @submit="submit"
+    @submit="form.handleSubmit()"
   >
-    <Field>
-      <FieldLabel for="revoked">
-        {{ t('term.version') }}
-      </FieldLabel>
-      <Picker id="revoked" v-model="target" :options="options" :label="t('term.version')" class="w-full" />
-    </Field>
+    <form.Field v-slot="{ field }" name="version">
+      <Field :data-invalid="field.state.meta.errors.length > 0 || undefined">
+        <FieldLabel for="revoke-version">
+          {{ t('term.version') }}
+        </FieldLabel>
+        <Picker id="revoke-version" :model-value="field.state.value" :options="options" :label="t('term.version')" class="w-full" @update:model-value="field.handleChange" />
+        <FieldError v-if="field.state.meta.errors.length" :errors="field.state.meta.errors" />
+      </Field>
+    </form.Field>
   </Modal>
 </template>

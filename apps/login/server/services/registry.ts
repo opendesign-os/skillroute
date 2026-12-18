@@ -1,8 +1,10 @@
 import { document } from '../clients'
 import { logger } from '../logger'
-import { register, scopes } from '../repositories'
+import { register, standard } from '../repositories'
+import type { Auth } from './auth'
+import { configure } from './auth'
 
-export const { promise: ready, resolve } = Promise.withResolvers<void>()
+export const { promise: ready, resolve } = Promise.withResolvers<Auth>()
 
 export async function prepare() {
   for (;;) {
@@ -11,9 +13,8 @@ export async function prepare() {
       return undefined
     })
     if (found) {
-      for (const scope of found.scopes) if (!scopes.includes(scope.name)) scopes.push(scope.name)
       await register(found.clients)
-      resolve()
+      resolve(configure([...standard, ...found.scopes.map((scope) => scope.name)]))
       return
     }
     logger.warn('Waiting for the organization module to publish its registry')

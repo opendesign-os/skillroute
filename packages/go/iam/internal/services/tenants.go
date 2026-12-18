@@ -29,7 +29,7 @@ func (s *Services) Session(ctx context.Context, token string) (models.Account, e
 
 func (s *Services) ListTenants(ctx context.Context, account models.Account) (models.Tenants, error) {
 	queries := s.store.Queries()
-	installation, err := queries.GetInstallation(ctx)
+	system, err := queries.GetInstallation(ctx)
 	if err != nil {
 		return models.Tenants{}, err
 	}
@@ -37,7 +37,7 @@ func (s *Services) ListTenants(ctx context.Context, account models.Account) (mod
 	if err != nil {
 		return models.Tenants{}, err
 	}
-	result := models.Tenants{Installed: installation.TenantID != 0}
+	result := models.Tenants{Installed: system != 0}
 	for _, row := range rows {
 		result.Tenants = append(result.Tenants, models.Tenant{ID: row.TenantID, Slug: row.Slug, Name: row.Name, MemberID: row.ID, Status: row.Status})
 	}
@@ -50,13 +50,7 @@ func (s *Services) CreateTenant(ctx context.Context, account models.Account, add
 	first := false
 	var tenant schemas.CreateNodeRow
 	err := s.transact(ctx, func(_ pgx.Tx, queries *schemas.Queries) error {
-		installation, err := queries.GetInstallation(ctx)
-		if err != nil {
-			return err
-		}
-		if first = installation.TenantID == 0; first && draft.Token == "" {
-			return invalid("body.token", nil, "required")
-		}
+		var err error
 		if tenant, err = queries.CreateNode(ctx, schemas.CreateNodeParams{Type: domain.KindTenant, Slug: draft.Slug, Name: draft.Name, Parent: domain.Root}); err != nil {
 			return err
 		}
@@ -76,12 +70,14 @@ func (s *Services) CreateTenant(ctx context.Context, account models.Account, add
 			owner.RoleID = slug
 			grants = append(grants, grant{row: owner})
 		}
-		if first {
-			if _, err := queries.ClaimInstallation(ctx, schemas.ClaimInstallationParams{TenantID: zeronull.Int8(tenant.ID), Digest: domain.Hash(draft.Token)}); err != nil {
-				return absent(err, problem.Forbidden("The installation token is invalid; use the one in the latest server log"))
-			}
+		_, err = queries.ClaimInstallation(ctx, zeronull.Int8(tenant.ID))
+		switch {
+		case err == nil:
+			first = true
 			owner.NodeID, owner.RoleID, owner.ScopeID = root, domain.PlatformAdmin, domain.Root
 			grants = append(grants, grant{row: owner})
+		case !errors.Is(err, pgx.ErrNoRows):
+			return err
 		}
 		for _, g := range grants {
 			_, bound, err := s.put(ctx, queries, g)

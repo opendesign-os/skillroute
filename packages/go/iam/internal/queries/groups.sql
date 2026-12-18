@@ -8,9 +8,6 @@ SELECT * FROM groups WHERE id = @id;
 -- name: GetGroups :many
 SELECT * FROM groups WHERE id = ANY (@ids::bigint[]) ORDER BY slug;
 
--- name: FindGroups :many
-SELECT * FROM groups WHERE node_id = @node_id AND slug = ANY (@slugs::text[]);
-
 -- name: CreateGroup :one
 INSERT INTO groups (node_id, slug, name) VALUES (@node_id, @slug, @name) RETURNING *;
 
@@ -24,7 +21,7 @@ DELETE FROM groups WHERE id = @id;
 SELECT g.* FROM memberships ms JOIN groups g ON g.id = ms.group_id WHERE ms.member_id = @member_id ORDER BY g.slug;
 
 -- name: ListMemberships :many
-SELECT ms.group_id, ms.member_id, ms.source, m.email, coalesce(u.name, '') AS name
+SELECT ms.group_id, ms.member_id, m.email, coalesce(u.name, '') AS name
 FROM memberships ms
 JOIN members m ON m.id = ms.member_id
 LEFT JOIN "user" u ON u.id = m.account_id

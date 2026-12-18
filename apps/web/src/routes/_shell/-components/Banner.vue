@@ -6,7 +6,7 @@ import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useMe } from '../../../composables'
-import { signin } from '../../../utils'
+import { restore } from '../../../utils'
 
 const { t, n } = useI18n()
 const { me, tenant } = useMe()
@@ -15,9 +15,9 @@ const now = useNow({ scheduler: (callback) => useIntervalFn(callback, 30_000) })
 const impersonation = computed(() => me.value?.impersonation)
 const minutes = computed(() => (impersonation.value ? Math.max(0, Math.ceil((Date.parse(impersonation.value.ends_at) - now.value.getTime()) / 60_000)) : 0))
 
-const end = reactive(ingest.useEndImpersonation({ mutation: { onSuccess: () => signin('/') } }))
+const end = reactive(ingest.useEndImpersonation({ mutation: { onSuccess: restore } }))
 
-watch(minutes, (value) => impersonation.value && value === 0 && signin('/'))
+watch(minutes, (value) => impersonation.value && value === 0 && restore())
 </script>
 
 <template>

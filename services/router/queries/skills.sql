@@ -55,6 +55,18 @@ WHERE e.id > @after::bigint
 ORDER BY e.id
 LIMIT @count::bigint;
 
+-- name: Latest :many
+SELECT e.id, e.created_at, e.action, coalesce(e.skill_uri, '')::text AS uri, coalesce(e.version_id, '')::text AS version,
+  coalesce(s.id, (e.detail->>'id')::bigint, 0)::bigint AS skill_id,
+  coalesce(s.node_id, e.node_id, 0)::bigint AS node_id,
+  coalesce(s.visibility, e.detail->>'visibility', '')::text AS visibility,
+  coalesce(e.detail->>'from', '')::text AS origin
+FROM events e
+LEFT JOIN skills s ON s.uri = e.skill_uri
+WHERE @before::bigint = 0 OR e.id < @before::bigint
+ORDER BY e.id DESC
+LIMIT @count::bigint;
+
 -- name: Rules :many
 SELECT sqlc.embed(a), coalesce(s.uri, '')::text AS uri, coalesce(s.visibility, '')::text AS visibility, coalesce(n.path::text, '')::text AS path
 FROM availability a

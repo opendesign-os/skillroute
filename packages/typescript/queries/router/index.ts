@@ -17,6 +17,7 @@ import type {
   ErrorModel,
   Eval,
   Evals,
+  Events,
   ExportCallsParams,
   Facets,
   GetStatsParams,
@@ -24,6 +25,7 @@ import type {
   ListCallFacetsParams,
   ListCallsParams,
   ListEvalsParams,
+  ListEventsParams,
   ReadFileParams,
   Stats,
   Task,
@@ -477,6 +479,89 @@ export function useGetEval<TData = Awaited<ReturnType<typeof getEval>>, TError =
   const queryOptions = getGetEvalQueryOptions(id,options)
 
   const query = useQuery(queryOptions as UseQueryOptions<Awaited<ReturnType<typeof getEval>>, TError, TData>, queryClient) as UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  query.queryKey = unref(queryOptions).queryKey as DataTag<QueryKey, TData, TError>;
+
+  return query;
+}
+
+
+
+
+
+
+
+export const getListEventsUrl = (params?: ListEventsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/router/events?${stringifiedParams}` : `/router/events`
+}
+
+/**
+ * @summary Change events of skills visible to the caller, read incrementally by id
+ */
+export const listEvents = async (params?: ListEventsParams, options?: Parameters<typeof send>[1]): Promise<Events> => {
+
+  return send<Events>(getListEventsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListEventsQueryKey = (params?: MaybeRefOrGetter<ListEventsParams>,) => {
+    return [
+    'router','events', ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListEventsQueryOptions = <TData = Awaited<ReturnType<typeof listEvents>>, TError = ErrorModel>(params?: MaybeRefOrGetter<ListEventsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listEvents>>, TError, TData>>, request?: SecondParameter<typeof send>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  getListEventsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listEvents>>> = ({ signal }) => listEvents(toValue(params), { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listEvents>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListEventsQueryResult = NonNullable<Awaited<ReturnType<typeof listEvents>>>
+export type ListEventsQueryError = ErrorModel
+
+
+/** @summary Change events of skills visible to the caller, read incrementally by id */
+export function useListEvents<TData = Awaited<ReturnType<typeof listEvents>>, TError = ErrorModel>(
+ params?: MaybeRefOrGetter<ListEventsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listEvents>>, TError, TData>>, request?: SecondParameter<typeof send>}
+ , queryClient?: QueryClient
+ ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListEventsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions as UseQueryOptions<Awaited<ReturnType<typeof listEvents>>, TError, TData>, queryClient) as UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
   query.queryKey = unref(queryOptions).queryKey as DataTag<QueryKey, TData, TError>;
 

@@ -7,23 +7,26 @@
  * - {skill} in a path is the skill URI without skill://, URL-encoded as a whole, such as acme%2Fbilling%2Frefunds.
  * - Every endpoint except /health and /webhooks/{kind} needs a Bearer token issued by the login service or an API key; /.well-known/oauth-protected-resource (RFC 9728) names the authorization server.
  * - Error messages follow Accept-Language: en-US (default) or zh-CN.
+ * - MCP (Streamable HTTP, stateless) with the upload and update tools is at /mcp and needs skills.versions.write.
  * OpenAPI spec version: 0.1.0
  */
 import * as zod from 'zod';
 
 export const Audit = zod.object({
-  "action": zod.string(),
-  "address": zod.string().nullable().describe('Source IP'),
-  "client": zod.string().nullable().describe('OAuth client of the token'),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "details": zod.unknown().describe('Values before and after the change, and act while impersonating'),
-  "id": zod.int().describe('Commit order'),
+  "action": zod.string().describe('What was done, written as <domain>.<resource>.<verb>; a denied record names the action that was attempted'),
+  "address": zod.string().nullable().describe('Source IP address of the request, taken from the first X-Forwarded-For entry when present; null for background tasks'),
+  "client": zod.string().nullable().describe('OAuth client ID of the token the call used; null for API keys, sessions and background tasks'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the record was written'),
+  "details": zod.unknown().describe('JSON object, usually with the values before and after the change; while impersonating it is wrapped as act.sub, the system admin\'s account ID, and change, the values'),
+  "id": zod.int().describe('Record ID; IDs increase in commit order, so pulling with after in ascending order misses no record'),
   "member_id": zod.string().nullable().describe('Member acted for: the caller, the member of a user key or the impersonated member; null for machine actions'),
+  "member_name": zod.string().nullable().describe('Current name of the member acted for, or their email when the account has no name or the invitation is not accepted yet; null without member_id or once the member is gone'),
   "node_id": zod.int().describe('Node of the object: the tenant or the platform for directory changes, the node of the resource for product changes'),
-  "object_id": zod.string().nullable(),
-  "object_type": zod.string().nullable(),
-  "outcome": zod.enum(['success', 'denied']),
-  "principal_id": zod.string().nullable(),
+  "object_id": zod.string().nullable().describe('ID of the object; parts of an object, such as versions of a skill, are written as <id>/<more>'),
+  "object_type": zod.string().nullable().describe('Type of the object acted on, such as node, member, group, key, role, binding, setting, request, impersonation or a product resource type; null when the action has no object'),
+  "outcome": zod.enum(['success', 'denied']).describe('success for a completed action, denied for an attempt refused for lack of permission'),
+  "principal_id": zod.string().nullable().describe('ID of the caller: a member ID for member, a key ID for key, null for system'),
+  "principal_name": zod.string().nullable().describe('Current name or email of the calling member when principal_type is member; null otherwise'),
   "principal_type": zod.enum(['member', 'key', 'system']).describe('Who made the call: the signed-in member (the system admin while impersonating), the key, or system for background tasks and server commands')
 })
 
@@ -32,21 +35,23 @@ export type AuditOutput = zod.output<typeof Audit>;
 
 export const Audits = zod.object({
   "audits": zod.array(zod.object({
-  "action": zod.string(),
-  "address": zod.string().nullable().describe('Source IP'),
-  "client": zod.string().nullable().describe('OAuth client of the token'),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "details": zod.unknown().describe('Values before and after the change, and act while impersonating'),
-  "id": zod.int().describe('Commit order'),
+  "action": zod.string().describe('What was done, written as <domain>.<resource>.<verb>; a denied record names the action that was attempted'),
+  "address": zod.string().nullable().describe('Source IP address of the request, taken from the first X-Forwarded-For entry when present; null for background tasks'),
+  "client": zod.string().nullable().describe('OAuth client ID of the token the call used; null for API keys, sessions and background tasks'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the record was written'),
+  "details": zod.unknown().describe('JSON object, usually with the values before and after the change; while impersonating it is wrapped as act.sub, the system admin\'s account ID, and change, the values'),
+  "id": zod.int().describe('Record ID; IDs increase in commit order, so pulling with after in ascending order misses no record'),
   "member_id": zod.string().nullable().describe('Member acted for: the caller, the member of a user key or the impersonated member; null for machine actions'),
+  "member_name": zod.string().nullable().describe('Current name of the member acted for, or their email when the account has no name or the invitation is not accepted yet; null without member_id or once the member is gone'),
   "node_id": zod.int().describe('Node of the object: the tenant or the platform for directory changes, the node of the resource for product changes'),
-  "object_id": zod.string().nullable(),
-  "object_type": zod.string().nullable(),
-  "outcome": zod.enum(['success', 'denied']),
-  "principal_id": zod.string().nullable(),
+  "object_id": zod.string().nullable().describe('ID of the object; parts of an object, such as versions of a skill, are written as <id>/<more>'),
+  "object_type": zod.string().nullable().describe('Type of the object acted on, such as node, member, group, key, role, binding, setting, request, impersonation or a product resource type; null when the action has no object'),
+  "outcome": zod.enum(['success', 'denied']).describe('success for a completed action, denied for an attempt refused for lack of permission'),
+  "principal_id": zod.string().nullable().describe('ID of the caller: a member ID for member, a key ID for key, null for system'),
+  "principal_name": zod.string().nullable().describe('Current name or email of the calling member when principal_type is member; null otherwise'),
   "principal_type": zod.enum(['member', 'key', 'system']).describe('Who made the call: the signed-in member (the system admin while impersonating), the key, or system for background tasks and server commands')
-})),
-  "next": zod.int().optional().describe('Cursor for the next page; absent when there is no next page')
+})).describe('Audit records of this page, in the requested order'),
+  "next": zod.int().optional().describe('Cursor to pass as after for the next page; present whenever this page is full, so the next page may be empty')
 })
 
 export type Audits = zod.input<typeof Audits>;
@@ -79,17 +84,18 @@ export type ErrorModel = zod.input<typeof ErrorModel>;
 export type ErrorModelOutput = zod.output<typeof ErrorModel>;
 
 export const Facet = zod.object({
-  "count": zod.int(),
-  "field": zod.enum(['action', 'outcome', 'principal_type', 'member_id', 'client', 'object_type']),
-  "value": zod.string().describe('Empty for records without the field')
+  "count": zod.int().describe('Number of matching records with this value'),
+  "field": zod.enum(['action', 'outcome', 'principal_type', 'member_id', 'client', 'object_type']).describe('Field the records are grouped by'),
+  "label": zod.string().nullable().describe('Readable form of the value: for member_id, the member\'s current name or email; null for other fields and for members that are gone'),
+  "value": zod.string().describe('Value of the field; empty for records without the field')
 })
 
 export type Facet = zod.input<typeof Facet>;
 export type FacetOutput = zod.output<typeof Facet>;
 
 export const Bucket = zod.object({
-  "count": zod.int(),
-  "created_at": zod.iso.datetime({"offset":true}).describe('Start of the bucket')
+  "count": zod.int().describe('Number of matching records in the bucket'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('Start of the bucket, in UTC')
 })
 
 export type Bucket = zod.input<typeof Bucket>;
@@ -97,24 +103,25 @@ export type BucketOutput = zod.output<typeof Bucket>;
 
 export const AuditFacets = zod.object({
   "facets": zod.array(zod.object({
-  "count": zod.int(),
-  "field": zod.enum(['action', 'outcome', 'principal_type', 'member_id', 'client', 'object_type']),
-  "value": zod.string().describe('Empty for records without the field')
-})),
+  "count": zod.int().describe('Number of matching records with this value'),
+  "field": zod.enum(['action', 'outcome', 'principal_type', 'member_id', 'client', 'object_type']).describe('Field the records are grouped by'),
+  "label": zod.string().nullable().describe('Readable form of the value: for member_id, the member\'s current name or email; null for other fields and for members that are gone'),
+  "value": zod.string().describe('Value of the field; empty for records without the field')
+})).describe('Number of matching records per value of action, outcome, principal_type, member_id, client and object_type'),
   "histogram": zod.array(zod.object({
-  "count": zod.int(),
-  "created_at": zod.iso.datetime({"offset":true}).describe('Start of the bucket')
-}))
+  "count": zod.int().describe('Number of matching records in the bucket'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('Start of the bucket, in UTC')
+})).describe('Number of matching records per time bucket; buckets without records are left out')
 })
 
 export type AuditFacets = zod.input<typeof AuditFacets>;
 export type AuditFacetsOutput = zod.output<typeof AuditFacets>;
 
 export const Rule = zod.object({
-  "id": zod.int(),
-  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for the whole tenant, group:<group id>, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('skill:<path>, node:<namespace path> or source:public|shared'),
-  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('A member\'s own choice is enabled or blocked')
+  "id": zod.int().describe('Rule ID assigned by the server; pass it to delete-availability'),
+  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
 })
 
 export type Rule = zod.input<typeof Rule>;
@@ -122,30 +129,30 @@ export type RuleOutput = zod.output<typeof Rule>;
 
 export const Rules = zod.object({
   "rules": zod.array(zod.object({
-  "id": zod.int(),
-  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for the whole tenant, group:<group id>, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('skill:<path>, node:<namespace path> or source:public|shared'),
-  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('A member\'s own choice is enabled or blocked')
-}))
+  "id": zod.int().describe('Rule ID assigned by the server; pass it to delete-availability'),
+  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
+})).describe('Tenant and group rules of the caller\'s tenant and the caller\'s own choices, in creation order')
 })
 
 export type Rules = zod.input<typeof Rules>;
 export type RulesOutput = zod.output<typeof Rules>;
 
 export const Binding = zod.object({
-  "created_at": zod.iso.datetime({"offset":true}),
-  "effect": zod.enum(['allow', 'deny']),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the binding was created'),
+  "effect": zod.enum(['allow', 'deny']).describe('allow grants the role\'s permissions; deny blocks the deniable ones on the scope for the principal, except for the listed exceptions'),
   "exceptions": zod.array(zod.string()).describe('Members and groups a deny rule does not apply to, written as member:<id> or group:<id>'),
-  "expires_at": zod.iso.datetime({"offset":true}).nullable(),
-  "id": zod.int(),
+  "expires_at": zod.iso.datetime({"offset":true}).nullable().describe('When the binding stops applying and is deleted; null for no expiry'),
+  "id": zod.int().describe('Binding ID'),
   "inherited": zod.boolean().describe('Bound on an ancestor of the requested scope, so it cannot be removed there'),
   "node_id": zod.int().describe('Node of the scope: the node, the node of the resource, or the tenant of a relative scope'),
   "principal_id": zod.string().describe('Member ID, group ID, key ID or node ID; node 1 is everyone'),
-  "principal_type": zod.enum(['member', 'group', 'key', 'node']),
-  "role_id": zod.string(),
-  "role_type": zod.enum(['preset', 'role']),
-  "scope_id": zod.string().describe('Node ID (1 is the platform), relation, or the product\'s resource ID'),
-  "scope_type": zod.string().describe('node, relative or a resource type')
+  "principal_type": zod.enum(['member', 'group', 'key', 'node']).describe('Who receives the role: a member, a group of members, an API key, or node for the members placed in that node or below it (node 1 is everyone, guests included; other nodes leave guests out)'),
+  "role_id": zod.string().describe('Preset slug or custom role ID'),
+  "role_type": zod.enum(['preset', 'role']).describe('preset for a preset role from the registry, role for a custom role'),
+  "scope_id": zod.string().describe('Node ID (1 is the platform), relation (self, node or member), or the product\'s resource ID'),
+  "scope_type": zod.string().describe('node for a node and everything below it, relative for a scope relative to each member, or a resource type such as skill')
 })
 
 export type Binding = zod.input<typeof Binding>;
@@ -153,21 +160,21 @@ export type BindingOutput = zod.output<typeof Binding>;
 
 export const Bindings = zod.object({
   "bindings": zod.array(zod.object({
-  "created_at": zod.iso.datetime({"offset":true}),
-  "effect": zod.enum(['allow', 'deny']),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the binding was created'),
+  "effect": zod.enum(['allow', 'deny']).describe('allow grants the role\'s permissions; deny blocks the deniable ones on the scope for the principal, except for the listed exceptions'),
   "exceptions": zod.array(zod.string()).describe('Members and groups a deny rule does not apply to, written as member:<id> or group:<id>'),
-  "expires_at": zod.iso.datetime({"offset":true}).nullable(),
-  "id": zod.int(),
+  "expires_at": zod.iso.datetime({"offset":true}).nullable().describe('When the binding stops applying and is deleted; null for no expiry'),
+  "id": zod.int().describe('Binding ID'),
   "inherited": zod.boolean().describe('Bound on an ancestor of the requested scope, so it cannot be removed there'),
   "node_id": zod.int().describe('Node of the scope: the node, the node of the resource, or the tenant of a relative scope'),
   "principal_id": zod.string().describe('Member ID, group ID, key ID or node ID; node 1 is everyone'),
-  "principal_type": zod.enum(['member', 'group', 'key', 'node']),
-  "role_id": zod.string(),
-  "role_type": zod.enum(['preset', 'role']),
-  "scope_id": zod.string().describe('Node ID (1 is the platform), relation, or the product\'s resource ID'),
-  "scope_type": zod.string().describe('node, relative or a resource type')
-})),
-  "next": zod.int().optional().describe('Cursor for the next page; absent when there is no next page')
+  "principal_type": zod.enum(['member', 'group', 'key', 'node']).describe('Who receives the role: a member, a group of members, an API key, or node for the members placed in that node or below it (node 1 is everyone, guests included; other nodes leave guests out)'),
+  "role_id": zod.string().describe('Preset slug or custom role ID'),
+  "role_type": zod.enum(['preset', 'role']).describe('preset for a preset role from the registry, role for a custom role'),
+  "scope_id": zod.string().describe('Node ID (1 is the platform), relation (self, node or member), or the product\'s resource ID'),
+  "scope_type": zod.string().describe('node for a node and everything below it, relative for a scope relative to each member, or a resource type such as skill')
+})).describe('Bindings in ID order; with inherited, ordered from the platform down to the scope'),
+  "next": zod.int().optional().describe('Cursor to pass as after for the next page; present whenever this page is full, so the next page may be empty')
 })
 
 export type Bindings = zod.input<typeof Bindings>;
@@ -184,15 +191,15 @@ export const bindingDraftScopeTypeMin = 1;
 
 
 export const BindingDraft = zod.object({
-  "effect": zod.enum(['allow', 'deny']).default(bindingDraftEffectDefault),
+  "effect": zod.enum(['allow', 'deny']).default(bindingDraftEffectDefault).describe('allow grants the role; deny adds a deny rule, possible only on tenant scopes for principals of that tenant'),
   "exceptions": zod.array(zod.string()).optional().describe('Deny rules only: members and groups the rule does not apply to, written as member:<id> or group:<id>'),
-  "expires_at": zod.iso.datetime({"offset":true}).optional(),
+  "expires_at": zod.iso.datetime({"offset":true}).optional().describe('When the binding stops applying; must be in the future. Omit for no expiry'),
   "principal_id": zod.string().min(bindingDraftPrincipalIdMin).describe('Member ID, group ID, key ID or node ID; node 1 is everyone'),
-  "principal_type": zod.enum(['member', 'group', 'key', 'node']),
-  "role_id": zod.string().min(bindingDraftRoleIdMin).describe('Preset slug or custom role ID'),
-  "role_type": zod.enum(['preset', 'role']),
-  "scope_id": zod.string().min(bindingDraftScopeIdMin).describe('Node ID (1 is the platform), relation (self, node or member), or a resource reference the product resolves, such as acme/billing/refunds'),
-  "scope_type": zod.string().min(bindingDraftScopeTypeMin).describe('node, relative or a resource type such as skill')
+  "principal_type": zod.enum(['member', 'group', 'key', 'node']).describe('Who receives the role: a member, a group, an API key, or node for the members placed in that node or below it'),
+  "role_id": zod.string().min(bindingDraftRoleIdMin).describe('Preset slug such as owner, or custom role ID; a custom role must belong to the tenant of the scope'),
+  "role_type": zod.enum(['preset', 'role']).describe('preset for a preset role from the registry, role for a custom role'),
+  "scope_id": zod.string().min(bindingDraftScopeIdMin).describe('Node ID (1 is the platform); for relative, self (the member themself and their personal space), node (the member\'s node and below, nothing for members placed directly in the tenant) or member (the member and everyone reporting to them), only for principals inside a tenant; or a resource reference the product resolves, such as acme/billing/refunds'),
+  "scope_type": zod.string().min(bindingDraftScopeTypeMin).describe('node for a node and everything below it, relative for a scope relative to each member, or a resource type such as skill')
 })
 
 export type BindingDraft = zod.input<typeof BindingDraft>;
@@ -208,67 +215,66 @@ export const checkSubjectIdMin = 1;
 
 
 export const Check = zod.object({
-  "client": zod.string().optional().describe('OAuth client of the token'),
+  "client": zod.string().optional().describe('OAuth client ID of that token, checked against the iam.clients setting of the subject\'s tenant; ignored for key subjects'),
   "object_id": zod.string().min(checkObjectIdMin).describe('Node ID, member ID or a resource reference the product resolves, such as acme/billing/refunds'),
-  "object_type": zod.string().min(checkObjectTypeMin).describe('node, member or a resource type'),
-  "permission": zod.string().min(checkPermissionMin),
-  "scopes": zod.array(zod.string()).optional().describe('OAuth scopes of a token to check with; omitted checks without a token'),
-  "subject_id": zod.string().min(checkSubjectIdMin).describe('Member ID or key ID'),
-  "subject_type": zod.enum(['member', 'key'])
+  "object_type": zod.string().min(checkObjectTypeMin).describe('node, member or a product resource type such as skill'),
+  "permission": zod.string().min(checkPermissionMin).describe('Permission name from the registry, such as iam.keys.read'),
+  "scopes": zod.array(zod.string()).optional().describe('OAuth scopes of a token to evaluate a member subject through; omit scopes and client to check without a token. Ignored for key subjects'),
+  "subject_id": zod.string().min(checkSubjectIdMin).describe('Member ID or key ID; the caller needs iam.members.read on the member or iam.keys.read on the key\'s tenant'),
+  "subject_type": zod.enum(['member', 'key']).describe('Whether subject_id names a member or an API key')
 })
 
 export type Check = zod.input<typeof Check>;
 export type CheckOutput = zod.output<typeof Check>;
 
 export const Explanation = zod.object({
-  "allowed": zod.boolean(),
+  "allowed": zod.boolean().describe('Whether the subject has the permission on the object right now, after deny rules and caps'),
   "allows": zod.array(zod.object({
-  "created_at": zod.iso.datetime({"offset":true}),
-  "effect": zod.enum(['allow', 'deny']),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the binding was created'),
+  "effect": zod.enum(['allow', 'deny']).describe('allow grants the role\'s permissions; deny blocks the deniable ones on the scope for the principal, except for the listed exceptions'),
   "exceptions": zod.array(zod.string()).describe('Members and groups a deny rule does not apply to, written as member:<id> or group:<id>'),
-  "expires_at": zod.iso.datetime({"offset":true}).nullable(),
-  "id": zod.int(),
+  "expires_at": zod.iso.datetime({"offset":true}).nullable().describe('When the binding stops applying and is deleted; null for no expiry'),
+  "id": zod.int().describe('Binding ID'),
   "inherited": zod.boolean().describe('Bound on an ancestor of the requested scope, so it cannot be removed there'),
   "node_id": zod.int().describe('Node of the scope: the node, the node of the resource, or the tenant of a relative scope'),
   "principal_id": zod.string().describe('Member ID, group ID, key ID or node ID; node 1 is everyone'),
-  "principal_type": zod.enum(['member', 'group', 'key', 'node']),
-  "role_id": zod.string(),
-  "role_type": zod.enum(['preset', 'role']),
-  "scope_id": zod.string().describe('Node ID (1 is the platform), relation, or the product\'s resource ID'),
-  "scope_type": zod.string().describe('node, relative or a resource type')
-})).describe('Allow bindings that cover the object'),
+  "principal_type": zod.enum(['member', 'group', 'key', 'node']).describe('Who receives the role: a member, a group of members, an API key, or node for the members placed in that node or below it (node 1 is everyone, guests included; other nodes leave guests out)'),
+  "role_id": zod.string().describe('Preset slug or custom role ID'),
+  "role_type": zod.enum(['preset', 'role']).describe('preset for a preset role from the registry, role for a custom role'),
+  "scope_id": zod.string().describe('Node ID (1 is the platform), relation (self, node or member), or the product\'s resource ID'),
+  "scope_type": zod.string().describe('node for a node and everything below it, relative for a scope relative to each member, or a resource type such as skill')
+})).describe('Allow bindings of the subject\'s principals that give the permission on the object, before caps'),
   "denies": zod.array(zod.object({
-  "created_at": zod.iso.datetime({"offset":true}),
-  "effect": zod.enum(['allow', 'deny']),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the binding was created'),
+  "effect": zod.enum(['allow', 'deny']).describe('allow grants the role\'s permissions; deny blocks the deniable ones on the scope for the principal, except for the listed exceptions'),
   "exceptions": zod.array(zod.string()).describe('Members and groups a deny rule does not apply to, written as member:<id> or group:<id>'),
-  "expires_at": zod.iso.datetime({"offset":true}).nullable(),
-  "id": zod.int(),
+  "expires_at": zod.iso.datetime({"offset":true}).nullable().describe('When the binding stops applying and is deleted; null for no expiry'),
+  "id": zod.int().describe('Binding ID'),
   "inherited": zod.boolean().describe('Bound on an ancestor of the requested scope, so it cannot be removed there'),
   "node_id": zod.int().describe('Node of the scope: the node, the node of the resource, or the tenant of a relative scope'),
   "principal_id": zod.string().describe('Member ID, group ID, key ID or node ID; node 1 is everyone'),
-  "principal_type": zod.enum(['member', 'group', 'key', 'node']),
-  "role_id": zod.string(),
-  "role_type": zod.enum(['preset', 'role']),
-  "scope_id": zod.string().describe('Node ID (1 is the platform), relation, or the product\'s resource ID'),
-  "scope_type": zod.string().describe('node, relative or a resource type')
-})).describe('Deny rules that cover the object and do not except the subject'),
-  "implicit": zod.boolean().describe('Allowed by the implicit member role on relative:self'),
-  "limit": zod.enum(['inactive', 'scope', 'client', 'key']).optional().describe('What blocked a permission the bindings give: an inactive member or an expired or revoked key, the token\'s OAuth scopes, the iam.clients setting, or the key\'s own grants and its issuer'),
-  "principals": zod.array(zod.string()).describe('Principals of the subject, written as <type>:<id>'),
-  "product": zod.unknown().optional().describe('Product\'s own conclusion for its resource'),
-  "scopes": zod.array(zod.string()).describe('OAuth scopes that include the permission')
+  "principal_type": zod.enum(['member', 'group', 'key', 'node']).describe('Who receives the role: a member, a group of members, an API key, or node for the members placed in that node or below it (node 1 is everyone, guests included; other nodes leave guests out)'),
+  "role_id": zod.string().describe('Preset slug or custom role ID'),
+  "role_type": zod.enum(['preset', 'role']).describe('preset for a preset role from the registry, role for a custom role'),
+  "scope_id": zod.string().describe('Node ID (1 is the platform), relation (self, node or member), or the product\'s resource ID'),
+  "scope_type": zod.string().describe('node for a node and everything below it, relative for a scope relative to each member, or a resource type such as skill')
+})).describe('Deny rules for the permission that cover the object and do not except the subject'),
+  "implicit": zod.boolean().describe('Whether the implicit member role gives the permission here: the subject is a member other than a guest, the permission is in the registry\'s member list, and the object is the member themself or their personal space'),
+  "limit": zod.enum(['inactive', 'scope', 'client', 'key']).optional().describe('Why a permission the bindings give is not in effect: inactive for an inactive member or an expired or revoked key, scope when the token\'s OAuth scopes leave it out, client when the iam.clients setting refuses the token\'s client, key when the grants of the key or of a key in its issuance chain cut it off. Absent when the permission is allowed or no binding gives it, except that inactive is always reported'),
+  "principals": zod.array(zod.string()).describe('Principals whose bindings apply to the subject, written as <type>:<id>: the member, each of their groups, and their node with every ancestor (only node:1 for guests); key:<id> for a tenant or system key, while a user key shows its member\'s principals'),
+  "product": zod.unknown().optional().describe('Product\'s own explanation for a resource object, in a shape the product defines; absent for node and member objects'),
+  "scopes": zod.array(zod.string()).describe('OAuth scopes that include the permission; a token needs one of them to use it')
 })
 
 export type Explanation = zod.input<typeof Explanation>;
 export type ExplanationOutput = zod.output<typeof Explanation>;
 
 export const Group = zod.object({
-  "id": zod.int(),
-  "name": zod.string(),
-  "node_id": zod.int().describe('Tenant of the group'),
-  "size": zod.int().optional().describe('Number of members'),
-  "slug": zod.string(),
-  "source": zod.enum(['manual', 'api', 'scim', 'oidc'])
+  "id": zod.int().describe('Group ID'),
+  "name": zod.string().describe('Display name'),
+  "node_id": zod.int().describe('Tenant the group belongs to; only members of this tenant can join it'),
+  "size": zod.int().optional().describe('Number of members; given in group lists only, and absent when the group has none'),
+  "slug": zod.string().describe('Identifier unique within the tenant; never changes')
 })
 
 export type Group = zod.input<typeof Group>;
@@ -276,13 +282,12 @@ export type GroupOutput = zod.output<typeof Group>;
 
 export const Groups = zod.object({
   "groups": zod.array(zod.object({
-  "id": zod.int(),
-  "name": zod.string(),
-  "node_id": zod.int().describe('Tenant of the group'),
-  "size": zod.int().optional().describe('Number of members'),
-  "slug": zod.string(),
-  "source": zod.enum(['manual', 'api', 'scim', 'oidc'])
-}))
+  "id": zod.int().describe('Group ID'),
+  "name": zod.string().describe('Display name'),
+  "node_id": zod.int().describe('Tenant the group belongs to; only members of this tenant can join it'),
+  "size": zod.int().optional().describe('Number of members; given in group lists only, and absent when the group has none'),
+  "slug": zod.string().describe('Identifier unique within the tenant; never changes')
+})).describe('Groups of the tenant, sorted by slug')
 })
 
 export type Groups = zod.input<typeof Groups>;
@@ -298,9 +303,9 @@ export const groupDraftSlugMax = 64;
 export const groupDraftSlugRegExp = new RegExp('^[a-z0-9]+(-[a-z0-9]+)*$');
 
 export const GroupDraft = zod.object({
-  "name": zod.string().min(groupDraftNameMin).max(groupDraftNameMax),
+  "name": zod.string().min(groupDraftNameMin).max(groupDraftNameMax).describe('Display name'),
   "node_id": zod.int().optional().describe('Tenant of the group; defaults to the caller\'s tenant'),
-  "slug": zod.string().min(groupDraftSlugMin).max(groupDraftSlugMax).regex(groupDraftSlugRegExp)
+  "slug": zod.string().min(groupDraftSlugMin).max(groupDraftSlugMax).regex(groupDraftSlugRegExp).describe('Identifier unique within the tenant; it never changes')
 })
 
 export type GroupDraft = zod.input<typeof GroupDraft>;
@@ -311,18 +316,17 @@ export const groupChangeNameMax = 200;
 
 
 export const GroupChange = zod.object({
-  "name": zod.string().min(groupChangeNameMin).max(groupChangeNameMax)
+  "name": zod.string().min(groupChangeNameMin).max(groupChangeNameMax).describe('New display name')
 })
 
 export type GroupChange = zod.input<typeof GroupChange>;
 export type GroupChangeOutput = zod.output<typeof GroupChange>;
 
 export const Membership = zod.object({
-  "email": zod.string(),
-  "group_id": zod.int(),
-  "member_id": zod.string(),
-  "name": zod.string(),
-  "source": zod.enum(['manual', 'api', 'scim', 'oidc'])
+  "email": zod.string().describe('Email address of the member'),
+  "group_id": zod.int().describe('Group ID'),
+  "member_id": zod.string().describe('Member ID'),
+  "name": zod.string().describe('Name of the member\'s account; empty until the invitation is accepted or when the account has no name')
 })
 
 export type Membership = zod.input<typeof Membership>;
@@ -330,12 +334,11 @@ export type MembershipOutput = zod.output<typeof Membership>;
 
 export const Memberships = zod.object({
   "memberships": zod.array(zod.object({
-  "email": zod.string(),
-  "group_id": zod.int(),
-  "member_id": zod.string(),
-  "name": zod.string(),
-  "source": zod.enum(['manual', 'api', 'scim', 'oidc'])
-}))
+  "email": zod.string().describe('Email address of the member'),
+  "group_id": zod.int().describe('Group ID'),
+  "member_id": zod.string().describe('Member ID'),
+  "name": zod.string().describe('Name of the member\'s account; empty until the invitation is accepted or when the account has no name')
+})).describe('Members of the group, sorted by email')
 })
 
 export type Memberships = zod.input<typeof Memberships>;
@@ -351,17 +354,17 @@ export type Health = zod.input<typeof Health>;
 export type HealthOutput = zod.output<typeof Health>;
 
 export const ImpersonationDraft = zod.object({
-  "member_id": zod.uuid().describe('Active member of any tenant without platform bindings')
+  "member_id": zod.uuid().describe('Member to impersonate: an active member of any tenant who has signed in, is not the caller and has no platform bindings')
 })
 
 export type ImpersonationDraft = zod.input<typeof ImpersonationDraft>;
 export type ImpersonationDraftOutput = zod.output<typeof ImpersonationDraft>;
 
 export const Account = zod.object({
-  "email": zod.string(),
-  "id": zod.string(),
-  "name": zod.string(),
-  "username": zod.string()
+  "email": zod.string().describe('Email address of the account'),
+  "id": zod.string().describe('Account ID in the login service'),
+  "name": zod.string().describe('Display name of the account'),
+  "username": zod.string().describe('Username of the account, which also names its personal spaces as ~<username>; empty when the account has none')
 })
 
 export type Account = zod.input<typeof Account>;
@@ -369,17 +372,17 @@ export type AccountOutput = zod.output<typeof Account>;
 
 export const Impersonation = zod.object({
   "actor": zod.object({
-  "email": zod.string(),
-  "id": zod.string(),
-  "name": zod.string(),
-  "username": zod.string()
-}).optional().describe('System admin\'s account'),
-  "actor_id": zod.string().describe('System admin\'s member in the system tenant'),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "ends_at": zod.iso.datetime({"offset":true}).describe('The impersonation ends at this time at the latest'),
-  "expires_at": zod.iso.datetime({"offset":true}).describe('The grant must be used before this time'),
-  "id": zod.string(),
-  "member_id": zod.string().describe('Impersonated member'),
+  "email": zod.string().describe('Email address of the account'),
+  "id": zod.string().describe('Account ID in the login service'),
+  "name": zod.string().describe('Display name of the account'),
+  "username": zod.string().describe('Username of the account, which also names its personal spaces as ~<username>; empty when the account has none')
+}).optional().describe('System admin\'s account; included only in the caller details of /me'),
+  "actor_id": zod.string().describe('Member ID of the system admin in the system tenant'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the impersonation was started'),
+  "ends_at": zod.iso.datetime({"offset":true}).describe('The impersonation ends at this time at the latest, one hour after creation'),
+  "expires_at": zod.iso.datetime({"offset":true}).describe('The single-use grant must be redeemed before this time, one minute after creation'),
+  "id": zod.string().describe('Impersonation ID'),
+  "member_id": zod.string().describe('Member ID of the impersonated member'),
   "url": zod.url().optional().describe('Login service address to send the browser to; returned only on creation')
 })
 
@@ -387,17 +390,17 @@ export type Impersonation = zod.input<typeof Impersonation>;
 export type ImpersonationOutput = zod.output<typeof Impersonation>;
 
 export const Key = zod.object({
-  "created_at": zod.iso.datetime({"offset":true}),
-  "expires_at": zod.iso.datetime({"offset":true}),
-  "id": zod.int(),
-  "member_id": zod.string().nullable().describe('Member a user key acts for'),
-  "name": zod.string(),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the key was created'),
+  "expires_at": zod.iso.datetime({"offset":true}).describe('When the key stops working; rotation moves it to the full lifetime from then'),
+  "id": zod.int().describe('Key ID'),
+  "member_id": zod.string().nullable().describe('Member a user key acts for; null for system and tenant keys'),
+  "name": zod.string().describe('Display name'),
   "node_id": zod.int().describe('Tenant of the key; 1, the platform, for system keys'),
-  "path": zod.string().describe('Issuance chain: key IDs from the issuing system key to this key'),
-  "revoked_at": zod.iso.datetime({"offset":true}).nullable(),
-  "suffix": zod.string().describe('Last 4 characters of the key'),
-  "type": zod.enum(['system', 'tenant', 'user']),
-  "used_at": zod.iso.datetime({"offset":true}).nullable()
+  "path": zod.string().describe('Issuance chain: key IDs from the key that issued this one down to this key, separated by dots; only the key\'s own ID when a person created it'),
+  "revoked_at": zod.iso.datetime({"offset":true}).nullable().describe('When the key was revoked; null otherwise. A key also stops working when a key in its issuance chain is revoked or expires, without its own revoked_at being set'),
+  "suffix": zod.string().describe('Last 4 characters of the secret, to tell keys apart'),
+  "type": zod.enum(['system', 'tenant', 'user']).describe('system: a platform key on node 1; tenant: a key of one tenant that acts for no member; user: a key that acts for member_id within its grants'),
+  "used_at": zod.iso.datetime({"offset":true}).nullable().describe('Last time the key authenticated a request, recorded at most once a minute; null when never used')
 })
 
 export type Key = zod.input<typeof Key>;
@@ -405,18 +408,18 @@ export type KeyOutput = zod.output<typeof Key>;
 
 export const Keys = zod.object({
   "keys": zod.array(zod.object({
-  "created_at": zod.iso.datetime({"offset":true}),
-  "expires_at": zod.iso.datetime({"offset":true}),
-  "id": zod.int(),
-  "member_id": zod.string().nullable().describe('Member a user key acts for'),
-  "name": zod.string(),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the key was created'),
+  "expires_at": zod.iso.datetime({"offset":true}).describe('When the key stops working; rotation moves it to the full lifetime from then'),
+  "id": zod.int().describe('Key ID'),
+  "member_id": zod.string().nullable().describe('Member a user key acts for; null for system and tenant keys'),
+  "name": zod.string().describe('Display name'),
   "node_id": zod.int().describe('Tenant of the key; 1, the platform, for system keys'),
-  "path": zod.string().describe('Issuance chain: key IDs from the issuing system key to this key'),
-  "revoked_at": zod.iso.datetime({"offset":true}).nullable(),
-  "suffix": zod.string().describe('Last 4 characters of the key'),
-  "type": zod.enum(['system', 'tenant', 'user']),
-  "used_at": zod.iso.datetime({"offset":true}).nullable()
-}))
+  "path": zod.string().describe('Issuance chain: key IDs from the key that issued this one down to this key, separated by dots; only the key\'s own ID when a person created it'),
+  "revoked_at": zod.iso.datetime({"offset":true}).nullable().describe('When the key was revoked; null otherwise. A key also stops working when a key in its issuance chain is revoked or expires, without its own revoked_at being set'),
+  "suffix": zod.string().describe('Last 4 characters of the secret, to tell keys apart'),
+  "type": zod.enum(['system', 'tenant', 'user']).describe('system: a platform key on node 1; tenant: a key of one tenant that acts for no member; user: a key that acts for member_id within its grants'),
+  "used_at": zod.iso.datetime({"offset":true}).nullable().describe('Last time the key authenticated a request, recorded at most once a minute; null when never used')
+})).describe('Keys, newest first, including revoked and expired ones')
 })
 
 export type Keys = zod.input<typeof Keys>;
@@ -430,10 +433,10 @@ export const grantScopeTypeMin = 1;
 
 
 export const Grant = zod.object({
-  "role_id": zod.string().min(grantRoleIdMin).describe('Preset slug or custom role ID'),
-  "role_type": zod.enum(['preset', 'role']),
-  "scope_id": zod.string().min(grantScopeIdMin).describe('Node ID (1 is the platform), relation (self, node or member), or a resource reference the product resolves, such as acme/billing/refunds'),
-  "scope_type": zod.string().min(grantScopeTypeMin).describe('node, relative or a resource type such as skill')
+  "role_id": zod.string().min(grantRoleIdMin).describe('Preset slug such as owner, or custom role ID; a custom role must belong to the tenant of the scope'),
+  "role_type": zod.enum(['preset', 'role']).describe('preset for a preset role from the registry, role for a custom role'),
+  "scope_id": zod.string().min(grantScopeIdMin).describe('Node ID (1 is the platform); for relative, self (the member themself and their personal space), node (the member\'s node and below, nothing for members placed directly in the tenant) or member (the member and everyone reporting to them), only for principals inside a tenant; or a resource reference the product resolves, such as acme/billing/refunds'),
+  "scope_type": zod.string().min(grantScopeTypeMin).describe('node for a node and everything below it, relative for a scope relative to each member, or a resource type such as skill')
 })
 
 export type Grant = zod.input<typeof Grant>;
@@ -450,34 +453,35 @@ export const keyDraftNameMax = 200;
 
 
 export const KeyDraft = zod.object({
-  "expires_at": zod.iso.datetime({"offset":true}).optional().describe('Defaults to the longest lifetime the iam.keys.lifetime setting allows'),
+  "expires_at": zod.iso.datetime({"offset":true}).optional().describe('Expiry; must be in the future and no further ahead than the iam.keys.lifetime setting allows, which is also the default'),
   "grants": zod.array(zod.object({
-  "role_id": zod.string().min(keyDraftGrantsItemRoleIdMin).describe('Preset slug or custom role ID'),
-  "role_type": zod.enum(['preset', 'role']),
-  "scope_id": zod.string().min(keyDraftGrantsItemScopeIdMin).describe('Node ID (1 is the platform), relation (self, node or member), or a resource reference the product resolves, such as acme/billing/refunds'),
-  "scope_type": zod.string().min(keyDraftGrantsItemScopeTypeMin).describe('node, relative or a resource type such as skill')
-})).optional().describe('Roles and scopes granted to the key; required for user keys, whose grants cap them for good'),
-  "name": zod.string().min(keyDraftNameMin).max(keyDraftNameMax),
-  "node_id": zod.int().optional().describe('Tenant of a tenant key; defaults to the caller\'s tenant'),
-  "type": zod.enum(['system', 'tenant', 'user'])
+  "role_id": zod.string().min(keyDraftGrantsItemRoleIdMin).describe('Preset slug such as owner, or custom role ID; a custom role must belong to the tenant of the scope'),
+  "role_type": zod.enum(['preset', 'role']).describe('preset for a preset role from the registry, role for a custom role'),
+  "scope_id": zod.string().min(keyDraftGrantsItemScopeIdMin).describe('Node ID (1 is the platform); for relative, self (the member themself and their personal space), node (the member\'s node and below, nothing for members placed directly in the tenant) or member (the member and everyone reporting to them), only for principals inside a tenant; or a resource reference the product resolves, such as acme/billing/refunds'),
+  "scope_type": zod.string().min(keyDraftGrantsItemScopeTypeMin).describe('node for a node and everything below it, relative for a scope relative to each member, or a resource type such as skill')
+})).optional().describe('Roles on scopes granted to the key as allow bindings, inside the key\'s tenant or on the platform for system keys; required for user keys, whose grants cap them for good'),
+  "member_id": zod.uuid().optional().describe('Member a user key acts for; defaults to the signed-in member. Only system keys create user keys for other members'),
+  "name": zod.string().min(keyDraftNameMin).max(keyDraftNameMax).describe('Display name of the key'),
+  "node_id": zod.int().optional().describe('Tenant of a tenant key; defaults to the caller\'s tenant. Ignored for system and user keys'),
+  "type": zod.enum(['system', 'tenant', 'user']).describe('system: a platform key, which needs iam.platform.write; tenant: a key of one tenant that acts for no member; user: a key that acts for a member within its grants')
 })
 
 export type KeyDraft = zod.input<typeof KeyDraft>;
 export type KeyDraftOutput = zod.output<typeof KeyDraft>;
 
 export const KeySecret = zod.object({
-  "created_at": zod.iso.datetime({"offset":true}),
-  "expires_at": zod.iso.datetime({"offset":true}),
-  "id": zod.int(),
-  "member_id": zod.string().nullable().describe('Member a user key acts for'),
-  "name": zod.string(),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the key was created'),
+  "expires_at": zod.iso.datetime({"offset":true}).describe('When the key stops working; rotation moves it to the full lifetime from then'),
+  "id": zod.int().describe('Key ID'),
+  "member_id": zod.string().nullable().describe('Member a user key acts for; null for system and tenant keys'),
+  "name": zod.string().describe('Display name'),
   "node_id": zod.int().describe('Tenant of the key; 1, the platform, for system keys'),
-  "path": zod.string().describe('Issuance chain: key IDs from the issuing system key to this key'),
-  "revoked_at": zod.iso.datetime({"offset":true}).nullable(),
-  "secret": zod.string().describe('The full key; returned only now'),
-  "suffix": zod.string().describe('Last 4 characters of the key'),
-  "type": zod.enum(['system', 'tenant', 'user']),
-  "used_at": zod.iso.datetime({"offset":true}).nullable()
+  "path": zod.string().describe('Issuance chain: key IDs from the key that issued this one down to this key, separated by dots; only the key\'s own ID when a person created it'),
+  "revoked_at": zod.iso.datetime({"offset":true}).nullable().describe('When the key was revoked; null otherwise. A key also stops working when a key in its issuance chain is revoked or expires, without its own revoked_at being set'),
+  "secret": zod.string().describe('The full key to send as a Bearer token: ak_sys_, ak_tnt_ or ak_usr_ followed by 38 characters; returned only in this response'),
+  "suffix": zod.string().describe('Last 4 characters of the secret, to tell keys apart'),
+  "type": zod.enum(['system', 'tenant', 'user']).describe('system: a platform key on node 1; tenant: a key of one tenant that acts for no member; user: a key that acts for member_id within its grants'),
+  "used_at": zod.iso.datetime({"offset":true}).nullable().describe('Last time the key authenticated a request, recorded at most once a minute; null when never used')
 })
 
 export type KeySecret = zod.input<typeof KeySecret>;
@@ -485,40 +489,39 @@ export type KeySecretOutput = zod.output<typeof KeySecret>;
 
 export const Member = zod.object({
   "account": zod.object({
-  "email": zod.string(),
-  "id": zod.string(),
-  "name": zod.string(),
-  "username": zod.string()
-}).optional(),
-  "account_id": zod.string().nullable().describe('Null until the person accepts the invitation or signs in'),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "email": zod.string(),
-  "id": zod.string(),
+  "email": zod.string().describe('Email address of the account'),
+  "id": zod.string().describe('Account ID in the login service'),
+  "name": zod.string().describe('Display name of the account'),
+  "username": zod.string().describe('Username of the account, which also names its personal spaces as ~<username>; empty when the account has none')
+}).optional().describe('The linked account; absent while account_id is null'),
+  "account_id": zod.string().nullable().describe('Login service account linked to the member; null until the person accepts the invitation or signs in'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the member was invited or created'),
+  "email": zod.string().describe('Email address the member was invited or created with; unique within the tenant'),
+  "id": zod.string().describe('Member ID; a person has one member in each tenant they belong to'),
   "node_id": zod.int().describe('Node the member sits in, which also decides the tenant; the tenant itself means unassigned'),
   "path": zod.string().describe('Reporting chain: member IDs from the top to this member, separated by dots'),
-  "source": zod.enum(['manual', 'api', 'scim', 'oidc']),
-  "status": zod.enum(['invited', 'active', 'inactive']),
-  "type": zod.enum(['member', 'guest']).describe('guest: only the permissions granted to them explicitly')
+  "status": zod.enum(['invited', 'active', 'inactive']).describe('invited: waiting for the person to accept, and deleted when not accepted within 7 days; active: can sign in and act; inactive: the member\'s tokens and keys are refused'),
+  "type": zod.enum(['member', 'guest']).describe('member: gets the implicit member role and the bindings of their node and its ancestors; guest: gets only what is granted to them, their groups and node 1 (everyone)')
 })
 
 export type Member = zod.input<typeof Member>;
 export type MemberOutput = zod.output<typeof Member>;
 
 export const Entitlement = zod.object({
-  "permission": zod.string(),
-  "scopes": zod.array(zod.string()).describe('Scopes written as <type>:<id>, such as node:acme/billing, relative:self or skill:42; node:* is the platform')
+  "permission": zod.string().describe('Permission name, such as iam.members.read'),
+  "scopes": zod.array(zod.string()).describe('Where the permission applies, written as <type>:<id>: node:<slug path> for a node and everything below it (node:* is the whole platform), relative:self for the caller\'s own member record and personal space, relative:member for the caller and everyone reporting to them, or <resource type>:<id> for one product resource such as skill:42')
 })
 
 export type Entitlement = zod.input<typeof Entitlement>;
 export type EntitlementOutput = zod.output<typeof Entitlement>;
 
 export const Node = zod.object({
-  "address": zod.string().describe('Slug path; * for the platform'),
-  "id": zod.int(),
-  "name": zod.string(),
+  "address": zod.string().describe('Slug path from the tenant down to the node; * for the platform'),
+  "id": zod.int().describe('Node ID; 1 is the platform'),
+  "name": zod.string().describe('Display name'),
   "path": zod.string().describe('IDs from the platform to the node, separated by dots'),
-  "slug": zod.string(),
-  "status": zod.enum(['active', 'archived']).describe('archived: takes no new resources; existing ones stay'),
+  "slug": zod.string().describe('Last segment of the slug path, unique among the node\'s siblings; personal spaces use ~<username> and the platform uses *'),
+  "status": zod.enum(['active', 'archived']).describe('archived: takes no new child nodes, members or resources while existing ones stay; an archived tenant\'s tokens and tenant keys are refused'),
   "type": zod.string().describe('Display type, such as platform, tenant, department, namespace or personal; only personal changes how permissions apply')
 })
 
@@ -527,79 +530,77 @@ export type NodeOutput = zod.output<typeof Node>;
 
 export const Me = zod.object({
   "account": zod.object({
-  "email": zod.string(),
-  "id": zod.string(),
-  "name": zod.string(),
-  "username": zod.string()
-}).optional().describe('Absent for tenant and system keys'),
-  "client": zod.string().optional().describe('OAuth client of the token'),
+  "email": zod.string().describe('Email address of the account'),
+  "id": zod.string().describe('Account ID in the login service'),
+  "name": zod.string().describe('Display name of the account'),
+  "username": zod.string().describe('Username of the account, which also names its personal spaces as ~<username>; empty when the account has none')
+}).optional().describe('Account of the caller; absent for tenant and system keys'),
+  "client": zod.string().optional().describe('OAuth client ID of the token; absent for API keys'),
   "groups": zod.array(zod.object({
-  "id": zod.int(),
-  "name": zod.string(),
-  "node_id": zod.int().describe('Tenant of the group'),
-  "size": zod.int().optional().describe('Number of members'),
-  "slug": zod.string(),
-  "source": zod.enum(['manual', 'api', 'scim', 'oidc'])
-})),
+  "id": zod.int().describe('Group ID'),
+  "name": zod.string().describe('Display name'),
+  "node_id": zod.int().describe('Tenant the group belongs to; only members of this tenant can join it'),
+  "size": zod.int().optional().describe('Number of members; given in group lists only, and absent when the group has none'),
+  "slug": zod.string().describe('Identifier unique within the tenant; never changes')
+})).describe('Groups the member belongs to, sorted by slug; empty for tenant and system keys'),
   "impersonation": zod.object({
   "actor": zod.object({
-  "email": zod.string(),
-  "id": zod.string(),
-  "name": zod.string(),
-  "username": zod.string()
-}).optional().describe('System admin\'s account'),
-  "actor_id": zod.string().describe('System admin\'s member in the system tenant'),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "ends_at": zod.iso.datetime({"offset":true}).describe('The impersonation ends at this time at the latest'),
-  "expires_at": zod.iso.datetime({"offset":true}).describe('The grant must be used before this time'),
-  "id": zod.string(),
-  "member_id": zod.string().describe('Impersonated member'),
+  "email": zod.string().describe('Email address of the account'),
+  "id": zod.string().describe('Account ID in the login service'),
+  "name": zod.string().describe('Display name of the account'),
+  "username": zod.string().describe('Username of the account, which also names its personal spaces as ~<username>; empty when the account has none')
+}).optional().describe('System admin\'s account; included only in the caller details of /me'),
+  "actor_id": zod.string().describe('Member ID of the system admin in the system tenant'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the impersonation was started'),
+  "ends_at": zod.iso.datetime({"offset":true}).describe('The impersonation ends at this time at the latest, one hour after creation'),
+  "expires_at": zod.iso.datetime({"offset":true}).describe('The single-use grant must be redeemed before this time, one minute after creation'),
+  "id": zod.string().describe('Impersonation ID'),
+  "member_id": zod.string().describe('Member ID of the impersonated member'),
   "url": zod.url().optional().describe('Login service address to send the browser to; returned only on creation')
 }).optional().describe('Present while a system admin impersonates the member'),
   "key": zod.object({
-  "created_at": zod.iso.datetime({"offset":true}),
-  "expires_at": zod.iso.datetime({"offset":true}),
-  "id": zod.int(),
-  "member_id": zod.string().nullable().describe('Member a user key acts for'),
-  "name": zod.string(),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the key was created'),
+  "expires_at": zod.iso.datetime({"offset":true}).describe('When the key stops working; rotation moves it to the full lifetime from then'),
+  "id": zod.int().describe('Key ID'),
+  "member_id": zod.string().nullable().describe('Member a user key acts for; null for system and tenant keys'),
+  "name": zod.string().describe('Display name'),
   "node_id": zod.int().describe('Tenant of the key; 1, the platform, for system keys'),
-  "path": zod.string().describe('Issuance chain: key IDs from the issuing system key to this key'),
-  "revoked_at": zod.iso.datetime({"offset":true}).nullable(),
-  "suffix": zod.string().describe('Last 4 characters of the key'),
-  "type": zod.enum(['system', 'tenant', 'user']),
-  "used_at": zod.iso.datetime({"offset":true}).nullable()
-}).optional().describe('API key of the request'),
+  "path": zod.string().describe('Issuance chain: key IDs from the key that issued this one down to this key, separated by dots; only the key\'s own ID when a person created it'),
+  "revoked_at": zod.iso.datetime({"offset":true}).nullable().describe('When the key was revoked; null otherwise. A key also stops working when a key in its issuance chain is revoked or expires, without its own revoked_at being set'),
+  "suffix": zod.string().describe('Last 4 characters of the secret, to tell keys apart'),
+  "type": zod.enum(['system', 'tenant', 'user']).describe('system: a platform key on node 1; tenant: a key of one tenant that acts for no member; user: a key that acts for member_id within its grants'),
+  "used_at": zod.iso.datetime({"offset":true}).nullable().describe('Last time the key authenticated a request, recorded at most once a minute; null when never used')
+}).optional().describe('API key the request was made with; absent for OAuth tokens'),
   "member": zod.object({
   "account": zod.object({
-  "email": zod.string(),
-  "id": zod.string(),
-  "name": zod.string(),
-  "username": zod.string()
-}).optional(),
-  "account_id": zod.string().nullable().describe('Null until the person accepts the invitation or signs in'),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "email": zod.string(),
-  "id": zod.string(),
+  "email": zod.string().describe('Email address of the account'),
+  "id": zod.string().describe('Account ID in the login service'),
+  "name": zod.string().describe('Display name of the account'),
+  "username": zod.string().describe('Username of the account, which also names its personal spaces as ~<username>; empty when the account has none')
+}).optional().describe('The linked account; absent while account_id is null'),
+  "account_id": zod.string().nullable().describe('Login service account linked to the member; null until the person accepts the invitation or signs in'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the member was invited or created'),
+  "email": zod.string().describe('Email address the member was invited or created with; unique within the tenant'),
+  "id": zod.string().describe('Member ID; a person has one member in each tenant they belong to'),
   "node_id": zod.int().describe('Node the member sits in, which also decides the tenant; the tenant itself means unassigned'),
   "path": zod.string().describe('Reporting chain: member IDs from the top to this member, separated by dots'),
-  "source": zod.enum(['manual', 'api', 'scim', 'oidc']),
-  "status": zod.enum(['invited', 'active', 'inactive']),
-  "type": zod.enum(['member', 'guest']).describe('guest: only the permissions granted to them explicitly')
+  "status": zod.enum(['invited', 'active', 'inactive']).describe('invited: waiting for the person to accept, and deleted when not accepted within 7 days; active: can sign in and act; inactive: the member\'s tokens and keys are refused'),
+  "type": zod.enum(['member', 'guest']).describe('member: gets the implicit member role and the bindings of their node and its ancestors; guest: gets only what is granted to them, their groups and node 1 (everyone)')
 }).optional().describe('Absent for tenant and system keys; the impersonated member during impersonation'),
   "permissions": zod.array(zod.object({
-  "permission": zod.string(),
-  "scopes": zod.array(zod.string()).describe('Scopes written as <type>:<id>, such as node:acme/billing, relative:self or skill:42; node:* is the platform')
+  "permission": zod.string().describe('Permission name, such as iam.members.read'),
+  "scopes": zod.array(zod.string()).describe('Where the permission applies, written as <type>:<id>: node:<slug path> for a node and everything below it (node:* is the whole platform), relative:self for the caller\'s own member record and personal space, relative:member for the caller and everyone reporting to them, or <resource type>:<id> for one product resource such as skill:42')
 })).describe('Permissions in effect for the caller after deny rules and caps; the console decides which areas to show from it, the service decides every request'),
-  "scopes": zod.array(zod.string()).describe('OAuth scopes of the token'),
+  "scopes": zod.array(zod.string()).describe('OAuth scopes granted to the token; empty for API keys'),
   "tenant": zod.object({
-  "address": zod.string().describe('Slug path; * for the platform'),
-  "id": zod.int(),
-  "name": zod.string(),
+  "address": zod.string().describe('Slug path from the tenant down to the node; * for the platform'),
+  "id": zod.int().describe('Node ID; 1 is the platform'),
+  "name": zod.string().describe('Display name'),
   "path": zod.string().describe('IDs from the platform to the node, separated by dots'),
-  "slug": zod.string(),
-  "status": zod.enum(['active', 'archived']).describe('archived: takes no new resources; existing ones stay'),
+  "slug": zod.string().describe('Last segment of the slug path, unique among the node\'s siblings; personal spaces use ~<username> and the platform uses *'),
+  "status": zod.enum(['active', 'archived']).describe('archived: takes no new child nodes, members or resources while existing ones stay; an archived tenant\'s tokens and tenant keys are refused'),
   "type": zod.string().describe('Display type, such as platform, tenant, department, namespace or personal; only personal changes how permissions apply')
-}).optional().describe('Absent for system keys')
+}).optional().describe('Tenant the caller acts in; absent for system keys')
 })
 
 export type Me = zod.input<typeof Me>;
@@ -608,22 +609,21 @@ export type MeOutput = zod.output<typeof Me>;
 export const Members = zod.object({
   "members": zod.array(zod.object({
   "account": zod.object({
-  "email": zod.string(),
-  "id": zod.string(),
-  "name": zod.string(),
-  "username": zod.string()
-}).optional(),
-  "account_id": zod.string().nullable().describe('Null until the person accepts the invitation or signs in'),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "email": zod.string(),
-  "id": zod.string(),
+  "email": zod.string().describe('Email address of the account'),
+  "id": zod.string().describe('Account ID in the login service'),
+  "name": zod.string().describe('Display name of the account'),
+  "username": zod.string().describe('Username of the account, which also names its personal spaces as ~<username>; empty when the account has none')
+}).optional().describe('The linked account; absent while account_id is null'),
+  "account_id": zod.string().nullable().describe('Login service account linked to the member; null until the person accepts the invitation or signs in'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the member was invited or created'),
+  "email": zod.string().describe('Email address the member was invited or created with; unique within the tenant'),
+  "id": zod.string().describe('Member ID; a person has one member in each tenant they belong to'),
   "node_id": zod.int().describe('Node the member sits in, which also decides the tenant; the tenant itself means unassigned'),
   "path": zod.string().describe('Reporting chain: member IDs from the top to this member, separated by dots'),
-  "source": zod.enum(['manual', 'api', 'scim', 'oidc']),
-  "status": zod.enum(['invited', 'active', 'inactive']),
-  "type": zod.enum(['member', 'guest']).describe('guest: only the permissions granted to them explicitly')
-})),
-  "next": zod.string().optional().describe('Cursor for the next page; empty when there is no next page')
+  "status": zod.enum(['invited', 'active', 'inactive']).describe('invited: waiting for the person to accept, and deleted when not accepted within 7 days; active: can sign in and act; inactive: the member\'s tokens and keys are refused'),
+  "type": zod.enum(['member', 'guest']).describe('member: gets the implicit member role and the bindings of their node and its ancestors; guest: gets only what is granted to them, their groups and node 1 (everyone)')
+})).describe('Members of this page, sorted by email'),
+  "next": zod.string().optional().describe('Cursor to pass as after for the next page; present whenever this page is full, so the next page may be empty')
 })
 
 export type Members = zod.input<typeof Members>;
@@ -633,30 +633,30 @@ export const invitationEmailMax = 320;
 
 export const invitationTypeDefault = `member`;
 export const Invitation = zod.object({
-  "email": zod.email().max(invitationEmailMax),
-  "group_ids": zod.array(zod.int()).optional().describe('Groups to add the member to'),
-  "node_id": zod.int().optional().describe('Node to place the member in; defaults to the caller\'s tenant'),
-  "type": zod.enum(['member', 'guest']).default(invitationTypeDefault)
+  "email": zod.email().max(invitationEmailMax).describe('Email address to invite; stored in lower case and unique within the tenant'),
+  "group_ids": zod.array(zod.int()).optional().describe('Groups of the same tenant to add the member to; each needs the rights of adding a member to that group'),
+  "node_id": zod.int().optional().describe('Node to place the member in: an active tenant or node below it, not a personal space; defaults to the caller\'s tenant'),
+  "type": zod.enum(['member', 'guest']).default(invitationTypeDefault).describe('member, or guest for someone who gets only the permissions granted to them explicitly')
 })
 
 export type Invitation = zod.input<typeof Invitation>;
 export type InvitationOutput = zod.output<typeof Invitation>;
 
 export const MemberChange = zod.object({
-  "manager_id": zod.string().optional().describe('Direct manager in the same tenant; an empty string makes the member top-level'),
-  "node_id": zod.int().optional().describe('New node inside the same tenant'),
-  "status": zod.enum(['active', 'inactive']).optional().describe('inactive also revokes the member\'s user keys'),
-  "type": zod.enum(['member', 'guest']).optional()
+  "manager_id": zod.string().optional().describe('Direct manager in the same tenant, who cannot be the member or one of their reports; the member\'s reports move along. An empty string makes the member top-level'),
+  "node_id": zod.int().optional().describe('New node inside the same tenant; it must be active and not a personal space'),
+  "status": zod.enum(['active', 'inactive']).optional().describe('inactive refuses the member\'s tokens and keys and revokes their user keys; active lets the member back in'),
+  "type": zod.enum(['member', 'guest']).optional().describe('New type: member, or guest for only the permissions granted explicitly')
 })
 
 export type MemberChange = zod.input<typeof MemberChange>;
 export type MemberChangeOutput = zod.output<typeof MemberChange>;
 
 export const Namespace = zod.object({
-  "name": zod.string(),
-  "path": zod.string(),
-  "review": zod.enum(['manual', 'auto']).describe('Effective review setting skills.review'),
-  "skills": zod.int().describe('Number of skills directly in the namespace'),
+  "name": zod.string().describe('Display name of the namespace, or its slug when it has none'),
+  "path": zod.string().describe('Slug path of the namespace, starting with the tenant slug, such as acme/billing or acme/~alice'),
+  "review": zod.enum(['manual', 'auto']).describe('Effective review setting skills.review: manual needs a decision from someone with skills.versions.review, auto publishes versions of non-public skills whose scan found no errors. Personal spaces use auto'),
+  "skills": zod.int().describe('Number of skills directly in the namespace, not counting namespaces below it'),
   "type": zod.string().describe('Node type: tenant, a namespace type such as department, or personal')
 })
 
@@ -665,12 +665,12 @@ export type NamespaceOutput = zod.output<typeof Namespace>;
 
 export const Namespaces = zod.object({
   "namespaces": zod.array(zod.object({
-  "name": zod.string(),
-  "path": zod.string(),
-  "review": zod.enum(['manual', 'auto']).describe('Effective review setting skills.review'),
-  "skills": zod.int().describe('Number of skills directly in the namespace'),
+  "name": zod.string().describe('Display name of the namespace, or its slug when it has none'),
+  "path": zod.string().describe('Slug path of the namespace, starting with the tenant slug, such as acme/billing or acme/~alice'),
+  "review": zod.enum(['manual', 'auto']).describe('Effective review setting skills.review: manual needs a decision from someone with skills.versions.review, auto publishes versions of non-public skills whose scan found no errors. Personal spaces use auto'),
+  "skills": zod.int().describe('Number of skills directly in the namespace, not counting namespaces below it'),
   "type": zod.string().describe('Node type: tenant, a namespace type such as department, or personal')
-}))
+})).describe('Namespaces sorted by path')
 })
 
 export type Namespaces = zod.input<typeof Namespaces>;
@@ -678,14 +678,14 @@ export type NamespacesOutput = zod.output<typeof Namespaces>;
 
 export const Nodes = zod.object({
   "nodes": zod.array(zod.object({
-  "address": zod.string().describe('Slug path; * for the platform'),
-  "id": zod.int(),
-  "name": zod.string(),
+  "address": zod.string().describe('Slug path from the tenant down to the node; * for the platform'),
+  "id": zod.int().describe('Node ID; 1 is the platform'),
+  "name": zod.string().describe('Display name'),
   "path": zod.string().describe('IDs from the platform to the node, separated by dots'),
-  "slug": zod.string(),
-  "status": zod.enum(['active', 'archived']).describe('archived: takes no new resources; existing ones stay'),
+  "slug": zod.string().describe('Last segment of the slug path, unique among the node\'s siblings; personal spaces use ~<username> and the platform uses *'),
+  "status": zod.enum(['active', 'archived']).describe('archived: takes no new child nodes, members or resources while existing ones stay; an archived tenant\'s tokens and tenant keys are refused'),
   "type": zod.string().describe('Display type, such as platform, tenant, department, namespace or personal; only personal changes how permissions apply')
-}))
+})).describe('Nodes sorted by slug path')
 })
 
 export type Nodes = zod.input<typeof Nodes>;
@@ -706,10 +706,10 @@ export const nodeDraftTypeMax = 64;
 
 
 export const NodeDraft = zod.object({
-  "name": zod.string().min(nodeDraftNameMin).max(nodeDraftNameMax),
+  "name": zod.string().min(nodeDraftNameMin).max(nodeDraftNameMax).describe('Display name'),
   "parent_id": zod.int().min(nodeDraftParentIdMin).describe('Parent node; 1, the platform, creates a tenant'),
-  "slug": zod.string().min(nodeDraftSlugMin).max(nodeDraftSlugMax).regex(nodeDraftSlugRegExp),
-  "type": zod.string().min(nodeDraftTypeMin).max(nodeDraftTypeMax).describe('Display type such as tenant, department or namespace')
+  "slug": zod.string().min(nodeDraftSlugMin).max(nodeDraftSlugMax).regex(nodeDraftSlugRegExp).describe('Identifier unique among the parent\'s children, appended to the parent\'s slug path'),
+  "type": zod.string().min(nodeDraftTypeMin).max(nodeDraftTypeMax).describe('Display type such as tenant, department or namespace; personal and platform are reserved')
 })
 
 export type NodeDraft = zod.input<typeof NodeDraft>;
@@ -730,20 +730,20 @@ export const nodeChangeTypeMax = 64;
 
 
 export const NodeChange = zod.object({
-  "name": zod.string().min(nodeChangeNameMin).max(nodeChangeNameMax).optional(),
+  "name": zod.string().min(nodeChangeNameMin).max(nodeChangeNameMax).optional().describe('New display name'),
   "parent_id": zod.int().min(nodeChangeParentIdMin).optional().describe('New parent inside the same tenant; the old path stays as an alias'),
   "slug": zod.string().min(nodeChangeSlugMin).max(nodeChangeSlugMax).regex(nodeChangeSlugRegExp).optional().describe('New slug; tenant and personal space slugs never change; the old path stays as an alias'),
-  "status": zod.enum(['active', 'archived']).optional(),
-  "type": zod.string().min(nodeChangeTypeMin).max(nodeChangeTypeMax).optional()
+  "status": zod.enum(['active', 'archived']).optional().describe('archived stops new child nodes, members and resources in the node; the system tenant cannot be archived'),
+  "type": zod.string().min(nodeChangeTypeMin).max(nodeChangeTypeMax).optional().describe('New display type; personal and platform are reserved, and personal spaces keep their type')
 })
 
 export type NodeChange = zod.input<typeof NodeChange>;
 export type NodeChangeOutput = zod.output<typeof NodeChange>;
 
 export const Setting = zod.object({
-  "name": zod.string(),
+  "name": zod.string().describe('Setting name from the registry, such as iam.keys.lifetime'),
   "node_id": zod.int().nullable().describe('Node the effective value is set on; null when the default or the personal-space value applies'),
-  "value": zod.unknown().describe('Effective value')
+  "value": zod.unknown().describe('Effective value as JSON: the personal-space value, the value set on the node or its nearest ancestor, or the registry default')
 })
 
 export type Setting = zod.input<typeof Setting>;
@@ -751,10 +751,10 @@ export type SettingOutput = zod.output<typeof Setting>;
 
 export const Settings = zod.object({
   "settings": zod.array(zod.object({
-  "name": zod.string(),
+  "name": zod.string().describe('Setting name from the registry, such as iam.keys.lifetime'),
   "node_id": zod.int().nullable().describe('Node the effective value is set on; null when the default or the personal-space value applies'),
-  "value": zod.unknown().describe('Effective value')
-}))
+  "value": zod.unknown().describe('Effective value as JSON: the personal-space value, the value set on the node or its nearest ancestor, or the registry default')
+})).describe('Every setting of the registry with its effective value on the node')
 })
 
 export type Settings = zod.input<typeof Settings>;
@@ -768,7 +768,7 @@ export type SettingValue = zod.input<typeof SettingValue>;
 export type SettingValueOutput = zod.output<typeof SettingValue>;
 
 export const Rebuild = zod.object({
-  "skills": zod.int().describe('Number of skills queued for rebuilding')
+  "skills": zod.int().describe('Number of skills a rebuild job was queued for, which is every skill on the platform')
 })
 
 export type Rebuild = zod.input<typeof Rebuild>;
@@ -776,7 +776,8 @@ export type RebuildOutput = zod.output<typeof Rebuild>;
 
 export const Client = zod.object({
   "id": zod.string(),
-  "public": zod.boolean()
+  "public": zod.boolean(),
+  "scopes": zod.array(zod.string()).describe('OAuth scopes the first-party client requests; the login service adds openid, profile, email and offline_access itself')
 })
 
 export type Client = zod.input<typeof Client>;
@@ -852,8 +853,9 @@ export type SettingTypeOutput = zod.output<typeof SettingType>;
 export const Registry = zod.object({
   "clients": zod.array(zod.object({
   "id": zod.string(),
-  "public": zod.boolean()
-})),
+  "public": zod.boolean(),
+  "scopes": zod.array(zod.string()).describe('OAuth scopes the first-party client requests; the login service adds openid, profile, email and offline_access itself')
+})).describe('First-party OAuth clients, which the iam.clients setting never blocks'),
   "member": zod.array(zod.string()).describe('Permissions of the implicit member role on relative:self'),
   "permissions": zod.array(zod.object({
   "deniable": zod.boolean(),
@@ -861,19 +863,19 @@ export const Registry = zod.object({
   "name": zod.string(),
   "scopes": zod.array(zod.string()).describe('Scope kinds the permission takes effect on: platform, tenant, node, self, relative or a resource type'),
   "shared": zod.boolean().describe('Grantable to nodes of other tenants')
-})),
+})).describe('Every permission of IAM and the products, with the scope kinds it takes effect on'),
   "requests": zod.array(zod.object({
   "name": zod.string(),
   "object": zod.string().describe('Object type the request is about'),
   "permission": zod.string().describe('Permission the approver needs on the object')
-})),
+})).describe('Request types, the object type each is about and the permission an approver needs'),
   "resources": zod.array(zod.object({
   "sharing": zod.object({
   "setting": zod.string().describe('Setting that decides whether the resource can be granted to nodes of other tenants'),
   "value": zod.unknown().describe('Value of the setting that allows it')
 }).optional().describe('Absent when the resource is never granted to nodes of other tenants'),
   "type": zod.string()
-})),
+})).describe('Product resource types that bindings, checks and requests can name'),
   "roles": zod.array(zod.object({
   "admin": zod.boolean().describe('Granted to the creator of a new tenant'),
   "permissions": zod.array(zod.string()),
@@ -882,57 +884,57 @@ export const Registry = zod.object({
   "scopes": zod.array(zod.object({
   "name": zod.string(),
   "permissions": zod.array(zod.string())
-})),
+})).describe('OAuth scopes and the permissions each one lets a token use'),
   "settings": zod.array(zod.object({
   "default": zod.unknown(),
   "name": zod.string(),
   "nodes": zod.array(zod.string()).describe('Node kinds the setting can be set on: platform, tenant or node'),
   "personal": zod.unknown().optional().describe('Value in personal spaces, which do not inherit'),
   "schema": zod.unknown().describe('JSON Schema of the value')
-}))
+})).describe('Settings with their default, the nodes they can be set on and the JSON Schema of their value')
 })
 
 export type Registry = zod.input<typeof Registry>;
 export type RegistryOutput = zod.output<typeof Registry>;
 
 export const Request = zod.object({
-  "comment": zod.string().nullable(),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "decided_at": zod.iso.datetime({"offset":true}).nullable(),
-  "decided_by": zod.string().nullable().describe('Member who decided'),
+  "comment": zod.string().nullable().describe('Comment given with the decision; null when none was given'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the request was made'),
+  "decided_at": zod.iso.datetime({"offset":true}).nullable().describe('When the request was decided or expired; null while pending'),
+  "decided_by": zod.string().nullable().describe('Member ID of the member who approved, rejected or cancelled the request; null while pending and for expired requests'),
   "details": zod.unknown().describe('Content of the request; after approval, merged with the approver\'s choices'),
   "expires_at": zod.iso.datetime({"offset":true}).describe('A pending request expires at this time'),
-  "id": zod.int(),
-  "member_id": zod.string().describe('Requester'),
+  "id": zod.int().describe('Request ID'),
+  "member_id": zod.string().describe('Member ID of the requester'),
   "node_id": zod.int().describe('Node the decision applies to: the node of the object, or the requester\'s tenant for an object of another tenant'),
   "object_id": zod.string().describe('Node ID or the product\'s resource ID'),
-  "object_type": zod.string(),
-  "reason": zod.string(),
-  "status": zod.enum(['pending', 'approved', 'rejected', 'cancelled', 'expired']),
-  "type": zod.string()
+  "object_type": zod.string().describe('node or a product resource type'),
+  "reason": zod.string().describe('Requester\'s explanation; empty when none was given'),
+  "status": zod.enum(['pending', 'approved', 'rejected', 'cancelled', 'expired']).describe('pending until decided; approved, rejected or cancelled by a decision; expired when nobody decided before expires_at'),
+  "type": zod.string().describe('Request type from the registry, such as iam.access')
 })
 
 export type Request = zod.input<typeof Request>;
 export type RequestOutput = zod.output<typeof Request>;
 
 export const Requests = zod.object({
-  "next": zod.int().optional().describe('Cursor for the next page; absent when there is no next page'),
+  "next": zod.int().optional().describe('Cursor to pass as after for the next page; present whenever this page is full, so the next page may be empty'),
   "requests": zod.array(zod.object({
-  "comment": zod.string().nullable(),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "decided_at": zod.iso.datetime({"offset":true}).nullable(),
-  "decided_by": zod.string().nullable().describe('Member who decided'),
+  "comment": zod.string().nullable().describe('Comment given with the decision; null when none was given'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the request was made'),
+  "decided_at": zod.iso.datetime({"offset":true}).nullable().describe('When the request was decided or expired; null while pending'),
+  "decided_by": zod.string().nullable().describe('Member ID of the member who approved, rejected or cancelled the request; null while pending and for expired requests'),
   "details": zod.unknown().describe('Content of the request; after approval, merged with the approver\'s choices'),
   "expires_at": zod.iso.datetime({"offset":true}).describe('A pending request expires at this time'),
-  "id": zod.int(),
-  "member_id": zod.string().describe('Requester'),
+  "id": zod.int().describe('Request ID'),
+  "member_id": zod.string().describe('Member ID of the requester'),
   "node_id": zod.int().describe('Node the decision applies to: the node of the object, or the requester\'s tenant for an object of another tenant'),
   "object_id": zod.string().describe('Node ID or the product\'s resource ID'),
-  "object_type": zod.string(),
-  "reason": zod.string(),
-  "status": zod.enum(['pending', 'approved', 'rejected', 'cancelled', 'expired']),
-  "type": zod.string()
-}))
+  "object_type": zod.string().describe('node or a product resource type'),
+  "reason": zod.string().describe('Requester\'s explanation; empty when none was given'),
+  "status": zod.enum(['pending', 'approved', 'rejected', 'cancelled', 'expired']).describe('pending until decided; approved, rejected or cancelled by a decision; expired when nobody decided before expires_at'),
+  "type": zod.string().describe('Request type from the registry, such as iam.access')
+})).describe('Requests of this page, newest first')
 })
 
 export type Requests = zod.input<typeof Requests>;
@@ -950,8 +952,8 @@ export const requestDraftTypeMin = 1;
 export const RequestDraft = zod.object({
   "details": zod.unknown().optional().describe('Content of the request as a JSON object; for iam.access: role_type, role_id and days (1 to 90, default 30)'),
   "object_id": zod.string().min(requestDraftObjectIdMin).describe('Node ID or a resource reference the product resolves, such as acme/billing/refunds'),
-  "object_type": zod.string().min(requestDraftObjectTypeMin).describe('node or a resource type'),
-  "reason": zod.string().max(requestDraftReasonMax).optional(),
+  "object_type": zod.string().min(requestDraftObjectTypeMin).describe('node or a resource type: iam.access takes a node or any resource type, other request types the object type the registry declares for them'),
+  "reason": zod.string().max(requestDraftReasonMax).optional().describe('Why the requester needs it, for the approvers'),
   "type": zod.string().min(requestDraftTypeMin).describe('Request type from the registry, such as iam.access')
 })
 
@@ -962,20 +964,20 @@ export const resolutionCommentMax = 2000;
 
 
 export const Resolution = zod.object({
-  "comment": zod.string().max(resolutionCommentMax).optional(),
-  "details": zod.unknown().optional().describe('Approver\'s choices as a JSON object, merged over the request\'s details; for iam.access only a smaller days')
+  "comment": zod.string().max(resolutionCommentMax).optional().describe('Comment stored with the decision'),
+  "details": zod.unknown().optional().describe('Approver\'s choices as a JSON object, merged over the request\'s details; for iam.access only a smaller days. Ignored when rejecting or cancelling')
 })
 
 export type Resolution = zod.input<typeof Resolution>;
 export type ResolutionOutput = zod.output<typeof Resolution>;
 
 export const Approval = zod.object({
-  "created_at": zod.iso.datetime({"offset":true}).describe('When it was submitted'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the version was ingested or the request was made'),
   "created_by": zod.string().describe('Account ID or principal that submitted the version or request'),
-  "label": zod.string().optional().describe('Label of the version awaiting review'),
-  "scan": zod.enum(['pass', 'warn', 'fail']).optional().describe('Scan verdict of the version awaiting review'),
-  "uri": zod.string(),
-  "version": zod.string().optional().describe('Version awaiting review; empty for a request to make the skill public'),
+  "label": zod.string().optional().describe('metadata.version of the version awaiting review, for display only'),
+  "scan": zod.enum(['pass', 'warn', 'fail']).optional().describe('Verdict of the latest scan of the version awaiting review; omitted for requests'),
+  "uri": zod.string().describe('URI of the skill'),
+  "version": zod.string().optional().describe('ID of the version awaiting review; omitted for a request to make the skill public'),
   "visibility": zod.enum(['public', 'internal', 'private']).describe('Visibility of the version\'s skill, or the requested visibility')
 })
 
@@ -984,25 +986,25 @@ export type ApprovalOutput = zod.output<typeof Approval>;
 
 export const Approvals = zod.object({
   "approvals": zod.array(zod.object({
-  "created_at": zod.iso.datetime({"offset":true}).describe('When it was submitted'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the version was ingested or the request was made'),
   "created_by": zod.string().describe('Account ID or principal that submitted the version or request'),
-  "label": zod.string().optional().describe('Label of the version awaiting review'),
-  "scan": zod.enum(['pass', 'warn', 'fail']).optional().describe('Scan verdict of the version awaiting review'),
-  "uri": zod.string(),
-  "version": zod.string().optional().describe('Version awaiting review; empty for a request to make the skill public'),
+  "label": zod.string().optional().describe('metadata.version of the version awaiting review, for display only'),
+  "scan": zod.enum(['pass', 'warn', 'fail']).optional().describe('Verdict of the latest scan of the version awaiting review; omitted for requests'),
+  "uri": zod.string().describe('URI of the skill'),
+  "version": zod.string().optional().describe('ID of the version awaiting review; omitted for a request to make the skill public'),
   "visibility": zod.enum(['public', 'internal', 'private']).describe('Visibility of the version\'s skill, or the requested visibility')
-}))
+})).describe('Versions awaiting review, oldest first and at most 500, followed for platform reviewers by pending requests to make skills public, oldest first')
 })
 
 export type Approvals = zod.input<typeof Approvals>;
 export type ApprovalsOutput = zod.output<typeof Approvals>;
 
 export const Role = zod.object({
-  "id": zod.int(),
-  "name": zod.string(),
-  "node_id": zod.int().describe('Tenant of the role'),
-  "permissions": zod.array(zod.string()),
-  "slug": zod.string()
+  "id": zod.int().describe('Custom role ID, bound with role_type role'),
+  "name": zod.string().describe('Display name'),
+  "node_id": zod.int().describe('Tenant the role belongs to; it can be bound only on scopes of this tenant'),
+  "permissions": zod.array(zod.string()).describe('Permission names the role grants, such as iam.members.read'),
+  "slug": zod.string().describe('Identifier unique within the tenant; never changes')
 })
 
 export type Role = zod.input<typeof Role>;
@@ -1010,12 +1012,12 @@ export type RoleOutput = zod.output<typeof Role>;
 
 export const Roles = zod.object({
   "roles": zod.array(zod.object({
-  "id": zod.int(),
-  "name": zod.string(),
-  "node_id": zod.int().describe('Tenant of the role'),
-  "permissions": zod.array(zod.string()),
-  "slug": zod.string()
-}))
+  "id": zod.int().describe('Custom role ID, bound with role_type role'),
+  "name": zod.string().describe('Display name'),
+  "node_id": zod.int().describe('Tenant the role belongs to; it can be bound only on scopes of this tenant'),
+  "permissions": zod.array(zod.string()).describe('Permission names the role grants, such as iam.members.read'),
+  "slug": zod.string().describe('Identifier unique within the tenant; never changes')
+})).describe('Custom roles of the tenant, sorted by slug')
 })
 
 export type Roles = zod.input<typeof Roles>;
@@ -1033,10 +1035,10 @@ export const roleDraftSlugMax = 64;
 export const roleDraftSlugRegExp = new RegExp('^[a-z0-9]+(-[a-z0-9]+)*$');
 
 export const RoleDraft = zod.object({
-  "name": zod.string().min(roleDraftNameMin).max(roleDraftNameMax),
+  "name": zod.string().min(roleDraftNameMin).max(roleDraftNameMax).describe('Display name'),
   "node_id": zod.int().optional().describe('Tenant of the role; defaults to the caller\'s tenant'),
-  "permissions": zod.array(zod.string()).min(roleDraftPermissionsMin),
-  "slug": zod.string().min(roleDraftSlugMin).max(roleDraftSlugMax).regex(roleDraftSlugRegExp)
+  "permissions": zod.array(zod.string()).min(roleDraftPermissionsMin).describe('Permission names from the registry; the caller must hold each of them on the tenant'),
+  "slug": zod.string().min(roleDraftSlugMin).max(roleDraftSlugMax).regex(roleDraftSlugRegExp).describe('Identifier unique within the tenant; it never changes')
 })
 
 export type RoleDraft = zod.input<typeof RoleDraft>;
@@ -1049,8 +1051,8 @@ export const roleChangePermissionsMin = 1;
 
 
 export const RoleChange = zod.object({
-  "name": zod.string().min(roleChangeNameMin).max(roleChangeNameMax).optional(),
-  "permissions": zod.array(zod.string()).min(roleChangePermissionsMin).optional().describe('The full list; changes every binding of the role')
+  "name": zod.string().min(roleChangeNameMin).max(roleChangeNameMax).optional().describe('New display name'),
+  "permissions": zod.array(zod.string()).min(roleChangePermissionsMin).optional().describe('The full new list, which takes effect for every binding of the role; the caller must hold each permission being added')
 })
 
 export type RoleChange = zod.input<typeof RoleChange>;
@@ -1058,19 +1060,19 @@ export type RoleChangeOutput = zod.output<typeof RoleChange>;
 
 export const Verdict = zod.object({
   "choice": zod.object({
-  "id": zod.int(),
-  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for the whole tenant, group:<group id>, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('skill:<path>, node:<namespace path> or source:public|shared'),
-  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('A member\'s own choice is enabled or blocked')
-}).optional().describe('The caller\'s own choice when it decides'),
-  "on": zod.boolean().describe('Whether the skill is on for the caller\'s agents'),
+  "id": zod.int().describe('Rule ID assigned by the server; pass it to delete-availability'),
+  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
+}).optional().describe('The caller\'s own choice when it decides; absent without a choice, and for the blocked and required tiers, where choices do not count'),
+  "on": zod.boolean().describe('Whether the skill is on for the caller\'s agents: true for the enabled and required tiers, unless the caller\'s own choice turns an optional or enabled skill on or off'),
   "rule": zod.object({
-  "id": zod.int(),
-  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for the whole tenant, group:<group id>, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('skill:<path>, node:<namespace path> or source:public|shared'),
-  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('A member\'s own choice is enabled or blocked')
+  "id": zod.int().describe('Rule ID assigned by the server; pass it to delete-availability'),
+  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
 }).optional().describe('Rule that set the tier; absent when the default applies'),
-  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required'])
+  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('Tier in effect for the caller. Without a matching rule it follows the skill\'s source: required for skills of the caller\'s tenant, enabled for public skills of other tenants, and blocked for skills shared by other tenants; personal skills ignore rules and are enabled, or blocked when the tenant turned personal skills off')
 })
 
 export type Verdict = zod.input<typeof Verdict>;
@@ -1079,77 +1081,77 @@ export type VerdictOutput = zod.output<typeof Verdict>;
 export const Listing = zod.object({
   "availability": zod.object({
   "choice": zod.object({
-  "id": zod.int(),
-  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for the whole tenant, group:<group id>, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('skill:<path>, node:<namespace path> or source:public|shared'),
-  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('A member\'s own choice is enabled or blocked')
-}).optional().describe('The caller\'s own choice when it decides'),
-  "on": zod.boolean().describe('Whether the skill is on for the caller\'s agents'),
+  "id": zod.int().describe('Rule ID assigned by the server; pass it to delete-availability'),
+  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
+}).optional().describe('The caller\'s own choice when it decides; absent without a choice, and for the blocked and required tiers, where choices do not count'),
+  "on": zod.boolean().describe('Whether the skill is on for the caller\'s agents: true for the enabled and required tiers, unless the caller\'s own choice turns an optional or enabled skill on or off'),
   "rule": zod.object({
-  "id": zod.int(),
-  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for the whole tenant, group:<group id>, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('skill:<path>, node:<namespace path> or source:public|shared'),
-  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('A member\'s own choice is enabled or blocked')
+  "id": zod.int().describe('Rule ID assigned by the server; pass it to delete-availability'),
+  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
 }).optional().describe('Rule that set the tier; absent when the default applies'),
-  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required'])
+  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('Tier in effect for the caller. Without a matching rule it follows the skill\'s source: required for skills of the caller\'s tenant, enabled for public skills of other tenants, and blocked for skills shared by other tenants; personal skills ignore rules and are enabled, or blocked when the tenant turned personal skills off')
 }).optional().describe('Whether the skill is on for the caller\'s agents, and the rule or choice that decides it; absent for callers outside any tenant'),
-  "description": zod.string(),
-  "domain": zod.string(),
-  "label": zod.string().optional().describe('Label of the stable version'),
-  "listed": zod.boolean().describe('Whether the skill appears in partial skills/list results'),
-  "requested": zod.string().optional().describe('Visibility request awaiting platform review'),
-  "stable": zod.string().optional().describe('Version the stable channel points to'),
-  "status": zod.enum(['active', 'deprecated']).describe('deprecated: still readable but left out of automatic recommendations'),
-  "successor": zod.string().optional().describe('New URI after a rename or transfer'),
-  "tags": zod.array(zod.string()),
+  "description": zod.string().describe('Description from the frontmatter of the stable version, cut to 600 characters; empty until derived data for the stable version exists'),
+  "domain": zod.string().describe('Effective domain of the stable version, one of the platform\'s domain list: the override when set, otherwise the merged metadata; empty when there is none'),
+  "label": zod.string().optional().describe('metadata.version of the stable version, for display only; omitted when it has none'),
+  "listed": zod.boolean().describe('Whether the router may include the skill in its MCP skills/list results and offer it as an MCP prompt, which hosts show as a slash command; false for new skills'),
+  "requested": zod.string().optional().describe('Visibility requested by an admin and awaiting a platform reviewer\'s decision, currently always public; omitted when no request is pending'),
+  "stable": zod.string().optional().describe('ID of the version the stable channel points to; omitted when the skill has no stable version'),
+  "status": zod.enum(['active', 'deprecated']).describe('active, or deprecated: still readable but left out of automatic recommendations. New skills are active'),
+  "successor": zod.string().optional().describe('URI of the skill that replaces this one after a rename or transfer; omitted when not set, and cleared when that skill is deleted'),
+  "tags": zod.array(zod.string()).describe('Effective tags of the stable version in lowercase: the override when set, otherwise the merged metadata; empty when there are none'),
   "trigger": zod.boolean().describe('Whether SKILL.md of the stable version has a trigger section (content under headings such as When to use)'),
-  "uri": zod.string(),
-  "visibility": zod.enum(['public', 'internal', 'private'])
+  "uri": zod.string().describe('Skill URI skill://<namespace>/<name>; the namespace path starts with the tenant slug, or is <tenant>/~<username> for a personal skill, and the name comes from SKILL.md'),
+  "visibility": zod.enum(['public', 'internal', 'private']).describe('public: visible to every caller; internal: visible to members of the owning tenant except guests; private: visible only to callers granted skills.skills.read on the skill or its namespace. New skills start as private, and personal skills are always private')
 })
 
 export type Listing = zod.input<typeof Listing>;
 export type ListingOutput = zod.output<typeof Listing>;
 
 export const Skills = zod.object({
-  "next": zod.string().optional().describe('Cursor for the next page; empty when there is no next page'),
+  "next": zod.string().optional().describe('Cursor to pass as after for the next page: the URI of the last skill here. Set whenever this page is full, so the next page can be empty; omitted otherwise'),
   "skills": zod.array(zod.object({
   "availability": zod.object({
   "choice": zod.object({
-  "id": zod.int(),
-  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for the whole tenant, group:<group id>, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('skill:<path>, node:<namespace path> or source:public|shared'),
-  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('A member\'s own choice is enabled or blocked')
-}).optional().describe('The caller\'s own choice when it decides'),
-  "on": zod.boolean().describe('Whether the skill is on for the caller\'s agents'),
+  "id": zod.int().describe('Rule ID assigned by the server; pass it to delete-availability'),
+  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
+}).optional().describe('The caller\'s own choice when it decides; absent without a choice, and for the blocked and required tiers, where choices do not count'),
+  "on": zod.boolean().describe('Whether the skill is on for the caller\'s agents: true for the enabled and required tiers, unless the caller\'s own choice turns an optional or enabled skill on or off'),
   "rule": zod.object({
-  "id": zod.int(),
-  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for the whole tenant, group:<group id>, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('skill:<path>, node:<namespace path> or source:public|shared'),
-  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('A member\'s own choice is enabled or blocked')
+  "id": zod.int().describe('Rule ID assigned by the server; pass it to delete-availability'),
+  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
 }).optional().describe('Rule that set the tier; absent when the default applies'),
-  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required'])
+  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('Tier in effect for the caller. Without a matching rule it follows the skill\'s source: required for skills of the caller\'s tenant, enabled for public skills of other tenants, and blocked for skills shared by other tenants; personal skills ignore rules and are enabled, or blocked when the tenant turned personal skills off')
 }).optional().describe('Whether the skill is on for the caller\'s agents, and the rule or choice that decides it; absent for callers outside any tenant'),
-  "description": zod.string(),
-  "domain": zod.string(),
-  "label": zod.string().optional().describe('Label of the stable version'),
-  "listed": zod.boolean().describe('Whether the skill appears in partial skills/list results'),
-  "requested": zod.string().optional().describe('Visibility request awaiting platform review'),
-  "stable": zod.string().optional().describe('Version the stable channel points to'),
-  "status": zod.enum(['active', 'deprecated']).describe('deprecated: still readable but left out of automatic recommendations'),
-  "successor": zod.string().optional().describe('New URI after a rename or transfer'),
-  "tags": zod.array(zod.string()),
+  "description": zod.string().describe('Description from the frontmatter of the stable version, cut to 600 characters; empty until derived data for the stable version exists'),
+  "domain": zod.string().describe('Effective domain of the stable version, one of the platform\'s domain list: the override when set, otherwise the merged metadata; empty when there is none'),
+  "label": zod.string().optional().describe('metadata.version of the stable version, for display only; omitted when it has none'),
+  "listed": zod.boolean().describe('Whether the router may include the skill in its MCP skills/list results and offer it as an MCP prompt, which hosts show as a slash command; false for new skills'),
+  "requested": zod.string().optional().describe('Visibility requested by an admin and awaiting a platform reviewer\'s decision, currently always public; omitted when no request is pending'),
+  "stable": zod.string().optional().describe('ID of the version the stable channel points to; omitted when the skill has no stable version'),
+  "status": zod.enum(['active', 'deprecated']).describe('active, or deprecated: still readable but left out of automatic recommendations. New skills are active'),
+  "successor": zod.string().optional().describe('URI of the skill that replaces this one after a rename or transfer; omitted when not set, and cleared when that skill is deleted'),
+  "tags": zod.array(zod.string()).describe('Effective tags of the stable version in lowercase: the override when set, otherwise the merged metadata; empty when there are none'),
   "trigger": zod.boolean().describe('Whether SKILL.md of the stable version has a trigger section (content under headings such as When to use)'),
-  "uri": zod.string(),
-  "visibility": zod.enum(['public', 'internal', 'private'])
-}))
+  "uri": zod.string().describe('Skill URI skill://<namespace>/<name>; the namespace path starts with the tenant slug, or is <tenant>/~<username> for a personal skill, and the name comes from SKILL.md'),
+  "visibility": zod.enum(['public', 'internal', 'private']).describe('public: visible to every caller; internal: visible to members of the owning tenant except guests; private: visible only to callers granted skills.skills.read on the skill or its namespace. New skills start as private, and personal skills are always private')
+})).describe('Skills on this page, sorted by URI')
 })
 
 export type Skills = zod.input<typeof Skills>;
 export type SkillsOutput = zod.output<typeof Skills>;
 
 export const Channel = zod.object({
-  "name": zod.string(),
-  "version": zod.string()
+  "name": zod.string().describe('Channel name such as stable or beta: up to 32 lowercase letters and digits, separated by single dots, underscores or hyphens'),
+  "version": zod.string().describe('ID of the published version the channel points to')
 })
 
 export type Channel = zod.input<typeof Channel>;
@@ -1158,69 +1160,69 @@ export type ChannelOutput = zod.output<typeof Channel>;
 export const SkillDetail = zod.object({
   "availability": zod.object({
   "choice": zod.object({
-  "id": zod.int(),
-  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for the whole tenant, group:<group id>, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('skill:<path>, node:<namespace path> or source:public|shared'),
-  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('A member\'s own choice is enabled or blocked')
-}).optional().describe('The caller\'s own choice when it decides'),
-  "on": zod.boolean().describe('Whether the skill is on for the caller\'s agents'),
+  "id": zod.int().describe('Rule ID assigned by the server; pass it to delete-availability'),
+  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
+}).optional().describe('The caller\'s own choice when it decides; absent without a choice, and for the blocked and required tiers, where choices do not count'),
+  "on": zod.boolean().describe('Whether the skill is on for the caller\'s agents: true for the enabled and required tiers, unless the caller\'s own choice turns an optional or enabled skill on or off'),
   "rule": zod.object({
-  "id": zod.int(),
-  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for the whole tenant, group:<group id>, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('skill:<path>, node:<namespace path> or source:public|shared'),
-  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('A member\'s own choice is enabled or blocked')
+  "id": zod.int().describe('Rule ID assigned by the server; pass it to delete-availability'),
+  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
 }).optional().describe('Rule that set the tier; absent when the default applies'),
-  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required'])
+  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('Tier in effect for the caller. Without a matching rule it follows the skill\'s source: required for skills of the caller\'s tenant, enabled for public skills of other tenants, and blocked for skills shared by other tenants; personal skills ignore rules and are enabled, or blocked when the tenant turned personal skills off')
 }).optional().describe('Whether the skill is on for the caller\'s agents, and the rule or choice that decides it; absent for callers outside any tenant'),
-  "certified": zod.array(zod.string()).describe('Versions approved by a platform reviewer; channels of a public skill can point only to these'),
+  "certified": zod.array(zod.string()).describe('IDs of the versions a platform reviewer approved, sorted by ID; channels of a public skill can point only to these'),
   "channels": zod.array(zod.object({
-  "name": zod.string(),
-  "version": zod.string()
-})),
-  "listed": zod.boolean().describe('Whether the skill appears in partial skills/list results'),
-  "overrides": zod.record(zod.string(), zod.unknown()).describe('Manual overrides by field; they stay in effect across versions'),
-  "permissions": zod.array(zod.string()).describe('Permissions the caller holds on this skill'),
-  "requested": zod.string().optional().describe('Visibility request awaiting platform review'),
-  "status": zod.enum(['active', 'deprecated']).describe('deprecated: still readable but left out of automatic recommendations'),
-  "successor": zod.string().optional().describe('New URI after a rename or transfer'),
-  "uri": zod.string(),
-  "visibility": zod.enum(['public', 'internal', 'private'])
+  "name": zod.string().describe('Channel name such as stable or beta: up to 32 lowercase letters and digits, separated by single dots, underscores or hyphens'),
+  "version": zod.string().describe('ID of the published version the channel points to')
+})).describe('Channels of the skill and the versions they point to, sorted by name'),
+  "listed": zod.boolean().describe('Whether the router may include the skill in its MCP skills/list results and offer it as an MCP prompt, which hosts show as a slash command; false for new skills'),
+  "overrides": zod.record(zod.string(), zod.unknown()).describe('Manual overrides keyed by field (domain, tags, requires, questions); each replaces the merged value of that field for every version until it is removed'),
+  "permissions": zod.array(zod.string()).describe('Permissions the caller holds on this skill: always skills.skills.read, plus any of skills.versions.read, skills.versions.write, skills.versions.review, skills.skills.manage, skills.public.review and iam.bindings.write that the caller holds'),
+  "requested": zod.string().optional().describe('Visibility requested by an admin and awaiting a platform reviewer\'s decision, currently always public; omitted when no request is pending'),
+  "status": zod.enum(['active', 'deprecated']).describe('active, or deprecated: still readable but left out of automatic recommendations. New skills are active'),
+  "successor": zod.string().optional().describe('URI of the skill that replaces this one after a rename or transfer; omitted when not set, and cleared when that skill is deleted'),
+  "uri": zod.string().describe('Skill URI skill://<namespace>/<name>; the namespace path starts with the tenant slug, or is <tenant>/~<username> for a personal skill, and the name comes from SKILL.md'),
+  "visibility": zod.enum(['public', 'internal', 'private']).describe('public: visible to every caller; internal: visible to members of the owning tenant except guests; private: visible only to callers granted skills.skills.read on the skill or its namespace. New skills start as private, and personal skills are always private')
 })
 
 export type SkillDetail = zod.input<typeof SkillDetail>;
 export type SkillDetailOutput = zod.output<typeof SkillDetail>;
 
 export const SkillChange = zod.object({
-  "listed": zod.boolean().optional().describe('Whether the skill appears in partial skills/list results'),
-  "status": zod.enum(['active', 'deprecated']).optional().describe('deprecated: still readable but left out of automatic recommendations'),
-  "successor": zod.string().optional().describe('New URI after a rename or transfer, which also deprecates this skill; an empty string clears it')
+  "listed": zod.boolean().optional().describe('Whether the router may include the skill in its MCP skills/list results and offer it as an MCP prompt, which hosts show as a slash command; omit to keep the current value'),
+  "status": zod.enum(['active', 'deprecated']).optional().describe('active, or deprecated: still readable but left out of automatic recommendations. Omit to keep the current status'),
+  "successor": zod.string().optional().describe('Full URI of an existing skill that replaces this one after a rename or transfer, such as skill://acme/billing/refunds-v2; setting it also deprecates this skill unless status is given, and an empty string clears it')
 })
 
 export type SkillChange = zod.input<typeof SkillChange>;
 export type SkillChangeOutput = zod.output<typeof SkillChange>;
 
 export const Skill = zod.object({
-  "listed": zod.boolean().describe('Whether the skill appears in partial skills/list results'),
-  "requested": zod.string().optional().describe('Visibility request awaiting platform review'),
-  "status": zod.enum(['active', 'deprecated']).describe('deprecated: still readable but left out of automatic recommendations'),
-  "successor": zod.string().optional().describe('New URI after a rename or transfer'),
-  "uri": zod.string(),
-  "visibility": zod.enum(['public', 'internal', 'private'])
+  "listed": zod.boolean().describe('Whether the router may include the skill in its MCP skills/list results and offer it as an MCP prompt, which hosts show as a slash command; false for new skills'),
+  "requested": zod.string().optional().describe('Visibility requested by an admin and awaiting a platform reviewer\'s decision, currently always public; omitted when no request is pending'),
+  "status": zod.enum(['active', 'deprecated']).describe('active, or deprecated: still readable but left out of automatic recommendations. New skills are active'),
+  "successor": zod.string().optional().describe('URI of the skill that replaces this one after a rename or transfer; omitted when not set, and cleared when that skill is deleted'),
+  "uri": zod.string().describe('Skill URI skill://<namespace>/<name>; the namespace path starts with the tenant slug, or is <tenant>/~<username> for a personal skill, and the name comes from SKILL.md'),
+  "visibility": zod.enum(['public', 'internal', 'private']).describe('public: visible to every caller; internal: visible to members of the owning tenant except guests; private: visible only to callers granted skills.skills.read on the skill or its namespace. New skills start as private, and personal skills are always private')
 })
 
 export type Skill = zod.input<typeof Skill>;
 export type SkillOutput = zod.output<typeof Skill>;
 
 export const Target = zod.object({
-  "version": zod.string().describe('Published version')
+  "version": zod.string().describe('ID of a published version of this skill; for a public skill the version also needs platform review')
 })
 
 export type Target = zod.input<typeof Target>;
 export type TargetOutput = zod.output<typeof Target>;
 
 export const Override = zod.object({
-  "field": zod.string().optional(),
-  "value": zod.unknown().describe('domain is one of the domain list; tags, requires (skill URIs) and questions are arrays of strings')
+  "field": zod.string().optional().describe('Field the override applies to, taken from the path'),
+  "value": zod.unknown().describe('domain: a value from the platform\'s domain list; tags: up to 16 strings of at most 64 characters, stored in lowercase; requires: up to 20 skill URIs; questions: up to 20 strings of at most 500 characters. Blank and duplicate items and items over the length limit are dropped, and the response holds the stored value')
 })
 
 export type Override = zod.input<typeof Override>;
@@ -1232,9 +1234,9 @@ export const clearanceVersionsMax = 100;
 
 
 export const Clearance = zod.object({
-  "comment": zod.string().max(clearanceCommentMax).optional(),
-  "decision": zod.enum(['approved', 'rejected']),
-  "versions": zod.array(zod.string()).max(clearanceVersionsMax).optional().describe('Reviewed published versions that pass platform review with the request; when approving, the version of every channel must be listed, otherwise 409 asks for another look')
+  "comment": zod.string().max(clearanceCommentMax).optional().describe('Optional comment, kept with the review and in the audit log'),
+  "decision": zod.enum(['approved', 'rejected']).describe('approved makes the skill public; rejected drops the request and keeps the current visibility'),
+  "versions": zod.array(zod.string()).max(clearanceVersionsMax).optional().describe('Reviewed published versions that pass platform review with the request; when approving, the version of every channel must be listed, otherwise 409 asks for another look. Ignored when rejecting')
 })
 
 export type Clearance = zod.input<typeof Clearance>;
@@ -1253,10 +1255,10 @@ export type Origin = zod.input<typeof Origin>;
 export type OriginOutput = zod.output<typeof Origin>;
 
 export const Version = zod.object({
-  "created_at": zod.iso.datetime({"offset":true}),
-  "created_by": zod.string().describe('Account ID of the uploader, the principal of a key, or source:<id> for a bound source'),
-  "id": zod.string().describe('Version: sha256 of the file manifest'),
-  "label": zod.string().optional().describe('metadata.version from the frontmatter, for display only'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the version was first ingested'),
+  "created_by": zod.string().describe('Who ingested the version: the uploader\'s account ID, the principal of a key without an account such as key:<id>, or source:<id> for a bound source'),
+  "id": zod.string().describe('Version ID: sha256: and 64 hex digits, the digest of the file manifest (the path, size and digest of every file), so identical files always give the same ID'),
+  "label": zod.string().optional().describe('metadata.version from the frontmatter, for display only; unique within a skill and omitted when not set'),
   "source": zod.object({
   "channel": zod.string().describe('Channel moved after approval'),
   "kind": zod.enum(['zip', 'git']).describe('Source kind'),
@@ -1264,8 +1266,8 @@ export const Version = zod.object({
   "path": zod.string().optional().describe('Path of the skill directory in the source'),
   "revision": zod.string().optional().describe('Revision in the source: the commit for git'),
   "source": zod.int().optional().describe('ID of the source binding; empty for direct uploads')
-}),
-  "state": zod.enum(['draft', 'review', 'published', 'rejected', 'yanked', 'revoked'])
+}).describe('Where the version came from: the source kind (zip or git), the ID of the bound source, its location and revision, the skill\'s path in it, and the channel to move after approval'),
+  "state": zod.enum(['draft', 'review', 'published', 'rejected', 'yanked', 'revoked']).describe('draft: ingested, metadata generation, duplicate check and scan pending; review: awaiting a decision; published: approved, channels can point to it; rejected: turned down by a reviewer; yanked: taken off channels and routing but still readable by ID; revoked: every read refused and the content barred from ingestion')
 })
 
 export type Version = zod.input<typeof Version>;
@@ -1273,10 +1275,10 @@ export type VersionOutput = zod.output<typeof Version>;
 
 export const Versions = zod.object({
   "versions": zod.array(zod.object({
-  "created_at": zod.iso.datetime({"offset":true}),
-  "created_by": zod.string().describe('Account ID of the uploader, the principal of a key, or source:<id> for a bound source'),
-  "id": zod.string().describe('Version: sha256 of the file manifest'),
-  "label": zod.string().optional().describe('metadata.version from the frontmatter, for display only'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the version was first ingested'),
+  "created_by": zod.string().describe('Who ingested the version: the uploader\'s account ID, the principal of a key without an account such as key:<id>, or source:<id> for a bound source'),
+  "id": zod.string().describe('Version ID: sha256: and 64 hex digits, the digest of the file manifest (the path, size and digest of every file), so identical files always give the same ID'),
+  "label": zod.string().optional().describe('metadata.version from the frontmatter, for display only; unique within a skill and omitted when not set'),
   "source": zod.object({
   "channel": zod.string().describe('Channel moved after approval'),
   "kind": zod.enum(['zip', 'git']).describe('Source kind'),
@@ -1284,13 +1286,90 @@ export const Versions = zod.object({
   "path": zod.string().optional().describe('Path of the skill directory in the source'),
   "revision": zod.string().optional().describe('Revision in the source: the commit for git'),
   "source": zod.int().optional().describe('ID of the source binding; empty for direct uploads')
-}),
-  "state": zod.enum(['draft', 'review', 'published', 'rejected', 'yanked', 'revoked'])
-}))
+}).describe('Where the version came from: the source kind (zip or git), the ID of the bound source, its location and revision, the skill\'s path in it, and the channel to move after approval'),
+  "state": zod.enum(['draft', 'review', 'published', 'rejected', 'yanked', 'revoked']).describe('draft: ingested, metadata generation, duplicate check and scan pending; review: awaiting a decision; published: approved, channels can point to it; rejected: turned down by a reviewer; yanked: taken off channels and routing but still readable by ID; revoked: every read refused and the content barred from ingestion')
+})).describe('Versions newest first; draft, review, rejected and revoked versions appear only for callers who may inspect them')
 })
 
 export type Versions = zod.input<typeof Versions>;
 export type VersionsOutput = zod.output<typeof Versions>;
+
+export const editPathMin = 1;
+
+
+export const Edit = zod.object({
+  "path": zod.string().min(editPathMin).describe('Path of the file relative to the skill directory, such as SKILL.md or references/policy.md; a path that is not in the version adds the file'),
+  "text": zod.string().describe('Whole new content of the file as UTF-8 text; an empty string makes the file empty')
+})
+
+export type Edit = zod.input<typeof Edit>;
+export type EditOutput = zod.output<typeof Edit>;
+
+export const revisionChannelDefault = `stable`;
+export const revisionFilesItemPathMin = 1;
+
+export const revisionFilesMax = 512;
+
+export const revisionRemoveMax = 512;
+
+
+export const Revision = zod.object({
+  "channel": zod.string().default(revisionChannelDefault).describe('Channel moved to the new version once it is published'),
+  "files": zod.array(zod.object({
+  "path": zod.string().min(revisionFilesItemPathMin).describe('Path of the file relative to the skill directory, such as SKILL.md or references/policy.md; a path that is not in the version adds the file'),
+  "text": zod.string().describe('Whole new content of the file as UTF-8 text; an empty string makes the file empty')
+})).max(revisionFilesMax).optional().describe('Files to add or replace with new text'),
+  "remove": zod.array(zod.string()).max(revisionRemoveMax).optional().describe('Paths of files to delete; SKILL.md cannot be deleted'),
+  "version": zod.string().optional().describe('Version ID to change, as listed by list-versions; defaults to the version on the stable channel. Versions that are not published need skills.versions.read on the skill')
+})
+
+export type Revision = zod.input<typeof Revision>;
+export type RevisionOutput = zod.output<typeof Revision>;
+
+export const Finding = zod.object({
+  "field": zod.string().describe('Field or file with the problem'),
+  "message": zod.string(),
+  "severity": zod.enum(['error', 'warning']).describe('error blocks ingestion; warning is advisory')
+})
+
+export type Finding = zod.input<typeof Finding>;
+export type FindingOutput = zod.output<typeof Finding>;
+
+export const Result = zod.object({
+  "created": zod.boolean().describe('true when this request created the version; false when the same content was ingested before or the skill failed'),
+  "error": zod.string().optional().describe('Why this skill was not ingested, such as failed checks, content that was revoked or erased, a metadata.version used by another version, a channel written by another source, or a storage failure; omitted on success'),
+  "findings": zod.array(zod.object({
+  "field": zod.string().describe('Field or file with the problem'),
+  "message": zod.string(),
+  "severity": zod.enum(['error', 'warning']).describe('error blocks ingestion; warning is advisory')
+})).describe('Check results for paths, limits, SKILL.md and scripts.yaml: error findings block ingestion, warnings are advisory and reported even when the skill is ingested'),
+  "label": zod.string().optional().describe('metadata.version from the frontmatter, for display only'),
+  "state": zod.string().optional().describe('State of the version after this request: draft for new content, or the current state of an existing version; omitted when error is set'),
+  "uri": zod.string().describe('URI of the skill, from the namespace and the name in SKILL.md; when the checks fail before the name is known, the directory name, or ? for a skill at the zip root, stands in for the name'),
+  "version": zod.string().optional().describe('Version ID of the content; omitted when the skill failed its checks')
+})
+
+export type Result = zod.input<typeof Result>;
+export type ResultOutput = zod.output<typeof Result>;
+
+export const Results = zod.object({
+  "results": zod.array(zod.object({
+  "created": zod.boolean().describe('true when this request created the version; false when the same content was ingested before or the skill failed'),
+  "error": zod.string().optional().describe('Why this skill was not ingested, such as failed checks, content that was revoked or erased, a metadata.version used by another version, a channel written by another source, or a storage failure; omitted on success'),
+  "findings": zod.array(zod.object({
+  "field": zod.string().describe('Field or file with the problem'),
+  "message": zod.string(),
+  "severity": zod.enum(['error', 'warning']).describe('error blocks ingestion; warning is advisory')
+})).describe('Check results for paths, limits, SKILL.md and scripts.yaml: error findings block ingestion, warnings are advisory and reported even when the skill is ingested'),
+  "label": zod.string().optional().describe('metadata.version from the frontmatter, for display only'),
+  "state": zod.string().optional().describe('State of the version after this request: draft for new content, or the current state of an existing version; omitted when error is set'),
+  "uri": zod.string().describe('URI of the skill, from the namespace and the name in SKILL.md; when the checks fail before the name is known, the directory name, or ? for a skill at the zip root, stands in for the name'),
+  "version": zod.string().optional().describe('Version ID of the content; omitted when the skill failed its checks')
+})).describe('One result per skill found, sorted by directory: the skill at the root of the zip or bound directory, or each top-level directory with a SKILL.md')
+})
+
+export type Results = zod.input<typeof Results>;
+export type ResultsOutput = zod.output<typeof Results>;
 
 export const Requirement = zod.object({
   "from": zod.enum(['author', 'rule', 'model']).describe('Origin: declared by the author, inferred by rules or generated by a model'),
@@ -1336,11 +1415,11 @@ export type File = zod.input<typeof File>;
 export type FileOutput = zod.output<typeof File>;
 
 export const Review = zod.object({
-  "created_at": zod.iso.datetime({"offset":true}),
-  "created_by": zod.string().describe('Account ID of the reviewer, the principal of a key, or system'),
-  "detail": zod.unknown(),
-  "kind": zod.enum(['duplicates', 'scan', 'decision', 'platform', 'visibility']),
-  "verdict": zod.enum(['pass', 'warn', 'fail', 'approved', 'rejected'])
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the review was recorded'),
+  "created_by": zod.string().describe('Who recorded the review: the reviewer\'s account ID, the principal of a key, or system for automatic checks and automatic approval'),
+  "detail": zod.unknown().describe('JSON that depends on kind: the near-duplicate skills with their similarity for duplicates, the findings for scan, the comment for decision and platform, and the requested visibility, comment and covered versions for visibility'),
+  "kind": zod.enum(['duplicates', 'scan', 'decision', 'platform', 'visibility']).describe('duplicates: near-duplicate check by the encoder; scan: automatic content scan; decision: review decision on a version of a non-public skill; platform: platform review of a version of a public skill; visibility: decision on a request to make the skill public'),
+  "verdict": zod.enum(['pass', 'warn', 'fail', 'approved', 'rejected']).describe('pass, warn or fail for duplicates and scan: warn when near duplicates or only warnings were found, fail when the scan found errors; approved or rejected for decision, platform and visibility')
 })
 
 export type Review = zod.input<typeof Review>;
@@ -1357,32 +1436,32 @@ export const VersionDetail = zod.object({
   "uri": zod.string().optional().describe('The single skill URI it resolves to; empty when unresolved and left for a person to confirm')
 })),
   "tags": zod.array(zod.string())
-}).optional().describe('Domain, tags, requires and expanded questions merged from author declarations, rule inference and model generation; empty until generated'),
-  "channels": zod.array(zod.string()).describe('Channels pointing to this version'),
-  "conflicts": zod.array(zod.string()).describe('Fields whose override differs from what this version generated; they need another look'),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "created_by": zod.string().describe('Account ID of the uploader, the principal of a key, or source:<id> for a bound source'),
+}).optional().describe('Domain, tags, requires and expanded questions merged from author declarations, rule inference and model generation, with the origin of each requirement; absent until generated and for revoked versions'),
+  "channels": zod.array(zod.string()).describe('Names of the channels pointing to this version; empty for revoked versions'),
+  "conflicts": zod.array(zod.string()).describe('Fields whose override differs from what this version generated, so the override needs another look; empty when there is none'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the version was first ingested'),
+  "created_by": zod.string().describe('Who ingested the version: the uploader\'s account ID, the principal of a key without an account such as key:<id>, or source:<id> for a bound source'),
   "effective": zod.object({
   "domain": zod.string(),
   "questions": zod.array(zod.string()),
   "requires": zod.array(zod.string()),
   "tags": zod.array(zod.string())
-}).describe('Effective values: the override when present, otherwise the merged result'),
-  "frontmatter": zod.record(zod.string(), zod.unknown()).optional().describe('Frontmatter as written; absent for revoked versions'),
-  "id": zod.string().describe('Version: sha256 of the file manifest'),
-  "label": zod.string().optional().describe('metadata.version from the frontmatter, for display only'),
+}).describe('Values in effect for this version: each field\'s override when set, otherwise the merged result, where requires lists only resolved skill URIs. Empty for revoked versions'),
+  "frontmatter": zod.record(zod.string(), zod.unknown()).optional().describe('Frontmatter of SKILL.md as written by the author; absent for revoked versions'),
+  "id": zod.string().describe('Version ID: sha256: and 64 hex digits, the digest of the file manifest (the path, size and digest of every file), so identical files always give the same ID'),
+  "label": zod.string().optional().describe('metadata.version from the frontmatter, for display only; unique within a skill and omitted when not set'),
   "manifest": zod.array(zod.object({
   "digest": zod.string(),
   "path": zod.string(),
   "size": zod.int()
-})),
+})).describe('Files of the version sorted by path, each with its sha256 digest and size in bytes; empty for revoked versions'),
   "reviews": zod.array(zod.object({
-  "created_at": zod.iso.datetime({"offset":true}),
-  "created_by": zod.string().describe('Account ID of the reviewer, the principal of a key, or system'),
-  "detail": zod.unknown(),
-  "kind": zod.enum(['duplicates', 'scan', 'decision', 'platform', 'visibility']),
-  "verdict": zod.enum(['pass', 'warn', 'fail', 'approved', 'rejected'])
-})),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the review was recorded'),
+  "created_by": zod.string().describe('Who recorded the review: the reviewer\'s account ID, the principal of a key, or system for automatic checks and automatic approval'),
+  "detail": zod.unknown().describe('JSON that depends on kind: the near-duplicate skills with their similarity for duplicates, the findings for scan, the comment for decision and platform, and the requested visibility, comment and covered versions for visibility'),
+  "kind": zod.enum(['duplicates', 'scan', 'decision', 'platform', 'visibility']).describe('duplicates: near-duplicate check by the encoder; scan: automatic content scan; decision: review decision on a version of a non-public skill; platform: platform review of a version of a public skill; visibility: decision on a request to make the skill public'),
+  "verdict": zod.enum(['pass', 'warn', 'fail', 'approved', 'rejected']).describe('pass, warn or fail for duplicates and scan: warn when near duplicates or only warnings were found, fail when the scan found errors; approved or rejected for decision, platform and visibility')
+})).describe('Automatic checks and decisions on this version, oldest first'),
   "source": zod.object({
   "channel": zod.string().describe('Channel moved after approval'),
   "kind": zod.enum(['zip', 'git']).describe('Source kind'),
@@ -1390,15 +1469,15 @@ export const VersionDetail = zod.object({
   "path": zod.string().optional().describe('Path of the skill directory in the source'),
   "revision": zod.string().optional().describe('Revision in the source: the commit for git'),
   "source": zod.int().optional().describe('ID of the source binding; empty for direct uploads')
-}),
-  "state": zod.enum(['draft', 'review', 'published', 'rejected', 'yanked', 'revoked'])
+}).describe('Where the version came from: the source kind (zip or git), the ID of the bound source, its location and revision, the skill\'s path in it, and the channel to move after approval'),
+  "state": zod.enum(['draft', 'review', 'published', 'rejected', 'yanked', 'revoked']).describe('draft: ingested, metadata generation, duplicate check and scan pending; review: awaiting a decision; published: approved, channels can point to it; rejected: turned down by a reviewer; yanked: taken off channels and routing but still readable by ID; revoked: every read refused and the content barred from ingestion')
 })
 
 export type VersionDetail = zod.input<typeof VersionDetail>;
 export type VersionDetailOutput = zod.output<typeof VersionDetail>;
 
 export const Withdrawal = zod.object({
-  "state": zod.enum(['yanked', 'revoked']).describe('yanked (skills.versions.write): leaves channels and routing but stays readable by version; revoked (skills.skills.manage): every read is refused and the version can never be ingested again')
+  "state": zod.enum(['yanked', 'revoked']).describe('yanked (skills.versions.write, from published): removed from every channel and from routing but still readable by ID; revoked (skills.skills.manage, from published or yanked): removed from every channel, every read refused, and the same content can never be ingested again under the owner')
 })
 
 export type Withdrawal = zod.input<typeof Withdrawal>;
@@ -1408,15 +1487,15 @@ export const decisionCommentMax = 2000;
 
 
 export const Decision = zod.object({
-  "comment": zod.string().max(decisionCommentMax).optional(),
-  "decision": zod.enum(['approved', 'rejected'])
+  "comment": zod.string().max(decisionCommentMax).optional().describe('Optional comment, kept with the review and in the audit log'),
+  "decision": zod.enum(['approved', 'rejected']).describe('approved publishes a version in review and moves its channel, or records platform approval for a published version of a public skill; rejected marks a version in review rejected, or records a platform rejection')
 })
 
 export type Decision = zod.input<typeof Decision>;
 export type DecisionOutput = zod.output<typeof Decision>;
 
 export const Visibility = zod.object({
-  "visibility": zod.enum(['public', 'internal', 'private']).describe('Making a skill public needs platform review: an admin requests it and a platform reviewer decides; submitting the current visibility again withdraws the request')
+  "visibility": zod.enum(['public', 'internal', 'private']).describe('Target visibility. internal and private apply at once and drop a pending request; public records a request that a platform reviewer decides, and submitting the current visibility withdraws a pending request. Personal skills can only be private')
 })
 
 export type Visibility = zod.input<typeof Visibility>;
@@ -1424,14 +1503,14 @@ export type VisibilityOutput = zod.output<typeof Visibility>;
 
 export const sourceChannelDefault = `stable`;
 export const Source = zod.object({
-  "channel": zod.string().default(sourceChannelDefault).describe('Channel moved after approval'),
-  "error": zod.string().optional().describe('Error of the last sync'),
-  "id": zod.int(),
-  "kind": zod.enum(['git']).describe('Source kind'),
+  "channel": zod.string().default(sourceChannelDefault).describe('Channel moved to each new version once it is published; a channel of a skill can be written by only one source'),
+  "error": zod.string().optional().describe('Error of the last sync, such as a failed fetch or one line per skill that failed; omitted when the last sync succeeded'),
+  "id": zod.int().describe('Source ID assigned by the server'),
+  "kind": zod.enum(['git']).describe('Source kind; git is currently the only kind that can be bound'),
   "location": zod.record(zod.string(), zod.string()).describe('Location in the source. For git: repo is the repository address (https or ssh), ref is the branch, and path is a directory in the repository that is a skill itself or holds one skill per subdirectory; omit it for the repository root'),
-  "namespace": zod.string(),
-  "revision": zod.string().optional().describe('Revision of the last sync: the commit for git'),
-  "synced_at": zod.iso.datetime({"offset":true}).optional().describe('Time of the last sync')
+  "namespace": zod.string().describe('Namespace the skills are ingested into, on which the caller needs skills.sources.write'),
+  "revision": zod.string().optional().describe('Revision of the last sync: the commit for git; omitted before the first sync'),
+  "synced_at": zod.iso.datetime({"offset":true}).optional().describe('When the last finished sync started, whether or not it succeeded; omitted before the first sync')
 })
 
 export type Source = zod.input<typeof Source>;
@@ -1440,85 +1519,40 @@ export type SourceOutput = zod.output<typeof Source>;
 export const sourcesSourcesItemChannelDefault = `stable`;
 export const Sources = zod.object({
   "sources": zod.array(zod.object({
-  "channel": zod.string().default(sourcesSourcesItemChannelDefault).describe('Channel moved after approval'),
-  "error": zod.string().optional().describe('Error of the last sync'),
-  "id": zod.int(),
-  "kind": zod.enum(['git']).describe('Source kind'),
+  "channel": zod.string().default(sourcesSourcesItemChannelDefault).describe('Channel moved to each new version once it is published; a channel of a skill can be written by only one source'),
+  "error": zod.string().optional().describe('Error of the last sync, such as a failed fetch or one line per skill that failed; omitted when the last sync succeeded'),
+  "id": zod.int().describe('Source ID assigned by the server'),
+  "kind": zod.enum(['git']).describe('Source kind; git is currently the only kind that can be bound'),
   "location": zod.record(zod.string(), zod.string()).describe('Location in the source. For git: repo is the repository address (https or ssh), ref is the branch, and path is a directory in the repository that is a skill itself or holds one skill per subdirectory; omit it for the repository root'),
-  "namespace": zod.string(),
-  "revision": zod.string().optional().describe('Revision of the last sync: the commit for git'),
-  "synced_at": zod.iso.datetime({"offset":true}).optional().describe('Time of the last sync')
-}))
+  "namespace": zod.string().describe('Namespace the skills are ingested into, on which the caller needs skills.sources.write'),
+  "revision": zod.string().optional().describe('Revision of the last sync: the commit for git; omitted before the first sync'),
+  "synced_at": zod.iso.datetime({"offset":true}).optional().describe('When the last finished sync started, whether or not it succeeded; omitted before the first sync')
+})).describe('Source bindings with the result of their last sync')
 })
 
 export type Sources = zod.input<typeof Sources>;
 export type SourcesOutput = zod.output<typeof Sources>;
 
-export const Finding = zod.object({
-  "field": zod.string().describe('Field or file with the problem'),
-  "message": zod.string(),
-  "severity": zod.enum(['error', 'warning']).describe('error blocks ingestion; warning is advisory')
-})
-
-export type Finding = zod.input<typeof Finding>;
-export type FindingOutput = zod.output<typeof Finding>;
-
-export const Result = zod.object({
-  "created": zod.boolean().describe('false when the same content was ingested before'),
-  "error": zod.string().optional(),
-  "findings": zod.array(zod.object({
-  "field": zod.string().describe('Field or file with the problem'),
-  "message": zod.string(),
-  "severity": zod.enum(['error', 'warning']).describe('error blocks ingestion; warning is advisory')
-})).describe('Check results: error blocks ingestion; warning is advisory'),
-  "label": zod.string().optional().describe('Label: metadata.version from the frontmatter'),
-  "state": zod.string().optional(),
-  "uri": zod.string(),
-  "version": zod.string().optional()
-})
-
-export type Result = zod.input<typeof Result>;
-export type ResultOutput = zod.output<typeof Result>;
-
-export const Results = zod.object({
-  "results": zod.array(zod.object({
-  "created": zod.boolean().describe('false when the same content was ingested before'),
-  "error": zod.string().optional(),
-  "findings": zod.array(zod.object({
-  "field": zod.string().describe('Field or file with the problem'),
-  "message": zod.string(),
-  "severity": zod.enum(['error', 'warning']).describe('error blocks ingestion; warning is advisory')
-})).describe('Check results: error blocks ingestion; warning is advisory'),
-  "label": zod.string().optional().describe('Label: metadata.version from the frontmatter'),
-  "state": zod.string().optional(),
-  "uri": zod.string(),
-  "version": zod.string().optional()
-}))
-})
-
-export type Results = zod.input<typeof Results>;
-export type ResultsOutput = zod.output<typeof Results>;
-
 export const Tenant = zod.object({
-  "id": zod.int(),
-  "member_id": zod.string(),
-  "name": zod.string(),
-  "slug": zod.string(),
-  "status": zod.enum(['invited', 'active']).describe('invited: an invitation waiting for acceptance; selecting the tenant accepts it')
+  "id": zod.int().describe('Tenant ID, which is the node ID of the tenant'),
+  "member_id": zod.string().describe('Member ID of the signed-in account in this tenant'),
+  "name": zod.string().describe('Display name'),
+  "slug": zod.string().describe('Identifier of the tenant and first segment of its slug paths; never changes'),
+  "status": zod.enum(['invited', 'active']).describe('invited: an invitation waiting for acceptance; selecting the tenant accepts it. active: the account is an active member, or a member was created for its email and selecting the tenant links it')
 })
 
 export type Tenant = zod.input<typeof Tenant>;
 export type TenantOutput = zod.output<typeof Tenant>;
 
 export const Tenants = zod.object({
-  "installed": zod.boolean().describe('Whether the first tenant exists; until then creating a tenant needs the installation token from the server log'),
+  "installed": zod.boolean().describe('Whether the first tenant exists; the account that creates it becomes the system administrator'),
   "tenants": zod.array(zod.object({
-  "id": zod.int(),
-  "member_id": zod.string(),
-  "name": zod.string(),
-  "slug": zod.string(),
-  "status": zod.enum(['invited', 'active']).describe('invited: an invitation waiting for acceptance; selecting the tenant accepts it')
-}))
+  "id": zod.int().describe('Tenant ID, which is the node ID of the tenant'),
+  "member_id": zod.string().describe('Member ID of the signed-in account in this tenant'),
+  "name": zod.string().describe('Display name'),
+  "slug": zod.string().describe('Identifier of the tenant and first segment of its slug paths; never changes'),
+  "status": zod.enum(['invited', 'active']).describe('invited: an invitation waiting for acceptance; selecting the tenant accepts it. active: the account is an active member, or a member was created for its email and selecting the tenant links it')
+})).describe('Tenants the account can enter, sorted by slug')
 })
 
 export type Tenants = zod.input<typeof Tenants>;
@@ -1534,9 +1568,8 @@ export const tenantDraftSlugMax = 64;
 export const tenantDraftSlugRegExp = new RegExp('^[a-z0-9]+(-[a-z0-9]+)*$');
 
 export const TenantDraft = zod.object({
-  "name": zod.string().min(tenantDraftNameMin).max(tenantDraftNameMax),
-  "slug": zod.string().min(tenantDraftSlugMin).max(tenantDraftSlugMax).regex(tenantDraftSlugRegExp).describe('Never changes'),
-  "token": zod.string().optional().describe('Installation token from the server log; required for the first tenant')
+  "name": zod.string().min(tenantDraftNameMin).max(tenantDraftNameMax).describe('Display name'),
+  "slug": zod.string().min(tenantDraftSlugMin).max(tenantDraftSlugMax).regex(tenantDraftSlugRegExp).describe('Identifier of the tenant, unique on the platform; never changes')
 })
 
 export type TenantDraft = zod.input<typeof TenantDraft>;
@@ -1548,20 +1581,20 @@ export const listAuditsParamsLimitMax = 1000;
 
 
 export const ListAuditsParams = zod.object({
-  "member_id": zod.string().optional(),
+  "member_id": zod.string().optional().describe('Only records acted for this member ID'),
   "account_id": zod.string().optional().describe('Records of every member of this account, across tenants'),
-  "principal_type": zod.enum(['member', 'key', 'system']).optional(),
-  "principal_id": zod.string().optional(),
-  "client": zod.string().optional(),
+  "principal_type": zod.enum(['member', 'key', 'system']).optional().describe('Only records made by this kind of caller'),
+  "principal_id": zod.string().optional().describe('Only records whose caller has this member ID or key ID'),
+  "client": zod.string().optional().describe('Only records made through this OAuth client ID'),
   "action": zod.string().optional().describe('An action, or a prefix of whole segments such as iam.bindings'),
-  "object_type": zod.string().optional(),
+  "object_type": zod.string().optional().describe('Only records about objects of this type'),
   "object_id": zod.string().optional().describe('An object ID; also matches IDs below it written as <id>/<more>, such as versions of a skill'),
-  "outcome": zod.enum(['success', 'denied']).optional(),
-  "since": zod.iso.datetime({"offset":true}).optional().describe('Records at or after this time'),
-  "until": zod.iso.datetime({"offset":true}).optional().describe('Records before this time'),
+  "outcome": zod.enum(['success', 'denied']).optional().describe('Only successful or only denied records'),
+  "since": zod.iso.datetime({"offset":true}).optional().describe('Only records at or after this time, in RFC 3339; defaults to the earliest record'),
+  "until": zod.iso.datetime({"offset":true}).optional().describe('Only records before this time, in RFC 3339; defaults to one minute from now'),
   "order": zod.enum(['asc', 'desc']).default(listAuditsParamsOrderDefault).describe('desc lists the newest first; asc with after pulls new records in commit order'),
   "after": zod.int().optional().describe('Pagination cursor: ID of the last record already read'),
-  "limit": zod.int().min(listAuditsParamsLimitMin).max(listAuditsParamsLimitMax).default(listAuditsParamsLimitDefault)
+  "limit": zod.int().min(listAuditsParamsLimitMin).max(listAuditsParamsLimitMax).default(listAuditsParamsLimitDefault).describe('Maximum number of records to return')
 })
 
 export type ListAuditsParams = zod.input<typeof ListAuditsParams>;
@@ -1575,21 +1608,21 @@ export const exportAuditsParamsLimitMax = 10000;
 
 
 export const ExportAuditsParams = zod.object({
-  "member_id": zod.string().optional(),
+  "member_id": zod.string().optional().describe('Only records acted for this member ID'),
   "account_id": zod.string().optional().describe('Records of every member of this account, across tenants'),
-  "principal_type": zod.enum(['member', 'key', 'system']).optional(),
-  "principal_id": zod.string().optional(),
-  "client": zod.string().optional(),
+  "principal_type": zod.enum(['member', 'key', 'system']).optional().describe('Only records made by this kind of caller'),
+  "principal_id": zod.string().optional().describe('Only records whose caller has this member ID or key ID'),
+  "client": zod.string().optional().describe('Only records made through this OAuth client ID'),
   "action": zod.string().optional().describe('An action, or a prefix of whole segments such as iam.bindings'),
-  "object_type": zod.string().optional(),
+  "object_type": zod.string().optional().describe('Only records about objects of this type'),
   "object_id": zod.string().optional().describe('An object ID; also matches IDs below it written as <id>/<more>, such as versions of a skill'),
-  "outcome": zod.enum(['success', 'denied']).optional(),
-  "since": zod.iso.datetime({"offset":true}).optional().describe('Records at or after this time'),
-  "until": zod.iso.datetime({"offset":true}).optional().describe('Records before this time'),
+  "outcome": zod.enum(['success', 'denied']).optional().describe('Only successful or only denied records'),
+  "since": zod.iso.datetime({"offset":true}).optional().describe('Only records at or after this time, in RFC 3339; defaults to the earliest record'),
+  "until": zod.iso.datetime({"offset":true}).optional().describe('Only records before this time, in RFC 3339; defaults to one minute from now'),
   "format": zod.enum(['csv', 'json', 'ocsf']).default(exportAuditsParamsFormatDefault).describe('csv or json lists the records; ocsf writes OCSF 1.3 API Activity (class_uid 6003) events'),
-  "order": zod.enum(['asc', 'desc']).default(exportAuditsParamsOrderDefault),
+  "order": zod.enum(['asc', 'desc']).default(exportAuditsParamsOrderDefault).describe('desc exports the newest first; asc exports in commit order, for incremental exports with after'),
   "after": zod.int().optional().describe('ID of the last record already exported'),
-  "limit": zod.int().min(exportAuditsParamsLimitMin).max(exportAuditsParamsLimitMax).default(exportAuditsParamsLimitDefault)
+  "limit": zod.int().min(exportAuditsParamsLimitMin).max(exportAuditsParamsLimitMax).default(exportAuditsParamsLimitDefault).describe('Maximum number of records in the file')
 })
 
 export type ExportAuditsParams = zod.input<typeof ExportAuditsParams>;
@@ -1604,17 +1637,17 @@ export type ExportAudits200OneItemOutput = zod.output<typeof ExportAudits200OneI
 
 export const getAuditFacetsParamsBucketDefault = `day`;
 export const GetAuditFacetsParams = zod.object({
-  "member_id": zod.string().optional(),
+  "member_id": zod.string().optional().describe('Only records acted for this member ID'),
   "account_id": zod.string().optional().describe('Records of every member of this account, across tenants'),
-  "principal_type": zod.enum(['member', 'key', 'system']).optional(),
-  "principal_id": zod.string().optional(),
-  "client": zod.string().optional(),
+  "principal_type": zod.enum(['member', 'key', 'system']).optional().describe('Only records made by this kind of caller'),
+  "principal_id": zod.string().optional().describe('Only records whose caller has this member ID or key ID'),
+  "client": zod.string().optional().describe('Only records made through this OAuth client ID'),
   "action": zod.string().optional().describe('An action, or a prefix of whole segments such as iam.bindings'),
-  "object_type": zod.string().optional(),
+  "object_type": zod.string().optional().describe('Only records about objects of this type'),
   "object_id": zod.string().optional().describe('An object ID; also matches IDs below it written as <id>/<more>, such as versions of a skill'),
-  "outcome": zod.enum(['success', 'denied']).optional(),
-  "since": zod.iso.datetime({"offset":true}).optional().describe('Records at or after this time'),
-  "until": zod.iso.datetime({"offset":true}).optional().describe('Records before this time'),
+  "outcome": zod.enum(['success', 'denied']).optional().describe('Only successful or only denied records'),
+  "since": zod.iso.datetime({"offset":true}).optional().describe('Only records at or after this time, in RFC 3339; defaults to the earliest record'),
+  "until": zod.iso.datetime({"offset":true}).optional().describe('Only records before this time, in RFC 3339; defaults to one minute from now'),
   "bucket": zod.enum(['hour', 'day', 'week', 'month']).default(getAuditFacetsParamsBucketDefault).describe('Width of the histogram buckets, in UTC')
 })
 
@@ -1622,9 +1655,9 @@ export type GetAuditFacetsParams = zod.input<typeof GetAuditFacetsParams>;
 export type GetAuditFacetsParamsOutput = zod.output<typeof GetAuditFacetsParams>;
 
 export const SetAvailabilityBody = zod.object({
-  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for the whole tenant, group:<group id>, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('skill:<path>, node:<namespace path> or source:public|shared'),
-  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('A member\'s own choice is enabled or blocked')
+  "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
 })
 
 export type SetAvailabilityBody = zod.input<typeof SetAvailabilityBody>;
@@ -1636,17 +1669,17 @@ export const listBindingsParamsLimitMax = 100;
 
 
 export const ListBindingsParams = zod.object({
-  "principal_type": zod.enum(['member', 'group', 'key', 'node']).optional(),
-  "principal_id": zod.string().optional(),
-  "role_type": zod.enum(['preset', 'role']).optional(),
-  "role_id": zod.string().optional(),
-  "scope_type": zod.string().optional(),
-  "scope_id": zod.string().optional().describe('Resource references are resolved by the product, such as acme/billing/refunds for a skill'),
-  "effect": zod.enum(['allow', 'deny']).optional(),
+  "principal_type": zod.enum(['member', 'group', 'key', 'node']).optional().describe('Only bindings of this principal type'),
+  "principal_id": zod.string().optional().describe('Only bindings of this principal: a member ID, group ID, key ID or node ID'),
+  "role_type": zod.enum(['preset', 'role']).optional().describe('Only bindings of preset roles or only those of custom roles'),
+  "role_id": zod.string().optional().describe('Only bindings of this preset slug or custom role ID'),
+  "scope_type": zod.string().optional().describe('Only bindings on this scope type: node, relative or a resource type'),
+  "scope_id": zod.string().optional().describe('Only bindings on this scope ID: a node ID, a relation, or, with a resource scope_type, a resource reference the product resolves, such as acme/billing/refunds for a skill'),
+  "effect": zod.enum(['allow', 'deny']).optional().describe('Only allow bindings or only deny rules'),
   "inherited": zod.boolean().optional().describe('With scope_type and scope_id of a node or resource, list every binding in effect there, including those on its ancestors; the other filters and pagination do not apply'),
   "expires_before": zod.iso.datetime({"offset":true}).optional().describe('Only bindings that expire before this time'),
   "after": zod.int().optional().describe('Pagination cursor: ID of the last binding on the previous page'),
-  "limit": zod.int().min(listBindingsParamsLimitMin).max(listBindingsParamsLimitMax).default(listBindingsParamsLimitDefault)
+  "limit": zod.int().min(listBindingsParamsLimitMin).max(listBindingsParamsLimitMax).default(listBindingsParamsLimitDefault).describe('Maximum number of bindings to return; ignored with inherited')
 })
 
 export type ListBindingsParams = zod.input<typeof ListBindingsParams>;
@@ -1663,15 +1696,15 @@ export const createBindingBodyScopeTypeMin = 1;
 
 
 export const CreateBindingBody = zod.object({
-  "effect": zod.enum(['allow', 'deny']).default(createBindingBodyEffectDefault),
+  "effect": zod.enum(['allow', 'deny']).default(createBindingBodyEffectDefault).describe('allow grants the role; deny adds a deny rule, possible only on tenant scopes for principals of that tenant'),
   "exceptions": zod.array(zod.string()).optional().describe('Deny rules only: members and groups the rule does not apply to, written as member:<id> or group:<id>'),
-  "expires_at": zod.iso.datetime({"offset":true}).optional(),
+  "expires_at": zod.iso.datetime({"offset":true}).optional().describe('When the binding stops applying; must be in the future. Omit for no expiry'),
   "principal_id": zod.string().min(createBindingBodyPrincipalIdMin).describe('Member ID, group ID, key ID or node ID; node 1 is everyone'),
-  "principal_type": zod.enum(['member', 'group', 'key', 'node']),
-  "role_id": zod.string().min(createBindingBodyRoleIdMin).describe('Preset slug or custom role ID'),
-  "role_type": zod.enum(['preset', 'role']),
-  "scope_id": zod.string().min(createBindingBodyScopeIdMin).describe('Node ID (1 is the platform), relation (self, node or member), or a resource reference the product resolves, such as acme/billing/refunds'),
-  "scope_type": zod.string().min(createBindingBodyScopeTypeMin).describe('node, relative or a resource type such as skill')
+  "principal_type": zod.enum(['member', 'group', 'key', 'node']).describe('Who receives the role: a member, a group, an API key, or node for the members placed in that node or below it'),
+  "role_id": zod.string().min(createBindingBodyRoleIdMin).describe('Preset slug such as owner, or custom role ID; a custom role must belong to the tenant of the scope'),
+  "role_type": zod.enum(['preset', 'role']).describe('preset for a preset role from the registry, role for a custom role'),
+  "scope_id": zod.string().min(createBindingBodyScopeIdMin).describe('Node ID (1 is the platform); for relative, self (the member themself and their personal space), node (the member\'s node and below, nothing for members placed directly in the tenant) or member (the member and everyone reporting to them), only for principals inside a tenant; or a resource reference the product resolves, such as acme/billing/refunds'),
+  "scope_type": zod.string().min(createBindingBodyScopeTypeMin).describe('node for a node and everything below it, relative for a scope relative to each member, or a resource type such as skill')
 })
 
 export type CreateBindingBody = zod.input<typeof CreateBindingBody>;
@@ -1687,20 +1720,20 @@ export const checkAccessBodySubjectIdMin = 1;
 
 
 export const CheckAccessBody = zod.object({
-  "client": zod.string().optional().describe('OAuth client of the token'),
+  "client": zod.string().optional().describe('OAuth client ID of that token, checked against the iam.clients setting of the subject\'s tenant; ignored for key subjects'),
   "object_id": zod.string().min(checkAccessBodyObjectIdMin).describe('Node ID, member ID or a resource reference the product resolves, such as acme/billing/refunds'),
-  "object_type": zod.string().min(checkAccessBodyObjectTypeMin).describe('node, member or a resource type'),
-  "permission": zod.string().min(checkAccessBodyPermissionMin),
-  "scopes": zod.array(zod.string()).optional().describe('OAuth scopes of a token to check with; omitted checks without a token'),
-  "subject_id": zod.string().min(checkAccessBodySubjectIdMin).describe('Member ID or key ID'),
-  "subject_type": zod.enum(['member', 'key'])
+  "object_type": zod.string().min(checkAccessBodyObjectTypeMin).describe('node, member or a product resource type such as skill'),
+  "permission": zod.string().min(checkAccessBodyPermissionMin).describe('Permission name from the registry, such as iam.keys.read'),
+  "scopes": zod.array(zod.string()).optional().describe('OAuth scopes of a token to evaluate a member subject through; omit scopes and client to check without a token. Ignored for key subjects'),
+  "subject_id": zod.string().min(checkAccessBodySubjectIdMin).describe('Member ID or key ID; the caller needs iam.members.read on the member or iam.keys.read on the key\'s tenant'),
+  "subject_type": zod.enum(['member', 'key']).describe('Whether subject_id names a member or an API key')
 })
 
 export type CheckAccessBody = zod.input<typeof CheckAccessBody>;
 export type CheckAccessBodyOutput = zod.output<typeof CheckAccessBody>;
 
 export const ListGroupsParams = zod.object({
-  "node_id": zod.int().optional().describe('Tenant of the groups; defaults to the caller\'s tenant')
+  "node_id": zod.int().optional().describe('Tenant whose groups to list; defaults to the caller\'s tenant')
 })
 
 export type ListGroupsParams = zod.input<typeof ListGroupsParams>;
@@ -1716,9 +1749,9 @@ export const createGroupBodySlugMax = 64;
 export const createGroupBodySlugRegExp = new RegExp('^[a-z0-9]+(-[a-z0-9]+)*$');
 
 export const CreateGroupBody = zod.object({
-  "name": zod.string().min(createGroupBodyNameMin).max(createGroupBodyNameMax),
+  "name": zod.string().min(createGroupBodyNameMin).max(createGroupBodyNameMax).describe('Display name'),
   "node_id": zod.int().optional().describe('Tenant of the group; defaults to the caller\'s tenant'),
-  "slug": zod.string().min(createGroupBodySlugMin).max(createGroupBodySlugMax).regex(createGroupBodySlugRegExp)
+  "slug": zod.string().min(createGroupBodySlugMin).max(createGroupBodySlugMax).regex(createGroupBodySlugRegExp).describe('Identifier unique within the tenant; it never changes')
 })
 
 export type CreateGroupBody = zod.input<typeof CreateGroupBody>;
@@ -1729,22 +1762,22 @@ export const updateGroupBodyNameMax = 200;
 
 
 export const UpdateGroupBody = zod.object({
-  "name": zod.string().min(updateGroupBodyNameMin).max(updateGroupBodyNameMax)
+  "name": zod.string().min(updateGroupBodyNameMin).max(updateGroupBodyNameMax).describe('New display name')
 })
 
 export type UpdateGroupBody = zod.input<typeof UpdateGroupBody>;
 export type UpdateGroupBodyOutput = zod.output<typeof UpdateGroupBody>;
 
 export const CreateImpersonationBody = zod.object({
-  "member_id": zod.uuid().describe('Active member of any tenant without platform bindings')
+  "member_id": zod.uuid().describe('Member to impersonate: an active member of any tenant who has signed in, is not the caller and has no platform bindings')
 })
 
 export type CreateImpersonationBody = zod.input<typeof CreateImpersonationBody>;
 export type CreateImpersonationBodyOutput = zod.output<typeof CreateImpersonationBody>;
 
 export const ListKeysParams = zod.object({
-  "node_id": zod.int().optional().describe('Tenant of the keys, or 1 for system keys; defaults to the caller\'s tenant'),
-  "member_id": zod.string().optional().describe('Only the user keys of this member')
+  "node_id": zod.int().optional().describe('Keys in this node and below: a tenant lists its own keys, 1 lists the system keys and the keys of every tenant; defaults to the caller\'s tenant'),
+  "member_id": zod.string().optional().describe('Only the user keys of this member ID; callers without iam.keys.read always get only their own user keys')
 })
 
 export type ListKeysParams = zod.input<typeof ListKeysParams>;
@@ -1761,16 +1794,17 @@ export const createKeyBodyNameMax = 200;
 
 
 export const CreateKeyBody = zod.object({
-  "expires_at": zod.iso.datetime({"offset":true}).optional().describe('Defaults to the longest lifetime the iam.keys.lifetime setting allows'),
+  "expires_at": zod.iso.datetime({"offset":true}).optional().describe('Expiry; must be in the future and no further ahead than the iam.keys.lifetime setting allows, which is also the default'),
   "grants": zod.array(zod.object({
-  "role_id": zod.string().min(createKeyBodyGrantsItemRoleIdMin).describe('Preset slug or custom role ID'),
-  "role_type": zod.enum(['preset', 'role']),
-  "scope_id": zod.string().min(createKeyBodyGrantsItemScopeIdMin).describe('Node ID (1 is the platform), relation (self, node or member), or a resource reference the product resolves, such as acme/billing/refunds'),
-  "scope_type": zod.string().min(createKeyBodyGrantsItemScopeTypeMin).describe('node, relative or a resource type such as skill')
-})).optional().describe('Roles and scopes granted to the key; required for user keys, whose grants cap them for good'),
-  "name": zod.string().min(createKeyBodyNameMin).max(createKeyBodyNameMax),
-  "node_id": zod.int().optional().describe('Tenant of a tenant key; defaults to the caller\'s tenant'),
-  "type": zod.enum(['system', 'tenant', 'user'])
+  "role_id": zod.string().min(createKeyBodyGrantsItemRoleIdMin).describe('Preset slug such as owner, or custom role ID; a custom role must belong to the tenant of the scope'),
+  "role_type": zod.enum(['preset', 'role']).describe('preset for a preset role from the registry, role for a custom role'),
+  "scope_id": zod.string().min(createKeyBodyGrantsItemScopeIdMin).describe('Node ID (1 is the platform); for relative, self (the member themself and their personal space), node (the member\'s node and below, nothing for members placed directly in the tenant) or member (the member and everyone reporting to them), only for principals inside a tenant; or a resource reference the product resolves, such as acme/billing/refunds'),
+  "scope_type": zod.string().min(createKeyBodyGrantsItemScopeTypeMin).describe('node for a node and everything below it, relative for a scope relative to each member, or a resource type such as skill')
+})).optional().describe('Roles on scopes granted to the key as allow bindings, inside the key\'s tenant or on the platform for system keys; required for user keys, whose grants cap them for good'),
+  "member_id": zod.uuid().optional().describe('Member a user key acts for; defaults to the signed-in member. Only system keys create user keys for other members'),
+  "name": zod.string().min(createKeyBodyNameMin).max(createKeyBodyNameMax).describe('Display name of the key'),
+  "node_id": zod.int().optional().describe('Tenant of a tenant key; defaults to the caller\'s tenant. Ignored for system and user keys'),
+  "type": zod.enum(['system', 'tenant', 'user']).describe('system: a platform key, which needs iam.platform.write; tenant: a key of one tenant that acts for no member; user: a key that acts for a member within its grants')
 })
 
 export type CreateKeyBody = zod.input<typeof CreateKeyBody>;
@@ -1784,12 +1818,12 @@ export const listMembersParamsLimitMax = 100;
 
 
 export const ListMembersParams = zod.object({
-  "node_id": zod.int().optional().describe('Members in this node and below; defaults to the caller\'s tenant'),
-  "status": zod.enum(['invited', 'active', 'inactive']).optional(),
-  "type": zod.enum(['member', 'guest']).optional(),
-  "q": zod.string().max(listMembersParamsQMax).optional().describe('Search in emails and names'),
+  "node_id": zod.int().optional().describe('Members in this node and below; defaults to the caller\'s tenant, or every tenant for callers without one'),
+  "status": zod.enum(['invited', 'active', 'inactive']).optional().describe('Only members with this status'),
+  "type": zod.enum(['member', 'guest']).optional().describe('Only regular members or only guests'),
+  "q": zod.string().max(listMembersParamsQMax).optional().describe('Case-insensitive search for this text in member emails and account names'),
   "after": zod.string().optional().describe('Pagination cursor: ID of the last member on the previous page'),
-  "limit": zod.int().min(listMembersParamsLimitMin).max(listMembersParamsLimitMax).default(listMembersParamsLimitDefault)
+  "limit": zod.int().min(listMembersParamsLimitMin).max(listMembersParamsLimitMax).default(listMembersParamsLimitDefault).describe('Maximum number of members to return')
 })
 
 export type ListMembersParams = zod.input<typeof ListMembersParams>;
@@ -1799,27 +1833,27 @@ export const inviteMemberBodyEmailMax = 320;
 
 export const inviteMemberBodyTypeDefault = `member`;
 export const InviteMemberBody = zod.object({
-  "email": zod.email().max(inviteMemberBodyEmailMax),
-  "group_ids": zod.array(zod.int()).optional().describe('Groups to add the member to'),
-  "node_id": zod.int().optional().describe('Node to place the member in; defaults to the caller\'s tenant'),
-  "type": zod.enum(['member', 'guest']).default(inviteMemberBodyTypeDefault)
+  "email": zod.email().max(inviteMemberBodyEmailMax).describe('Email address to invite; stored in lower case and unique within the tenant'),
+  "group_ids": zod.array(zod.int()).optional().describe('Groups of the same tenant to add the member to; each needs the rights of adding a member to that group'),
+  "node_id": zod.int().optional().describe('Node to place the member in: an active tenant or node below it, not a personal space; defaults to the caller\'s tenant'),
+  "type": zod.enum(['member', 'guest']).default(inviteMemberBodyTypeDefault).describe('member, or guest for someone who gets only the permissions granted to them explicitly')
 })
 
 export type InviteMemberBody = zod.input<typeof InviteMemberBody>;
 export type InviteMemberBodyOutput = zod.output<typeof InviteMemberBody>;
 
 export const UpdateMemberBody = zod.object({
-  "manager_id": zod.string().optional().describe('Direct manager in the same tenant; an empty string makes the member top-level'),
-  "node_id": zod.int().optional().describe('New node inside the same tenant'),
-  "status": zod.enum(['active', 'inactive']).optional().describe('inactive also revokes the member\'s user keys'),
-  "type": zod.enum(['member', 'guest']).optional()
+  "manager_id": zod.string().optional().describe('Direct manager in the same tenant, who cannot be the member or one of their reports; the member\'s reports move along. An empty string makes the member top-level'),
+  "node_id": zod.int().optional().describe('New node inside the same tenant; it must be active and not a personal space'),
+  "status": zod.enum(['active', 'inactive']).optional().describe('inactive refuses the member\'s tokens and keys and revokes their user keys; active lets the member back in'),
+  "type": zod.enum(['member', 'guest']).optional().describe('New type: member, or guest for only the permissions granted explicitly')
 })
 
 export type UpdateMemberBody = zod.input<typeof UpdateMemberBody>;
 export type UpdateMemberBodyOutput = zod.output<typeof UpdateMemberBody>;
 
 export const ListNodesParams = zod.object({
-  "status": zod.enum(['active', 'archived']).optional()
+  "status": zod.enum(['active', 'archived']).optional().describe('Only active or only archived nodes')
 })
 
 export type ListNodesParams = zod.input<typeof ListNodesParams>;
@@ -1840,10 +1874,10 @@ export const createNodeBodyTypeMax = 64;
 
 
 export const CreateNodeBody = zod.object({
-  "name": zod.string().min(createNodeBodyNameMin).max(createNodeBodyNameMax),
+  "name": zod.string().min(createNodeBodyNameMin).max(createNodeBodyNameMax).describe('Display name'),
   "parent_id": zod.int().min(createNodeBodyParentIdMin).describe('Parent node; 1, the platform, creates a tenant'),
-  "slug": zod.string().min(createNodeBodySlugMin).max(createNodeBodySlugMax).regex(createNodeBodySlugRegExp),
-  "type": zod.string().min(createNodeBodyTypeMin).max(createNodeBodyTypeMax).describe('Display type such as tenant, department or namespace')
+  "slug": zod.string().min(createNodeBodySlugMin).max(createNodeBodySlugMax).regex(createNodeBodySlugRegExp).describe('Identifier unique among the parent\'s children, appended to the parent\'s slug path'),
+  "type": zod.string().min(createNodeBodyTypeMin).max(createNodeBodyTypeMax).describe('Display type such as tenant, department or namespace; personal and platform are reserved')
 })
 
 export type CreateNodeBody = zod.input<typeof CreateNodeBody>;
@@ -1864,11 +1898,11 @@ export const updateNodeBodyTypeMax = 64;
 
 
 export const UpdateNodeBody = zod.object({
-  "name": zod.string().min(updateNodeBodyNameMin).max(updateNodeBodyNameMax).optional(),
+  "name": zod.string().min(updateNodeBodyNameMin).max(updateNodeBodyNameMax).optional().describe('New display name'),
   "parent_id": zod.int().min(updateNodeBodyParentIdMin).optional().describe('New parent inside the same tenant; the old path stays as an alias'),
   "slug": zod.string().min(updateNodeBodySlugMin).max(updateNodeBodySlugMax).regex(updateNodeBodySlugRegExp).optional().describe('New slug; tenant and personal space slugs never change; the old path stays as an alias'),
-  "status": zod.enum(['active', 'archived']).optional(),
-  "type": zod.string().min(updateNodeBodyTypeMin).max(updateNodeBodyTypeMax).optional()
+  "status": zod.enum(['active', 'archived']).optional().describe('archived stops new child nodes, members and resources in the node; the system tenant cannot be archived'),
+  "type": zod.string().min(updateNodeBodyTypeMin).max(updateNodeBodyTypeMax).optional().describe('New display type; personal and platform are reserved, and personal spaces keep their type')
 })
 
 export type UpdateNodeBody = zod.input<typeof UpdateNodeBody>;
@@ -1888,10 +1922,10 @@ export const listRequestsParamsLimitMax = 100;
 
 export const ListRequestsParams = zod.object({
   "member_id": zod.string().optional().describe('Only the requests of this member'),
-  "status": zod.enum(['pending', 'approved', 'rejected', 'cancelled', 'expired']).optional(),
-  "type": zod.string().optional(),
+  "status": zod.enum(['pending', 'approved', 'rejected', 'cancelled', 'expired']).optional().describe('Only requests with this status'),
+  "type": zod.string().optional().describe('Only requests of this type, such as iam.access'),
   "after": zod.int().optional().describe('Pagination cursor: ID of the last request on the previous page'),
-  "limit": zod.int().min(listRequestsParamsLimitMin).max(listRequestsParamsLimitMax).default(listRequestsParamsLimitDefault)
+  "limit": zod.int().min(listRequestsParamsLimitMin).max(listRequestsParamsLimitMax).default(listRequestsParamsLimitDefault).describe('Maximum number of requests to return')
 })
 
 export type ListRequestsParams = zod.input<typeof ListRequestsParams>;
@@ -1909,8 +1943,8 @@ export const createRequestBodyTypeMin = 1;
 export const CreateRequestBody = zod.object({
   "details": zod.unknown().optional().describe('Content of the request as a JSON object; for iam.access: role_type, role_id and days (1 to 90, default 30)'),
   "object_id": zod.string().min(createRequestBodyObjectIdMin).describe('Node ID or a resource reference the product resolves, such as acme/billing/refunds'),
-  "object_type": zod.string().min(createRequestBodyObjectTypeMin).describe('node or a resource type'),
-  "reason": zod.string().max(createRequestBodyReasonMax).optional(),
+  "object_type": zod.string().min(createRequestBodyObjectTypeMin).describe('node or a resource type: iam.access takes a node or any resource type, other request types the object type the registry declares for them'),
+  "reason": zod.string().max(createRequestBodyReasonMax).optional().describe('Why the requester needs it, for the approvers'),
   "type": zod.string().min(createRequestBodyTypeMin).describe('Request type from the registry, such as iam.access')
 })
 
@@ -1921,8 +1955,8 @@ export const approveRequestBodyCommentMax = 2000;
 
 
 export const ApproveRequestBody = zod.object({
-  "comment": zod.string().max(approveRequestBodyCommentMax).optional(),
-  "details": zod.unknown().optional().describe('Approver\'s choices as a JSON object, merged over the request\'s details; for iam.access only a smaller days')
+  "comment": zod.string().max(approveRequestBodyCommentMax).optional().describe('Comment stored with the decision'),
+  "details": zod.unknown().optional().describe('Approver\'s choices as a JSON object, merged over the request\'s details; for iam.access only a smaller days. Ignored when rejecting or cancelling')
 })
 
 export type ApproveRequestBody = zod.input<typeof ApproveRequestBody>;
@@ -1932,8 +1966,8 @@ export const cancelRequestBodyCommentMax = 2000;
 
 
 export const CancelRequestBody = zod.object({
-  "comment": zod.string().max(cancelRequestBodyCommentMax).optional(),
-  "details": zod.unknown().optional().describe('Approver\'s choices as a JSON object, merged over the request\'s details; for iam.access only a smaller days')
+  "comment": zod.string().max(cancelRequestBodyCommentMax).optional().describe('Comment stored with the decision'),
+  "details": zod.unknown().optional().describe('Approver\'s choices as a JSON object, merged over the request\'s details; for iam.access only a smaller days. Ignored when rejecting or cancelling')
 })
 
 export type CancelRequestBody = zod.input<typeof CancelRequestBody>;
@@ -1943,15 +1977,15 @@ export const rejectRequestBodyCommentMax = 2000;
 
 
 export const RejectRequestBody = zod.object({
-  "comment": zod.string().max(rejectRequestBodyCommentMax).optional(),
-  "details": zod.unknown().optional().describe('Approver\'s choices as a JSON object, merged over the request\'s details; for iam.access only a smaller days')
+  "comment": zod.string().max(rejectRequestBodyCommentMax).optional().describe('Comment stored with the decision'),
+  "details": zod.unknown().optional().describe('Approver\'s choices as a JSON object, merged over the request\'s details; for iam.access only a smaller days. Ignored when rejecting or cancelling')
 })
 
 export type RejectRequestBody = zod.input<typeof RejectRequestBody>;
 export type RejectRequestBodyOutput = zod.output<typeof RejectRequestBody>;
 
 export const ListRolesParams = zod.object({
-  "node_id": zod.int().optional().describe('Tenant of the roles; defaults to the caller\'s tenant')
+  "node_id": zod.int().optional().describe('Tenant whose custom roles to list; defaults to the caller\'s tenant')
 })
 
 export type ListRolesParams = zod.input<typeof ListRolesParams>;
@@ -1969,10 +2003,10 @@ export const createRoleBodySlugMax = 64;
 export const createRoleBodySlugRegExp = new RegExp('^[a-z0-9]+(-[a-z0-9]+)*$');
 
 export const CreateRoleBody = zod.object({
-  "name": zod.string().min(createRoleBodyNameMin).max(createRoleBodyNameMax),
+  "name": zod.string().min(createRoleBodyNameMin).max(createRoleBodyNameMax).describe('Display name'),
   "node_id": zod.int().optional().describe('Tenant of the role; defaults to the caller\'s tenant'),
-  "permissions": zod.array(zod.string()).min(createRoleBodyPermissionsMin),
-  "slug": zod.string().min(createRoleBodySlugMin).max(createRoleBodySlugMax).regex(createRoleBodySlugRegExp)
+  "permissions": zod.array(zod.string()).min(createRoleBodyPermissionsMin).describe('Permission names from the registry; the caller must hold each of them on the tenant'),
+  "slug": zod.string().min(createRoleBodySlugMin).max(createRoleBodySlugMax).regex(createRoleBodySlugRegExp).describe('Identifier unique within the tenant; it never changes')
 })
 
 export type CreateRoleBody = zod.input<typeof CreateRoleBody>;
@@ -1985,8 +2019,8 @@ export const updateRoleBodyPermissionsMin = 1;
 
 
 export const UpdateRoleBody = zod.object({
-  "name": zod.string().min(updateRoleBodyNameMin).max(updateRoleBodyNameMax).optional(),
-  "permissions": zod.array(zod.string()).min(updateRoleBodyPermissionsMin).optional().describe('The full list; changes every binding of the role')
+  "name": zod.string().min(updateRoleBodyNameMin).max(updateRoleBodyNameMax).optional().describe('New display name'),
+  "permissions": zod.array(zod.string()).min(updateRoleBodyPermissionsMin).optional().describe('The full new list, which takes effect for every binding of the role; the caller must hold each permission being added')
 })
 
 export type UpdateRoleBody = zod.input<typeof UpdateRoleBody>;
@@ -1998,21 +2032,21 @@ export const listSkillsParamsLimitMax = 100;
 
 
 export const ListSkillsParams = zod.object({
-  "namespace": zod.string().optional().describe('Namespace, matched by whole segments'),
-  "q": zod.string().optional().describe('Search in URIs and descriptions'),
-  "domain": zod.string().optional(),
-  "tag": zod.string().optional(),
-  "after": zod.string().optional().describe('Pagination cursor: URI of the last skill on the previous page'),
-  "limit": zod.int().min(listSkillsParamsLimitMin).max(listSkillsParamsLimitMax).default(listSkillsParamsLimitDefault)
+  "namespace": zod.string().optional().describe('Only skills in this namespace or below it, such as acme/billing; matched by whole path segments'),
+  "q": zod.string().optional().describe('Case-insensitive text that the URI or the description of the stable version must contain'),
+  "domain": zod.string().optional().describe('Only skills whose effective domain is this value from the platform\'s domain list'),
+  "tag": zod.string().optional().describe('Only skills that have this effective tag; tags are lowercase and matched exactly'),
+  "after": zod.string().optional().describe('Pagination cursor: the next value of the previous page, which is the URI of its last skill; omit for the first page'),
+  "limit": zod.int().min(listSkillsParamsLimitMin).max(listSkillsParamsLimitMax).default(listSkillsParamsLimitDefault).describe('Maximum number of skills on the page')
 })
 
 export type ListSkillsParams = zod.input<typeof ListSkillsParams>;
 export type ListSkillsParamsOutput = zod.output<typeof ListSkillsParams>;
 
 export const UpdateSkillBody = zod.object({
-  "listed": zod.boolean().optional().describe('Whether the skill appears in partial skills/list results'),
-  "status": zod.enum(['active', 'deprecated']).optional().describe('deprecated: still readable but left out of automatic recommendations'),
-  "successor": zod.string().optional().describe('New URI after a rename or transfer, which also deprecates this skill; an empty string clears it')
+  "listed": zod.boolean().optional().describe('Whether the router may include the skill in its MCP skills/list results and offer it as an MCP prompt, which hosts show as a slash command; omit to keep the current value'),
+  "status": zod.enum(['active', 'deprecated']).optional().describe('active, or deprecated: still readable but left out of automatic recommendations. Omit to keep the current status'),
+  "successor": zod.string().optional().describe('Full URI of an existing skill that replaces this one after a rename or transfer, such as skill://acme/billing/refunds-v2; setting it also deprecates this skill unless status is given, and an empty string clears it')
 })
 
 export type UpdateSkillBody = zod.input<typeof UpdateSkillBody>;
@@ -2025,21 +2059,21 @@ export const listSkillAuditsParamsLimitMax = 100;
 
 export const ListSkillAuditsParams = zod.object({
   "after": zod.int().optional().describe('Pagination cursor: ID of the last record on the previous page'),
-  "limit": zod.int().min(listSkillAuditsParamsLimitMin).max(listSkillAuditsParamsLimitMax).default(listSkillAuditsParamsLimitDefault)
+  "limit": zod.int().min(listSkillAuditsParamsLimitMin).max(listSkillAuditsParamsLimitMax).default(listSkillAuditsParamsLimitDefault).describe('Maximum number of records to return')
 })
 
 export type ListSkillAuditsParams = zod.input<typeof ListSkillAuditsParams>;
 export type ListSkillAuditsParamsOutput = zod.output<typeof ListSkillAuditsParams>;
 
 export const MoveChannelBody = zod.object({
-  "version": zod.string().describe('Published version')
+  "version": zod.string().describe('ID of a published version of this skill; for a public skill the version also needs platform review')
 })
 
 export type MoveChannelBody = zod.input<typeof MoveChannelBody>;
 export type MoveChannelBodyOutput = zod.output<typeof MoveChannelBody>;
 
 export const SetOverrideBody = zod.object({
-  "value": zod.unknown().describe('domain is one of the domain list; tags, requires (skill URIs) and questions are arrays of strings')
+  "value": zod.unknown().describe('domain: a value from the platform\'s domain list; tags: up to 16 strings of at most 64 characters, stored in lowercase; requires: up to 20 skill URIs; questions: up to 20 strings of at most 500 characters. Blank and duplicate items and items over the length limit are dropped, and the response holds the stored value')
 })
 
 export type SetOverrideBody = zod.input<typeof SetOverrideBody>;
@@ -2051,16 +2085,37 @@ export const reviewVisibilityBodyVersionsMax = 100;
 
 
 export const ReviewVisibilityBody = zod.object({
-  "comment": zod.string().max(reviewVisibilityBodyCommentMax).optional(),
-  "decision": zod.enum(['approved', 'rejected']),
-  "versions": zod.array(zod.string()).max(reviewVisibilityBodyVersionsMax).optional().describe('Reviewed published versions that pass platform review with the request; when approving, the version of every channel must be listed, otherwise 409 asks for another look')
+  "comment": zod.string().max(reviewVisibilityBodyCommentMax).optional().describe('Optional comment, kept with the review and in the audit log'),
+  "decision": zod.enum(['approved', 'rejected']).describe('approved makes the skill public; rejected drops the request and keeps the current visibility'),
+  "versions": zod.array(zod.string()).max(reviewVisibilityBodyVersionsMax).optional().describe('Reviewed published versions that pass platform review with the request; when approving, the version of every channel must be listed, otherwise 409 asks for another look. Ignored when rejecting')
 })
 
 export type ReviewVisibilityBody = zod.input<typeof ReviewVisibilityBody>;
 export type ReviewVisibilityBodyOutput = zod.output<typeof ReviewVisibilityBody>;
 
+export const createVersionBodyChannelDefault = `stable`;
+export const createVersionBodyFilesItemPathMin = 1;
+
+export const createVersionBodyFilesMax = 512;
+
+export const createVersionBodyRemoveMax = 512;
+
+
+export const CreateVersionBody = zod.object({
+  "channel": zod.string().default(createVersionBodyChannelDefault).describe('Channel moved to the new version once it is published'),
+  "files": zod.array(zod.object({
+  "path": zod.string().min(createVersionBodyFilesItemPathMin).describe('Path of the file relative to the skill directory, such as SKILL.md or references/policy.md; a path that is not in the version adds the file'),
+  "text": zod.string().describe('Whole new content of the file as UTF-8 text; an empty string makes the file empty')
+})).max(createVersionBodyFilesMax).optional().describe('Files to add or replace with new text'),
+  "remove": zod.array(zod.string()).max(createVersionBodyRemoveMax).optional().describe('Paths of files to delete; SKILL.md cannot be deleted'),
+  "version": zod.string().optional().describe('Version ID to change, as listed by list-versions; defaults to the version on the stable channel. Versions that are not published need skills.versions.read on the skill')
+})
+
+export type CreateVersionBody = zod.input<typeof CreateVersionBody>;
+export type CreateVersionBodyOutput = zod.output<typeof CreateVersionBody>;
+
 export const WithdrawVersionBody = zod.object({
-  "state": zod.enum(['yanked', 'revoked']).describe('yanked (skills.versions.write): leaves channels and routing but stays readable by version; revoked (skills.skills.manage): every read is refused and the version can never be ingested again')
+  "state": zod.enum(['yanked', 'revoked']).describe('yanked (skills.versions.write, from published): removed from every channel and from routing but still readable by ID; revoked (skills.skills.manage, from published or yanked): removed from every channel, every read refused, and the same content can never be ingested again under the owner')
 })
 
 export type WithdrawVersionBody = zod.input<typeof WithdrawVersionBody>;
@@ -2070,22 +2125,22 @@ export const reviewVersionBodyCommentMax = 2000;
 
 
 export const ReviewVersionBody = zod.object({
-  "comment": zod.string().max(reviewVersionBodyCommentMax).optional(),
-  "decision": zod.enum(['approved', 'rejected'])
+  "comment": zod.string().max(reviewVersionBodyCommentMax).optional().describe('Optional comment, kept with the review and in the audit log'),
+  "decision": zod.enum(['approved', 'rejected']).describe('approved publishes a version in review and moves its channel, or records platform approval for a published version of a public skill; rejected marks a version in review rejected, or records a platform rejection')
 })
 
 export type ReviewVersionBody = zod.input<typeof ReviewVersionBody>;
 export type ReviewVersionBodyOutput = zod.output<typeof ReviewVersionBody>;
 
 export const SetVisibilityBody = zod.object({
-  "visibility": zod.enum(['public', 'internal', 'private']).describe('Making a skill public needs platform review: an admin requests it and a platform reviewer decides; submitting the current visibility again withdraws the request')
+  "visibility": zod.enum(['public', 'internal', 'private']).describe('Target visibility. internal and private apply at once and drop a pending request; public records a request that a platform reviewer decides, and submitting the current visibility withdraws a pending request. Personal skills can only be private')
 })
 
 export type SetVisibilityBody = zod.input<typeof SetVisibilityBody>;
 export type SetVisibilityBodyOutput = zod.output<typeof SetVisibilityBody>;
 
 export const ListSourcesParams = zod.object({
-  "namespace": zod.string().optional().describe('Namespace, matched by whole segments')
+  "namespace": zod.string().optional().describe('Only sources bound to this namespace or below it, matched by whole path segments')
 })
 
 export type ListSourcesParams = zod.input<typeof ListSourcesParams>;
@@ -2093,10 +2148,10 @@ export type ListSourcesParamsOutput = zod.output<typeof ListSourcesParams>;
 
 export const bindSourceBodyChannelDefault = `stable`;
 export const BindSourceBody = zod.object({
-  "channel": zod.string().default(bindSourceBodyChannelDefault).describe('Channel moved after approval'),
-  "kind": zod.enum(['git']).describe('Source kind'),
+  "channel": zod.string().default(bindSourceBodyChannelDefault).describe('Channel moved to each new version once it is published; a channel of a skill can be written by only one source'),
+  "kind": zod.enum(['git']).describe('Source kind; git is currently the only kind that can be bound'),
   "location": zod.record(zod.string(), zod.string()).describe('Location in the source. For git: repo is the repository address (https or ssh), ref is the branch, and path is a directory in the repository that is a skill itself or holds one skill per subdirectory; omit it for the repository root'),
-  "namespace": zod.string()
+  "namespace": zod.string().describe('Namespace the skills are ingested into, on which the caller needs skills.sources.write')
 })
 
 export type BindSourceBody = zod.input<typeof BindSourceBody>;
@@ -2112,9 +2167,8 @@ export const createTenantBodySlugMax = 64;
 export const createTenantBodySlugRegExp = new RegExp('^[a-z0-9]+(-[a-z0-9]+)*$');
 
 export const CreateTenantBody = zod.object({
-  "name": zod.string().min(createTenantBodyNameMin).max(createTenantBodyNameMax),
-  "slug": zod.string().min(createTenantBodySlugMin).max(createTenantBodySlugMax).regex(createTenantBodySlugRegExp).describe('Never changes'),
-  "token": zod.string().optional().describe('Installation token from the server log; required for the first tenant')
+  "name": zod.string().min(createTenantBodyNameMin).max(createTenantBodyNameMax).describe('Display name'),
+  "slug": zod.string().min(createTenantBodySlugMin).max(createTenantBodySlugMax).regex(createTenantBodySlugRegExp).describe('Identifier of the tenant, unique on the platform; never changes')
 })
 
 export type CreateTenantBody = zod.input<typeof CreateTenantBody>;
@@ -2122,8 +2176,8 @@ export type CreateTenantBodyOutput = zod.output<typeof CreateTenantBody>;
 
 export const uploadParamsChannelDefault = `stable`;
 export const UploadParams = zod.object({
-  "namespace": zod.string().optional().describe('Target namespace, which needs skills.versions.write; defaults to the caller\'s personal space'),
-  "channel": zod.string().default(uploadParamsChannelDefault).describe('Channel moved after approval')
+  "namespace": zod.string().optional().describe('Target namespace such as acme/billing, on which the caller needs skills.versions.write. Defaults to the caller\'s personal space, which the first upload creates'),
+  "channel": zod.string().default(uploadParamsChannelDefault).describe('Channel moved to the version once it is published, such as stable or beta')
 })
 
 export type UploadParams = zod.input<typeof UploadParams>;

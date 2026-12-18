@@ -10,6 +10,10 @@ import { cursor } from '../schemas'
 const lock = 0x6f7574626f78
 const language: Language = 'zh-CN'
 const fill = (text: string, values: Record<string, string>) => text.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? '')
+const label = (type: string) => {
+  const found = type.split('.').reduce<unknown>((node, part) => (node && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined), messages[language].request)
+  return typeof found === 'string' ? found : type
+}
 
 interface Change {
   after?: { email?: string, member_id?: string, type?: string, status?: string, comment?: string | null }
@@ -25,7 +29,7 @@ async function deliver(action: string, node: number | null, details: Change) {
   if ((action === 'iam.requests.approve' || action === 'iam.requests.reject') && after.member_id) {
     const recipient = await email(after.member_id)
     const status = after.status === 'approved' ? mail.status.approved : mail.status.rejected
-    const values = { type: after.type ?? '', status, comment: after.comment ?? '', link: env.BETTER_AUTH_URL }
+    const values = { type: label(after.type ?? ''), status, comment: after.comment ?? '', link: env.BETTER_AUTH_URL }
     if (recipient) await send(recipient, fill(mail.decided.subject, values), fill(mail.decided.body, values))
   }
 }

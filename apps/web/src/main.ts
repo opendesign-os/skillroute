@@ -1,14 +1,16 @@
+import { anchor } from '@skillroute/components'
 import type { Messages } from '@skillroute/i18n'
 import { datetimeFormats, messages, numberFormats } from '@skillroute/i18n'
 import type { ApiError } from '@skillroute/queries'
 import { createClient, headers, reason, violations } from '@skillroute/queries'
 import { MutationCache, QueryCache, VueQueryPlugin } from '@tanstack/vue-query'
-import { RouterProvider } from '@tanstack/vue-router'
+import { Link, RouterProvider } from '@tanstack/vue-router'
 import { createApp } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { router } from './router'
 import { signin, token } from './utils'
+import './utils/monaco'
 import './styles.css'
 
 declare module 'vue-i18n' {
@@ -43,6 +45,7 @@ const queryClient = createClient({
 })
 
 createApp(RouterProvider, { router })
+  .provide(anchor, Link)
   .use(i18n)
   .use(VueQueryPlugin, { queryClient })
   .mount('#app')

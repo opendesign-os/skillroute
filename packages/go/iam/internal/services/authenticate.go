@@ -29,11 +29,10 @@ type signing struct {
 }
 
 type claims struct {
-	Username string   `json:"preferred_username"`
-	Tenant   string   `json:"tenant"`
-	Scope    string   `json:"scope"`
-	Client   string   `json:"client_id"`
-	Groups   []string `json:"groups"`
+	Username string `json:"preferred_username"`
+	Tenant   string `json:"tenant"`
+	Scope    string `json:"scope"`
+	Client   string `json:"client_id"`
 	Act      *struct {
 		Subject string `json:"sub"`
 	} `json:"act"`
@@ -88,7 +87,7 @@ func (s *Services) unlock(ctx context.Context, raw string) (domain.Caller, error
 		return domain.Caller{}, err
 	}
 	caller.Account, caller.Username, caller.Tenant, caller.Member = member.AccountID, account.Username, member.TenantID, &member
-	caller.Groups, err = s.groups(ctx, member, nil)
+	caller.Groups, err = s.groups(ctx, member)
 	return caller, err
 }
 
@@ -138,7 +137,7 @@ func (s *Services) verify(ctx context.Context, raw string) (domain.Caller, error
 		return domain.Caller{}, err
 	}
 	caller := domain.Caller{Account: standard.Subject, Username: custom.Username, Tenant: tenant, Member: &member, Client: custom.Client, Scopes: strings.Fields(custom.Scope), Token: true}
-	if caller.Groups, err = s.groups(ctx, member, custom.Groups); err != nil {
+	if caller.Groups, err = s.groups(ctx, member); err != nil {
 		return domain.Caller{}, err
 	}
 	if custom.Act != nil && custom.Act.Subject != "" {
@@ -197,8 +196,8 @@ func (s *Services) lookup(ctx context.Context, key string, find func(*schemas.Qu
 	return member, nil
 }
 
-func (s *Services) groups(ctx context.Context, member domain.Member, claimed []string) ([]string, error) {
-	stored, err := remember(s, "groups:"+member.ID, time.Minute, func() ([]string, time.Time, error) {
+func (s *Services) groups(ctx context.Context, member domain.Member) ([]string, error) {
+	return remember(s, "groups:"+member.ID, time.Minute, func() ([]string, time.Time, error) {
 		rows, err := s.store.Queries().MemberGroups(ctx, member.ID)
 		ids := make([]string, 0, len(rows))
 		for _, row := range rows {
@@ -206,20 +205,6 @@ func (s *Services) groups(ctx context.Context, member domain.Member, claimed []s
 		}
 		return ids, time.Time{}, err
 	})
-	if err != nil || len(claimed) == 0 {
-		return stored, err
-	}
-	rows, err := s.store.Queries().FindGroups(ctx, schemas.FindGroupsParams{NodeID: member.TenantID, Slugs: claimed})
-	if err != nil {
-		return nil, err
-	}
-	ids := slices.Clone(stored)
-	for _, row := range rows {
-		if id := strconv.FormatInt(row.ID, 10); !slices.Contains(ids, id) {
-			ids = append(ids, id)
-		}
-	}
-	return ids, nil
 }
 
 func (s *Services) actor(ctx context.Context, account string) (domain.Member, error) {

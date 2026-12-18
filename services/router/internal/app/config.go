@@ -10,6 +10,7 @@ import (
 
 type Config struct {
 	config.Service  `yaml:",inline"`
+	Secret          string        `yaml:"-" env:"SECRET_KEY,notEmpty"`
 	Retention       time.Duration `yaml:"retention"`
 	Redact          []string      `yaml:"redact"`
 	services.Policy `yaml:",inline"`

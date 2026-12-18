@@ -1,7 +1,10 @@
+import type { Bar } from '@skillroute/components'
 import type * as models from '@skillroute/models'
+import { useLabel } from '@skillroute/composables'
 import { ingest, router } from '@skillroute/queries'
 import { useQuery } from '@tanstack/vue-query'
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { short } from '../utils'
 
 export type Diagnosis = { uri: string; recommended: number; adoption: number } & (
@@ -11,7 +14,7 @@ export type Diagnosis = { uri: string; recommended: number; adoption: number } &
   | { symptom: 'duplicates'; other: string; similarity: number }
 )
 
-const shortest = 40
+export const shortest = 40
 
 export function useSkills() {
   return useQuery({
@@ -27,6 +30,30 @@ export function useSkills() {
       }
     },
   })
+}
+
+export function useNamespaces() {
+  const skills = useSkills()
+  return computed(() => {
+    const paths = new Set<string>()
+    for (const skill of skills.data.value ?? []) {
+      const parts = short(skill.uri).split('/').slice(0, -1)
+      parts.forEach((_part, index) => paths.add(parts.slice(0, index + 1).join('/')))
+    }
+    return [...paths].sort()
+  })
+}
+
+export function useDomains() {
+  const { n } = useI18n()
+  const display = useLabel()
+  return (domains: string[]): Bar[] => {
+    const tally = new Map<string, number>()
+    for (const domain of domains) tally.set(domain || 'other', (tally.get(domain || 'other') ?? 0) + 1)
+    const ranked = [...tally].filter(([key]) => key !== 'other').sort((first, second) => second[1] - first[1])
+    const rest = ranked.slice(5).reduce((sum, [, value]) => sum + value, tally.get('other') ?? 0)
+    return [...ranked.slice(0, 5), ...(rest ? [['other', rest] as const] : [])].map(([key, value]) => ({ label: display('domain', key), value, detail: n(value, 'integer') }))
+  }
 }
 
 export function useCatalog() {

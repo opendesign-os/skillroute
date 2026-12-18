@@ -219,7 +219,7 @@ func (c *Calls) coverage(ctx context.Context, caller iam.Caller, permission stri
 		return coverage{}, err
 	}
 	if decision.Empty() {
-		return coverage{}, problem.Forbidden("Permission %s required", permission)
+		return coverage{}, problem.Forbidden("Permission %s is required", permission)
 	}
 	found := coverage{everything: decision.Platform, nodes: array(decision.Allow.Nodes), chains: array(decision.Allow.Chains), denied: array(decision.Deny.Nodes), barred: array(decision.Deny.Chains)}
 	found.members = append(slices.Clone(decision.Allow.Members), present(decision.Allow.Self)...)

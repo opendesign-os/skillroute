@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import type { Series, Tile } from '@skillroute/components'
 import type { ApiError } from '@skillroute/queries'
-import { ClipboardCheck, RefreshCw } from '@lucide/vue'
-import { columnHelper, DataTable, Enum, Notice, Page, Panel, Segments, Strip, useDataTable } from '@skillroute/components'
+import { ClipboardCheck, FileClock, Globe, Hourglass, RefreshCw, ScanSearch } from '@lucide/vue'
+import { Board, Chart, columnHelper, DataTable, Donut, Enum, Notice, Page, Panel, Person, Segments, Strip, Titlebar, useDataTable } from '@skillroute/components'
 import { useOptions, useTime } from '@skillroute/composables'
 import * as models from '@skillroute/models'
 import { ingest, violations } from '@skillroute/queries'
@@ -16,13 +17,20 @@ import {
   FieldDescription,
   FieldError,
   FieldLabel,
+  FieldLegend,
+  FieldSet,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemGroup,
+  ItemMedia,
+  ItemSeparator,
+  ItemTitle,
   Label,
   Sheet,
   SheetContent,
-  SheetDescription,
   SheetFooter,
-  SheetHeader,
-  SheetTitle,
+  Skeleton,
   Spinner,
   Textarea,
 } from '@skillroute/shadcn'
@@ -30,18 +38,21 @@ import { useForm } from '@tanstack/vue-form'
 import { useQueryClient } from '@tanstack/vue-query'
 import { computed, h, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Problem, Reviews, Uri } from '../../components'
-import { useSearchParams } from '../../composables'
-import { affected, digest, label, param, personal, short, subject } from '../../utils'
+import { Files, Problem, Reviews, Skill } from '../../components'
+import { useCatalog, useDirectory, useSearchParams } from '../../composables'
+import { affected, daily, digest, label, param, personal, short, subject } from '../../utils'
 
 type Approval = models.ingest.Approval
 type Decision = models.ingest.ReviewVersionBody['decision']
+type Scan = NonNullable<Approval['scan']>
 
 const { search, update } = useSearchParams('/_shell/reviews')
 
-const { t, n } = useI18n()
+const { t, n, d } = useI18n()
 const time = useTime()
 const client = useQueryClient()
+const { find } = useCatalog()
+const { name } = useDirectory()
 
 const tabs = useOptions('reviews.tabs', models.ReviewTab.options)
 
@@ -59,14 +70,57 @@ const waited = computed(() => {
 const counts = computed<Record<models.ReviewTab, number>>(() => ({ versions: pending.value.length, visibility: proposals.value.length }))
 const segments = computed(() => tabs.value.map((tab) => ({ ...tab, count: counts.value[tab.value] })))
 
-const metrics = computed(() => [
-  { label: t('reviews.metrics.versions'), value: n(pending.value.length, 'integer') },
-  { label: t('reviews.metrics.visibility'), value: n(proposals.value.length, 'integer') },
-  { label: t('reviews.metrics.failed'), value: n(pending.value.filter((item) => item.scan === 'fail').length, 'integer') },
-  { label: t('reviews.metrics.oldest'), value: t('reviews.days', { n: waited.value }) },
+const slice = (title: string, value: number, color?: string) => ({ label: title, value, detail: n(value, 'integer'), color })
+const bands = [['day', 0, 1], ['week', 1, 7], ['older', 7, Infinity]] as const
+const metrics = computed<Tile[]>(() => {
+  const days = approvals.value.map((item) => (Date.now() - new Date(item.created_at).getTime()) / 86_400_000)
+  const own = proposals.value.filter(mine).length
+  return [
+    {
+      label: t('reviews.metrics.versions'),
+      icon: FileClock,
+      value: n(pending.value.length, 'integer'),
+      detail: t('reviews.metrics.versionsNote'),
+      parts: models.ingest.Approval.shape.visibility.options.map((visibility) => slice(t(`visibility.${visibility}`), pending.value.filter((item) => item.visibility === visibility).length)),
+    },
+    {
+      label: t('reviews.metrics.visibility'),
+      icon: Globe,
+      value: n(proposals.value.length, 'integer'),
+      detail: t('reviews.metrics.visibilityNote'),
+      parts: [slice(t('reviews.metrics.open'), proposals.value.length - own), slice(t('reviews.metrics.own'), own)],
+    },
+    {
+      label: t('reviews.metrics.oldest'),
+      icon: Hourglass,
+      value: t('reviews.days', { n: waited.value }),
+      detail: t('reviews.metrics.oldestNote'),
+      mark: 'columns',
+      parts: bands.map(([age, low, high]) => slice(t(`reviews.metrics.ages.${age}`), days.filter((value) => value >= low && value < high).length)),
+    },
+  ]
+})
+
+const span = 30
+const waiting = computed(() => daily(approvals.value, (item) => item.created_at, span))
+const labels = computed(() => waiting.value.dates.map((date) => d(date, 'day')))
+const series = computed<Series[]>(() => [
+  { key: 'versions', label: t('reviews.tabs.versions'), color: 'var(--chart-1)', mark: 'area', values: waiting.value.buckets.map((list) => list.filter((item) => item.version).length) },
+  { key: 'visibility', label: t('reviews.tabs.visibility'), color: 'var(--chart-2)', mark: 'area', values: waiting.value.buckets.map((list) => list.filter((item) => !item.version).length) },
 ])
+const recent = computed(() => waiting.value.buckets.some((list) => list.length))
+
+const tones: Record<Scan, string> = { pass: 'var(--good)', warn: 'var(--chart-3)', fail: 'var(--bad)' }
+const scans = computed(() => {
+  const unscanned = pending.value.filter((item) => !item.scan).length
+  return [
+    ...(Object.keys(tones) as Scan[]).map((scan) => slice(t(`verdict.${scan}`), pending.value.filter((item) => item.scan === scan).length, tones[scan])),
+    ...(unscanned ? [slice(t('reviews.unscanned'), unscanned, 'var(--chart-muted)')] : []),
+  ]
+})
 
 const selected = ref<Approval | null>(null)
+const file = ref('')
 const key = computed(() => (selected.value ? param(selected.value.uri) : ''))
 const asking = computed(() => Boolean(selected.value && !selected.value.version))
 const version = ingest.useGetVersion(key, () => selected.value?.version ?? '', { query: { enabled: () => Boolean(selected.value?.version) } })
@@ -80,14 +134,7 @@ const published = computed(() =>
     .filter((item) => item.state === 'published')
     .map((item) => ({ ...item, channels: channels.value.filter((channel) => channel.version === item.id).map((channel) => channel.name) })),
 )
-const chosen = ref<string[]>([])
 const conflicted = ref(false)
-
-watch(published, (list) => (chosen.value = [...new Set([...chosen.value.filter((id) => list.some((item) => item.id === id)), ...list.filter((item) => item.channels.length).map((item) => item.id)])]))
-
-function toggle(id: string, on: boolean) {
-  chosen.value = on ? [...chosen.value, id] : chosen.value.filter((item) => item !== id)
-}
 
 const title = (item: Approval) => (item.version ? label({ id: item.version, label: item.label }) : t('reviews.request'))
 
@@ -107,24 +154,30 @@ function failed(error: unknown) {
   form.setErrorMap({ onSubmit: { fields: violations(error) } })
 }
 
+const blank = (): Required<models.ingest.ReviewVisibilityBody> => ({ decision: 'approved', comment: '', versions: [] })
+
 const form = useForm({
-  defaultValues: { decision: 'approved' as Decision, comment: '' },
+  defaultValues: blank(),
+  validators: { onSubmit: models.ingest.ReviewVisibilityBody.required() },
   onSubmit: ({ value }) => {
     const item = selected.value
     if (!item) return
     const data = { decision: value.decision, comment: value.comment.trim() || undefined }
     const options = { onSuccess: () => (selected.value = null), onError: failed }
     if (item.version) deciding.mutate({ skill: key.value, version: item.version, data }, options)
-    else clearing.mutate({ skill: key.value, data: { ...data, versions: data.decision === 'approved' ? chosen.value : undefined } }, options)
+    else clearing.mutate({ skill: key.value, data: { ...data, versions: data.decision === 'approved' ? value.versions : undefined } }, options)
   },
 })
+const chosen = form.useSelector((state) => state.values.versions)
+
+watch(published, (list) => form.setFieldValue('versions', [...new Set([...chosen.value.filter((id) => list.some((item) => item.id === id)), ...list.filter((item) => item.channels.length).map((item) => item.id)])]))
 
 function inspect(item: Approval) {
-  form.reset()
+  form.reset(blank())
   deciding.reset()
   clearing.reset()
-  chosen.value = []
   conflicted.value = false
+  file.value = ''
   selected.value = item
 }
 
@@ -134,6 +187,7 @@ function decide(decision: Decision) {
 }
 
 const comment = ({ value }: { value: string }) => (form.getFieldValue('decision') === 'rejected' && !value.trim() ? t('reviews.required') : undefined)
+const pick = (list: string[], id: string, on: boolean) => (on ? [...list, id] : list.filter((item) => item !== id))
 
 const action = (item: Approval) =>
   h('span', { class: 'flex items-center justify-end gap-2' }, [
@@ -141,21 +195,23 @@ const action = (item: Approval) =>
     h(Button, { variant: 'outline', size: 'xs', onClick: () => inspect(item) }, () => t('reviews.review')),
   ])
 
+const author = (id: string) => (id.includes(':') ? h('span', { class: 'text-muted-foreground' }, id) : h(Person, { name: name(id), class: 'max-w-48' }))
+
 const column = columnHelper<Approval>()
 const versionColumns = column.columns([
-  column.accessor('uri', { header: () => t('term.skill'), cell: ({ getValue }) => h(Uri, { uri: getValue() }) }),
+  column.accessor('uri', { header: () => t('term.skill'), cell: ({ getValue }) => h(Skill, { uri: getValue(), domain: find(getValue())?.domain }) }),
   column.accessor('version', { header: () => t('term.version'), cell: ({ row }) => h('span', { title: row.original.version }, title(row.original)), meta: { class: 'font-mono text-xs' } }),
   column.accessor('visibility', { header: () => t('term.visibility'), cell: ({ getValue }) => h(Enum, { kind: 'visibility', value: getValue() }), meta: { from: '3xl' } }),
-  column.accessor('created_by', { header: () => t('term.author'), meta: { muted: true, class: 'max-w-40 truncate', from: '4xl' } }),
+  column.accessor('created_by', { header: () => t('term.author'), cell: ({ getValue }) => author(getValue()), meta: { from: '4xl' } }),
   column.accessor('created_at', { header: () => t('term.submitted'), cell: ({ getValue }) => time(getValue()), meta: { muted: true } }),
   column.accessor('scan', { header: () => t('term.scan'), cell: ({ getValue }) => (getValue() ? h(Enum, { kind: 'verdict', value: getValue()!, dot: true }) : '—') }),
   column.display({ id: 'review', cell: ({ row }) => action(row.original) }),
 ])
 
 const proposalColumns = column.columns([
-  column.accessor('uri', { header: () => t('term.skill'), cell: ({ getValue }) => h(Uri, { uri: getValue() }) }),
+  column.accessor('uri', { header: () => t('term.skill'), cell: ({ getValue }) => h(Skill, { uri: getValue(), domain: find(getValue())?.domain }) }),
   column.accessor('visibility', { header: () => t('reviews.target'), cell: ({ getValue }) => h(Enum, { kind: 'visibility', value: getValue() }) }),
-  column.accessor('created_by', { header: () => t('term.requester'), meta: { muted: true, class: 'max-w-40 truncate', from: '3xl' } }),
+  column.accessor('created_by', { header: () => t('term.requester'), cell: ({ getValue }) => author(getValue()), meta: { from: '3xl' } }),
   column.accessor('created_at', { header: () => t('term.submitted'), cell: ({ getValue }) => time(getValue()), meta: { muted: true } }),
   column.display({ id: 'review', cell: ({ row }) => action(row.original) }),
 ])
@@ -173,24 +229,37 @@ watch(() => search.value.tab, () => table.resetSorting(true))
   <Page :title="t('reviews.title')" :description="t('reviews.description')">
     <Strip :items="metrics" />
 
+    <Board class="xl:grid-cols-3">
+      <Panel class="xl:col-span-2" :title="t('reviews.waiting.title')" :description="t('reviews.waiting.description', { n: span })">
+        <Skeleton v-if="queue.isPending.value" class="h-60 w-full" />
+        <Notice v-else-if="!recent" :icon="ClipboardCheck" :description="t('reviews.waiting.empty', { n: span })" class="flex-1" />
+        <Chart v-else :labels="labels" :titles="labels" :series="series" :format="(value) => n(value, 'integer')" :height="220" />
+      </Panel>
+      <Panel :title="t('reviews.scans.title')" :description="t('reviews.scans.description')">
+        <Skeleton v-if="queue.isPending.value" class="h-60 w-full" />
+        <Notice v-else-if="!pending.length" :icon="ScanSearch" :description="t('reviews.scans.empty')" class="flex-1" />
+        <Donut v-else :parts="scans" pie />
+      </Panel>
+    </Board>
+
     <Panel :title="t(`shell.pages.${search.tab}`)" :description="t(`reviews.notes.${search.tab}`)" flush>
+      <template #badges>
+        <Badge v-if="counts[search.tab]" variant="count">{{ t(`reviews.count.${search.tab}`, { n: counts[search.tab] }, counts[search.tab]) }}</Badge>
+      </template>
       <DataTable :table="table" :loading="queue.isPending.value">
         <template #filters>
           <Segments :model-value="search.tab" :options="segments" @update:model-value="(tab) => update({ tab })" />
         </template>
         <template #empty>
           <Problem v-if="queue.isError.value" :error="queue.error.value" @retry="queue.refetch()" />
-          <Notice v-else :icon="ClipboardCheck" :description="t('reviews.empty')" class="border-0 bg-transparent p-4 shadow-none md:p-4" />
+          <Notice v-else :icon="ClipboardCheck" :description="t('reviews.empty')" />
         </template>
       </DataTable>
     </Panel>
 
     <Sheet :open="selected !== null" @update:open="(open) => !open && !busy && (selected = null)">
-      <SheetContent class="w-full gap-0 sm:max-w-xl">
-        <SheetHeader class="border-b">
-          <SheetTitle>{{ selected ? t('reviews.sheet', { uri: short(selected.uri), version: title(selected) }) : '' }}</SheetTitle>
-          <SheetDescription>{{ selected ? t('reviews.sheetNote', { author: selected.created_by, time: time(selected.created_at) }) : '' }}</SheetDescription>
-        </SheetHeader>
+      <SheetContent class="w-full gap-0 sm:max-w-xl" :show-close-button="false">
+        <Titlebar :title="selected ? t('reviews.sheet', { uri: short(selected.uri), version: title(selected) }) : ''" :description="selected ? t('reviews.sheetNote', { author: selected.created_by, time: time(selected.created_at) }) : ''" />
         <div v-if="selected" class="flex-1 space-y-6 overflow-y-auto p-4">
           <Alert v-if="mine(selected)">
             <AlertTitle>{{ t('reviews.others') }}</AlertTitle>
@@ -198,9 +267,7 @@ watch(() => search.value.tab, () => table.resetSorting(true))
           </Alert>
           <template v-if="selected.version">
             <Problem v-if="version.isError.value" :error="version.error.value" @retry="version.refetch()" />
-            <p v-else-if="!detail" class="py-6 text-center text-muted-foreground">
-              {{ t('ui.loading') }}
-            </p>
+            <Skeleton v-else-if="!detail" class="h-40 w-full" />
             <template v-else>
               <section class="space-y-3">
                 <h3 class="text-[13px] font-semibold">
@@ -212,40 +279,68 @@ watch(() => search.value.tab, () => table.resetSorting(true))
                 <h3 class="text-[13px] font-semibold">
                   {{ t('version.files') }}
                 </h3>
-                <ul class="divide-y rounded-lg border">
-                  <li v-for="file in detail.manifest" :key="file.path" class="flex items-center gap-3 px-3 py-2">
-                    <span class="min-w-0 flex-1 truncate font-mono text-xs">{{ file.path }}</span>
-                    <span class="font-mono text-xs text-muted-foreground" :title="file.digest">{{ digest(file.digest) }}</span>
-                  </li>
-                </ul>
+                <ItemGroup class="rounded-lg border">
+                  <template v-for="(entry, index) in detail.manifest" :key="entry.path">
+                    <ItemSeparator v-if="index" />
+                    <Item size="sm" class="rounded-none px-3 py-2">
+                      <ItemContent class="min-w-0">
+                        <ItemTitle class="w-full">
+                          <Button variant="link" size="xs" class="h-auto max-w-full justify-start p-0 font-mono text-xs font-normal" @click="file = entry.path">
+                            <span class="truncate">{{ entry.path }}</span>
+                          </Button>
+                        </ItemTitle>
+                      </ItemContent>
+                      <ItemActions class="font-mono text-xs text-muted-foreground" :title="entry.digest">
+                        {{ digest(entry.digest) }}
+                      </ItemActions>
+                    </Item>
+                  </template>
+                </ItemGroup>
+                <Files v-if="selected?.version" v-model:file="file" :skill="short(selected.uri)" :version="selected.version" :files="detail.manifest" />
               </section>
             </template>
           </template>
-          <section v-else class="space-y-3">
-            <h3 class="text-[13px] font-semibold">
-              {{ t('reviews.versions') }}
-            </h3>
-            <p class="text-xs text-muted-foreground">
-              {{ t('reviews.versionsNote') }}
-            </p>
-            <Alert v-if="conflicted" variant="destructive">
-              <RefreshCw />
-              <AlertTitle>{{ t('reviews.conflict') }}</AlertTitle>
-              <AlertDescription>{{ t('reviews.conflictNote') }}</AlertDescription>
-            </Alert>
-            <Problem v-if="versions.isError.value" :error="versions.error.value" @retry="versions.refetch()" />
-            <ul v-else-if="published.length" class="divide-y rounded-lg border">
-              <li v-for="item in published" :key="item.id" class="flex items-center gap-3 px-3 py-2">
-                <Checkbox :id="item.id" :model-value="chosen.includes(item.id)" :disabled="item.channels.length > 0" @update:model-value="(on) => toggle(item.id, on === true)" />
-                <Label :for="item.id" class="min-w-0 flex-1 truncate font-mono text-xs">{{ label(item) }}</Label>
-                <Enum v-for="name in item.channels" :key="name" kind="channel" :value="name" />
-                <span class="font-mono text-xs text-muted-foreground" :title="item.id">{{ digest(item.id) }}</span>
-              </li>
-            </ul>
-            <p v-else class="text-muted-foreground">
-              {{ t('reviews.unpublished') }}
-            </p>
-          </section>
+          <form.Field v-else v-slot="{ field }" name="versions">
+            <FieldSet class="gap-3" :data-invalid="field.state.meta.errors.length > 0 || undefined">
+              <FieldLegend variant="label" class="mb-0 text-[13px] font-semibold">
+                {{ t('reviews.versions') }}
+              </FieldLegend>
+              <FieldDescription class="text-xs">
+                {{ t('reviews.versionsNote') }}
+              </FieldDescription>
+              <Alert v-if="conflicted" variant="destructive">
+                <RefreshCw />
+                <AlertTitle>{{ t('reviews.conflict') }}</AlertTitle>
+                <AlertDescription>{{ t('reviews.conflictNote') }}</AlertDescription>
+              </Alert>
+              <Problem v-if="versions.isError.value" :error="versions.error.value" @retry="versions.refetch()" />
+              <Skeleton v-else-if="versions.isPending.value" class="h-24 w-full" />
+              <ItemGroup v-else-if="published.length" class="rounded-lg border">
+                <template v-for="(item, index) in published" :key="item.id">
+                  <ItemSeparator v-if="index" />
+                  <Item size="sm" class="rounded-none px-3 py-2">
+                    <ItemMedia>
+                      <Checkbox
+                        :id="`version-${item.id}`"
+                        :model-value="field.state.value.includes(item.id)"
+                        :disabled="item.channels.length > 0"
+                        @update:model-value="(on) => field.handleChange(pick(field.state.value, item.id, on === true))"
+                      />
+                    </ItemMedia>
+                    <ItemContent class="min-w-0">
+                      <Label :for="`version-${item.id}`" class="truncate font-mono text-xs">{{ label(item) }}</Label>
+                    </ItemContent>
+                    <ItemActions>
+                      <Enum v-for="channel in item.channels" :key="channel" kind="channel" :value="channel" />
+                      <span class="font-mono text-xs text-muted-foreground" :title="item.id">{{ digest(item.id) }}</span>
+                    </ItemActions>
+                  </Item>
+                </template>
+              </ItemGroup>
+              <Notice v-else :description="t('reviews.unpublished')" />
+              <FieldError v-if="field.state.meta.errors.length" :errors="field.state.meta.errors" />
+            </FieldSet>
+          </form.Field>
           <form.Field v-slot="{ field }" name="comment" :validators="{ onSubmit: comment }">
             <Field :data-invalid="field.state.meta.errors.length > 0 || undefined">
               <FieldLabel :for="field.name">

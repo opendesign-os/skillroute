@@ -21,14 +21,15 @@ const (
 	Rebuild = "skills.derived.rebuild"
 
 	Skill   = "skill"
-	Reader  = "skills-reader"
+	Reader  = "reader"
 	Request = "skills.enable"
 
 	Console = "skillroute-console"
 	Edge    = "skillroute-edge"
 
-	Use   = "skills:use"
-	Admin = "skills:admin"
+	Use    = "skills:use"
+	Writer = "skills:write"
+	Admin  = "skills:admin"
 
 	Review  = "skills.review"
 	Sharing = "skills.sharing"
@@ -62,13 +63,14 @@ func Registry() iam.Registry {
 		Permissions: permissions,
 		Roles: []iam.Role{
 			{Slug: Reader, Permissions: []string{Read}},
-			{Slug: "skills-maintainer", Permissions: maintainer},
-			{Slug: "skills-admin", Permissions: admin, Admin: true},
-			{Slug: "skills-auditor", Permissions: []string{Stats, Calls}},
-			{Slug: "skills-reviewer", Permissions: []string{Certify}},
+			{Slug: "maintainer", Permissions: maintainer},
+			{Slug: "admin", Permissions: admin, Admin: true},
+			{Slug: "analyst", Permissions: []string{Stats, Calls}},
+			{Slug: "reviewer", Permissions: []string{Certify}},
 		},
 		Scopes: []iam.OAuthScope{
 			{Name: Use, Permissions: []string{Read, Inspect}},
+			{Name: Writer, Permissions: []string{Read, Inspect, Write}},
 			{Name: Admin, Permissions: all},
 		},
 		Settings: []iam.Setting{

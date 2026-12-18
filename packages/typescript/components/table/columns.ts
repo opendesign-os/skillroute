@@ -7,12 +7,14 @@ import {
   createFacetedRowModel,
   createFacetedUniqueValues,
   createFilteredRowModel,
+  createPaginatedRowModel,
   createSortedRowModel,
   filterFn_arrIncludesSome,
   filterFn_equals,
   filterFn_includesString,
   globalFilteringFeature,
   metaHelper,
+  rowPaginationFeature,
   rowSortingFeature,
   sortFn_alphanumeric,
   sortFn_basic,
@@ -35,6 +37,8 @@ export const features = tableFeatures({
   facetedRowModel: createFacetedRowModel(),
   facetedUniqueValues: createFacetedUniqueValues(),
   columnVisibilityFeature,
+  rowPaginationFeature,
+  paginatedRowModel: createPaginatedRowModel(),
   columnMeta: metaHelper<{ align?: 'start' | 'end'; muted?: boolean; class?: string; from?: Width }>(),
 })
 

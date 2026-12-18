@@ -64,12 +64,31 @@ type Binding struct {
 	CreatedAt     time.Time            `db:"created_at"`
 }
 
+type Cursor struct {
+	ID       string `db:"id"`
+	Position int64  `db:"position"`
+}
+
+type DeviceCode struct {
+	ID              string           `db:"id"`
+	DeviceCode      string           `db:"device_code"`
+	UserCode        string           `db:"user_code"`
+	UserID          zeronull.Text    `db:"user_id"`
+	ExpiresAt       time.Time        `db:"expires_at"`
+	Status          string           `db:"status"`
+	LastPolledAt    pgtype.Timestamp `db:"last_polled_at"`
+	PollingInterval pgtype.Int4      `db:"polling_interval"`
+	ClientID        zeronull.Text    `db:"client_id"`
+	Scope           zeronull.Text    `db:"scope"`
+	Resources       []string         `db:"resources"`
+	OauthClientID   zeronull.Text    `db:"oauth_client_id"`
+}
+
 type Group struct {
 	ID     int64  `db:"id"`
 	NodeID int64  `db:"node_id"`
 	Slug   string `db:"slug"`
 	Name   string `db:"name"`
-	Source string `db:"source"`
 }
 
 type Impersonation struct {
@@ -83,7 +102,6 @@ type Impersonation struct {
 
 type Installation struct {
 	ID       bool          `db:"id"`
-	Digest   []byte        `db:"digest"`
 	TenantID zeronull.Int8 `db:"tenant_id"`
 }
 
@@ -112,24 +130,20 @@ type Key struct {
 }
 
 type Member struct {
-	ID         string          `db:"id"`
-	TenantID   int64           `db:"tenant_id"`
-	NodeID     int64           `db:"node_id"`
-	AccountID  zeronull.Text   `db:"account_id"`
-	Email      string          `db:"email"`
-	Path       string          `db:"path"`
-	Type       string          `db:"type"`
-	Status     string          `db:"status"`
-	Source     string          `db:"source"`
-	ExternalID zeronull.Text   `db:"external_id"`
-	Attributes json.RawMessage `db:"attributes"`
-	CreatedAt  time.Time       `db:"created_at"`
+	ID        string        `db:"id"`
+	TenantID  int64         `db:"tenant_id"`
+	NodeID    int64         `db:"node_id"`
+	AccountID zeronull.Text `db:"account_id"`
+	Email     string        `db:"email"`
+	Path      string        `db:"path"`
+	Type      string        `db:"type"`
+	Status    string        `db:"status"`
+	CreatedAt time.Time     `db:"created_at"`
 }
 
 type Membership struct {
 	GroupID  int64  `db:"group_id"`
 	MemberID string `db:"member_id"`
-	Source   string `db:"source"`
 }
 
 type Node struct {
@@ -273,6 +287,20 @@ type Outbox struct {
 	Details    json.RawMessage `db:"details"`
 }
 
+type Passkey struct {
+	ID           string           `db:"id"`
+	Name         zeronull.Text    `db:"name"`
+	PublicKey    string           `db:"public_key"`
+	UserID       string           `db:"user_id"`
+	CredentialID string           `db:"credential_id"`
+	Counter      int32            `db:"counter"`
+	DeviceType   string           `db:"device_type"`
+	BackedUp     bool             `db:"backed_up"`
+	Transports   zeronull.Text    `db:"transports"`
+	CreatedAt    pgtype.Timestamp `db:"created_at"`
+	Aaguid       zeronull.Text    `db:"aaguid"`
+}
+
 type RateLimit struct {
 	ID          string `db:"id"`
 	Key         string `db:"key"`
@@ -319,6 +347,8 @@ type Session struct {
 	IpAddress zeronull.Text `db:"ip_address"`
 	UserAgent zeronull.Text `db:"user_agent"`
 	UserID    string        `db:"user_id"`
+	Tenant    zeronull.Text `db:"tenant"`
+	Actor     zeronull.Text `db:"actor"`
 }
 
 type Setting struct {
@@ -327,15 +357,26 @@ type Setting struct {
 	Value  json.RawMessage `db:"value"`
 }
 
+type TwoFactor struct {
+	ID                      string           `db:"id"`
+	Secret                  string           `db:"secret"`
+	BackupCodes             string           `db:"backup_codes"`
+	UserID                  string           `db:"user_id"`
+	Verified                pgtype.Bool      `db:"verified"`
+	FailedVerificationCount pgtype.Int4      `db:"failed_verification_count"`
+	LockedUntil             pgtype.Timestamp `db:"locked_until"`
+}
+
 type User struct {
-	ID            string        `db:"id"`
-	Name          string        `db:"name"`
-	Email         string        `db:"email"`
-	EmailVerified bool          `db:"email_verified"`
-	Image         zeronull.Text `db:"image"`
-	CreatedAt     time.Time     `db:"created_at"`
-	UpdatedAt     time.Time     `db:"updated_at"`
-	Username      zeronull.Text `db:"username"`
+	ID               string        `db:"id"`
+	Name             string        `db:"name"`
+	Email            string        `db:"email"`
+	EmailVerified    bool          `db:"email_verified"`
+	Image            zeronull.Text `db:"image"`
+	CreatedAt        time.Time     `db:"created_at"`
+	UpdatedAt        time.Time     `db:"updated_at"`
+	Username         zeronull.Text `db:"username"`
+	TwoFactorEnabled pgtype.Bool   `db:"two_factor_enabled"`
 }
 
 type Verification struct {

@@ -7,6 +7,7 @@
  * - {skill} in a path is the skill URI without skill://, URL-encoded as a whole, such as acme%2Fbilling%2Frefunds.
  * - Every endpoint except /health and /webhooks/{kind} needs a Bearer token issued by the login service or an API key; /.well-known/oauth-protected-resource (RFC 9728) names the authorization server.
  * - Error messages follow Accept-Language: en-US (default) or zh-CN.
+ * - MCP (Streamable HTTP, stateless) with the upload and update tools is at /mcp and needs skills.versions.write.
  * OpenAPI spec version: 0.1.0
  */
 import type {
@@ -66,6 +67,7 @@ import type {
   Requests,
   Resolution,
   Results,
+  Revision,
   Role,
   RoleChange,
   RoleDraft,
@@ -161,6 +163,7 @@ export const getListAuditsUrl = (params?: ListAuditsParams,) => {
 }
 
 /**
+ * The caller sees the records on nodes their iam.audits.read covers plus the records acted for themself, which the implicit member role gives every member except guests; missing permissions only shorten the list. Filters combine with AND, since defaults to the earliest record and until to one minute from now, and records are kept for two years. 401 without a valid token or API key.
  * @summary Audit records the caller can read, filtered by field; newest first, or in commit order with order=asc and after for incremental pulls (iam.audits.read)
  */
 export const listAudits = async (params?: ListAuditsParams, options?: Parameters<typeof send>[1]): Promise<Audits> => {
@@ -207,7 +210,10 @@ export type ListAuditsQueryResult = NonNullable<Awaited<ReturnType<typeof listAu
 export type ListAuditsQueryError = ErrorModel
 
 
-/** @summary Audit records the caller can read, filtered by field; newest first, or in commit order with order=asc and after for incremental pulls (iam.audits.read) */
+/**
+ * The caller sees the records on nodes their iam.audits.read covers plus the records acted for themself, which the implicit member role gives every member except guests; missing permissions only shorten the list. Filters combine with AND, since defaults to the earliest record and until to one minute from now, and records are kept for two years. 401 without a valid token or API key.
+ * @summary Audit records the caller can read, filtered by field; newest first, or in commit order with order=asc and after for incremental pulls (iam.audits.read)
+ */
 export function useListAudits<TData = Awaited<ReturnType<typeof listAudits>>, TError = ErrorModel>(
  params?: MaybeRefOrGetter<ListAuditsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAudits>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -244,6 +250,7 @@ export const getExportAuditsUrl = (params?: ExportAuditsParams,) => {
 }
 
 /**
+ * Uses the visibility, filters, order and after cursor of list-audits and returns up to limit records as a file download. Exports by people write an iam.audits.export audit record with the filter and the record count; exports with API keys are not recorded. 401 without a valid token or API key.
  * @summary Export audit records as CSV, JSON or OCSF 1.3 API Activity; exports by people are audited themselves (iam.audits.read)
  */
 export const exportAudits = async (params?: ExportAuditsParams, options?: Parameters<typeof send>[1]): Promise<ExportAudits200OneItem[] | string> => {
@@ -290,7 +297,10 @@ export type ExportAuditsQueryResult = NonNullable<Awaited<ReturnType<typeof expo
 export type ExportAuditsQueryError = ErrorModel
 
 
-/** @summary Export audit records as CSV, JSON or OCSF 1.3 API Activity; exports by people are audited themselves (iam.audits.read) */
+/**
+ * Uses the visibility, filters, order and after cursor of list-audits and returns up to limit records as a file download. Exports by people write an iam.audits.export audit record with the filter and the record count; exports with API keys are not recorded. 401 without a valid token or API key.
+ * @summary Export audit records as CSV, JSON or OCSF 1.3 API Activity; exports by people are audited themselves (iam.audits.read)
+ */
 export function useExportAudits<TData = Awaited<ReturnType<typeof exportAudits>>, TError = ErrorModel>(
  params?: MaybeRefOrGetter<ExportAuditsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportAudits>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -327,6 +337,7 @@ export const getGetAuditFacetsUrl = (params?: GetAuditFacetsParams,) => {
 }
 
 /**
+ * Uses the visibility and filters of list-audits. facets counts the matching records per value of action, outcome, principal_type, member_id, client and object_type, and histogram counts them per UTC bucket of the chosen width, leaving out empty buckets. 401 without a valid token or API key.
  * @summary Counts by field value and a histogram over time for the same filters (iam.audits.read)
  */
 export const getAuditFacets = async (params?: GetAuditFacetsParams, options?: Parameters<typeof send>[1]): Promise<AuditFacets> => {
@@ -373,7 +384,10 @@ export type GetAuditFacetsQueryResult = NonNullable<Awaited<ReturnType<typeof ge
 export type GetAuditFacetsQueryError = ErrorModel
 
 
-/** @summary Counts by field value and a histogram over time for the same filters (iam.audits.read) */
+/**
+ * Uses the visibility and filters of list-audits. facets counts the matching records per value of action, outcome, principal_type, member_id, client and object_type, and histogram counts them per UTC bucket of the chosen width, leaving out empty buckets. 401 without a valid token or API key.
+ * @summary Counts by field value and a histogram over time for the same filters (iam.audits.read)
+ */
 export function useGetAuditFacets<TData = Awaited<ReturnType<typeof getAuditFacets>>, TError = ErrorModel>(
  params?: MaybeRefOrGetter<GetAuditFacetsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAuditFacets>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -630,6 +644,7 @@ export const getListBindingsUrl = (params?: ListBindingsParams,) => {
 }
 
 /**
+ * Without inherited, lists the bindings on the nodes and resources the caller's iam.bindings.read covers, filtered by the query and paged in ID order with after and limit; missing permissions only shorten the list. With inherited and the scope_type and scope_id of a node or resource, returns every binding in effect there, marking those bound on ancestor nodes as inherited, and needs iam.bindings.read on that scope. 401 without a valid token or API key; 403 without iam.bindings.read on the inherited scope; 404 when a resource reference does not resolve; 422 for an unknown resource type, or inherited without an existing node or resource.
  * @summary Bindings and deny rules the caller can read, or every binding in effect on one scope (iam.bindings.read)
  */
 export const listBindings = async (params?: ListBindingsParams, options?: Parameters<typeof send>[1]): Promise<Bindings> => {
@@ -676,7 +691,10 @@ export type ListBindingsQueryResult = NonNullable<Awaited<ReturnType<typeof list
 export type ListBindingsQueryError = ErrorModel
 
 
-/** @summary Bindings and deny rules the caller can read, or every binding in effect on one scope (iam.bindings.read) */
+/**
+ * Without inherited, lists the bindings on the nodes and resources the caller's iam.bindings.read covers, filtered by the query and paged in ID order with after and limit; missing permissions only shorten the list. With inherited and the scope_type and scope_id of a node or resource, returns every binding in effect there, marking those bound on ancestor nodes as inherited, and needs iam.bindings.read on that scope. 401 without a valid token or API key; 403 without iam.bindings.read on the inherited scope; 404 when a resource reference does not resolve; 422 for an unknown resource type, or inherited without an existing node or resource.
+ * @summary Bindings and deny rules the caller can read, or every binding in effect on one scope (iam.bindings.read)
+ */
 export function useListBindings<TData = Awaited<ReturnType<typeof listBindings>>, TError = ErrorModel>(
  params?: MaybeRefOrGetter<ListBindingsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBindings>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -706,6 +724,7 @@ export const getCreateBindingUrl = () => {
 }
 
 /**
+ * Allow bindings need iam.bindings.write on the scope and every permission the role grants there, deny rules only iam.bindings.write, and the platform scope, node 1 as principal and scopes inside the system tenant also need iam.platform.write; refusals are audited as denied. Writes an iam.bindings.create audit record, or iam.bindings.update when it replaces a binding, and responds 201 in both cases. 401 without a valid token or API key; 403 without the permissions; 404 when a resource scope does not exist; 409 for personal spaces, a revoked key, platform bindings other than allow bindings for members and groups of the system tenant or system keys, deny rules for principals of another tenant, and grants to other tenants beyond shared resource permissions their sharing setting allows; 415 when the body is not JSON; 422 when the principal, role or scope does not exist or the role grants nothing that takes effect on the scope.
  * @summary Grant a role on a scope, or add a deny rule; an existing binding with the same principal, role, scope and effect is replaced (iam.bindings.write on the scope, iam.platform.write for the platform and for everyone, plus every granted permission)
  */
 export const createBinding = async (bindingDraft: BindingDraft, options?: Parameters<typeof send>[1]): Promise<Binding> => {
@@ -757,7 +776,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateBindingMutationError = ErrorModel
     export type CreateBindingMutationVariables = {data: BindingDraft}
 
-    /** @summary Grant a role on a scope, or add a deny rule; an existing binding with the same principal, role, scope and effect is replaced (iam.bindings.write on the scope, iam.platform.write for the platform and for everyone, plus every granted permission) */
+    /**
+ * Allow bindings need iam.bindings.write on the scope and every permission the role grants there, deny rules only iam.bindings.write, and the platform scope, node 1 as principal and scopes inside the system tenant also need iam.platform.write; refusals are audited as denied. Writes an iam.bindings.create audit record, or iam.bindings.update when it replaces a binding, and responds 201 in both cases. 401 without a valid token or API key; 403 without the permissions; 404 when a resource scope does not exist; 409 for personal spaces, a revoked key, platform bindings other than allow bindings for members and groups of the system tenant or system keys, deny rules for principals of another tenant, and grants to other tenants beyond shared resource permissions their sharing setting allows; 415 when the body is not JSON; 422 when the principal, role or scope does not exist or the role grants nothing that takes effect on the scope.
+ * @summary Grant a role on a scope, or add a deny rule; an existing binding with the same principal, role, scope and effect is replaced (iam.bindings.write on the scope, iam.platform.write for the platform and for everyone, plus every granted permission)
+ */
 export const useCreateBinding = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBinding>>, TError,CreateBindingMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -778,6 +800,7 @@ export const getDeleteBindingUrl = (binding: number,) => {
 }
 
 /**
+ * Needs iam.bindings.write on the scope, plus iam.platform.write for the platform scope, for node 1 as principal and inside the system tenant, with refusals audited as denied; unlike creating, it does not need the permissions the binding grants. Writes an iam.bindings.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the binding does not exist or the caller can neither read nor write bindings on its scope.
  * @summary Remove a binding or deny rule (iam.bindings.write on the scope, iam.platform.write for the platform and for everyone)
  */
 export const deleteBinding = async (binding: number, options?: Parameters<typeof send>[1]): Promise<void> => {
@@ -829,7 +852,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteBindingMutationError = ErrorModel
     export type DeleteBindingMutationVariables = {binding: number}
 
-    /** @summary Remove a binding or deny rule (iam.bindings.write on the scope, iam.platform.write for the platform and for everyone) */
+    /**
+ * Needs iam.bindings.write on the scope, plus iam.platform.write for the platform scope, for node 1 as principal and inside the system tenant, with refusals audited as denied; unlike creating, it does not need the permissions the binding grants. Writes an iam.bindings.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the binding does not exist or the caller can neither read nor write bindings on its scope.
+ * @summary Remove a binding or deny rule (iam.bindings.write on the scope, iam.platform.write for the platform and for everyone)
+ */
 export const useDeleteBinding = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteBinding>>, TError,DeleteBindingMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -850,6 +876,7 @@ export const getCheckAccessUrl = () => {
 }
 
 /**
+ * The caller needs iam.bindings.read on the object and must see the subject: iam.members.read on a member, or iam.keys.read on a key's tenant. scopes and client evaluate a member as if through an OAuth token; limit tells what cut off a permission the bindings give, and product carries the product's own explanation for its resources. 401 without a valid token or API key; 403 without iam.bindings.read on an object the caller can see; 404 when the subject or object does not exist or is not visible to the caller; 415 when the body is not JSON; 422 for an unknown permission or resource type.
  * @summary Explain whether a member or key has a permission on an object: the bindings that allow it, the deny rules that block it and the caps that limit it (iam.bindings.read on the object)
  */
 export const checkAccess = async (check: Check, options?: Parameters<typeof send>[1]): Promise<Explanation> => {
@@ -901,7 +928,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CheckAccessMutationError = ErrorModel
     export type CheckAccessMutationVariables = {data: Check}
 
-    /** @summary Explain whether a member or key has a permission on an object: the bindings that allow it, the deny rules that block it and the caps that limit it (iam.bindings.read on the object) */
+    /**
+ * The caller needs iam.bindings.read on the object and must see the subject: iam.members.read on a member, or iam.keys.read on a key's tenant. scopes and client evaluate a member as if through an OAuth token; limit tells what cut off a permission the bindings give, and product carries the product's own explanation for its resources. 401 without a valid token or API key; 403 without iam.bindings.read on an object the caller can see; 404 when the subject or object does not exist or is not visible to the caller; 415 when the body is not JSON; 422 for an unknown permission or resource type.
+ * @summary Explain whether a member or key has a permission on an object: the bindings that allow it, the deny rules that block it and the caps that limit it (iam.bindings.read on the object)
+ */
 export const useCheckAccess = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkAccess>>, TError,CheckAccessMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -929,6 +959,7 @@ export const getListGroupsUrl = (params?: ListGroupsParams,) => {
 }
 
 /**
+ * Needs iam.groups.read on the tenant given by node_id, by default the caller's tenant; groups are sorted by slug and include their member count, without pagination. 401 without a valid token or API key; 403 without the permission; 422 when node_id is neither a tenant nor the platform.
  * @summary Groups of a tenant (iam.groups.read)
  */
 export const listGroups = async (params?: ListGroupsParams, options?: Parameters<typeof send>[1]): Promise<Groups> => {
@@ -975,7 +1006,10 @@ export type ListGroupsQueryResult = NonNullable<Awaited<ReturnType<typeof listGr
 export type ListGroupsQueryError = ErrorModel
 
 
-/** @summary Groups of a tenant (iam.groups.read) */
+/**
+ * Needs iam.groups.read on the tenant given by node_id, by default the caller's tenant; groups are sorted by slug and include their member count, without pagination. 401 without a valid token or API key; 403 without the permission; 422 when node_id is neither a tenant nor the platform.
+ * @summary Groups of a tenant (iam.groups.read)
+ */
 export function useListGroups<TData = Awaited<ReturnType<typeof listGroups>>, TError = ErrorModel>(
  params?: MaybeRefOrGetter<ListGroupsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listGroups>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -1005,6 +1039,7 @@ export const getCreateGroupUrl = () => {
 }
 
 /**
+ * Needs iam.groups.write on the tenant given by node_id, by default the caller's tenant, plus iam.platform.write in the system tenant; refusals are audited as denied. Writes an iam.groups.create audit record. 401 without a valid token or API key; 403 without the permissions; 409 when the slug is taken in the tenant; 415 when the body is not JSON; 422 when node_id is neither a tenant nor the platform.
  * @summary Create a group (iam.groups.write)
  */
 export const createGroup = async (groupDraft: GroupDraft, options?: Parameters<typeof send>[1]): Promise<Group> => {
@@ -1056,7 +1091,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateGroupMutationError = ErrorModel
     export type CreateGroupMutationVariables = {data: GroupDraft}
 
-    /** @summary Create a group (iam.groups.write) */
+    /**
+ * Needs iam.groups.write on the tenant given by node_id, by default the caller's tenant, plus iam.platform.write in the system tenant; refusals are audited as denied. Writes an iam.groups.create audit record. 401 without a valid token or API key; 403 without the permissions; 409 when the slug is taken in the tenant; 415 when the body is not JSON; 422 when node_id is neither a tenant nor the platform.
+ * @summary Create a group (iam.groups.write)
+ */
 export const useCreateGroup = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createGroup>>, TError,CreateGroupMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -1077,6 +1115,7 @@ export const getDeleteGroupUrl = (group: number,) => {
 }
 
 /**
+ * Besides iam.groups.write on the tenant, the caller must be able to grant every binding of the group as create-binding requires; refusals are audited as denied. The group's memberships and bindings go with it, with iam.groups.delete and iam.bindings.delete audit records. 401 without a valid token or API key; 403 without the permissions; 404 when the group does not exist or the caller can neither read nor write groups in its tenant.
  * @summary Delete a group and its bindings (iam.groups.write, and the right to remove every binding of the group)
  */
 export const deleteGroup = async (group: number, options?: Parameters<typeof send>[1]): Promise<void> => {
@@ -1128,7 +1167,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteGroupMutationError = ErrorModel
     export type DeleteGroupMutationVariables = {group: number}
 
-    /** @summary Delete a group and its bindings (iam.groups.write, and the right to remove every binding of the group) */
+    /**
+ * Besides iam.groups.write on the tenant, the caller must be able to grant every binding of the group as create-binding requires; refusals are audited as denied. The group's memberships and bindings go with it, with iam.groups.delete and iam.bindings.delete audit records. 401 without a valid token or API key; 403 without the permissions; 404 when the group does not exist or the caller can neither read nor write groups in its tenant.
+ * @summary Delete a group and its bindings (iam.groups.write, and the right to remove every binding of the group)
+ */
 export const useDeleteGroup = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteGroup>>, TError,DeleteGroupMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -1149,6 +1191,7 @@ export const getUpdateGroupUrl = (group: number,) => {
 }
 
 /**
+ * Changes only the name; the slug stays. Needs iam.groups.write on the group's tenant, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.groups.update audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the group does not exist or the caller can neither read nor write groups in its tenant; 415 when the body is not JSON.
  * @summary Rename a group (iam.groups.write)
  */
 export const updateGroup = async (group: number,
@@ -1201,7 +1244,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateGroupMutationError = ErrorModel
     export type UpdateGroupMutationVariables = {group: number;data: GroupChange}
 
-    /** @summary Rename a group (iam.groups.write) */
+    /**
+ * Changes only the name; the slug stays. Needs iam.groups.write on the group's tenant, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.groups.update audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the group does not exist or the caller can neither read nor write groups in its tenant; 415 when the body is not JSON.
+ * @summary Rename a group (iam.groups.write)
+ */
 export const useUpdateGroup = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateGroup>>, TError,UpdateGroupMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -1222,6 +1268,7 @@ export const getListGroupMembersUrl = (group: number,) => {
 }
 
 /**
+ * Needs iam.groups.read on the group's tenant; members are sorted by email, without pagination. 401 without a valid token or API key; 404 when the group does not exist or the caller lacks iam.groups.read in its tenant.
  * @summary Members of a group (iam.groups.read)
  */
 export const listGroupMembers = async (group: number, options?: Parameters<typeof send>[1]): Promise<Memberships> => {
@@ -1268,7 +1315,10 @@ export type ListGroupMembersQueryResult = NonNullable<Awaited<ReturnType<typeof 
 export type ListGroupMembersQueryError = ErrorModel
 
 
-/** @summary Members of a group (iam.groups.read) */
+/**
+ * Needs iam.groups.read on the group's tenant; members are sorted by email, without pagination. 401 without a valid token or API key; 404 when the group does not exist or the caller lacks iam.groups.read in its tenant.
+ * @summary Members of a group (iam.groups.read)
+ */
 export function useListGroupMembers<TData = Awaited<ReturnType<typeof listGroupMembers>>, TError = ErrorModel>(
  group: MaybeRefOrGetter<number>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listGroupMembers>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -1299,6 +1349,7 @@ export const getRemoveGroupMemberUrl = (group: number,
 }
 
 /**
+ * Needs the same rights as add-group-member, with refusals audited as denied, and writes an iam.memberships.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the group or member does not exist, the group is not visible, or the member is not in the group.
  * @summary Remove a member from a group (iam.groups.write, and the right to grant every binding of the group)
  */
 export const removeGroupMember = async (group: number,
@@ -1351,7 +1402,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RemoveGroupMemberMutationError = ErrorModel
     export type RemoveGroupMemberMutationVariables = {group: number;member: string}
 
-    /** @summary Remove a member from a group (iam.groups.write, and the right to grant every binding of the group) */
+    /**
+ * Needs the same rights as add-group-member, with refusals audited as denied, and writes an iam.memberships.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the group or member does not exist, the group is not visible, or the member is not in the group.
+ * @summary Remove a member from a group (iam.groups.write, and the right to grant every binding of the group)
+ */
 export const useRemoveGroupMember = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeGroupMember>>, TError,RemoveGroupMemberMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -1373,6 +1427,7 @@ export const getAddGroupMemberUrl = (group: number,
 }
 
 /**
+ * Joining a group gives its bindings, so besides iam.groups.write on the tenant the caller must be able to grant every binding of the group as create-binding requires; refusals are audited as denied. Adding a current member again changes nothing, and an iam.memberships.create audit record is written. 401 without a valid token or API key; 403 without the permissions; 404 when the group or member does not exist, the group is not visible, or the member belongs to another tenant.
  * @summary Add a member of the tenant to a group (iam.groups.write, and the right to grant every binding of the group)
  */
 export const addGroupMember = async (group: number,
@@ -1425,7 +1480,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type AddGroupMemberMutationError = ErrorModel
     export type AddGroupMemberMutationVariables = {group: number;member: string}
 
-    /** @summary Add a member of the tenant to a group (iam.groups.write, and the right to grant every binding of the group) */
+    /**
+ * Joining a group gives its bindings, so besides iam.groups.write on the tenant the caller must be able to grant every binding of the group as create-binding requires; refusals are audited as denied. Adding a current member again changes nothing, and an iam.memberships.create audit record is written. 401 without a valid token or API key; 403 without the permissions; 404 when the group or member does not exist, the group is not visible, or the member belongs to another tenant.
+ * @summary Add a member of the tenant to a group (iam.groups.write, and the right to grant every binding of the group)
+ */
 export const useAddGroupMember = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addGroupMember>>, TError,AddGroupMemberMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -1446,6 +1504,7 @@ export const getHealthUrl = () => {
 }
 
 /**
+ * Needs no authentication. Pings the database and reports database ok when it answers; returns 503 when the database cannot be reached.
  * @summary Database status
  */
 export const health = async ( options?: Parameters<typeof send>[1]): Promise<Health> => {
@@ -1492,7 +1551,10 @@ export type HealthQueryResult = NonNullable<Awaited<ReturnType<typeof health>>>
 export type HealthQueryError = ErrorModel
 
 
-/** @summary Database status */
+/**
+ * Needs no authentication. Pings the database and reports database ok when it answers; returns 503 when the database cannot be reached.
+ * @summary Database status
+ */
 export function useHealth<TData = Awaited<ReturnType<typeof health>>, TError = ErrorModel>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof health>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -1522,6 +1584,7 @@ export const getCreateImpersonationUrl = () => {
 }
 
 /**
+ * Only a signed-in member holding iam.members.impersonate on the platform, never with a key or while impersonating; a missing permission is audited as denied. The single-use grant in url is valid for one minute and the impersonation lasts at most one hour; an iam.impersonations.create audit record is written, and records made during the impersonation name the system admin as principal and in details.act. 401 without a valid token or API key; 403 for keys, impersonation or a missing permission; 404 when the member does not exist; 409 when the member is not active, has not signed in, is the caller or has platform bindings; 415 when the body is not JSON.
  * @summary Start impersonating a member: a single-use grant valid for one minute; send the browser to the returned url (iam.members.impersonate on the platform)
  */
 export const createImpersonation = async (impersonationDraft: ImpersonationDraft, options?: Parameters<typeof send>[1]): Promise<Impersonation> => {
@@ -1573,7 +1636,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateImpersonationMutationError = ErrorModel
     export type CreateImpersonationMutationVariables = {data: ImpersonationDraft}
 
-    /** @summary Start impersonating a member: a single-use grant valid for one minute; send the browser to the returned url (iam.members.impersonate on the platform) */
+    /**
+ * Only a signed-in member holding iam.members.impersonate on the platform, never with a key or while impersonating; a missing permission is audited as denied. The single-use grant in url is valid for one minute and the impersonation lasts at most one hour; an iam.impersonations.create audit record is written, and records made during the impersonation name the system admin as principal and in details.act. 401 without a valid token or API key; 403 for keys, impersonation or a missing permission; 404 when the member does not exist; 409 when the member is not active, has not signed in, is the caller or has platform bindings; 415 when the body is not JSON.
+ * @summary Start impersonating a member: a single-use grant valid for one minute; send the browser to the returned url (iam.members.impersonate on the platform)
+ */
 export const useCreateImpersonation = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createImpersonation>>, TError,CreateImpersonationMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -1594,6 +1660,7 @@ export const getEndImpersonationUrl = (impersonation: string,) => {
 }
 
 /**
+ * Only the system admin who started the impersonation ends it, from the impersonated session or their own. The impersonation is deleted, so the login service issues no more tokens for it, and an iam.impersonations.end audit record is written. 401 without a valid token or API key; 404 when the impersonation does not exist, has already ended or was started by someone else.
  * @summary Record the end of an impersonation before the console returns to the system admin's own session
  */
 export const endImpersonation = async (impersonation: string, options?: Parameters<typeof send>[1]): Promise<void> => {
@@ -1645,7 +1712,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type EndImpersonationMutationError = ErrorModel
     export type EndImpersonationMutationVariables = {impersonation: string}
 
-    /** @summary Record the end of an impersonation before the console returns to the system admin's own session */
+    /**
+ * Only the system admin who started the impersonation ends it, from the impersonated session or their own. The impersonation is deleted, so the login service issues no more tokens for it, and an iam.impersonations.end audit record is written. 401 without a valid token or API key; 404 when the impersonation does not exist, has already ended or was started by someone else.
+ * @summary Record the end of an impersonation before the console returns to the system admin's own session
+ */
 export const useEndImpersonation = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof endImpersonation>>, TError,EndImpersonationMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -1673,6 +1743,7 @@ export const getListKeysUrl = (params?: ListKeysParams,) => {
 }
 
 /**
+ * node_id defaults to the caller's tenant, or the platform for callers without one; with iam.keys.read there, the keys of that node and every node below are listed newest first, including revoked and expired ones, optionally only those of member_id. Without it, a member of that tenant gets only their own user keys and member_id is ignored. 401 without a valid token or API key; 403 for anyone else; 422 when node_id is neither a tenant nor the platform.
  * @summary Keys of a tenant or the platform (iam.keys.read); without it, the caller's own user keys
  */
 export const listKeys = async (params?: ListKeysParams, options?: Parameters<typeof send>[1]): Promise<Keys> => {
@@ -1719,7 +1790,10 @@ export type ListKeysQueryResult = NonNullable<Awaited<ReturnType<typeof listKeys
 export type ListKeysQueryError = ErrorModel
 
 
-/** @summary Keys of a tenant or the platform (iam.keys.read); without it, the caller's own user keys */
+/**
+ * node_id defaults to the caller's tenant, or the platform for callers without one; with iam.keys.read there, the keys of that node and every node below are listed newest first, including revoked and expired ones, optionally only those of member_id. Without it, a member of that tenant gets only their own user keys and member_id is ignored. 401 without a valid token or API key; 403 for anyone else; 422 when node_id is neither a tenant nor the platform.
+ * @summary Keys of a tenant or the platform (iam.keys.read); without it, the caller's own user keys
+ */
 export function useListKeys<TData = Awaited<ReturnType<typeof listKeys>>, TError = ErrorModel>(
  params?: MaybeRefOrGetter<ListKeysParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKeys>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -1749,6 +1823,7 @@ export const getCreateKeyUrl = () => {
 }
 
 /**
+ * Not allowed while impersonating; tenant and user keys are created only by people and system keys, a person creating user keys only for themself and a system key, with iam.keys.write on their tenant, for any member who is active, has signed in and holds no platform bindings. Each grant becomes an allow binding of the key inside its tenant, or on the platform for system keys: for system and tenant keys the creator needs the right to grant it as create-binding requires, for user keys only every granted permission; expires_at defaults to the longest lifetime iam.keys.lifetime allows, and iam.keys.create and iam.bindings.create audit records are written. 401 without a valid token or API key; 403 without the permissions, for the wrong kind of caller or while impersonating; 404 when member_id names no member; 409 for an ineligible member or a grant outside the key's tenant; 415 when the body is not JSON; 422 for missing grants or member_id, an expiry out of range, or an invalid role or scope.
  * @summary Create a key; the full key is returned only now (system: iam.platform.write; tenant: iam.keys.write, people and system keys; user: the member signed in)
  */
 export const createKey = async (keyDraft: KeyDraft, options?: Parameters<typeof send>[1]): Promise<KeySecret> => {
@@ -1800,7 +1875,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateKeyMutationError = ErrorModel
     export type CreateKeyMutationVariables = {data: KeyDraft}
 
-    /** @summary Create a key; the full key is returned only now (system: iam.platform.write; tenant: iam.keys.write, people and system keys; user: the member signed in) */
+    /**
+ * Not allowed while impersonating; tenant and user keys are created only by people and system keys, a person creating user keys only for themself and a system key, with iam.keys.write on their tenant, for any member who is active, has signed in and holds no platform bindings. Each grant becomes an allow binding of the key inside its tenant, or on the platform for system keys: for system and tenant keys the creator needs the right to grant it as create-binding requires, for user keys only every granted permission; expires_at defaults to the longest lifetime iam.keys.lifetime allows, and iam.keys.create and iam.bindings.create audit records are written. 401 without a valid token or API key; 403 without the permissions, for the wrong kind of caller or while impersonating; 404 when member_id names no member; 409 for an ineligible member or a grant outside the key's tenant; 415 when the body is not JSON; 422 for missing grants or member_id, an expiry out of range, or an invalid role or scope.
+ * @summary Create a key; the full key is returned only now (system: iam.platform.write; tenant: iam.keys.write, people and system keys; user: the member signed in)
+ */
 export const useCreateKey = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createKey>>, TError,CreateKeyMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -1821,6 +1899,7 @@ export const getRevokeKeyUrl = (key: number,) => {
 }
 
 /**
+ * Members revoke their own user keys; otherwise the caller needs iam.keys.write on the key's tenant, or iam.platform.write for system keys and inside the system tenant, with refusals audited as denied. Keys issued by the revoked key stop working at once although their own revoked_at stays null, and an iam.keys.revoke audit record is written. 401 without a valid token or API key; 403 without the permission or while impersonating; 404 when the key does not exist or the caller neither owns it nor holds iam.keys.read or iam.keys.write on its tenant; 409 when it is already revoked.
  * @summary Revoke a key and the keys it issued (iam.keys.write, iam.platform.write for system keys; owners revoke their user keys)
  */
 export const revokeKey = async (key: number, options?: Parameters<typeof send>[1]): Promise<Key> => {
@@ -1872,7 +1951,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RevokeKeyMutationError = ErrorModel
     export type RevokeKeyMutationVariables = {key: number}
 
-    /** @summary Revoke a key and the keys it issued (iam.keys.write, iam.platform.write for system keys; owners revoke their user keys) */
+    /**
+ * Members revoke their own user keys; otherwise the caller needs iam.keys.write on the key's tenant, or iam.platform.write for system keys and inside the system tenant, with refusals audited as denied. Keys issued by the revoked key stop working at once although their own revoked_at stays null, and an iam.keys.revoke audit record is written. 401 without a valid token or API key; 403 without the permission or while impersonating; 404 when the key does not exist or the caller neither owns it nor holds iam.keys.read or iam.keys.write on its tenant; 409 when it is already revoked.
+ * @summary Revoke a key and the keys it issued (iam.keys.write, iam.platform.write for system keys; owners revoke their user keys)
+ */
 export const useRevokeKey = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeKey>>, TError,RevokeKeyMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -1893,6 +1975,7 @@ export const getRotateKeyUrl = (key: number,) => {
 }
 
 /**
+ * Needs the same rights as creating a key of its type, so a member rotates their own user keys and rotating a system key needs iam.platform.write; not allowed while impersonating, and missing permissions are audited as denied. The key gets a new secret and the full lifetime iam.keys.lifetime allows from now, and an iam.keys.rotate audit record is written. 401 without a valid token or API key; 403 without the rights or while impersonating; 404 when the key does not exist or the caller neither owns it nor holds iam.keys.read or iam.keys.write on its tenant; 409 when the key is revoked or, for a user key rotated by a system key, its member is no longer eligible.
  * @summary Replace the value and expiry of a key, keeping its ID, grants and the keys it issued; the old value stops working at once
  */
 export const rotateKey = async (key: number, options?: Parameters<typeof send>[1]): Promise<KeySecret> => {
@@ -1944,7 +2027,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RotateKeyMutationError = ErrorModel
     export type RotateKeyMutationVariables = {key: number}
 
-    /** @summary Replace the value and expiry of a key, keeping its ID, grants and the keys it issued; the old value stops working at once */
+    /**
+ * Needs the same rights as creating a key of its type, so a member rotates their own user keys and rotating a system key needs iam.platform.write; not allowed while impersonating, and missing permissions are audited as denied. The key gets a new secret and the full lifetime iam.keys.lifetime allows from now, and an iam.keys.rotate audit record is written. 401 without a valid token or API key; 403 without the rights or while impersonating; 404 when the key does not exist or the caller neither owns it nor holds iam.keys.read or iam.keys.write on its tenant; 409 when the key is revoked or, for a user key rotated by a system key, its member is no longer eligible.
+ * @summary Replace the value and expiry of a key, keeping its ID, grants and the keys it issued; the old value stops working at once
+ */
 export const useRotateKey = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rotateKey>>, TError,RotateKeyMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -1965,6 +2051,7 @@ export const getGetMeUrl = () => {
 }
 
 /**
+ * Open to every authenticated caller. permissions lists each permission in effect and where it applies, such as node:acme/billing, node:* for the whole platform, relative:self or skill:42, after deny rules and the caps of the token's OAuth scopes, the iam.clients setting and key grants; clients can use it to decide what to show, while every request is still checked on its own. 401 without a valid token or API key.
  * @summary Caller: account, tenant, member, groups, key, impersonation and the permissions in effect with their scopes
  */
 export const getMe = async ( options?: Parameters<typeof send>[1]): Promise<Me> => {
@@ -2011,7 +2098,10 @@ export type GetMeQueryResult = NonNullable<Awaited<ReturnType<typeof getMe>>>
 export type GetMeQueryError = ErrorModel
 
 
-/** @summary Caller: account, tenant, member, groups, key, impersonation and the permissions in effect with their scopes */
+/**
+ * Open to every authenticated caller. permissions lists each permission in effect and where it applies, such as node:acme/billing, node:* for the whole platform, relative:self or skill:42, after deny rules and the caps of the token's OAuth scopes, the iam.clients setting and key grants; clients can use it to decide what to show, while every request is still checked on its own. 401 without a valid token or API key.
+ * @summary Caller: account, tenant, member, groups, key, impersonation and the permissions in effect with their scopes
+ */
 export function useGetMe<TData = Awaited<ReturnType<typeof getMe>>, TError = ErrorModel>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMe>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -2048,6 +2138,7 @@ export const getListMembersUrl = (params?: ListMembersParams,) => {
 }
 
 /**
+ * Lists the members in node_id and below, by default the caller's tenant or every tenant for callers without one, that the caller's iam.members.read covers: by node, by reporting chain through relative:member, or the caller themself, which the implicit member role gives every member except guests. Filter by status, type and q; results are sorted by email and paged with after and limit, and missing permissions only shorten the list. 401 without a valid token or API key; 422 when node_id does not exist.
  * @summary Search and filter the members the caller can read (iam.members.read)
  */
 export const listMembers = async (params?: ListMembersParams, options?: Parameters<typeof send>[1]): Promise<Members> => {
@@ -2094,7 +2185,10 @@ export type ListMembersQueryResult = NonNullable<Awaited<ReturnType<typeof listM
 export type ListMembersQueryError = ErrorModel
 
 
-/** @summary Search and filter the members the caller can read (iam.members.read) */
+/**
+ * Lists the members in node_id and below, by default the caller's tenant or every tenant for callers without one, that the caller's iam.members.read covers: by node, by reporting chain through relative:member, or the caller themself, which the implicit member role gives every member except guests. Filter by status, type and q; results are sorted by email and paged with after and limit, and missing permissions only shorten the list. 401 without a valid token or API key; 422 when node_id does not exist.
+ * @summary Search and filter the members the caller can read (iam.members.read)
+ */
 export function useListMembers<TData = Awaited<ReturnType<typeof listMembers>>, TError = ErrorModel>(
  params?: MaybeRefOrGetter<ListMembersParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMembers>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -2124,6 +2218,7 @@ export const getInviteMemberUrl = () => {
 }
 
 /**
+ * Needs iam.members.write on the node, plus iam.platform.write in the system tenant, and for each group in group_ids the rights add-group-member needs; refusals are audited as denied. Creates an invited member with iam.members.invite and iam.memberships.create audit records; the login service emails a sign-up link, and maintenance deletes the invitation when it is not accepted within 7 days. 401 without a valid token or API key; 403 without the permissions; 409 when the tenant already has a member with this email, or the node is a personal space or archived; 415 when the body is not JSON; 422 when node_id is not a node inside a tenant or a group is not in the tenant.
  * @summary Invite a person by email; the login service emails the invitation, which expires after 7 days (iam.members.write)
  */
 export const inviteMember = async (invitation: Invitation, options?: Parameters<typeof send>[1]): Promise<Member> => {
@@ -2175,7 +2270,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type InviteMemberMutationError = ErrorModel
     export type InviteMemberMutationVariables = {data: Invitation}
 
-    /** @summary Invite a person by email; the login service emails the invitation, which expires after 7 days (iam.members.write) */
+    /**
+ * Needs iam.members.write on the node, plus iam.platform.write in the system tenant, and for each group in group_ids the rights add-group-member needs; refusals are audited as denied. Creates an invited member with iam.members.invite and iam.memberships.create audit records; the login service emails a sign-up link, and maintenance deletes the invitation when it is not accepted within 7 days. 401 without a valid token or API key; 403 without the permissions; 409 when the tenant already has a member with this email, or the node is a personal space or archived; 415 when the body is not JSON; 422 when node_id is not a node inside a tenant or a group is not in the tenant.
+ * @summary Invite a person by email; the login service emails the invitation, which expires after 7 days (iam.members.write)
+ */
 export const useInviteMember = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof inviteMember>>, TError,InviteMemberMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -2196,6 +2294,7 @@ export const getDeleteMemberUrl = (member: string,) => {
 }
 
 /**
+ * Only invitations are deleted: needs iam.members.write on the member, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.members.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the member does not exist or the caller can neither read nor write them; 409 when the member is no longer invited, since members are deactivated with update-member instead.
  * @summary Withdraw an invitation; other members are deactivated instead (iam.members.write)
  */
 export const deleteMember = async (member: string, options?: Parameters<typeof send>[1]): Promise<void> => {
@@ -2247,7 +2346,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteMemberMutationError = ErrorModel
     export type DeleteMemberMutationVariables = {member: string}
 
-    /** @summary Withdraw an invitation; other members are deactivated instead (iam.members.write) */
+    /**
+ * Only invitations are deleted: needs iam.members.write on the member, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.members.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the member does not exist or the caller can neither read nor write them; 409 when the member is no longer invited, since members are deactivated with update-member instead.
+ * @summary Withdraw an invitation; other members are deactivated instead (iam.members.write)
+ */
 export const useDeleteMember = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteMember>>, TError,DeleteMemberMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -2268,6 +2370,7 @@ export const getGetMemberUrl = (member: string,) => {
 }
 
 /**
+ * Needs iam.members.read on the member; members other than guests can always read themselves through the implicit member role. The response includes the linked account. 401 without a valid token or API key; 404 when the member does not exist or the caller's iam.members.read does not cover them.
  * @summary Member detail (iam.members.read)
  */
 export const getMember = async (member: string, options?: Parameters<typeof send>[1]): Promise<Member> => {
@@ -2314,7 +2417,10 @@ export type GetMemberQueryResult = NonNullable<Awaited<ReturnType<typeof getMemb
 export type GetMemberQueryError = ErrorModel
 
 
-/** @summary Member detail (iam.members.read) */
+/**
+ * Needs iam.members.read on the member; members other than guests can always read themselves through the implicit member role. The response includes the linked account. 401 without a valid token or API key; 404 when the member does not exist or the caller's iam.members.read does not cover them.
+ * @summary Member detail (iam.members.read)
+ */
 export function useGetMember<TData = Awaited<ReturnType<typeof getMember>>, TError = ErrorModel>(
  member: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMember>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -2344,6 +2450,7 @@ export const getUpdateMemberUrl = (member: string,) => {
 }
 
 /**
+ * Needs iam.members.write on the member and, when moving, on the new node; members of the system tenant also need iam.platform.write, and refusals are audited as denied. A new manager_id moves the member and their reports under that manager, deactivation revokes the member's user keys with iam.keys.revoke audit records, and an iam.members.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the member does not exist or the caller can neither read nor write them; 409 for a node in another tenant, a personal space or an archived node, or a manager who is the member or one of their reports; 415 when the body is not JSON; 422 for an unknown node or manager.
  * @summary Change the type, status, node or manager of a member; deactivation revokes their user keys (iam.members.write)
  */
 export const updateMember = async (member: string,
@@ -2396,7 +2503,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateMemberMutationError = ErrorModel
     export type UpdateMemberMutationVariables = {member: string;data: MemberChange}
 
-    /** @summary Change the type, status, node or manager of a member; deactivation revokes their user keys (iam.members.write) */
+    /**
+ * Needs iam.members.write on the member and, when moving, on the new node; members of the system tenant also need iam.platform.write, and refusals are audited as denied. A new manager_id moves the member and their reports under that manager, deactivation revokes the member's user keys with iam.keys.revoke audit records, and an iam.members.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the member does not exist or the caller can neither read nor write them; 409 for a node in another tenant, a personal space or an archived node, or a manager who is the member or one of their reports; 415 when the body is not JSON; 422 for an unknown node or manager.
+ * @summary Change the type, status, node or manager of a member; deactivation revokes their user keys (iam.members.write)
+ */
 export const useUpdateMember = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMember>>, TError,UpdateMemberMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -2500,6 +2610,7 @@ export const getListNodesUrl = (params?: ListNodesParams,) => {
 }
 
 /**
+ * Returns every node the caller's iam.nodes.read covers, which includes everything below a bound node, optionally only active or archived ones; personal spaces appear only to their owner. There is no pagination, and a caller without the permission gets an empty list rather than 403. 401 without a valid token or API key.
  * @summary Nodes the caller can read, sorted by slug path (iam.nodes.read)
  */
 export const listNodes = async (params?: ListNodesParams, options?: Parameters<typeof send>[1]): Promise<Nodes> => {
@@ -2546,7 +2657,10 @@ export type ListNodesQueryResult = NonNullable<Awaited<ReturnType<typeof listNod
 export type ListNodesQueryError = ErrorModel
 
 
-/** @summary Nodes the caller can read, sorted by slug path (iam.nodes.read) */
+/**
+ * Returns every node the caller's iam.nodes.read covers, which includes everything below a bound node, optionally only active or archived ones; personal spaces appear only to their owner. There is no pagination, and a caller without the permission gets an empty list rather than 403. 401 without a valid token or API key.
+ * @summary Nodes the caller can read, sorted by slug path (iam.nodes.read)
+ */
 export function useListNodes<TData = Awaited<ReturnType<typeof listNodes>>, TError = ErrorModel>(
  params?: MaybeRefOrGetter<ListNodesParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNodes>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -2576,6 +2690,7 @@ export const getCreateNodeUrl = () => {
 }
 
 /**
+ * Needs iam.nodes.write on the parent, so a tenant (parent 1) needs it on the platform, and nodes inside the system tenant also need iam.platform.write; refusals are audited as denied. A tenant created here has no members or bindings, unlike create-tenant; an old alias with the new slug path is dropped so the path names the new node, and an iam.nodes.create audit record is written. 401 without a valid token or API key; 403 without the permissions; 409 when the parent is a personal space or archived, or the slug is taken among its children; 415 when the body is not JSON; 422 for an unknown parent or the reserved types personal and platform.
  * @summary Create a node below a parent; below the platform it is a tenant (iam.nodes.write on the parent)
  */
 export const createNode = async (nodeDraft: NodeDraft, options?: Parameters<typeof send>[1]): Promise<Node> => {
@@ -2627,7 +2742,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateNodeMutationError = ErrorModel
     export type CreateNodeMutationVariables = {data: NodeDraft}
 
-    /** @summary Create a node below a parent; below the platform it is a tenant (iam.nodes.write on the parent) */
+    /**
+ * Needs iam.nodes.write on the parent, so a tenant (parent 1) needs it on the platform, and nodes inside the system tenant also need iam.platform.write; refusals are audited as denied. A tenant created here has no members or bindings, unlike create-tenant; an old alias with the new slug path is dropped so the path names the new node, and an iam.nodes.create audit record is written. 401 without a valid token or API key; 403 without the permissions; 409 when the parent is a personal space or archived, or the slug is taken among its children; 415 when the body is not JSON; 422 for an unknown parent or the reserved types personal and platform.
+ * @summary Create a node below a parent; below the platform it is a tenant (iam.nodes.write on the parent)
+ */
 export const useCreateNode = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createNode>>, TError,CreateNodeMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -2648,6 +2766,7 @@ export const getDeleteNodeUrl = (node: string,) => {
 }
 
 /**
+ * Needs iam.nodes.write on the node, plus iam.platform.write inside the system tenant; refusals are audited as denied. Bindings that name the node as principal are removed with iam.bindings.delete audit records, bindings, settings and requests on the node are deleted with it, and an iam.nodes.delete audit record is written. 401 without a valid token or API key; 403 without the permissions; 404 when the node does not exist or the caller can neither read nor write it; 409 for the platform and the system tenant, and while the node still has child nodes, members, groups, custom roles, active keys or product contents.
  * @summary Delete a node without child nodes, members, groups, custom roles, active keys or product contents (iam.nodes.write)
  */
 export const deleteNode = async (node: string, options?: Parameters<typeof send>[1]): Promise<void> => {
@@ -2699,7 +2818,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteNodeMutationError = ErrorModel
     export type DeleteNodeMutationVariables = {node: string}
 
-    /** @summary Delete a node without child nodes, members, groups, custom roles, active keys or product contents (iam.nodes.write) */
+    /**
+ * Needs iam.nodes.write on the node, plus iam.platform.write inside the system tenant; refusals are audited as denied. Bindings that name the node as principal are removed with iam.bindings.delete audit records, bindings, settings and requests on the node are deleted with it, and an iam.nodes.delete audit record is written. 401 without a valid token or API key; 403 without the permissions; 404 when the node does not exist or the caller can neither read nor write it; 409 for the platform and the system tenant, and while the node still has child nodes, members, groups, custom roles, active keys or product contents.
+ * @summary Delete a node without child nodes, members, groups, custom roles, active keys or product contents (iam.nodes.write)
+ */
 export const useDeleteNode = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteNode>>, TError,DeleteNodeMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -2720,6 +2842,7 @@ export const getUpdateNodeUrl = (node: string,) => {
 }
 
 /**
+ * Needs iam.nodes.write on the node and, when moving, on the new parent; nodes in the system tenant also need iam.platform.write, and refusals are audited as denied. Renaming or moving keeps the old slug paths of the node and its descendants as aliases and passes the old and new paths to the products; an iam.nodes.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the node does not exist or the caller can neither read nor write it; 409 for the platform node, renaming or moving a tenant or personal space, moving into another tenant, a personal space or below itself, archiving the system tenant, or a slug taken among the new siblings; 415 when the body is not JSON; 422 for an unknown parent or a reserved type.
  * @summary Rename, move inside the tenant, retype or archive a node; old slug paths stay as aliases (iam.nodes.write on the node and the new parent)
  */
 export const updateNode = async (node: string,
@@ -2772,7 +2895,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateNodeMutationError = ErrorModel
     export type UpdateNodeMutationVariables = {node: string;data: NodeChange}
 
-    /** @summary Rename, move inside the tenant, retype or archive a node; old slug paths stay as aliases (iam.nodes.write on the node and the new parent) */
+    /**
+ * Needs iam.nodes.write on the node and, when moving, on the new parent; nodes in the system tenant also need iam.platform.write, and refusals are audited as denied. Renaming or moving keeps the old slug paths of the node and its descendants as aliases and passes the old and new paths to the products; an iam.nodes.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the node does not exist or the caller can neither read nor write it; 409 for the platform node, renaming or moving a tenant or personal space, moving into another tenant, a personal space or below itself, archiving the system tenant, or a slug taken among the new siblings; 415 when the body is not JSON; 422 for an unknown parent or a reserved type.
+ * @summary Rename, move inside the tenant, retype or archive a node; old slug paths stay as aliases (iam.nodes.write on the node and the new parent)
+ */
 export const useUpdateNode = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateNode>>, TError,UpdateNodeMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -2793,6 +2919,7 @@ export const getListSettingsUrl = (node: string,) => {
 }
 
 /**
+ * Needs iam.settings.read on the node. Every setting of the registry comes with its effective value: in personal spaces the setting's personal value when it has one, otherwise the value set on the node or its nearest ancestor, named by node_id, otherwise the default with node_id null. 401 without a valid token or API key; 403 when the caller can see the node but lacks iam.settings.read; 404 when the node does not exist or the caller holds neither iam.settings.read nor iam.nodes.read there.
  * @summary Effective value of every setting on a node and the node it is set on (iam.settings.read)
  */
 export const listSettings = async (node: string, options?: Parameters<typeof send>[1]): Promise<Settings> => {
@@ -2839,7 +2966,10 @@ export type ListSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof list
 export type ListSettingsQueryError = ErrorModel
 
 
-/** @summary Effective value of every setting on a node and the node it is set on (iam.settings.read) */
+/**
+ * Needs iam.settings.read on the node. Every setting of the registry comes with its effective value: in personal spaces the setting's personal value when it has one, otherwise the value set on the node or its nearest ancestor, named by node_id, otherwise the default with node_id null. 401 without a valid token or API key; 403 when the caller can see the node but lacks iam.settings.read; 404 when the node does not exist or the caller holds neither iam.settings.read nor iam.nodes.read there.
+ * @summary Effective value of every setting on a node and the node it is set on (iam.settings.read)
+ */
 export function useListSettings<TData = Awaited<ReturnType<typeof listSettings>>, TError = ErrorModel>(
  node: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSettings>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -2870,6 +3000,7 @@ export const getDeleteSettingUrl = (node: string,
 }
 
 /**
+ * Needs the same permissions as put-setting, with refusals audited as denied. The node then inherits from its nearest ancestor or the default, products may react to the new value, and an iam.settings.delete audit record keeps the old and new effective values. 401 without a valid token or API key; 403 without the permissions; 404 when the node or setting does not exist, the node is not visible, or the setting is not set on this node; 409 when the setting cannot be set on this kind of node.
  * @summary Remove a setting from a node so that it inherits again (iam.settings.write; iam.platform.write on the platform)
  */
 export const deleteSetting = async (node: string,
@@ -2922,7 +3053,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteSettingMutationError = ErrorModel
     export type DeleteSettingMutationVariables = {node: string;name: string}
 
-    /** @summary Remove a setting from a node so that it inherits again (iam.settings.write; iam.platform.write on the platform) */
+    /**
+ * Needs the same permissions as put-setting, with refusals audited as denied. The node then inherits from its nearest ancestor or the default, products may react to the new value, and an iam.settings.delete audit record keeps the old and new effective values. 401 without a valid token or API key; 403 without the permissions; 404 when the node or setting does not exist, the node is not visible, or the setting is not set on this node; 409 when the setting cannot be set on this kind of node.
+ * @summary Remove a setting from a node so that it inherits again (iam.settings.write; iam.platform.write on the platform)
+ */
 export const useDeleteSetting = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSetting>>, TError,DeleteSettingMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -2944,6 +3078,7 @@ export const getPutSettingUrl = (node: string,
 }
 
 /**
+ * Needs iam.settings.write on the node, plus iam.platform.write on the platform and inside the system tenant; refusals are audited as denied. Products may react to the change, and an iam.settings.update audit record keeps the old and new effective values. 401 without a valid token or API key; 403 without the permissions; 404 when the node or setting does not exist or the node is not visible to the caller; 409 when the setting cannot be set on this kind of node; 415 when the body is not JSON; 422 when the value does not match the setting's JSON Schema.
  * @summary Set a setting on a node (iam.settings.write; iam.platform.write on the platform)
  */
 export const putSetting = async (node: string,
@@ -2997,7 +3132,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PutSettingMutationError = ErrorModel
     export type PutSettingMutationVariables = {node: string;name: string;data: SettingValue}
 
-    /** @summary Set a setting on a node (iam.settings.write; iam.platform.write on the platform) */
+    /**
+ * Needs iam.settings.write on the node, plus iam.platform.write on the platform and inside the system tenant; refusals are audited as denied. Products may react to the change, and an iam.settings.update audit record keeps the old and new effective values. 401 without a valid token or API key; 403 without the permissions; 404 when the node or setting does not exist or the node is not visible to the caller; 409 when the setting cannot be set on this kind of node; 415 when the body is not JSON; 422 when the value does not match the setting's JSON Schema.
+ * @summary Set a setting on a node (iam.settings.write; iam.platform.write on the platform)
+ */
 export const usePutSetting = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putSetting>>, TError,PutSettingMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -3090,6 +3228,7 @@ export const getGetRegistryUrl = () => {
 }
 
 /**
+ * Open to every authenticated caller, with the same content for everyone: permissions with the scope kinds they take effect on, preset roles, OAuth scopes with their permissions, settings with defaults and JSON Schemas, request types, product resource types, first-party clients and the permissions of the implicit member role. 401 without a valid token or API key.
  * @summary Registry of permissions, preset roles, OAuth scopes, settings, request types, resource types and clients
  */
 export const getRegistry = async ( options?: Parameters<typeof send>[1]): Promise<Registry> => {
@@ -3136,7 +3275,10 @@ export type GetRegistryQueryResult = NonNullable<Awaited<ReturnType<typeof getRe
 export type GetRegistryQueryError = ErrorModel
 
 
-/** @summary Registry of permissions, preset roles, OAuth scopes, settings, request types, resource types and clients */
+/**
+ * Open to every authenticated caller, with the same content for everyone: permissions with the scope kinds they take effect on, preset roles, OAuth scopes with their permissions, settings with defaults and JSON Schemas, request types, product resource types, first-party clients and the permissions of the implicit member role. 401 without a valid token or API key.
+ * @summary Registry of permissions, preset roles, OAuth scopes, settings, request types, resource types and clients
+ */
 export function useGetRegistry<TData = Awaited<ReturnType<typeof getRegistry>>, TError = ErrorModel>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRegistry>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -3173,6 +3315,7 @@ export const getListRequestsUrl = (params?: ListRequestsParams,) => {
 }
 
 /**
+ * Lists the requests in the caller's tenant, or in every tenant for callers without one, that the caller made or whose request type permission they hold on the object, so approvers see what they may decide. Filter by member_id, status and type; pages go newest first with after and limit. 401 without a valid token or API key.
  * @summary Requests the caller made or can decide, newest first
  */
 export const listRequests = async (params?: ListRequestsParams, options?: Parameters<typeof send>[1]): Promise<Requests> => {
@@ -3219,7 +3362,10 @@ export type ListRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof list
 export type ListRequestsQueryError = ErrorModel
 
 
-/** @summary Requests the caller made or can decide, newest first */
+/**
+ * Lists the requests in the caller's tenant, or in every tenant for callers without one, that the caller made or whose request type permission they hold on the object, so approvers see what they may decide. Filter by member_id, status and type; pages go newest first with after and limit. 401 without a valid token or API key.
+ * @summary Requests the caller made or can decide, newest first
+ */
 export function useListRequests<TData = Awaited<ReturnType<typeof listRequests>>, TError = ErrorModel>(
  params?: MaybeRefOrGetter<ListRequestsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRequests>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -3249,6 +3395,7 @@ export const getCreateRequestUrl = () => {
 }
 
 /**
+ * Only members make requests, not tenant or system keys; for iam.access, details name a role and days (1 to 90, default 30) on a node or resource of the caller's own tenant and the role must take effect there, while other request types come from products. Writes an iam.requests.create audit record. 401 without a valid token or API key; 403 for keys without a member; 404 when the object does not exist, is a personal space, or is a node of another tenant or requested by a guest; 409 when the same request is already pending or iam.access names an object of another tenant; 415 when the body is not JSON; 422 for an unknown type, or a wrong object type, details or role.
  * @summary Request a change the caller cannot make, such as access to a role for a while; it expires after 7 days
  */
 export const createRequest = async (requestDraft: RequestDraft, options?: Parameters<typeof send>[1]): Promise<Request> => {
@@ -3300,7 +3447,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateRequestMutationError = ErrorModel
     export type CreateRequestMutationVariables = {data: RequestDraft}
 
-    /** @summary Request a change the caller cannot make, such as access to a role for a while; it expires after 7 days */
+    /**
+ * Only members make requests, not tenant or system keys; for iam.access, details name a role and days (1 to 90, default 30) on a node or resource of the caller's own tenant and the role must take effect there, while other request types come from products. Writes an iam.requests.create audit record. 401 without a valid token or API key; 403 for keys without a member; 404 when the object does not exist, is a personal space, or is a node of another tenant or requested by a guest; 409 when the same request is already pending or iam.access names an object of another tenant; 415 when the body is not JSON; 422 for an unknown type, or a wrong object type, details or role.
+ * @summary Request a change the caller cannot make, such as access to a role for a while; it expires after 7 days
+ */
 export const useCreateRequest = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createRequest>>, TError,CreateRequestMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -3321,6 +3471,7 @@ export const getApproveRequestUrl = (request: number,) => {
 }
 
 /**
+ * Only a signed-in member other than the requester decides, never with a key or while impersonating. For iam.access the approver may only shorten days and needs the right to grant the role on the object as create-binding requires, and an allow binding expiring days after approval is created with its own audit record; other types need the request type's permission on the object and are carried out by their product. An iam.requests.approve audit record is written and the login service emails the requester. 401 without a valid token or API key; 403 for keys, impersonation, the requester or missing permissions, which are audited as denied; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired, or no product handles its type; 415 when a body is sent that is not JSON; 422 when details are not an object or change more than a shorter days.
  * @summary Approve and carry out a request; approvers decide with their own account, never while impersonating, and grant only what they can grant (the permission of the request type)
  */
 export const approveRequest = async (request: number,
@@ -3373,7 +3524,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ApproveRequestMutationError = ErrorModel
     export type ApproveRequestMutationVariables = {request: number;data?: Resolution}
 
-    /** @summary Approve and carry out a request; approvers decide with their own account, never while impersonating, and grant only what they can grant (the permission of the request type) */
+    /**
+ * Only a signed-in member other than the requester decides, never with a key or while impersonating. For iam.access the approver may only shorten days and needs the right to grant the role on the object as create-binding requires, and an allow binding expiring days after approval is created with its own audit record; other types need the request type's permission on the object and are carried out by their product. An iam.requests.approve audit record is written and the login service emails the requester. 401 without a valid token or API key; 403 for keys, impersonation, the requester or missing permissions, which are audited as denied; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired, or no product handles its type; 415 when a body is sent that is not JSON; 422 when details are not an object or change more than a shorter days.
+ * @summary Approve and carry out a request; approvers decide with their own account, never while impersonating, and grant only what they can grant (the permission of the request type)
+ */
 export const useApproveRequest = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveRequest>>, TError,ApproveRequestMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -3394,6 +3548,7 @@ export const getCancelRequestUrl = (request: number,) => {
 }
 
 /**
+ * Only the requester cancels; the comment is kept with the request and an iam.requests.cancel audit record is written. 401 without a valid token or API key; 403 when the caller is an approver rather than the requester; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired; 415 when a body is sent that is not JSON.
  * @summary Withdraw the caller's own pending request
  */
 export const cancelRequest = async (request: number,
@@ -3446,7 +3601,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CancelRequestMutationError = ErrorModel
     export type CancelRequestMutationVariables = {request: number;data?: Resolution}
 
-    /** @summary Withdraw the caller's own pending request */
+    /**
+ * Only the requester cancels; the comment is kept with the request and an iam.requests.cancel audit record is written. 401 without a valid token or API key; 403 when the caller is an approver rather than the requester; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired; 415 when a body is sent that is not JSON.
+ * @summary Withdraw the caller's own pending request
+ */
 export const useCancelRequest = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelRequest>>, TError,CancelRequestMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -3467,6 +3625,7 @@ export const getRejectRequestUrl = (request: number,) => {
 }
 
 /**
+ * Only a signed-in member other than the requester decides, never with a key or while impersonating, and needs the request type's permission on the object. Writes an iam.requests.reject audit record with the comment, and the login service emails the requester. 401 without a valid token or API key; 403 for keys, impersonation, the requester or a missing permission, which is audited as denied; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired; 415 when a body is sent that is not JSON.
  * @summary Reject a request (the permission of the request type)
  */
 export const rejectRequest = async (request: number,
@@ -3519,7 +3678,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RejectRequestMutationError = ErrorModel
     export type RejectRequestMutationVariables = {request: number;data?: Resolution}
 
-    /** @summary Reject a request (the permission of the request type) */
+    /**
+ * Only a signed-in member other than the requester decides, never with a key or while impersonating, and needs the request type's permission on the object. Writes an iam.requests.reject audit record with the comment, and the login service emails the requester. 401 without a valid token or API key; 403 for keys, impersonation, the requester or a missing permission, which is audited as denied; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired; 415 when a body is sent that is not JSON.
+ * @summary Reject a request (the permission of the request type)
+ */
 export const useRejectRequest = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectRequest>>, TError,RejectRequestMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -3540,6 +3702,7 @@ export const getListReviewsUrl = () => {
 }
 
 /**
+ * Needs only a valid token; the content depends on the caller's permissions. Lists versions in review, oldest first and at most 500: those of non-public skills where the caller holds skills.versions.review, and with skills.public.review on the platform also those of public skills, followed by the pending requests to make skills public. Not paginated; returns 401 without a valid token or API key.
  * @summary Versions and public requests awaiting the caller's decision
  */
 export const listReviews = async ( options?: Parameters<typeof send>[1]): Promise<Approvals> => {
@@ -3586,7 +3749,10 @@ export type ListReviewsQueryResult = NonNullable<Awaited<ReturnType<typeof listR
 export type ListReviewsQueryError = ErrorModel
 
 
-/** @summary Versions and public requests awaiting the caller's decision */
+/**
+ * Needs only a valid token; the content depends on the caller's permissions. Lists versions in review, oldest first and at most 500: those of non-public skills where the caller holds skills.versions.review, and with skills.public.review on the platform also those of public skills, followed by the pending requests to make skills public. Not paginated; returns 401 without a valid token or API key.
+ * @summary Versions and public requests awaiting the caller's decision
+ */
 export function useListReviews<TData = Awaited<ReturnType<typeof listReviews>>, TError = ErrorModel>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listReviews>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -3623,6 +3789,7 @@ export const getListRolesUrl = (params?: ListRolesParams,) => {
 }
 
 /**
+ * Needs iam.roles.read on the tenant given by node_id, by default the caller's tenant; roles are sorted by slug, without pagination. 401 without a valid token or API key; 403 without the permission; 422 when node_id is neither a tenant nor the platform.
  * @summary Custom roles of a tenant; preset roles are in the registry (iam.roles.read)
  */
 export const listRoles = async (params?: ListRolesParams, options?: Parameters<typeof send>[1]): Promise<Roles> => {
@@ -3669,7 +3836,10 @@ export type ListRolesQueryResult = NonNullable<Awaited<ReturnType<typeof listRol
 export type ListRolesQueryError = ErrorModel
 
 
-/** @summary Custom roles of a tenant; preset roles are in the registry (iam.roles.read) */
+/**
+ * Needs iam.roles.read on the tenant given by node_id, by default the caller's tenant; roles are sorted by slug, without pagination. 401 without a valid token or API key; 403 without the permission; 422 when node_id is neither a tenant nor the platform.
+ * @summary Custom roles of a tenant; preset roles are in the registry (iam.roles.read)
+ */
 export function useListRoles<TData = Awaited<ReturnType<typeof listRoles>>, TError = ErrorModel>(
  params?: MaybeRefOrGetter<ListRolesParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRoles>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -3699,6 +3869,7 @@ export const getCreateRoleUrl = () => {
 }
 
 /**
+ * Needs iam.roles.write on the tenant given by node_id, by default the caller's tenant, plus iam.platform.write in the system tenant, and every listed permission on that tenant; refusals are audited as denied. Writes an iam.roles.create audit record. 401 without a valid token or API key; 403 without the permissions; 409 when the slug is taken in the tenant; 415 when the body is not JSON; 422 for an unknown permission or a node_id that is neither a tenant nor the platform.
  * @summary Create a custom role from permissions the caller holds on the tenant (iam.roles.write)
  */
 export const createRole = async (roleDraft: RoleDraft, options?: Parameters<typeof send>[1]): Promise<Role> => {
@@ -3750,7 +3921,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateRoleMutationError = ErrorModel
     export type CreateRoleMutationVariables = {data: RoleDraft}
 
-    /** @summary Create a custom role from permissions the caller holds on the tenant (iam.roles.write) */
+    /**
+ * Needs iam.roles.write on the tenant given by node_id, by default the caller's tenant, plus iam.platform.write in the system tenant, and every listed permission on that tenant; refusals are audited as denied. Writes an iam.roles.create audit record. 401 without a valid token or API key; 403 without the permissions; 409 when the slug is taken in the tenant; 415 when the body is not JSON; 422 for an unknown permission or a node_id that is neither a tenant nor the platform.
+ * @summary Create a custom role from permissions the caller holds on the tenant (iam.roles.write)
+ */
 export const useCreateRole = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createRole>>, TError,CreateRoleMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -3771,6 +3945,7 @@ export const getDeleteRoleUrl = (role: number,) => {
 }
 
 /**
+ * Needs iam.roles.write on the role's tenant, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.roles.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the role does not exist or the caller can neither read nor write roles in its tenant; 409 while any binding uses the role.
  * @summary Delete a custom role no binding uses (iam.roles.write)
  */
 export const deleteRole = async (role: number, options?: Parameters<typeof send>[1]): Promise<void> => {
@@ -3822,7 +3997,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteRoleMutationError = ErrorModel
     export type DeleteRoleMutationVariables = {role: number}
 
-    /** @summary Delete a custom role no binding uses (iam.roles.write) */
+    /**
+ * Needs iam.roles.write on the role's tenant, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.roles.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the role does not exist or the caller can neither read nor write roles in its tenant; 409 while any binding uses the role.
+ * @summary Delete a custom role no binding uses (iam.roles.write)
+ */
 export const useDeleteRole = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteRole>>, TError,DeleteRoleMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -3843,6 +4021,7 @@ export const getUpdateRoleUrl = (role: number,) => {
 }
 
 /**
+ * Needs iam.roles.write on the role's tenant, plus iam.platform.write in the system tenant, and every permission being added; refusals are audited as denied. The new permissions take effect at once for every binding of the role, and an iam.roles.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the role does not exist or the caller can neither read nor write roles in its tenant; 415 when the body is not JSON; 422 for an unknown permission.
  * @summary Rename a custom role or replace its permissions, which changes every binding of it (iam.roles.write)
  */
 export const updateRole = async (role: number,
@@ -3895,7 +4074,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateRoleMutationError = ErrorModel
     export type UpdateRoleMutationVariables = {role: number;data: RoleChange}
 
-    /** @summary Rename a custom role or replace its permissions, which changes every binding of it (iam.roles.write) */
+    /**
+ * Needs iam.roles.write on the role's tenant, plus iam.platform.write in the system tenant, and every permission being added; refusals are audited as denied. The new permissions take effect at once for every binding of the role, and an iam.roles.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the role does not exist or the caller can neither read nor write roles in its tenant; 415 when the body is not JSON; 422 for an unknown permission.
+ * @summary Rename a custom role or replace its permissions, which changes every binding of it (iam.roles.write)
+ */
 export const useUpdateRole = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateRole>>, TError,UpdateRoleMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -3923,6 +4105,7 @@ export const getListSkillsUrl = (params?: ListSkillsParams,) => {
 }
 
 /**
+ * Needs only a valid token. Lists the skills the caller can see: public skills, internal skills of the caller's tenant (not for guests), skills where the caller holds skills.skills.read on the skill or a namespace containing it, minus denied ones, and the caller's own personal skills. namespace, q, domain and tag narrow the list together; results are sorted by URI and paginated with after and limit, and description, domain, tags and trigger come from the derived data of the stable version. Returns 401 without a valid token or API key and 422 when limit is outside 1 to 100.
  * @summary Browse skills visible to the caller, with whether each is on for the caller's agents
  */
 export const listSkills = async (params?: ListSkillsParams, options?: Parameters<typeof send>[1]): Promise<Skills> => {
@@ -3969,7 +4152,10 @@ export type ListSkillsQueryResult = NonNullable<Awaited<ReturnType<typeof listSk
 export type ListSkillsQueryError = ErrorModel
 
 
-/** @summary Browse skills visible to the caller, with whether each is on for the caller's agents */
+/**
+ * Needs only a valid token. Lists the skills the caller can see: public skills, internal skills of the caller's tenant (not for guests), skills where the caller holds skills.skills.read on the skill or a namespace containing it, minus denied ones, and the caller's own personal skills. namespace, q, domain and tag narrow the list together; results are sorted by URI and paginated with after and limit, and description, domain, tags and trigger come from the derived data of the stable version. Returns 401 without a valid token or API key and 422 when limit is outside 1 to 100.
+ * @summary Browse skills visible to the caller, with whether each is on for the caller's agents
+ */
 export function useListSkills<TData = Awaited<ReturnType<typeof listSkills>>, TError = ErrorModel>(
  params?: MaybeRefOrGetter<ListSkillsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSkills>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -3999,6 +4185,7 @@ export const getDeleteSkillUrl = (skill: string,) => {
 }
 
 /**
+ * Needs skills.skills.manage on the skill and cannot be undone. Removes the skill with its versions, channels, reviews and overrides, the grants on it and the availability rules that target it, writes an audit record and a delete event, and removes its derived data and vectors; stored content is collected later by garbage collection, after the grace period, once nothing of the owner references it. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible.
  * @summary Delete a skill with all its versions, grants and availability rules (skills.skills.manage)
  */
 export const deleteSkill = async (skill: string, options?: Parameters<typeof send>[1]): Promise<void> => {
@@ -4050,7 +4237,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteSkillMutationError = ErrorModel
     export type DeleteSkillMutationVariables = {skill: string}
 
-    /** @summary Delete a skill with all its versions, grants and availability rules (skills.skills.manage) */
+    /**
+ * Needs skills.skills.manage on the skill and cannot be undone. Removes the skill with its versions, channels, reviews and overrides, the grants on it and the availability rules that target it, writes an audit record and a delete event, and removes its derived data and vectors; stored content is collected later by garbage collection, after the grace period, once nothing of the owner references it. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible.
+ * @summary Delete a skill with all its versions, grants and availability rules (skills.skills.manage)
+ */
 export const useDeleteSkill = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSkill>>, TError,DeleteSkillMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -4071,6 +4261,7 @@ export const getGetSkillUrl = (skill: string,) => {
 }
 
 /**
+ * Needs only visibility: any caller who can see the skill gets its detail, and platform reviewers also see skills with a pending request to become public. permissions lists what the caller may do on this skill and availability whether it is on for the caller's agents. Returns 401 without a valid token or API key and 404 when the skill does not exist or is not visible.
  * @summary Skill detail: channels, overrides, the caller's permissions and availability
  */
 export const getSkill = async (skill: string, options?: Parameters<typeof send>[1]): Promise<SkillDetail> => {
@@ -4117,7 +4308,10 @@ export type GetSkillQueryResult = NonNullable<Awaited<ReturnType<typeof getSkill
 export type GetSkillQueryError = ErrorModel
 
 
-/** @summary Skill detail: channels, overrides, the caller's permissions and availability */
+/**
+ * Needs only visibility: any caller who can see the skill gets its detail, and platform reviewers also see skills with a pending request to become public. permissions lists what the caller may do on this skill and availability whether it is on for the caller's agents. Returns 401 without a valid token or API key and 404 when the skill does not exist or is not visible.
+ * @summary Skill detail: channels, overrides, the caller's permissions and availability
+ */
 export function useGetSkill<TData = Awaited<ReturnType<typeof getSkill>>, TError = ErrorModel>(
  skill: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSkill>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -4147,6 +4341,7 @@ export const getUpdateSkillUrl = (skill: string,) => {
 }
 
 /**
+ * Needs skills.skills.manage on the skill. Fields left out stay unchanged and a request that changes nothing records nothing; setting a successor deprecates the skill unless status is also given, deprecating removes its vectors so it drops out of automatic recommendations, and every change is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or the successor does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid body or a successor that points to the skill itself.
  * @summary Deprecate, list or set a successor (skills.skills.manage)
  */
 export const updateSkill = async (skill: string,
@@ -4199,7 +4394,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateSkillMutationError = ErrorModel
     export type UpdateSkillMutationVariables = {skill: string;data: SkillChange}
 
-    /** @summary Deprecate, list or set a successor (skills.skills.manage) */
+    /**
+ * Needs skills.skills.manage on the skill. Fields left out stay unchanged and a request that changes nothing records nothing; setting a successor deprecates the skill unless status is also given, deprecating removes its vectors so it drops out of automatic recommendations, and every change is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or the successor does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid body or a successor that points to the skill itself.
+ * @summary Deprecate, list or set a successor (skills.skills.manage)
+ */
 export const useUpdateSkill = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSkill>>, TError,UpdateSkillMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -4228,6 +4426,7 @@ export const getListSkillAuditsUrl = (skill: string,
 }
 
 /**
+ * Needs skills.versions.write on the skill. Lists the audit records whose object is the skill or one of its versions, newest first, paginated with after (the ID of the last record on the previous page) and limit. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, and 422 for an invalid after or limit.
  * @summary Audit records of a skill and its versions, newest first (skills.versions.write)
  */
 export const listSkillAudits = async (skill: string,
@@ -4277,7 +4476,10 @@ export type ListSkillAuditsQueryResult = NonNullable<Awaited<ReturnType<typeof l
 export type ListSkillAuditsQueryError = ErrorModel
 
 
-/** @summary Audit records of a skill and its versions, newest first (skills.versions.write) */
+/**
+ * Needs skills.versions.write on the skill. Lists the audit records whose object is the skill or one of its versions, newest first, paginated with after (the ID of the last record on the previous page) and limit. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, and 422 for an invalid after or limit.
+ * @summary Audit records of a skill and its versions, newest first (skills.versions.write)
+ */
 export function useListSkillAudits<TData = Awaited<ReturnType<typeof listSkillAudits>>, TError = ErrorModel>(
  skill: MaybeRefOrGetter<string>,
     params?: MaybeRefOrGetter<ListSkillAuditsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSkillAudits>>, TError, TData>>, request?: SecondParameter<typeof send>}
@@ -4309,6 +4511,7 @@ export const getRemoveChannelUrl = (skill: string,
 }
 
 /**
+ * Needs skills.versions.write on the skill. Only the pointer is removed and the versions stay; removing stable deletes the skill's derived data and vectors, so routers stop recommending it until stable points to a version again. The removal is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible or has no such channel.
  * @summary Delete a channel (skills.versions.write)
  */
 export const removeChannel = async (skill: string,
@@ -4361,7 +4564,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RemoveChannelMutationError = ErrorModel
     export type RemoveChannelMutationVariables = {skill: string;channel: string}
 
-    /** @summary Delete a channel (skills.versions.write) */
+    /**
+ * Needs skills.versions.write on the skill. Only the pointer is removed and the versions stay; removing stable deletes the skill's derived data and vectors, so routers stop recommending it until stable points to a version again. The removal is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible or has no such channel.
+ * @summary Delete a channel (skills.versions.write)
+ */
 export const useRemoveChannel = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeChannel>>, TError,RemoveChannelMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -4383,6 +4589,7 @@ export const getMoveChannelUrl = (skill: string,
 }
 
 /**
+ * Needs skills.versions.write on the skill. Creates the channel if needed; pointing it to the version it already has changes nothing, and a real move is written to the audit log and the event stream, where moving stable rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible or has no such version, 409 when the version is not published or, for a public skill, lacks platform review, 415 when the body is not JSON, and 422 for an invalid channel name.
  * @summary Point a channel to a published version to release or roll back (skills.versions.write)
  */
 export const moveChannel = async (skill: string,
@@ -4436,7 +4643,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type MoveChannelMutationError = ErrorModel
     export type MoveChannelMutationVariables = {skill: string;channel: string;data: Target}
 
-    /** @summary Point a channel to a published version to release or roll back (skills.versions.write) */
+    /**
+ * Needs skills.versions.write on the skill. Creates the channel if needed; pointing it to the version it already has changes nothing, and a real move is written to the audit log and the event stream, where moving stable rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible or has no such version, 409 when the version is not published or, for a public skill, lacks platform review, 415 when the body is not JSON, and 422 for an invalid channel name.
+ * @summary Point a channel to a published version to release or roll back (skills.versions.write)
+ */
 export const useMoveChannel = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveChannel>>, TError,MoveChannelMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -4458,6 +4668,7 @@ export const getRemoveOverrideUrl = (skill: string,
 }
 
 /**
+ * Needs skills.versions.write on the skill. The field falls back to the merged value of each version; the change is written to the audit log, and an override event rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible, or the field has no override.
  * @summary Remove an override and fall back to the generated value (skills.versions.write)
  */
 export const removeOverride = async (skill: string,
@@ -4510,7 +4721,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RemoveOverrideMutationError = ErrorModel
     export type RemoveOverrideMutationVariables = {skill: string;field: 'domain' | 'tags' | 'requires' | 'questions'}
 
-    /** @summary Remove an override and fall back to the generated value (skills.versions.write) */
+    /**
+ * Needs skills.versions.write on the skill. The field falls back to the merged value of each version; the change is written to the audit log, and an override event rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible, or the field has no override.
+ * @summary Remove an override and fall back to the generated value (skills.versions.write)
+ */
 export const useRemoveOverride = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeOverride>>, TError,RemoveOverrideMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -4532,6 +4746,7 @@ export const getSetOverrideUrl = (skill: string,
 }
 
 /**
+ * Needs skills.versions.write on the skill. The value is validated and normalized for the field, stored on the skill so it applies to every version until removed, and returned; the change is written to the audit log, and an override event rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, 415 when the body is not JSON, and 422 when the value does not fit the field, such as a domain outside the domain list or requires naming a missing skill, the skill itself, or a skill outside its tenant that is not public.
  * @summary Override the domain, tags, requires or expanded questions; overrides stay in effect across versions (skills.versions.write)
  */
 export const setOverride = async (skill: string,
@@ -4585,7 +4800,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SetOverrideMutationError = ErrorModel
     export type SetOverrideMutationVariables = {skill: string;field: 'domain' | 'tags' | 'requires' | 'questions';data: SetOverrideBody}
 
-    /** @summary Override the domain, tags, requires or expanded questions; overrides stay in effect across versions (skills.versions.write) */
+    /**
+ * Needs skills.versions.write on the skill. The value is validated and normalized for the field, stored on the skill so it applies to every version until removed, and returned; the change is written to the audit log, and an override event rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, 415 when the body is not JSON, and 422 when the value does not fit the field, such as a domain outside the domain list or requires naming a missing skill, the skill itself, or a skill outside its tenant that is not public.
+ * @summary Override the domain, tags, requires or expanded questions; overrides stay in effect across versions (skills.versions.write)
+ */
 export const useSetOverride = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setOverride>>, TError,SetOverrideMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -4606,6 +4824,7 @@ export const getReviewVisibilityUrl = (skill: string,) => {
 }
 
 /**
+ * Needs skills.public.review on the platform. Approving makes the skill public and records platform approval for each listed version, which must all be published and must include the version of every channel; rejecting clears the request and keeps the current visibility. The decision is stored as a review and written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission or when the caller made the request or uploaded a listed version, 404 when the skill does not exist or is not visible, 409 when there is no pending request, a channel points to a version that is not listed, or a listed version is not published, 415 when the body is not JSON, and 422 for an invalid body or a listed version that does not exist.
  * @summary Decide on a request to make a skill public, listing the reviewed versions when approving (skills.public.review)
  */
 export const reviewVisibility = async (skill: string,
@@ -4658,7 +4877,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ReviewVisibilityMutationError = ErrorModel
     export type ReviewVisibilityMutationVariables = {skill: string;data: Clearance}
 
-    /** @summary Decide on a request to make a skill public, listing the reviewed versions when approving (skills.public.review) */
+    /**
+ * Needs skills.public.review on the platform. Approving makes the skill public and records platform approval for each listed version, which must all be published and must include the version of every channel; rejecting clears the request and keeps the current visibility. The decision is stored as a review and written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission or when the caller made the request or uploaded a listed version, 404 when the skill does not exist or is not visible, 409 when there is no pending request, a channel points to a version that is not listed, or a listed version is not published, 415 when the body is not JSON, and 422 for an invalid body or a listed version that does not exist.
+ * @summary Decide on a request to make a skill public, listing the reviewed versions when approving (skills.public.review)
+ */
 export const useReviewVisibility = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewVisibility>>, TError,ReviewVisibilityMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -4679,6 +4901,7 @@ export const getListVersionsUrl = (skill: string,) => {
 }
 
 /**
+ * Needs only visibility of the skill. Lists all versions newest first without pagination: published and yanked versions for everyone who can see the skill, and draft, review, rejected and revoked versions only with skills.versions.read on the skill, or skills.public.review on the platform when the skill is public or has a pending public request. Returns 401 without a valid token or API key and 404 when the skill does not exist or is not visible.
  * @summary Versions; unreviewed, rejected and revoked versions need skills.versions.read
  */
 export const listVersions = async (skill: string, options?: Parameters<typeof send>[1]): Promise<Versions> => {
@@ -4725,7 +4948,10 @@ export type ListVersionsQueryResult = NonNullable<Awaited<ReturnType<typeof list
 export type ListVersionsQueryError = ErrorModel
 
 
-/** @summary Versions; unreviewed, rejected and revoked versions need skills.versions.read */
+/**
+ * Needs only visibility of the skill. Lists all versions newest first without pagination: published and yanked versions for everyone who can see the skill, and draft, review, rejected and revoked versions only with skills.versions.read on the skill, or skills.public.review on the platform when the skill is public or has a pending public request. Returns 401 without a valid token or API key and 404 when the skill does not exist or is not visible.
+ * @summary Versions; unreviewed, rejected and revoked versions need skills.versions.read
+ */
 export function useListVersions<TData = Awaited<ReturnType<typeof listVersions>>, TError = ErrorModel>(
  skill: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listVersions>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -4746,6 +4972,83 @@ export function useListVersions<TData = Awaited<ReturnType<typeof listVersions>>
 
 
 
+export const getCreateVersionUrl = (skill: string,) => {
+
+
+
+
+  return `/skills/${skill}/versions`
+}
+
+/**
+ * Needs skills.versions.write on the namespace of the skill, and skills.versions.read on the skill when the version to change is not published. Takes every file of that version, adds or replaces the files in files and deletes the paths in remove, then ingests the result like an upload: the same checks and scans run, and a new draft version goes on to metadata generation and review, after which the channel moves to it. The same content returns the existing version with created false; failed checks, and content that was revoked or erased under the owner, come back in error and findings of the result. Returns 401 without a valid token, 403 without the permission or when the token scope lacks it, 404 when the skill or the version to change is not visible or does not exist, or when there is no version on the stable channel, 409 when the namespace of the skill is archived, 413 when the body exceeds 24 MiB, 415 when the body is not JSON, and 422 when the body is invalid, a path to remove is SKILL.md or not in the version, or the name in SKILL.md changes.
+ * @summary Create a version by changing files of an existing version (skills.versions.write)
+ */
+export const createVersion = async (skill: string,
+    revision: Revision, options?: Parameters<typeof send>[1]): Promise<Results> => {
+
+  return send<Results>(getCreateVersionUrl(skill),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(revision)
+  }
+);}
+
+
+
+
+
+export const getCreateVersionMutationKey = () => ['createVersion'] as const;
+
+export const getCreateVersionMutationOptions = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createVersion>>, TError,CreateVersionMutationVariables, TContext>, request?: SecondParameter<typeof send>}
+): UseMutationOptions<Awaited<ReturnType<typeof createVersion>>, TError,CreateVersionMutationVariables, TContext> => {
+
+const mutationKey = getCreateVersionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createVersion>>, CreateVersionMutationVariables> = (props) => {
+          const {skill,data} = props ?? {};
+
+          return  createVersion(skill,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateVersionMutationResult = NonNullable<Awaited<ReturnType<typeof createVersion>>>
+    export type CreateVersionMutationBody = Revision
+    export type CreateVersionMutationError = ErrorModel
+    export type CreateVersionMutationVariables = {skill: string;data: Revision}
+
+    /**
+ * Needs skills.versions.write on the namespace of the skill, and skills.versions.read on the skill when the version to change is not published. Takes every file of that version, adds or replaces the files in files and deletes the paths in remove, then ingests the result like an upload: the same checks and scans run, and a new draft version goes on to metadata generation and review, after which the channel moves to it. The same content returns the existing version with created false; failed checks, and content that was revoked or erased under the owner, come back in error and findings of the result. Returns 401 without a valid token, 403 without the permission or when the token scope lacks it, 404 when the skill or the version to change is not visible or does not exist, or when there is no version on the stable channel, 409 when the namespace of the skill is archived, 413 when the body exceeds 24 MiB, 415 when the body is not JSON, and 422 when the body is invalid, a path to remove is SKILL.md or not in the version, or the name in SKILL.md changes.
+ * @summary Create a version by changing files of an existing version (skills.versions.write)
+ */
+export const useCreateVersion = <TError = ErrorModel,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createVersion>>, TError,CreateVersionMutationVariables, TContext>, request?: SecondParameter<typeof send>}
+ , queryClient?: QueryClient): UseMutationReturnType<
+        Awaited<ReturnType<typeof createVersion>>,
+        TError,
+        CreateVersionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateVersionMutationOptions(options), queryClient);
+    }
+
 export const getDeleteVersionUrl = (skill: string,
     version: string,) => {
 
@@ -4756,6 +5059,7 @@ export const getDeleteVersionUrl = (skill: string,
 }
 
 /**
+ * Needs skills.versions.write on the skill and applies only to draft and rejected versions; published versions can be yanked or revoked instead. Removes the version with its files and reviews and writes an audit record and an event; its content is collected later by garbage collection when nothing else references it, and the same content can be ingested again. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or version does not exist or is not visible, and 409 when the version is in any other state.
  * @summary Delete a draft or rejected version (skills.versions.write)
  */
 export const deleteVersion = async (skill: string,
@@ -4808,7 +5112,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteVersionMutationError = ErrorModel
     export type DeleteVersionMutationVariables = {skill: string;version: string}
 
-    /** @summary Delete a draft or rejected version (skills.versions.write) */
+    /**
+ * Needs skills.versions.write on the skill and applies only to draft and rejected versions; published versions can be yanked or revoked instead. Removes the version with its files and reviews and writes an audit record and an event; its content is collected later by garbage collection when nothing else references it, and the same content can be ingested again. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or version does not exist or is not visible, and 409 when the version is in any other state.
+ * @summary Delete a draft or rejected version (skills.versions.write)
+ */
 export const useDeleteVersion = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteVersion>>, TError,DeleteVersionMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -4830,6 +5137,7 @@ export const getGetVersionUrl = (skill: string,
 }
 
 /**
+ * Published and yanked versions need only visibility of the skill; other states need skills.versions.read on the skill, or skills.public.review on the platform when the skill is public or has a pending public request. The frontmatter is read from SKILL.md in content storage, and a revoked version returns only its record and reviews. Returns 401 without a valid token or API key, 404 when the skill or version does not exist or is not visible to the caller, and 502 when content storage cannot be read.
  * @summary Version detail: frontmatter, file manifest, metadata, effective values and reviews
  */
 export const getVersion = async (skill: string,
@@ -4879,7 +5187,10 @@ export type GetVersionQueryResult = NonNullable<Awaited<ReturnType<typeof getVer
 export type GetVersionQueryError = ErrorModel
 
 
-/** @summary Version detail: frontmatter, file manifest, metadata, effective values and reviews */
+/**
+ * Published and yanked versions need only visibility of the skill; other states need skills.versions.read on the skill, or skills.public.review on the platform when the skill is public or has a pending public request. The frontmatter is read from SKILL.md in content storage, and a revoked version returns only its record and reviews. Returns 401 without a valid token or API key, 404 when the skill or version does not exist or is not visible to the caller, and 502 when content storage cannot be read.
+ * @summary Version detail: frontmatter, file manifest, metadata, effective values and reviews
+ */
 export function useGetVersion<TData = Awaited<ReturnType<typeof getVersion>>, TError = ErrorModel>(
  skill: MaybeRefOrGetter<string>,
     version: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVersion>>, TError, TData>>, request?: SecondParameter<typeof send>}
@@ -4911,6 +5222,7 @@ export const getWithdrawVersionUrl = (skill: string,
 }
 
 /**
+ * yanked needs skills.versions.write and applies to published versions; revoked needs skills.skills.manage, applies to published or yanked versions, and bars the same content from being ingested again under the owner. Both remove the version from every channel that points to it and are written to the audit log and the event stream, which updates derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or version does not exist or is not visible, 409 when the version's state does not allow the change, 415 when the body is not JSON, and 422 for an invalid state.
  * @summary Yank (skills.versions.write) or revoke (skills.skills.manage) a version
  */
 export const withdrawVersion = async (skill: string,
@@ -4964,7 +5276,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type WithdrawVersionMutationError = ErrorModel
     export type WithdrawVersionMutationVariables = {skill: string;version: string;data: Withdrawal}
 
-    /** @summary Yank (skills.versions.write) or revoke (skills.skills.manage) a version */
+    /**
+ * yanked needs skills.versions.write and applies to published versions; revoked needs skills.skills.manage, applies to published or yanked versions, and bars the same content from being ingested again under the owner. Both remove the version from every channel that points to it and are written to the audit log and the event stream, which updates derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or version does not exist or is not visible, 409 when the version's state does not allow the change, 415 when the body is not JSON, and 422 for an invalid state.
+ * @summary Yank (skills.versions.write) or revoke (skills.skills.manage) a version
+ */
 export const useWithdrawVersion = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof withdrawVersion>>, TError,WithdrawVersionMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -4986,6 +5301,7 @@ export const getReviewVersionUrl = (skill: string,
 }
 
 /**
+ * Needs skills.public.review on the platform when the skill is public, otherwise skills.versions.review on the skill. For a version in review, approving publishes it and moves the channel it was ingested for, unless that channel already points to a newer version, and rejecting marks it rejected; for a published version of a public skill the decision only records platform review. Each decision is stored as a review and written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission or when the caller uploaded the version (allowed in personal spaces), 404 when the skill or version does not exist or is not visible, 409 when the version is not awaiting review, already has platform approval, or the skill's visibility changed meanwhile, 415 when the body is not JSON, and 422 for an invalid decision or a comment over 2000 characters.
  * @summary Decide on a version awaiting review, or give platform review to a published version of a public skill that lacks it; skills.public.review decides for public skills, skills.versions.review for the rest
  */
 export const reviewVersion = async (skill: string,
@@ -5039,7 +5355,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ReviewVersionMutationError = ErrorModel
     export type ReviewVersionMutationVariables = {skill: string;version: string;data: Decision}
 
-    /** @summary Decide on a version awaiting review, or give platform review to a published version of a public skill that lacks it; skills.public.review decides for public skills, skills.versions.review for the rest */
+    /**
+ * Needs skills.public.review on the platform when the skill is public, otherwise skills.versions.review on the skill. For a version in review, approving publishes it and moves the channel it was ingested for, unless that channel already points to a newer version, and rejecting marks it rejected; for a published version of a public skill the decision only records platform review. Each decision is stored as a review and written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission or when the caller uploaded the version (allowed in personal spaces), 404 when the skill or version does not exist or is not visible, 409 when the version is not awaiting review, already has platform approval, or the skill's visibility changed meanwhile, 415 when the body is not JSON, and 422 for an invalid decision or a comment over 2000 characters.
+ * @summary Decide on a version awaiting review, or give platform review to a published version of a public skill that lacks it; skills.public.review decides for public skills, skills.versions.review for the rest
+ */
 export const useReviewVersion = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewVersion>>, TError,ReviewVersionMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -5060,6 +5379,7 @@ export const getSetVisibilityUrl = (skill: string,) => {
 }
 
 /**
+ * Needs skills.skills.manage on the skill. internal and private take effect at once and drop a pending request; public only records a request, shown in requested until a platform reviewer decides it with review-visibility, and submitting the current visibility withdraws a pending request. Every change is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid visibility or a personal skill that is not private.
  * @summary Change visibility; making a skill public is a request decided by a platform reviewer (skills.skills.manage)
  */
 export const setVisibility = async (skill: string,
@@ -5112,7 +5432,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SetVisibilityMutationError = ErrorModel
     export type SetVisibilityMutationVariables = {skill: string;data: Visibility}
 
-    /** @summary Change visibility; making a skill public is a request decided by a platform reviewer (skills.skills.manage) */
+    /**
+ * Needs skills.skills.manage on the skill. internal and private take effect at once and drop a pending request; public only records a request, shown in requested until a platform reviewer decides it with review-visibility, and submitting the current visibility withdraws a pending request. Every change is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid visibility or a personal skill that is not private.
+ * @summary Change visibility; making a skill public is a request decided by a platform reviewer (skills.skills.manage)
+ */
 export const useSetVisibility = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setVisibility>>, TError,SetVisibilityMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -5140,6 +5463,7 @@ export const getListSourcesUrl = (params?: ListSourcesParams,) => {
 }
 
 /**
+ * Needs only a valid token. Lists the bindings on namespaces where the caller holds skills.sources.write, including the caller's personal space, each with the revision, error and time of its last sync; namespace narrows the list to that namespace and those below it. Not paginated; returns 401 without a valid token or API key.
  * @summary Source bindings on namespaces where the caller has skills.sources.write
  */
 export const listSources = async (params?: ListSourcesParams, options?: Parameters<typeof send>[1]): Promise<Sources> => {
@@ -5186,7 +5510,10 @@ export type ListSourcesQueryResult = NonNullable<Awaited<ReturnType<typeof listS
 export type ListSourcesQueryError = ErrorModel
 
 
-/** @summary Source bindings on namespaces where the caller has skills.sources.write */
+/**
+ * Needs only a valid token. Lists the bindings on namespaces where the caller holds skills.sources.write, including the caller's personal space, each with the revision, error and time of its last sync; namespace narrows the list to that namespace and those below it. Not paginated; returns 401 without a valid token or API key.
+ * @summary Source bindings on namespaces where the caller has skills.sources.write
+ */
 export function useListSources<TData = Awaited<ReturnType<typeof listSources>>, TError = ErrorModel>(
  params?: MaybeRefOrGetter<ListSourcesParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSources>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -5216,6 +5543,7 @@ export const getBindSourceUrl = () => {
 }
 
 /**
+ * Needs skills.sources.write on the namespace, and the repository must be allowed for that namespace by the platform's git.repos configuration. Nothing is fetched yet: the first sync runs at the next periodic poll, on a push webhook or with sync-source, and each sync ingests the skills in the directory and moves the bound channel once their new versions are published; the binding is written to the audit log. Returns 401 without a valid token or API key, 403 without the permission or when the repository is not allowed, 404 when the namespace does not exist, 409 when the namespace is archived or the same location is already bound, 415 when the body is not JSON, and 422 for an unsupported kind or an invalid location, channel or namespace.
  * @summary Bind a branch and directory of a git repository to a namespace (skills.sources.write)
  */
 export const bindSource = async (bindSourceBody: BindSourceBody, options?: Parameters<typeof send>[1]): Promise<Source> => {
@@ -5267,7 +5595,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type BindSourceMutationError = ErrorModel
     export type BindSourceMutationVariables = {data: BindSourceBody}
 
-    /** @summary Bind a branch and directory of a git repository to a namespace (skills.sources.write) */
+    /**
+ * Needs skills.sources.write on the namespace, and the repository must be allowed for that namespace by the platform's git.repos configuration. Nothing is fetched yet: the first sync runs at the next periodic poll, on a push webhook or with sync-source, and each sync ingests the skills in the directory and moves the bound channel once their new versions are published; the binding is written to the audit log. Returns 401 without a valid token or API key, 403 without the permission or when the repository is not allowed, 404 when the namespace does not exist, 409 when the namespace is archived or the same location is already bound, 415 when the body is not JSON, and 422 for an unsupported kind or an invalid location, channel or namespace.
+ * @summary Bind a branch and directory of a git repository to a namespace (skills.sources.write)
+ */
 export const useBindSource = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bindSource>>, TError,BindSourceMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -5288,6 +5619,7 @@ export const getUnbindSourceUrl = (id: number,) => {
 }
 
 /**
+ * Needs skills.sources.write on the source's namespace. Ingested versions and channels stay as they are, and the channels the source wrote become free for other sources and uploads; the unbinding is written to the audit log. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the source does not exist.
  * @summary Unbind a source; ingested versions stay (skills.sources.write)
  */
 export const unbindSource = async (id: number, options?: Parameters<typeof send>[1]): Promise<void> => {
@@ -5339,7 +5671,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UnbindSourceMutationError = ErrorModel
     export type UnbindSourceMutationVariables = {id: number}
 
-    /** @summary Unbind a source; ingested versions stay (skills.sources.write) */
+    /**
+ * Needs skills.sources.write on the source's namespace. Ingested versions and channels stay as they are, and the channels the source wrote become free for other sources and uploads; the unbinding is written to the audit log. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the source does not exist.
+ * @summary Unbind a source; ingested versions stay (skills.sources.write)
+ */
 export const useUnbindSource = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unbindSource>>, TError,UnbindSourceMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -5432,6 +5767,7 @@ export const getListTenantsUrl = () => {
 }
 
 /**
+ * Uses the login service's session cookie instead of a bearer token and needs a verified email. Lists the active tenants where the account is an active member, has a pending invitation or has a member created for its email, sorted by slug; installed tells whether the first tenant exists yet. 401 without a valid session; 403 when the email is not verified or the request comes from another origin.
  * @summary Tenants the signed-in account can enter, with pending invitations, before a tenant is chosen
  */
 export const listTenants = async ( options?: Parameters<typeof send>[1]): Promise<Tenants> => {
@@ -5478,7 +5814,10 @@ export type ListTenantsQueryResult = NonNullable<Awaited<ReturnType<typeof listT
 export type ListTenantsQueryError = ErrorModel
 
 
-/** @summary Tenants the signed-in account can enter, with pending invitations, before a tenant is chosen */
+/**
+ * Uses the login service's session cookie instead of a bearer token and needs a verified email. Lists the active tenants where the account is an active member, has a pending invitation or has a member created for its email, sorted by slug; installed tells whether the first tenant exists yet. 401 without a valid session; 403 when the email is not verified or the request comes from another origin.
+ * @summary Tenants the signed-in account can enter, with pending invitations, before a tenant is chosen
+ */
 export function useListTenants<TData = Awaited<ReturnType<typeof listTenants>>, TError = ErrorModel>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTenants>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -5508,7 +5847,8 @@ export const getCreateTenantUrl = () => {
 }
 
 /**
- * @summary Create a tenant and become its admin; the first tenant needs the installation token and becomes the system tenant
+ * Any signed-in account with a verified email may call it from the service's own origin; the account becomes an active member holding the admin preset roles, such as owner, on the new tenant. The first tenant ever created becomes the system tenant and its creator gets the superadmin role on the platform; iam.nodes.create, iam.members.create and iam.bindings.create audit records are written. 401 without a valid session; 403 when the email is not verified or the request does not come from the service's own origin; 409 when the slug is taken; 415 when the body is not JSON.
+ * @summary Create a tenant and become its admin; the first tenant becomes the system tenant and its creator the system administrator
  */
 export const createTenant = async (tenantDraft: TenantDraft, options?: Parameters<typeof send>[1]): Promise<Tenant> => {
 
@@ -5559,7 +5899,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateTenantMutationError = ErrorModel
     export type CreateTenantMutationVariables = {data: TenantDraft}
 
-    /** @summary Create a tenant and become its admin; the first tenant needs the installation token and becomes the system tenant */
+    /**
+ * Any signed-in account with a verified email may call it from the service's own origin; the account becomes an active member holding the admin preset roles, such as owner, on the new tenant. The first tenant ever created becomes the system tenant and its creator gets the superadmin role on the platform; iam.nodes.create, iam.members.create and iam.bindings.create audit records are written. 401 without a valid session; 403 when the email is not verified or the request does not come from the service's own origin; 409 when the slug is taken; 415 when the body is not JSON.
+ * @summary Create a tenant and become its admin; the first tenant becomes the system tenant and its creator the system administrator
+ */
 export const useCreateTenant = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTenant>>, TError,CreateTenantMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -5580,6 +5923,7 @@ export const getSelectTenantUrl = (tenant: number,) => {
 }
 
 /**
+ * Needs a verified email and the service's own origin. Returns the tenant and the account's member ID when the account is already an active member; otherwise it links the account to a pending invitation or a member created for its email, which makes the member active and writes an iam.members.join audit record. 401 without a valid session; 403 when the membership is inactive, the email is not verified or the request comes from another origin; 404 when the tenant does not exist or is archived, or has no member this account can take.
  * @summary Choose a tenant for the session: accepts a pending invitation or links a member created ahead for this email
  */
 export const selectTenant = async (tenant: number, options?: Parameters<typeof send>[1]): Promise<Tenant> => {
@@ -5631,7 +5975,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SelectTenantMutationError = ErrorModel
     export type SelectTenantMutationVariables = {tenant: number}
 
-    /** @summary Choose a tenant for the session: accepts a pending invitation or links a member created ahead for this email */
+    /**
+ * Needs a verified email and the service's own origin. Returns the tenant and the account's member ID when the account is already an active member; otherwise it links the account to a pending invitation or a member created for its email, which makes the member active and writes an iam.members.join audit record. 401 without a valid session; 403 when the membership is inactive, the email is not verified or the request comes from another origin; 404 when the tenant does not exist or is archived, or has no member this account can take.
+ * @summary Choose a tenant for the session: accepts a pending invitation or links a member created ahead for this email
+ */
 export const useSelectTenant = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof selectTenant>>, TError,SelectTenantMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -5659,6 +6006,7 @@ export const getUploadUrl = (params?: UploadParams,) => {
 }
 
 /**
+ * Needs skills.versions.write on the target namespace; the caller's personal space is created by the first upload to it. The body is a zip of at most 64 MiB, and at most 4096 files and 64 MiB unpacked, with a skill at the root or one skill in each top-level directory; each skill is checked and stored as a draft version, then a background job generates metadata, checks for duplicates and scans it, and the version awaits review unless the review setting is auto, the skill is not public and the scan found no errors, in which case the job publishes it and moves its channel. Problems of a single skill, such as failed checks or conflicts, appear in its result while the response stays 200, and content that already exists returns the existing version, moving the channel to it when it is published (for a public skill only with platform review). Returns 401 without a valid token or API key, 403 without the permission or when personal skills are turned off in the tenant, 404 when the namespace does not exist, 409 when the namespace is archived, 413 for a body over 64 MiB, 415 when the body is not application/zip, and 422 for an invalid namespace or channel, an unreadable zip, or a zip without SKILL.md.
  * @summary Upload a zip to ingest, which needs skills.versions.write on the namespace; the same content returns the existing version
  */
 export const upload = async (uploadBody: Blob,
@@ -5711,7 +6059,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UploadMutationError = ErrorModel
     export type UploadMutationVariables = {data: Blob;params?: UploadParams}
 
-    /** @summary Upload a zip to ingest, which needs skills.versions.write on the namespace; the same content returns the existing version */
+    /**
+ * Needs skills.versions.write on the target namespace; the caller's personal space is created by the first upload to it. The body is a zip of at most 64 MiB, and at most 4096 files and 64 MiB unpacked, with a skill at the root or one skill in each top-level directory; each skill is checked and stored as a draft version, then a background job generates metadata, checks for duplicates and scans it, and the version awaits review unless the review setting is auto, the skill is not public and the scan found no errors, in which case the job publishes it and moves its channel. Problems of a single skill, such as failed checks or conflicts, appear in its result while the response stays 200, and content that already exists returns the existing version, moving the channel to it when it is published (for a public skill only with platform review). Returns 401 without a valid token or API key, 403 without the permission or when personal skills are turned off in the tenant, 404 when the namespace does not exist, 409 when the namespace is archived, 413 for a body over 64 MiB, 415 when the body is not application/zip, and 422 for an invalid namespace or channel, an unreadable zip, or a zip without SKILL.md.
+ * @summary Upload a zip to ingest, which needs skills.versions.write on the namespace; the same content returns the existing version
+ */
 export const useUpload = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof upload>>, TError,UploadMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<

@@ -2,7 +2,7 @@
 import type * as models from '@skillroute/models'
 import { Enum } from '@skillroute/components'
 import { ingest } from '@skillroute/queries'
-import { Button, Switch, Tooltip, TooltipContent, TooltipTrigger } from '@skillroute/shadcn'
+import { Badge, Button, Switch, Tooltip, TooltipContent, TooltipTrigger } from '@skillroute/shadcn'
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
@@ -50,10 +50,9 @@ function flip(on: boolean) {
       <TooltipTrigger as-child>
         <span class="inline-flex cursor-default items-center gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50" tabindex="0">
           <Switch v-if="switchable" :model-value="verdict.on" :disabled="save.isPending" :aria-label="t('availability.mine')" @update:model-value="flip" @click.stop />
-          <span v-else class="inline-flex items-center gap-1.5 text-[13px] whitespace-nowrap">
-            <span class="size-1.5 rounded-full" :class="verdict.on ? 'bg-good' : 'bg-muted-foreground/50'" aria-hidden="true" />
+          <Badge v-else :variant="verdict.on ? 'green' : 'gray'" dot>
             {{ t(verdict.on ? 'availability.on' : 'availability.off') }}
-          </span>
+          </Badge>
           <Enum kind="tier" :value="verdict.tier" />
         </span>
       </TooltipTrigger>

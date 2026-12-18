@@ -36,6 +36,8 @@ def create(path: Path) -> FastAPI:
         title="skillroute encoder",
         version=version("skillroute-encoder"),
         lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
         telemetry={"auto_configure": True},
     )
     api.install(app)

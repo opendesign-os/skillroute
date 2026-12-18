@@ -12,6 +12,7 @@ import { lazyRouteComponent } from '@tanstack/vue-router'
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as ShellRouteImport } from './routes/_shell'
+import { Route as DocsRouteImport } from './routes/docs'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as ShellIndexRouteImport } from './routes/_shell/index'
 import { Route as ShellAtlasRouteImport } from './routes/_shell/atlas'
@@ -47,6 +48,16 @@ const ShellRoute = ShellRouteImport.update({
 } as any).update({
   component: lazyRouteComponent(
     () => import('./routes/_shell.component.vue'),
+    'default',
+  ),
+})
+const DocsRoute = DocsRouteImport.update({
+  id: '/docs',
+  path: '/docs',
+  getParentRoute: () => rootRouteImport,
+} as any).update({
+  component: lazyRouteComponent(
+    () => import('./routes/docs.component.vue'),
     'default',
   ),
 })
@@ -336,6 +347,7 @@ const ShellSkillsSkillVersionsVersionRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof ShellIndexRoute
+  '/docs': typeof DocsRoute
   '/login': typeof LoginRoute
   '/atlas': typeof ShellAtlasRoute
   '/availability': typeof ShellAvailabilityRoute
@@ -365,6 +377,7 @@ export interface FileRoutesByFullPath {
   '/skills/$skill/versions/$version': typeof ShellSkillsSkillVersionsVersionRoute
 }
 export interface FileRoutesByTo {
+  '/docs': typeof DocsRoute
   '/login': typeof LoginRoute
   '/atlas': typeof ShellAtlasRoute
   '/availability': typeof ShellAvailabilityRoute
@@ -397,6 +410,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_shell': typeof ShellRouteWithChildren
+  '/docs': typeof DocsRoute
   '/login': typeof LoginRoute
   '/_shell/atlas': typeof ShellAtlasRoute
   '/_shell/availability': typeof ShellAvailabilityRoute
@@ -430,6 +444,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/docs'
     | '/login'
     | '/atlas'
     | '/availability'
@@ -459,6 +474,7 @@ export interface FileRouteTypes {
     | '/skills/$skill/versions/$version'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/docs'
     | '/login'
     | '/atlas'
     | '/availability'
@@ -490,6 +506,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_shell'
+    | '/docs'
     | '/login'
     | '/_shell/atlas'
     | '/_shell/availability'
@@ -522,6 +539,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   ShellRoute: typeof ShellRouteWithChildren
+  DocsRoute: typeof DocsRoute
   LoginRoute: typeof LoginRoute
 }
 
@@ -532,6 +550,13 @@ declare module '@tanstack/vue-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof ShellRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/docs': {
+      id: '/docs'
+      path: '/docs'
+      fullPath: '/docs'
+      preLoaderRoute: typeof DocsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -797,6 +822,7 @@ const ShellRouteWithChildren = ShellRoute._addFileChildren(ShellRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   ShellRoute: ShellRouteWithChildren,
+  DocsRoute: DocsRoute,
   LoginRoute: LoginRoute,
 }
 export const routeTree = rootRouteImport

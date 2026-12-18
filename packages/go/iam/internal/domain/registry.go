@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -16,9 +17,9 @@ const (
 )
 
 type Permission struct {
-	Name     string   `json:"name"`
+	Name     string   `json:"name" doc:"Permission name in the form domain.resource.action, such as skills.skills.read; the iam domain belongs to IAM and each product uses its own"`
 	Scopes   []string `json:"scopes" doc:"Scope kinds the permission takes effect on: platform, tenant, node, self, relative or a resource type"`
-	Deniable bool     `json:"deniable"`
+	Deniable bool     `json:"deniable" doc:"Whether deny bindings can withhold the permission; a deny binding has no effect on a permission that is not deniable, such as any iam permission"`
 	Shared   bool     `json:"shared" doc:"Grantable to nodes of other tenants"`
 	Human    bool     `json:"human" doc:"Grantable to members and groups only, never to keys"`
 }
@@ -29,26 +30,26 @@ func (p Permission) Domain() string {
 }
 
 type Role struct {
-	Slug        string   `json:"slug"`
-	Permissions []string `json:"permissions"`
+	Slug        string   `json:"slug" doc:"Preset role identifier, unique across the registry, such as owner or reader; bindings use it as role_id with role_type preset"`
+	Permissions []string `json:"permissions" doc:"Names of the permissions the role grants; superadmin holds every permission in the registry"`
 	Admin       bool     `json:"admin" doc:"Granted to the creator of a new tenant"`
 }
 
 type OAuthScope struct {
-	Name        string   `json:"name"`
-	Permissions []string `json:"permissions"`
+	Name        string   `json:"name" doc:"Scope name a client requests, such as skills:use or iam:admin"`
+	Permissions []string `json:"permissions" doc:"Permissions a token with the scope may use; a token can use only permissions listed by one of its scopes, and only where the caller holds them"`
 }
 
 type Setting struct {
-	Name     string          `json:"name"`
-	Default  json.RawMessage `json:"default"`
+	Name     string          `json:"name" doc:"Setting name, such as iam.keys.lifetime or skills.review"`
+	Default  json.RawMessage `json:"default" doc:"Default value as JSON, in effect when neither the node nor any node above it sets the setting"`
 	Personal json.RawMessage `json:"personal,omitempty" doc:"Value in personal spaces, which do not inherit"`
 	Nodes    []string        `json:"nodes" doc:"Node kinds the setting can be set on: platform, tenant or node"`
 	Schema   json.RawMessage `json:"schema" doc:"JSON Schema of the value"`
 }
 
 type RequestType struct {
-	Name       string `json:"name"`
+	Name       string `json:"name" doc:"Request type name, such as iam.access or skills.enable"`
 	Object     string `json:"object" doc:"Object type the request is about"`
 	Permission string `json:"permission" doc:"Permission the approver needs on the object"`
 }
@@ -59,13 +60,13 @@ type Sharing struct {
 }
 
 type Resource struct {
-	Type    string   `json:"type"`
+	Type    string   `json:"type" doc:"Resource type name, such as skill: the scope_type of bindings on a resource of this type, and a scope kind of the permissions that take effect on resources"`
 	Sharing *Sharing `json:"sharing,omitempty" doc:"Absent when the resource is never granted to nodes of other tenants"`
 }
 
 type Client struct {
-	ID     string   `json:"id"`
-	Public bool     `json:"public"`
+	ID     string   `json:"id" doc:"OAuth client ID under which the login service registers the client, such as skillroute-console or skillroute-edge"`
+	Public bool     `json:"public" doc:"true for a public client, which has no client secret, such as the console and Edge; false for a confidential client"`
 	Scopes []string `json:"scopes" doc:"OAuth scopes the first-party client requests; the login service adds openid, profile, email and offline_access itself"`
 }
 
@@ -97,6 +98,17 @@ func (r *Registry) Permission(name string) (Permission, bool) {
 		return Permission{}, false
 	}
 	return r.Permissions[index], true
+}
+
+func (r *Registry) Validate() error {
+	seen := map[string]bool{}
+	for _, role := range r.Roles {
+		if seen[role.Slug] {
+			return fmt.Errorf("role %s is declared more than once", role.Slug)
+		}
+		seen[role.Slug] = true
+	}
+	return nil
 }
 
 func (r *Registry) Role(slug string) (Role, bool) {

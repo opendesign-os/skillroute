@@ -100,14 +100,6 @@ export function spheres(id: string, colors: string[]) {
   }
 }
 
-export const stops = Array.from({ length: 5 }, (_, index) => `var(--ramp-${index + 1})`)
-
-export function ramp(value: number) {
-  const scaled = Math.min(1, Math.max(0, value)) * (stops.length - 1)
-  const index = Math.min(stops.length - 2, Math.floor(scaled))
-  return mix(stops[index]!, 1 - (scaled - index), stops[index + 1]!)
-}
-
 export function radial(groups: Array<{ key: string; members: string[] }>) {
   const total = groups.reduce((sum, group) => sum + Math.max(group.members.length, 2), 0)
   const centers = new Map<string, Point>()

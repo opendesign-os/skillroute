@@ -31,13 +31,13 @@ type Task struct {
 }
 
 type Candidate struct {
-	URI         string         `json:"uri" example:"skill://acme/billing/refunds"`
-	Version     string         `json:"version"`
+	URI         string         `json:"uri" example:"skill://acme/billing/refunds" doc:"Skill URI"`
+	Version     string         `json:"version" doc:"ID of the version on the stable channel that routing considered"`
 	Reason      string         `json:"reason" enum:"explicit,rule,continue,recall" doc:"explicit: named in the request; rule: project rule; continue: carried over from the session; recall: retrieved"`
 	Ranks       map[string]int `json:"ranks" doc:"Rank in each of the lexicon, grams and dense recalls; recalls that missed are absent"`
 	Fused       float64        `json:"fused" doc:"RRF fusion score of the three ranks"`
 	Score       *float64       `json:"score" nullable:"true" doc:"Rerank score; null without reranking"`
-	Probability *float64       `json:"probability" nullable:"true" doc:"Calibrated probability; null without reranking"`
+	Probability *float64       `json:"probability" nullable:"true" doc:"Probability from 0 to 1 that the skill fits the task: the calibrated rerank score plus the skill's adoption shift from production feedback, clamped to 0..1; null without reranking"`
 	Requires    []string       `json:"requires" doc:"URIs of required skills"`
 	Question    *string        `json:"question" nullable:"true" doc:"Expanded question matched by dense recall; null when no question matched"`
 	Evidence    string         `json:"evidence" doc:"Excerpt with the most word overlap with the request"`
@@ -46,7 +46,7 @@ type Candidate struct {
 }
 
 type Trace struct {
-	ID         *string            `json:"id" nullable:"true" doc:"Route record id to pass when loading, running and giving feedback; null on dry_run"`
+	ID         *string            `json:"id" nullable:"true" doc:"Handle of the route record to pass unchanged when loading, running and giving feedback: it is signed for the caller and accepted while the route record is kept; null on dry_run"`
 	Decision   string             `json:"decision" enum:"route,ambiguous,no_route" doc:"route: recommend; ambiguous: ask the user; no_route: recommend nothing"`
 	Skills     []Candidate        `json:"skills" doc:"For route, the recommended skills sorted by dependency; for ambiguous, the candidates for the user to choose from"`
 	Candidates []Candidate        `json:"candidates" doc:"All candidates that entered reranking, in final rank order"`

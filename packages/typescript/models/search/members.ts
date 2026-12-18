@@ -2,7 +2,6 @@ import { z } from 'zod'
 
 export const MembersSearch = z.object({
   tab: z.enum(['all', 'invited', 'active', 'inactive']).default('active').catch('active'),
-  source: z.enum(['all', 'manual', 'api', 'scim', 'oidc']).default('all').catch('all'),
   q: z.string().default('').catch(''),
 })
 

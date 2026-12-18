@@ -13,6 +13,7 @@ const dates = {
   day: { month: 'short', day: 'numeric' },
   time: { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false },
   clock: { hour: '2-digit', minute: '2-digit', hour12: false },
+  weekday: { weekday: 'short' },
 } as const
 
 export const numberFormats = { 'zh-CN': numbers, 'en-US': numbers }

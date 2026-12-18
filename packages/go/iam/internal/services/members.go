@@ -20,7 +20,7 @@ import (
 var wildcards = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
 func (s *Services) member(row schemas.Member, account *models.Account) models.Member {
-	return models.Member{ID: row.ID, NodeID: row.NodeID, AccountID: text(row.AccountID), Account: account, Email: row.Email, Path: row.Path, Type: row.Type, Status: row.Status, Source: row.Source, CreatedAt: row.CreatedAt}
+	return models.Member{ID: row.ID, NodeID: row.NodeID, AccountID: text(row.AccountID), Account: account, Email: row.Email, Path: row.Path, Type: row.Type, Status: row.Status, CreatedAt: row.CreatedAt}
 }
 
 func (s *Services) expand(ctx context.Context, row schemas.Member) (models.Member, error) {
@@ -146,7 +146,7 @@ func (s *Services) InviteMember(ctx context.Context, caller domain.Caller, input
 			if err := queries.AddMembership(ctx, schemas.AddMembershipParams{GroupID: group.ID, MemberID: id}); err != nil {
 				return err
 			}
-			records = append(records, Record{Action: "iam.memberships.create", Node: tenant, Object: reference(domain.TypeGroup, group.ID), Details: models.Membership{GroupID: group.ID, MemberID: id, Source: "manual", Email: email}, Event: true})
+			records = append(records, Record{Action: "iam.memberships.create", Node: tenant, Object: reference(domain.TypeGroup, group.ID), Details: models.Membership{GroupID: group.ID, MemberID: id, Email: email}, Event: true})
 		}
 		return Write(ctx, queries, caller, records...)
 	})

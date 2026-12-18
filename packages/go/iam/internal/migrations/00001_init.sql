@@ -30,13 +30,9 @@ CREATE TABLE members (
   path        ltree NOT NULL,
   type        text NOT NULL DEFAULT 'member',
   status      text NOT NULL DEFAULT 'active',
-  source      text NOT NULL DEFAULT 'manual',
-  external_id text,
-  attributes  jsonb NOT NULL DEFAULT '{}',
   created_at  timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id, email),
-  UNIQUE (tenant_id, account_id),
-  UNIQUE (tenant_id, external_id)
+  UNIQUE (tenant_id, account_id)
 );
 CREATE INDEX members_account ON members (account_id);
 CREATE INDEX members_node ON members (node_id);
@@ -47,14 +43,12 @@ CREATE TABLE groups (
   node_id bigint NOT NULL REFERENCES nodes (id),
   slug    text NOT NULL,
   name    text NOT NULL,
-  source  text NOT NULL DEFAULT 'manual',
   UNIQUE (node_id, slug)
 );
 
 CREATE TABLE memberships (
   group_id  bigint NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
   member_id uuid NOT NULL REFERENCES members (id) ON DELETE CASCADE,
-  source    text NOT NULL DEFAULT 'manual',
   PRIMARY KEY (group_id, member_id)
 );
 CREATE INDEX memberships_member ON memberships (member_id);
@@ -142,7 +136,6 @@ CREATE TABLE impersonations (
 
 CREATE TABLE installation (
   id        boolean PRIMARY KEY DEFAULT true CHECK (id),
-  digest    bytea,
   tenant_id bigint REFERENCES nodes (id)
 );
 INSERT INTO installation DEFAULT VALUES;

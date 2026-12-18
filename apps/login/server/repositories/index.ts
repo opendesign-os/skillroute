@@ -1,2 +1,2 @@
-export { register, scopes } from './clients'
+export { register, standard } from './clients'
 export { connect, database } from './database'

@@ -34,5 +34,5 @@ const service = (name: string, filters: InputFiltersOptions, baseUrl?: string): 
 export default defineConfig({
   ingest: service('ingest', { mode: 'exclude', operationIds: ['push', 'erase-blob'] }),
   encoder: service('encoder', { mode: 'include', operationIds: ['health'] }, '/encoder'),
-  router: service('router', { mode: 'include', operationIds: ['create-trace', 'get-stats', 'list-evals', 'get-eval', 'read-file', 'list-calls', 'list-call-facets', 'export-calls', 'get-usage'] }, '/router'),
+  router: service('router', { mode: 'include', operationIds: ['create-trace', 'get-stats', 'list-evals', 'get-eval', 'read-file', 'list-calls', 'list-call-facets', 'export-calls', 'get-usage', 'list-events'] }, '/router'),
 })

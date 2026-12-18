@@ -123,9 +123,7 @@ func intersect(decision, limit domain.Decision, tenant string) domain.Decision {
 		return decision
 	}
 	allow := decision.Allow
-	if decision.Platform {
-		allow = domain.Coverage{All: true}
-	}
+	allow.All = allow.All || decision.Platform
 	return domain.Decision{Allow: allow.Intersect(limit.Allow, tenant), Deny: decision.Deny}
 }
 

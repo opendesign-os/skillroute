@@ -40,6 +40,7 @@ const (
 	cacheSize       = 10000
 	traceQueue      = 1000
 	changeBatch     = 1000
+	choiceWindow    = time.Hour
 	instrumentation = "github.com/opendesign-os/skillroute/services/router/internal/services"
 )
 
@@ -110,22 +111,24 @@ func (p Policy) Version() string {
 }
 
 type Router struct {
-	store    *repositories.Store
-	index    *lexicon.Index
-	encoder  *encoder.ClientWithResponses
-	reranker *clients.Reranker
-	policy   Policy
-	redact   []string
-	version  string
-	scores   *lru.Cache[string, float64]
-	traces   chan record
-	catalog  *atomic.Int64
-	scopes   *scopes
-	calls    *Calls
-	shifts   atomic.Pointer[domain.Shifts]
-	routes   metric.Float64Histogram
-	stages   metric.Float64Histogram
-	log      *slog.Logger
+	store     *repositories.Store
+	index     *lexicon.Index
+	encoder   *encoder.ClientWithResponses
+	reranker  *clients.Reranker
+	policy    Policy
+	redact    []string
+	version   string
+	scores    *lru.Cache[string, float64]
+	traces    chan record
+	seal      domain.Seal
+	retention time.Duration
+	catalog   *atomic.Int64
+	scopes    *scopes
+	calls     *Calls
+	shifts    atomic.Pointer[domain.Shifts]
+	routes    metric.Float64Histogram
+	stages    metric.Float64Histogram
+	log       *slog.Logger
 }
 
 type record struct {
@@ -159,7 +162,8 @@ func newRouter(options Options, catalog *atomic.Int64, scopes *scopes, calls *Ca
 	}
 	router := &Router{
 		store: options.Store, index: options.Index, encoder: options.Encoder, reranker: options.Reranker, policy: options.Policy, redact: options.Redact,
-		version: options.Policy.Version(), scores: scores, traces: make(chan record, traceQueue), catalog: catalog, scopes: scopes, calls: calls, log: options.Log,
+		version: options.Policy.Version(), scores: scores, traces: make(chan record, traceQueue), seal: domain.NewSeal(options.Secret), retention: options.Retention,
+		catalog: catalog, scopes: scopes, calls: calls, log: options.Log,
 	}
 	if router.routes, err = meter.Float64Histogram("skillroute.route.duration", metric.WithUnit("s"), metric.WithDescription("Duration of a routing request by decision and fallback reason")); err != nil {
 		return nil, err
@@ -201,8 +205,15 @@ func (r *Router) Route(ctx context.Context, caller iam.Caller, task protocol.Tas
 	trace := r.trace(state, out)
 	r.enqueue(ctx, state, &trace, out.candidates)
 	call.Trace, call.Outcome = *trace.ID, domain.OK
+	handle := r.seal.Sign(*trace.ID, principal(caller))
+	trace.ID = &handle
 	r.calls.record(ctx, found, call, 0)
 	return trace, nil
+}
+
+func principal(caller iam.Caller) string {
+	reference := caller.Principal()
+	return reference.Type + ":" + reference.ID
 }
 
 func (r *Router) Replay(ctx context.Context, caller iam.Caller, task protocol.Task) (protocol.Trace, error) {
@@ -706,7 +717,7 @@ func (r *Router) write(ctx context.Context, entry record) {
 }
 
 func (r *Router) Feedback(ctx context.Context, caller iam.Caller, outcome protocol.Outcome) error {
-	call := domain.Call{Method: protocol.Feedback, Trace: outcome.Trace}
+	call := domain.Call{Method: protocol.Feedback}
 	if _, _, err := skill.Split(outcome.URI); err != nil {
 		return problem.Invalid("%v", err)
 	}
@@ -715,6 +726,14 @@ func (r *Router) Feedback(ctx context.Context, caller iam.Caller, outcome protoc
 		r.calls.fail(ctx, caller, call, err)
 		return err
 	}
+	id, issued, ok := r.seal.Open(outcome.Trace, principal(caller))
+	age := time.Since(issued)
+	if !ok || age > r.retention || outcome.Source == protocol.Choice && age > choiceWindow {
+		call.Outcome, call.Reason = domain.NotFound, domain.Missing
+		r.calls.record(ctx, found, call, 0)
+		return problem.NotFound("Trace not found or expired: call route again")
+	}
+	call.Trace, outcome.Trace = id, id
 	call.Skill = found.canonical(outcome.URI)
 	rows, err := r.store.Skills(ctx, []string{call.Skill})
 	if err != nil {

@@ -16,7 +16,7 @@ import (
 )
 
 func (s *Services) group(row schemas.Group, size int64) models.Group {
-	return models.Group{ID: row.ID, NodeID: row.NodeID, Slug: row.Slug, Name: row.Name, Source: row.Source, Size: size}
+	return models.Group{ID: row.ID, NodeID: row.NodeID, Slug: row.Slug, Name: row.Name, Size: size}
 }
 
 func (s *Services) container(id int64, location string) (domain.Node, error) {
@@ -183,7 +183,7 @@ func (s *Services) ListMemberships(ctx context.Context, caller domain.Caller, in
 	}
 	var result models.Memberships
 	for _, membership := range rows {
-		result.Memberships = append(result.Memberships, models.Membership{GroupID: membership.GroupID, MemberID: membership.MemberID, Source: membership.Source, Email: membership.Email, Name: membership.Name})
+		result.Memberships = append(result.Memberships, models.Membership{GroupID: membership.GroupID, MemberID: membership.MemberID, Email: membership.Email, Name: membership.Name})
 	}
 	return result, nil
 }
@@ -201,7 +201,7 @@ func (s *Services) enrollment(ctx context.Context, caller domain.Caller, input m
 	if member.TenantID != group.NodeID {
 		return Record{}, missing
 	}
-	record := Record{Action: action, Node: group.NodeID, Object: reference(domain.TypeGroup, group.ID), Details: models.Membership{GroupID: group.ID, MemberID: member.ID, Source: "manual", Email: member.Email}, Event: true}
+	record := Record{Action: action, Node: group.NodeID, Object: reference(domain.TypeGroup, group.ID), Details: models.Membership{GroupID: group.ID, MemberID: member.ID, Email: member.Email}, Event: true}
 	return record, s.delegate(ctx, caller, group, record)
 }
 

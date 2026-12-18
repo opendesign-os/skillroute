@@ -23,6 +23,7 @@ type Options struct {
 	Policy    Policy
 	Retention time.Duration
 	Redact    []string
+	Secret    string
 	Log       *slog.Logger
 }
 

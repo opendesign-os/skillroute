@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Copy } from '@lucide/vue'
 import { useCopy } from '@skillroute/composables'
+import { Button } from '@skillroute/shadcn'
 import { Link } from '@tanstack/vue-router'
 import { useI18n } from 'vue-i18n'
 import { absolute, short } from '../utils'
@@ -17,13 +18,8 @@ const copy = useCopy()
       {{ short(uri) }}
     </Link>
     <span v-else class="truncate font-medium">{{ short(uri) }}</span>
-    <button
-      type="button"
-      class="shrink-0 rounded-sm p-0.5 text-muted-foreground opacity-0 transition-opacity outline-none group-hover/uri:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
-      :aria-label="t('ui.copy')"
-      @click="copy(absolute(uri))"
-    >
+    <Button variant="ghost" size="icon-xs" class="size-5 text-muted-foreground opacity-0 group-hover/uri:opacity-100 focus-visible:opacity-100" :aria-label="t('ui.copy')" @click="copy(absolute(uri))">
       <Copy class="size-3.5" />
-    </button>
+    </Button>
   </span>
 </template>

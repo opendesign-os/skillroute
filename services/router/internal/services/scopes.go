@@ -59,7 +59,7 @@ func (s *scopes) decide(ctx context.Context, caller iam.Caller, permission strin
 	if err != nil || !decision.Capped {
 		return decision, err
 	}
-	return decision, s.module.Forbidden(ctx, caller, permission, target, problem.Forbidden("Permission %s required", permission))
+	return decision, s.module.Forbidden(ctx, caller, permission, target, problem.Forbidden("Permission %s is required", permission))
 }
 
 func (s *scopes) identify(caller iam.Caller) *scope {

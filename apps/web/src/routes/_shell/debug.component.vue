@@ -1,26 +1,33 @@
 <script setup lang="ts">
-import type * as models from '@skillroute/models'
-import { Play } from '@lucide/vue'
-import { columnHelper, DataTable, Enum, Page, Panel, Picker, useDataTable } from '@skillroute/components'
+import type { Tile } from '@skillroute/components'
+import { Play, Route, Timer } from '@lucide/vue'
+import { columnHelper, DataTable, Notice, Page, Panel, Picker, Strip, useDataTable } from '@skillroute/components'
 import { useOptions } from '@skillroute/composables'
-import { Badge, Field, FieldContent, FieldGroup, FieldLabel, Input, InputGroup, InputGroupAddon, InputGroupButton, InputGroupText, InputGroupTextarea, Spinner, Switch } from '@skillroute/shadcn'
-import { router } from '@skillroute/queries'
-import { computed, h, reactive, ref } from 'vue'
+import * as models from '@skillroute/models'
+import { router, violations } from '@skillroute/queries'
+import { Badge, Field, FieldContent, FieldError, FieldGroup, FieldLabel, Input, InputGroup, InputGroupAddon, InputGroupButton, InputGroupText, InputGroupTextarea, Spinner, Switch } from '@skillroute/shadcn'
+import { useForm } from '@tanstack/vue-form'
+import { computed, h, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { z } from 'zod'
 import { Uri } from '../../components'
 import { absolute, short } from '../../utils'
 
+const limit = 2000
+
+type Trace = z.input<typeof Trace>
+
 const { t, n } = useI18n()
 
-const limit = 2000
-const request = ref('')
-const form = reactive({
-  os: 'linux',
-  commands: '',
-  active: '',
-  explicit: '',
-  interactive: true,
-})
+const Trace = models.router.CreateTraceBody.pick({ os: true, interactive: true })
+  .required()
+  .extend({
+    request: z.string().trim().min(models.router.createTraceBodyRequestMin, { error: () => t('ui.required') }).max(limit, { error: () => t('debug.long') }),
+    commands: z.string(),
+    active: z.string(),
+    explicit: z.string(),
+  })
+
 const systems = useOptions('os', ['linux', 'macos', 'windows'])
 const texts = [
   { key: 'commands', placeholder: 'git, python3' },
@@ -29,20 +36,51 @@ const texts = [
 ] as const
 
 const split = (value: string) => value.split(',').map((item) => item.trim()).filter(Boolean)
-const invalid = computed(() => !request.value.trim() || request.value.length > limit)
 
 const route = reactive(router.useCreateTrace())
 const result = computed(() => route.data)
 
-function run() {
-  if (invalid.value || route.isPending) return
-  const data = { ...form, request: request.value, commands: form.commands.trim() ? split(form.commands) : undefined, active: split(form.active).map(absolute), explicit: split(form.explicit).map(absolute) }
-  route.mutate({ data, params: { dry_run: true } })
-}
+const form = useForm({
+  defaultValues: { request: '', os: 'linux', commands: '', active: '', explicit: '', interactive: true } as Trace,
+  validators: { onSubmit: Trace },
+  onSubmit: ({ value }) =>
+    route.mutate(
+      { data: { ...value, commands: value.commands.trim() ? split(value.commands) : undefined, active: split(value.active).map(absolute), explicit: split(value.explicit).map(absolute) }, params: { dry_run: true } },
+      { onError: (error) => form.setErrorMap({ onSubmit: { fields: Object.fromEntries(Object.entries(violations(error)).map(([name, message]) => [name.split('.')[0], message])) } }) },
+    ),
+})
+const draft = form.useSelector((state) => state.values.request)
+const ready = form.useSelector((state) => state.canSubmit)
+
+const run = () => !route.isPending && form.handleSubmit()
 
 const timings = computed(() => result.value?.timings ?? {})
 const elapsed = computed(() => Object.values(timings.value).reduce((sum, value) => sum + value, 0))
-const stages = computed(() => Object.entries(timings.value).map(([key, value], index) => ({ key, value, share: elapsed.value ? value / elapsed.value : 0, color: `var(--chart-${index + 1})` })))
+
+const outcome = computed<Tile[]>(() => {
+  const found = result.value
+  if (!found) return []
+  const selected = found.candidates.filter((item) => item.selected).length
+  const substitutes = found.candidates.filter((item) => !item.selected && item.substitute).length
+  const slice = (label: string, value: number) => ({ label, value, detail: n(value, 'integer') })
+  return [
+    {
+      label: t('debug.decision'),
+      icon: Route,
+      value: t(`choice.${found.decision}`),
+      detail: `${t('debug.fallback')} ${found.fallback ? t(`fallback.${found.fallback}`) : t('ui.none')}`,
+      mark: 'tally',
+      parts: [slice(t('debug.chosen'), selected), slice(t('debug.alternative'), substitutes), slice(t('debug.rest'), found.candidates.length - selected - substitutes)],
+    },
+    {
+      label: t('debug.timings'),
+      icon: Timer,
+      value: t('debug.ms', { n: n(elapsed.value, 'integer') }),
+      detail: t('debug.summary', { n: found.skills.length, ms: n(elapsed.value, 'integer') }),
+      parts: Object.entries(timings.value).map(([key, value]) => ({ label: t(`debug.stages.${key}`), value, detail: t('debug.ms', { n: n(value, 'integer') }) })),
+    },
+  ]
+})
 
 const rank = (value: number | undefined) => (value === undefined ? '—' : String(value))
 
@@ -72,11 +110,11 @@ const columns = column.columns([
   column.accessor('evidence', {
     header: () => t('debug.evidence'),
     cell: ({ row }) =>
-      h('ul', { class: 'max-w-80 space-y-0.5 py-1 text-xs' }, [
-        h('li', { class: 'text-foreground/80' }, t(`reason.${row.original.reason}`)),
-        row.original.question ? h('li', { class: 'text-muted-foreground' }, t('debug.question', { question: row.original.question })) : null,
-        row.original.evidence ? h('li', { class: 'text-muted-foreground' }, row.original.evidence) : null,
-        ...row.original.requires.map((uri) => h('li', { class: 'text-muted-foreground' }, t('debug.requires', { uri: short(uri) }))),
+      h('span', { class: 'flex max-w-80 flex-col gap-0.5 py-1 text-xs' }, [
+        h('span', { class: 'text-foreground/80' }, t(`reason.${row.original.reason}`)),
+        row.original.question ? h('span', { class: 'text-muted-foreground' }, t('debug.question', { question: row.original.question })) : null,
+        row.original.evidence ? h('span', { class: 'text-muted-foreground' }, row.original.evidence) : null,
+        ...row.original.requires.map((uri) => h('span', { class: 'text-muted-foreground' }, t('debug.requires', { uri: short(uri) }))),
       ]),
   }),
 ])
@@ -86,32 +124,39 @@ const table = useDataTable({ columns, data: computed(() => result.value?.candida
 
 <template>
   <Page :title="t('debug.title')" :description="t('debug.description')">
-    <div class="grid items-start gap-4 xl:grid-cols-[1.55fr_1fr]">
+    <form class="grid items-start gap-4 xl:grid-cols-[1.55fr_1fr]" @submit.prevent="run">
       <Panel :title="t('debug.request')">
-        <InputGroup class="shadow-none">
-          <InputGroupTextarea
-            v-model="request"
-            rows="5"
-            :placeholder="t('debug.sample')"
-            :aria-label="t('debug.request')"
-            :aria-invalid="request.length > limit"
-            @keydown.meta.enter="run"
-            @keydown.ctrl.enter="run"
-          />
-          <InputGroupAddon align="block-end">
-            <InputGroupText class="text-xs" :class="request.length > limit && 'text-bad'">
-              {{ request.length > limit ? t('debug.long') : t('debug.shortcut') }}
-            </InputGroupText>
-            <InputGroupText class="ml-auto text-xs tabular-nums">
-              {{ request.length }}/{{ limit }}
-            </InputGroupText>
-            <InputGroupButton variant="default" size="sm" :disabled="invalid || route.isPending" @click="run">
-              <Spinner v-if="route.isPending" />
-              <Play v-else />
-              {{ t('debug.run') }}
-            </InputGroupButton>
-          </InputGroupAddon>
-        </InputGroup>
+        <form.Field v-slot="{ field }" name="request">
+          <Field :data-invalid="field.state.meta.errors.length > 0 || undefined">
+            <InputGroup class="shadow-none">
+              <InputGroupTextarea
+                :model-value="field.state.value"
+                rows="5"
+                :placeholder="t('debug.sample')"
+                :aria-label="t('debug.request')"
+                :aria-invalid="field.state.meta.errors.length > 0 || draft.length > limit"
+                @update:model-value="(value: string | number) => field.handleChange(String(value))"
+                @blur="field.handleBlur"
+                @keydown.meta.enter="run"
+                @keydown.ctrl.enter="run"
+              />
+              <InputGroupAddon align="block-end">
+                <InputGroupText class="text-xs" :class="draft.length > limit && 'text-bad'">
+                  {{ draft.length > limit ? t('debug.long') : t('debug.shortcut') }}
+                </InputGroupText>
+                <InputGroupText class="ml-auto text-xs tabular-nums">
+                  {{ draft.length }}/{{ limit }}
+                </InputGroupText>
+                <InputGroupButton type="submit" variant="default" size="sm" :disabled="!ready || route.isPending">
+                  <Spinner v-if="route.isPending" />
+                  <Play v-else />
+                  {{ t('debug.run') }}
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
+            <FieldError v-if="field.state.meta.errors.length" :errors="field.state.meta.errors" />
+          </Field>
+        </form.Field>
         <p class="text-xs text-muted-foreground">
           {{ t('debug.identity') }}
         </p>
@@ -119,67 +164,55 @@ const table = useDataTable({ columns, data: computed(() => result.value?.candida
       <Panel :title="t('debug.context')">
         <FieldGroup class="gap-4">
           <div class="grid grid-cols-2 gap-3">
-            <Field v-for="item in texts" :key="item.key">
-              <FieldLabel :for="item.key">
-                {{ t(`debug.${item.key}`) }}
-              </FieldLabel>
-              <Input :id="item.key" v-model="form[item.key]" class="h-8 text-[13px] shadow-none" :placeholder="item.placeholder" />
-            </Field>
-            <Field>
-              <FieldLabel for="os">
-                {{ t('debug.os') }}
-              </FieldLabel>
-              <Picker id="os" v-model="form.os" :options="systems" :label="t('debug.os')" class="w-full" />
-            </Field>
+            <form.Field v-for="item in texts" :key="item.key" v-slot="{ field }" :name="item.key">
+              <Field :data-invalid="field.state.meta.errors.length > 0 || undefined">
+                <FieldLabel :for="field.name">
+                  {{ t(`debug.${item.key}`) }}
+                </FieldLabel>
+                <Input
+                  :id="field.name"
+                  :model-value="field.state.value"
+                  class="h-8 text-[13px] shadow-none"
+                  :placeholder="item.placeholder"
+                  :aria-invalid="field.state.meta.errors.length > 0"
+                  @update:model-value="(value) => field.handleChange(String(value))"
+                  @blur="field.handleBlur"
+                />
+                <FieldError v-if="field.state.meta.errors.length" :errors="field.state.meta.errors" />
+              </Field>
+            </form.Field>
+            <form.Field v-slot="{ field }" name="os">
+              <Field>
+                <FieldLabel :for="field.name">
+                  {{ t('debug.os') }}
+                </FieldLabel>
+                <Picker :id="field.name" :model-value="field.state.value" :options="systems" :label="t('debug.os')" class="w-full" @update:model-value="field.handleChange" />
+              </Field>
+            </form.Field>
           </div>
-          <Field orientation="horizontal">
-            <FieldContent>
-              <FieldLabel for="interactive">
-                {{ t('debug.interactive') }}
-              </FieldLabel>
-            </FieldContent>
-            <Switch id="interactive" v-model="form.interactive" />
-          </Field>
+          <form.Field v-slot="{ field }" name="interactive">
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel :for="field.name">
+                  {{ t('debug.interactive') }}
+                </FieldLabel>
+              </FieldContent>
+              <Switch :id="field.name" :model-value="field.state.value" @update:model-value="field.handleChange" />
+            </Field>
+          </form.Field>
         </FieldGroup>
       </Panel>
-    </div>
+    </form>
 
-    <Panel :title="t('debug.result')">
-      <div v-if="route.isPending" class="flex items-center justify-center gap-2 py-12 text-muted-foreground">
-        <Spinner />
-        {{ t('debug.running') }}
-      </div>
-      <p v-else-if="!result" class="py-12 text-center text-muted-foreground">
-        {{ t('debug.idle') }}
-      </p>
-      <template v-else>
-        <div class="grid gap-4 lg:grid-cols-[auto_1fr]">
-          <div class="flex items-center gap-3 rounded-lg border px-4 py-3">
-            <Enum kind="choice" :value="result.decision" dot />
-            <span class="font-medium">{{ t('debug.summary', { n: result.skills.length, ms: n(elapsed, 'integer') }) }}</span>
-            <span class="text-xs text-muted-foreground">{{ t('debug.fallback') }} {{ result.fallback ? t(`fallback.${result.fallback}`) : t('ui.none') }}</span>
-          </div>
-          <div class="space-y-2">
-            <p class="text-xs text-muted-foreground">
-              {{ t('debug.timings') }}
-            </p>
-            <div class="flex h-2.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-              <span v-for="stage in stages" :key="stage.key" class="h-full" :style="{ width: `${stage.share * 100}%`, background: stage.color }" />
-            </div>
-            <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-              <li v-for="stage in stages" :key="stage.key" class="flex items-center gap-1.5">
-                <span class="size-2 rounded-[2px]" :style="{ background: stage.color }" aria-hidden="true" />
-                <span class="text-muted-foreground">{{ t(`debug.stages.${stage.key}`) }}</span>
-                <span class="tabular-nums">{{ t('debug.ms', { n: n(stage.value, 'integer') }) }}</span>
-              </li>
-            </ul>
-          </div>
-        </div>
-      </template>
+    <Panel v-if="route.isPending || !result" :title="t('debug.result')">
+      <Notice v-if="route.isPending" :icon="Spinner" :description="t('debug.running')" />
+      <Notice v-else :icon="Route" :description="t('debug.idle')" />
     </Panel>
-
-    <Panel v-if="!route.isPending && result" :title="t('debug.candidates')" :description="t('debug.candidatesNote')" flush>
-      <DataTable :table="table" />
-    </Panel>
+    <template v-else>
+      <Strip :items="outcome" />
+      <Panel :title="t('debug.candidates')" :description="t('debug.candidatesNote')" flush>
+        <DataTable :table="table" />
+      </Panel>
+    </template>
   </Page>
 </template>

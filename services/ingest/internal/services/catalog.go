@@ -143,10 +143,11 @@ func (s *Catalog) Get(ctx context.Context, caller iam.Caller, in models.SkillPat
 
 func (s *Catalog) permissions(ctx context.Context, caller iam.Caller, row schemas.Skill) ([]string, error) {
 	held := []string{policy.Read}
-	target := s.target(caller, row)
+	skill, platform := s.target(caller, row), s.iam.Node(s.root())
 	for _, permission := range granted {
+		target := skill
 		if permission == policy.Certify {
-			target = s.iam.Node(s.root())
+			target = platform
 		}
 		allowed, err := s.can(ctx, caller, permission, target)
 		if err != nil {
@@ -331,7 +332,7 @@ func (s *Catalog) History(ctx context.Context, caller iam.Caller, in models.Hist
 	}
 	if allowed, err := s.can(ctx, caller, policy.Write, s.target(caller, row)); err != nil || !allowed {
 		if err == nil {
-			err = s.iam.Forbidden(ctx, caller, policy.Write, s.target(caller, row), problem.Forbidden("Requires %s", policy.Write))
+			err = s.iam.Forbidden(ctx, caller, policy.Write, s.target(caller, row), problem.Forbidden("Permission %s is required", policy.Write))
 		}
 		return iam.Audits{}, err
 	}

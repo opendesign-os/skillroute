@@ -68,14 +68,3 @@ func (q *Queries) PruneOutbox(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, pruneOutbox)
 	return err
 }
-
-const tryLock = `-- name: TryLock :one
-SELECT pg_try_advisory_lock($1::bigint)
-`
-
-func (q *Queries) TryLock(ctx context.Context, key int64) (bool, error) {
-	row := q.db.QueryRow(ctx, tryLock, key)
-	var pg_try_advisory_lock bool
-	err := row.Scan(&pg_try_advisory_lock)
-	return pg_try_advisory_lock, err
-}

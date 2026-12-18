@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Share2, ToggleRight } from '@lucide/vue'
-import { Enum, Panel } from '@skillroute/components'
+import { Enum, Notice, Panel } from '@skillroute/components'
 import { ingest } from '@skillroute/queries'
 import { Button, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@skillroute/shadcn'
 import { Link } from '@tanstack/vue-router'
@@ -51,11 +51,13 @@ const rules = computed(() => ordered((availability.data.value?.rules ?? []).filt
           </Link>
         </Button>
       </template>
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-muted/60 px-4 py-3">
-        <span class="font-medium">{{ t('skill.access.mine') }}</span>
+      <Item variant="muted" size="sm" class="gap-x-4 gap-y-2 px-4 py-3">
+        <ItemTitle>{{ t('skill.access.mine') }}</ItemTitle>
         <Verdict :verdict="detail.availability" :skill="path" />
-        <span class="text-xs text-muted-foreground">{{ explain(detail.availability) }}</span>
-      </div>
+        <ItemDescription class="text-xs">
+          {{ explain(detail.availability) }}
+        </ItemDescription>
+      </Item>
       <p v-if="own" class="text-muted-foreground">
         {{ t('skill.access.space') }}
       </p>
@@ -74,9 +76,7 @@ const rules = computed(() => ordered((availability.data.value?.rules ?? []).filt
           </ItemActions>
         </Item>
       </ItemGroup>
-      <p v-else class="text-muted-foreground">
-        {{ t('skill.access.unruled') }}
-      </p>
+      <Notice v-else :icon="ToggleRight" :description="t('skill.access.unruled')" />
     </Panel>
   </div>
 </template>

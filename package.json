@@ -8,10 +8,11 @@
     "build": "pnpm -r build && go -C services/ingest build . && go -C services/router build . && go -C clients/edge build .",
     "migrate": "pnpm --filter @skillroute/login migrate && go -C services/ingest run . migrate && go -C services/router run . migrate",
     "typecheck": "pnpm -r typecheck",
-    "generate": "orval"
+    "generate": "orval && openapi-merge-cli --config openapi-merge.json"
   },
   "devDependencies": {
     "concurrently": "10.1.0",
+    "openapi-merge-cli": "2.0.4",
     "orval": "8.51.0",
     "typescript": "7.0.2"
   }

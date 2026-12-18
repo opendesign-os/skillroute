@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { BetterAuthPlugin } from 'better-auth'
-import { APIError, createAuthEndpoint, sessionMiddleware } from 'better-auth/api'
-import { setSessionCookie } from 'better-auth/cookies'
+import { APIError, createAuthEndpoint, getSessionFromCtx, sessionMiddleware } from 'better-auth/api'
+import { deleteSessionCookie, expireCookie, setSessionCookie } from 'better-auth/cookies'
 import { z } from 'zod'
 import { grant, membership } from '../clients'
 import { env } from '../config'
@@ -42,9 +42,23 @@ export const tenancy = () =>
         await ctx.context.internalAdapter.createVerificationValue({ identifier, value: found.actor, expiresAt: ends })
         const user = await ctx.context.internalAdapter.findUserById(found.account)
         if (!user) throw invalid
+        const admin = await getSessionFromCtx(ctx)
         const session = await ctx.context.internalAdapter.createSession(user.id, false, { tenant: String(found.tenant), actor: found.actor, expiresAt: ends })
+        if (admin?.user.id === found.actor && !admin.session.actor) await ctx.setSignedCookie(ctx.context.createAuthCookie('admin_session').name, admin.session.token, ctx.context.secret, ctx.context.authCookies.sessionToken.attributes)
         await setSessionCookie(ctx, { session, user })
         throw ctx.redirect(`${env.BETTER_AUTH_URL}/`)
+      }),
+      stopImpersonating: createAuthEndpoint('/impersonate', { method: 'DELETE' }, async (ctx) => {
+        const current = await getSessionFromCtx(ctx)
+        if (current && !current.session.actor) return ctx.json({ success: true })
+        const cookie = ctx.context.createAuthCookie('admin_session')
+        const token = await ctx.getSignedCookie(cookie.name, ctx.context.secret)
+        const admin = token ? await ctx.context.internalAdapter.findSession(token) : null
+        expireCookie(ctx, cookie)
+        if (current) await ctx.context.internalAdapter.deleteSession(current.session.token)
+        if (admin && admin.session.expiresAt.getTime() > Date.now() && (!current || admin.user.id === current.session.actor)) await setSessionCookie(ctx, admin)
+        else deleteSessionCookie(ctx)
+        return ctx.json({ success: true })
       }),
     },
   }) satisfies BetterAuthPlugin

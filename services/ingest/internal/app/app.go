@@ -108,7 +108,7 @@ func Open(ctx context.Context, config Config) (*App, error) {
 	address, _ := url.Parse(config.URL)
 	module, err := iam.New(ctx, iam.Options{
 		Pool: pool, Products: []iam.Registry{policy.Registry()}, Hooks: service.Hooks(),
-		Issuer: config.Identity.Issuer, Audience: config.Identity.Audience, Resources: []string{config.URL},
+		Issuer: config.Identity.Issuer, Audience: config.Identity.Audience, Resources: api.Resources(config.URL),
 		Origin: address.Scheme + "://" + address.Host, Log: signals.Log,
 	})
 	if err != nil {
@@ -119,7 +119,7 @@ func Open(ctx context.Context, config Config) (*App, error) {
 	if err := service.Sources.Observe(); err != nil {
 		return fail(err)
 	}
-	server := api.New(api.Options{Services: service, IAM: module, Ping: pool.Ping, Log: signals.Log})
+	server := api.New(api.Options{Services: service, IAM: module, URL: config.URL, Ping: pool.Ping, Log: signals.Log})
 	return &App{Handler: api.Console(config.Console, server), Queue: queue, IAM: module, Log: signals.Log, closers: closers}, nil
 }
 

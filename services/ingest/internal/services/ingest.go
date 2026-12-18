@@ -128,6 +128,83 @@ func (s *Ingest) Upload(ctx context.Context, caller iam.Caller, in models.Upload
 	return models.Results{Results: results}, nil
 }
 
+func (s *Ingest) Update(ctx context.Context, caller iam.Caller, in models.Update) (models.Results, error) {
+	row, err := s.find(ctx, caller, in.URI)
+	if err != nil {
+		return models.Results{}, err
+	}
+	namespace, name, err := skill.Split(row.URI)
+	if err != nil {
+		return models.Results{}, err
+	}
+	version, err := s.revision(ctx, caller, row, in.Version)
+	if err != nil {
+		return models.Results{}, err
+	}
+	files, err := s.files(ctx, schemas.FilesParams{SkillURI: row.URI, VersionID: version})
+	if err != nil {
+		return models.Results{}, err
+	}
+	loaded, err := s.load(ctx, row.URI, files)
+	if err != nil {
+		return models.Results{}, err
+	}
+	data := loaded.Data
+	for _, path := range in.Remove {
+		if _, ok := data[path]; !ok || path == skill.Filename {
+			return models.Results{}, problem.Invalid("%s cannot be removed: it is SKILL.md or not in version %s", path, version)
+		}
+		delete(data, path)
+	}
+	for _, entry := range in.Files {
+		data[entry.Path] = entry.Data
+	}
+	frontmatter, _, err := skill.Frontmatter(data[skill.Filename])
+	if err != nil {
+		return models.Results{}, problem.Invalid("%v", err)
+	}
+	if frontmatter["name"] != name {
+		return models.Results{}, problem.Invalid("The name in SKILL.md must stay %s; upload the skill under a new name to rename it", name)
+	}
+	entries := make([]domain.Entry, 0, len(data))
+	for _, path := range slices.Sorted(maps.Keys(data)) {
+		entries = append(entries, domain.Entry{Path: path, Data: data[path]})
+	}
+	archive, err := domain.Zip(entries)
+	if err != nil {
+		return models.Results{}, problem.Invalid("%v", err)
+	}
+	return s.Upload(ctx, caller, models.UploadInput{Upload: models.Upload{Namespace: namespace, Channel: in.Channel}, RawBody: archive})
+}
+
+func (s *Ingest) revision(ctx context.Context, caller iam.Caller, row schemas.Skill, version string) (string, error) {
+	if version == "" {
+		stable, err := s.store.Channel(ctx, schemas.ChannelParams{SkillURI: row.URI, Name: skill.Stable})
+		if err != nil {
+			return "", err
+		}
+		if stable == "" {
+			return "", problem.NotFound("Skill %s has no version on the stable channel; pass the version to change", row.URI)
+		}
+		version = stable
+	}
+	found, err := s.lookup(ctx, s.store.Queries, schemas.VersionParams{SkillURI: row.URI, ID: version})
+	if err != nil {
+		return "", err
+	}
+	if skill.Released(found.State) {
+		return found.ID, nil
+	}
+	inspector, err := s.inspector(ctx, caller, row)
+	if err != nil {
+		return "", err
+	}
+	if !inspector || found.State == skill.Revoked {
+		return "", problem.NotFound("Skill %s has no version %s", row.URI, version)
+	}
+	return found.ID, nil
+}
+
 func (s *Ingest) receive(ctx context.Context, delivered delivery) []models.Result {
 	rooted := domain.Rooted(delivered.Snapshot.Entries)
 	var results []models.Result

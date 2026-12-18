@@ -13,7 +13,7 @@ const (
 type Finding struct {
 	Severity string `json:"severity" enum:"error,warning" doc:"error blocks ingestion; warning is advisory"`
 	Field    string `json:"field" doc:"Field or file with the problem"`
-	Message  string `json:"message"`
+	Message  string `json:"message" doc:"Description of the problem in English, such as SKILL.md is missing"`
 }
 
 type Invalid struct {

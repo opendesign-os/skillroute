@@ -26,6 +26,6 @@ export async function send<T>(url: string, init: RequestInit = {}): Promise<T> {
     throw error
   }
   if ([204, 205, 304].includes(response.status)) return undefined as T
-  const json = (response.headers.get('Content-Type') ?? '').includes('json')
+  const json = (merged.get('Accept') ?? '').includes('json') && (response.headers.get('Content-Type') ?? '').includes('json')
   return (json ? await response.json() : await response.blob()) as T
 }

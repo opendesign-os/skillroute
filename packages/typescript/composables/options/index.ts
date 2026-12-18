@@ -8,5 +8,8 @@ export function useOptions<T extends string>(scope: string, values: readonly T[]
 
 export function useLabel() {
   const { t, te } = useI18n()
-  return (scope: string, value: string) => (te(`${scope}.${value}`) ? t(`${scope}.${value}`) : value)
+  return (scope: string | string[], value: string) => {
+    const found = [scope].flat().find((item) => te(`${item}.${value}`))
+    return found ? t(`${found}.${value}`) : value
+  }
 }

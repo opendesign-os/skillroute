@@ -23,7 +23,7 @@ skillroute 里技能数据唯一的写入方：从 git 仓库和 zip 上传接�
 ```
 main.go                      命令行：serve、migrate、admin、import、watch、openapi
 internal/
-├── api/                     登记接口和处理函数；认证、组织与权限的管理接口由 packages/go 的 iam 挂上，服务器和错误格式用 rest、problem；locales/ 是本服务错误信息的中文译文
+├── api/                     登记接口和处理函数；认证、组织与权限的管理接口由 packages/go 的 iam 挂上，服务器和错误格式用 rest、problem；发布工具的 MCP 服务器来自 packages/go 的 adapter；locales/ 是本服务错误信息的中文译文
 ├── models/                  接口的请求与响应
 ├── services/                应用服务：浏览、入库、元数据、审核、发布、依法删除、来源、命名空间、启用策略、派生数据
 ├── domain/                  SKILL.md 和 scripts.yaml 校验、技能包检查、文件数和体积上限、跳过的文件、zip 来源适配器、扫描（提示注入、隐藏字符、脚本；密钥检测器、模型标注器和 webhook 的接口）、摘录、元数据合并、事件、后台任务的参数
@@ -39,7 +39,7 @@ docs/openapi.json            接口契约，从代码生成
 
 ## 接口
 
-契约见 [docs/openapi.json](docs/openapi.json)；服务运行时可在 `/docs` 在线调试。权限名见[skillroute 的声明](../../docs/layers/组织与权限.md#skillroute-的声明)，判断时按技能所在的节点和技能本身（个人空间只认本人）；看不到的技能一律返回 404。
+契约见 [docs/openapi.json](docs/openapi.json)；合并后的接口文档在控制台的 `/docs`。权限名见[skillroute 的声明](../../docs/layers/组织与权限.md#skillroute-的声明)，判断时按技能所在的节点和技能本身（个人空间只认本人）；看不到的技能一律返回 404。
 
 | 接口 | 权限 | 作用 |
 |---|---|---|
@@ -73,6 +73,8 @@ docs/openapi.json            接口契约，从代码生成
 | `PUT /availability` | 租户上或本人范围上 `skills.availability.write` | 设一条规则（主体 `node:<租户 ID>` 或 `group:<用户组 ID>`）或本人的选择（`member:<自己的成员 ID>`，只能 enabled 或 blocked） |
 | `DELETE /availability/{id}` | 同上 | 删除规则或本人的选择 |
 | `POST /rebuild` | 平台上 `skills.derived.rebuild` | 按元数据和内容层重建全部派生数据和向量 |
+| `POST /mcp` | `skills.versions.write` | 发布工具的 MCP（Streamable HTTP，无状态，JSON 响应，请求体最多 24 MiB）：`upload`、`update` 把文件打成 zip 走 `POST /uploads` 的同一条路径，见[协议层.md](../../docs/layers/协议层.md#发布工具) |
+| `GET /.well-known/oauth-protected-resource/mcp` | 无 | `/mcp` 的 RFC 9728 资源元数据；`/mcp` 是单独的受保护资源，令牌的 scope 不含 `skills.versions.write` 时进入 MCP 之前就返回 403 和 `insufficient_scope`，宿主申请 `skills:write` 重新授权 |
 
 - 组织与权限模块的管理接口（目录、授权、开关、申请、审计、排查、模拟）也由本服务提供，同一份契约，设计见[组织与权限.md](../../docs/layers/组织与权限.md)。
 - 每个改变状态的接口在同一个事务里写审计，被拒绝的请求另起事务写一条 denied；技能的变化另写 `events` 给路由服务和 Edge。
@@ -97,13 +99,13 @@ git:
 | 字段 | 环境变量 | 默认值 | 说明 |
 |---|---|---|---|
 | — | `HOST`、`PORT` | 无，必填 | 监听地址，本机开发是 `127.0.0.1`、`8200`，compose 里是 `0.0.0.0`、`8200` |
-| — | `URL` | `http://<HOST>:<PORT>` | 对外地址，末尾的 `/` 去掉，本机开发是控制台开发服务器的 `http://localhost:5180`；资源元数据 `/.well-known/oauth-protected-resource` 里的 `resource` 和 401 挑战头里的 `resource_metadata` 由它得出，`aud` 是它的令牌也接受 |
+| — | `URL` | `http://<HOST>:<PORT>` | 对外地址，末尾的 `/` 去掉，本机开发是控制台开发服务器的 `http://localhost:5180`；资源元数据 `/.well-known/oauth-protected-resource` 里的 `resource` 和 401 挑战头里的 `resource_metadata` 由它得出，`aud` 是它或 `<URL>/mcp` 的令牌也接受 |
 | — | `DATABASE_URL` | 无，必填 | Postgres 的完整地址，带用户名和密码，如 `postgres://skillroute:<密码>@127.0.0.1:5432/skillroute`；密码里的特殊字符按 URL 编码 |
 | — | `STORAGE_URL` | 无，必填 | 内容层的 [gocloud.dev 地址](https://gocloud.dev/howto/blob/)：本地目录写作 `file:///<目录>?create_dir=true&no_tmp_dir=true&metadata=skip`（Windows 上写盘符，如 `file:///E:/skillroute/content`），本机开发的示例是相对当前目录的 `file://./../../.data/content`，即仓库根目录下的 `.data/content`；或 `s3://` S3 协议的对象存储，凭据用 `AWS_ACCESS_KEY_ID` 等标准环境变量；和路由服务指向同一处 |
 | — | `ENCODER_URL` | 空 | 编码服务地址；为空时不查重、不写向量 |
 | — | `OPENAI_BASE_URL`、`OPENAI_MODEL`、`OPENAI_API_KEY` | 空 | 生成元数据的模型，是对话模型（如 `qwen-plus`），不是编码服务的向量模型；接口和 OpenAI 的 chat completions 兼容，要支持 JSON 模式。填成向量模型时服务商返回 400，版本停在 draft，任务按退避重试，错误里带着服务商的说明。三个变量依次是接口地址（如 `https://api.openai.com/v1`，填模型名时必填）、模型名和 API key。不填模型名时只用作者声明和规则推断，没有扩展问法 |
 | `domains` | — | 见说明 | 平台维护的领域列表，默认为 `development`、`data`、`documents`、`devops`、`security`、`design`、`product`、`business`、`finance`、`research`、`education`、`productivity`、`other` |
-| `identity` | `IDENTITY_ISSUER`、`IDENTITY_AUDIENCE` | 见说明 | 签发令牌的授权服务器：`issuer` 是资源元数据里的 `authorization_servers`，默认是 `url` 的源加 `/auth`，即同源部署的登录服务；令牌的 `iss` 要等于它，`aud` 要含 `audience` 或 `url`，`audience` 默认是 `url` 的源，即控制台和登录服务所在的地址；租户、用户名和用户组来自令牌的声明和库里的目录，没有映射配置 |
+| `identity` | `IDENTITY_ISSUER`、`IDENTITY_AUDIENCE` | 见说明 | 签发令牌的授权服务器：`issuer` 是资源元数据里的 `authorization_servers`，默认是 `url` 的源加 `/auth`，即同源部署的登录服务；令牌的 `iss` 要等于它，`aud` 要含 `audience` 或 `url`，`audience` 默认是 `url` 的源，即控制台和登录服务所在的地址；租户和用户名来自令牌的声明，用户组来自库里的目录，没有映射配置 |
 | — | `WEBHOOK_SECRET` | 空 | git webhook 密钥；为空时 webhook 返回 503 |
 | — | `CONSOLE` | 空，镜像里是 `/srv/console` | 管理控制台构建产物的目录（`apps/web/dist`）；为空时不托管。页面和管理接口路径相同时按 `Accept` 区分，规则见[展示层.md](../../docs/layers/展示层.md#技术与部署) |
 | `git` | — | 见说明 | `protocols` 允许的传输协议，默认 `https`、`ssh`；`timeout` 单次拉取超时，默认 `5m`；`limit` 单次拉取传输的数据上限，单位字节，默认 268435456（256 MiB）；读出的文件和 zip 一样不超过 4096 个、64 MiB；`interval` 定期拉取的间隔，默认 `3m`（同 Argo CD），不小于 `1s`，每个来源在间隔的三分之一内随机延迟，做法见[技能来源](../../docs/layers/入库层.md#技能来源)；`repos` 命名空间前缀（`*` 表示全部）到可绑定仓库前缀的映射，为空时不能绑定任何仓库 |
@@ -128,8 +130,8 @@ go build -o ingest .
 
 本地开发的登录用[登录服务](../../apps/login/README.md#运行)：`URL` 是控制台开发服务器的地址 `http://localhost:5180`，签发方由它推出为 `http://localhost:5180/auth`。
 
-- 第一次启动时库里还没有租户，`serve` 在日志里打出一次性的安装令牌；在控制台建第一个租户时填它，这个租户成为系统租户，建它的人是系统管理员，见[系统租户](../../docs/layers/组织与权限.md#系统租户)。
-- 系统管理员都登录不了时，在服务器上运行 `./ingest admin <邮箱>`，把平台管理员授给这个邮箱的账号。
+- 库里还没有租户时，第一个在登录页新建租户的账号成为系统管理员，这个租户成为系统租户；`serve` 启动时在日志里提示这一点，见[系统租户](../../docs/layers/组织与权限.md#系统租户)。
+- 系统管理员都登录不了时，在服务器上运行 `./ingest admin <邮箱>`，把系统管理员授给这个邮箱的账号。
 - 命令行和脚本用 API key：在控制台的密钥页建一把用户级密钥（`ak_usr_` 开头），作为 `Authorization: Bearer <密钥>`，或作为 `import`、`watch` 读取的环境变量 `SKILLROUTE_TOKEN`。
 
 本地目录用命令行上传给运行中的服务：

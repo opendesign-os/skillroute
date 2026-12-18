@@ -6,7 +6,7 @@ import { Button, Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from '@s
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Modal } from '../../../../../components'
-import { absolute, label } from '../../../../../utils'
+import { entry, label } from '../../../../../utils'
 import { useSkill } from './skill'
 
 const props = defineProps<{ skill: string }>()
@@ -19,7 +19,7 @@ const copy = useCopy()
 const { path, versions } = useSkill(() => props.skill)
 
 const unreviewed = computed(() => versions.value.filter((version) => version.state === 'draft' || version.state === 'review'))
-const call = (version: string) => JSON.stringify({ name: 'load', arguments: { uri: absolute(path.value), version } })
+const call = (version: string) => JSON.stringify({ name: 'load', arguments: { uri: entry(path.value), version } })
 </script>
 
 <template>

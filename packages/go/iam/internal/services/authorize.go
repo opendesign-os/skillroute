@@ -84,12 +84,12 @@ func (s *Services) System(ctx context.Context) (int64, error) {
 	if id := s.system.Load(); id != 0 {
 		return id, nil
 	}
-	row, err := s.store.Queries().GetInstallation(ctx)
+	tenant, err := s.store.Queries().GetInstallation(ctx)
 	if err != nil {
 		return 0, err
 	}
-	s.system.Store(int64(row.TenantID))
-	return int64(row.TenantID), nil
+	s.system.Store(int64(tenant))
+	return int64(tenant), nil
 }
 
 func (s *Services) tenant(path string) int64 {

@@ -157,7 +157,6 @@ type Group struct {
 	NodeID int64  `db:"node_id"`
 	Slug   string `db:"slug"`
 	Name   string `db:"name"`
-	Source string `db:"source"`
 }
 
 type Impersonation struct {
@@ -171,7 +170,6 @@ type Impersonation struct {
 
 type Installation struct {
 	ID       bool   `db:"id"`
-	Digest   []byte `db:"digest"`
 	TenantID *int64 `db:"tenant_id"`
 }
 
@@ -190,24 +188,20 @@ type Key struct {
 }
 
 type Member struct {
-	ID         string          `db:"id"`
-	TenantID   int64           `db:"tenant_id"`
-	NodeID     int64           `db:"node_id"`
-	AccountID  *string         `db:"account_id"`
-	Email      string          `db:"email"`
-	Path       string          `db:"path"`
-	Type       string          `db:"type"`
-	Status     string          `db:"status"`
-	Source     string          `db:"source"`
-	ExternalID *string         `db:"external_id"`
-	Attributes json.RawMessage `db:"attributes"`
-	CreatedAt  time.Time       `db:"created_at"`
+	ID        string    `db:"id"`
+	TenantID  int64     `db:"tenant_id"`
+	NodeID    int64     `db:"node_id"`
+	AccountID *string   `db:"account_id"`
+	Email     string    `db:"email"`
+	Path      string    `db:"path"`
+	Type      string    `db:"type"`
+	Status    string    `db:"status"`
+	CreatedAt time.Time `db:"created_at"`
 }
 
 type Membership struct {
 	GroupID  int64  `db:"group_id"`
 	MemberID string `db:"member_id"`
-	Source   string `db:"source"`
 }
 
 type Node struct {

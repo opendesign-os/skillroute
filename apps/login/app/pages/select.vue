@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Building2, MailOpen } from '@lucide/vue'
-import { Button, Field, FieldDescription, FieldError, FieldLabel, Input, Skeleton } from '@skillroute/shadcn'
+import { Building2, MailOpen, ShieldCheck } from '@lucide/vue'
+import { Alert, AlertDescription, Button, Field, FieldDescription, FieldError, FieldLabel, Input, Skeleton } from '@skillroute/shadcn'
 
 interface Tenant {
   id: number
@@ -17,7 +17,7 @@ const tenants = ref<Tenant[]>()
 const installed = ref(true)
 const pending = ref(false)
 const failure = ref('')
-const draft = reactive({ name: '', slug: '', token: '' })
+const draft = reactive({ name: '', slug: '' })
 
 if (!session.value) await navigateTo({ path: '/signin', query: route.query })
 
@@ -57,7 +57,7 @@ async function choose(tenant: number) {
 }
 
 const create = () => attempt(async () => {
-  const tenant = await call<Tenant>('/tenants', 'POST', { name: draft.name, slug: draft.slug, ...(installed.value ? {} : { token: draft.token }) })
+  const tenant = await call<Tenant>('/tenants', 'POST', { ...draft })
   await choose(tenant.id)
 })
 
@@ -103,11 +103,10 @@ onMounted(() => attempt(async () => {
           <Input id="slug" v-model="draft.slug" required maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*" />
           <FieldDescription>{{ t('auth.select.create.hint') }}</FieldDescription>
         </Field>
-        <Field v-if="!installed">
-          <FieldLabel for="token">{{ t('auth.select.create.token') }}</FieldLabel>
-          <Input id="token" v-model="draft.token" required autocomplete="off" />
-          <FieldDescription>{{ t('auth.select.create.install') }}</FieldDescription>
-        </Field>
+        <Alert v-if="!installed" variant="info">
+          <ShieldCheck />
+          <AlertDescription>{{ t('auth.select.create.first') }}</AlertDescription>
+        </Alert>
         <Action :pending="pending">
           {{ t('auth.select.create.submit') }}
         </Action>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ChartConfig } from '@skillroute/shadcn'
-import { ChartContainer, ChartTooltip, ChartTooltipContent, componentToString } from '@skillroute/shadcn'
+import { Button, ChartContainer, ChartTooltip, ChartTooltipContent, componentToString, Separator } from '@skillroute/shadcn'
 import type { Dot, Group, Line, Point } from '../utils'
 import { Maximize, Minus, Plus } from '@lucide/vue'
 import { Graph, GraphLinkStyle } from '@unovis/ts'
@@ -150,18 +150,17 @@ const config = computed(
       count: { label: t('atlas.stats.skills'), color: 'var(--atlas-focus)' },
     }) satisfies ChartConfig,
 )
-const tooltip = computed(() => componentToString(config.value, ChartTooltipContent, { labelKey: 'label', class: tip }))
-const triggers = computed(() => {
-  const template = tooltip.value
+const triggers = () => {
+  const template = componentToString(config.value, ChartTooltipContent, { labelKey: 'label', class: tip })
   return {
     [Graph.selectors.node]: (node: Node) => {
       const dot = props.dots.find((item) => item.id === node.key)
       if (node.kind === 'skill' && dot) return template?.({ label: node.key, group: cluster(dot.group)?.label, heat: node.heat, fill: node.color }, 0)
       if (node.kind === 'group') return template?.({ label: node.label, count: node.count }, 0)
-      return ''
+      return null
     },
   }
-})
+}
 
 const graph = useTemplateRef<{ component?: Graph<Node, Link> }>('graph')
 const overview = () => graph.value?.component?.fitView(900)
@@ -216,7 +215,7 @@ useTimeoutFn(() => focused.value && aim(), 1100)
           :link-curvature="bend"
           :events="events"
         />
-        <ChartTooltip :triggers="triggers" />
+        <ChartTooltip :triggers="triggers()" />
       </VisSingleContainer>
     </ChartContainer>
     <ul class="pointer-events-none absolute right-4 bottom-4 flex max-w-[60%] flex-wrap items-center justify-end gap-x-4 gap-y-1.5 text-[11px] text-muted-foreground">
@@ -225,16 +224,18 @@ useTimeoutFn(() => focused.value && aim(), 1100)
         {{ item.label }}
       </li>
     </ul>
-    <div class="absolute bottom-3 left-3 flex flex-col overflow-hidden rounded-lg border bg-card text-muted-foreground shadow-xs">
-      <button type="button" class="grid size-8 place-items-center transition-colors hover:bg-muted hover:text-foreground" :aria-label="t('atlas.zoomIn')" @click="graph?.component?.zoomIn(0.4)">
-        <Plus class="size-4" />
-      </button>
-      <button type="button" class="grid size-8 place-items-center border-t transition-colors hover:bg-muted hover:text-foreground" :aria-label="t('atlas.zoomOut')" @click="graph?.component?.zoomOut(0.3)">
-        <Minus class="size-4" />
-      </button>
-      <button type="button" class="grid size-8 place-items-center border-t transition-colors hover:bg-muted hover:text-foreground" :aria-label="t('atlas.fit')" @click="overview">
+    <div class="absolute bottom-3 left-3 flex flex-col overflow-hidden rounded-lg border bg-card shadow-xs">
+      <Button variant="ghost" size="icon-sm" class="rounded-none text-muted-foreground" :aria-label="t('atlas.zoomIn')" @click="graph?.component?.zoomIn(0.4)">
+        <Plus />
+      </Button>
+      <Separator />
+      <Button variant="ghost" size="icon-sm" class="rounded-none text-muted-foreground" :aria-label="t('atlas.zoomOut')" @click="graph?.component?.zoomOut(0.3)">
+        <Minus />
+      </Button>
+      <Separator />
+      <Button variant="ghost" size="icon-sm" class="rounded-none text-muted-foreground" :aria-label="t('atlas.fit')" @click="overview">
         <Maximize class="size-3.5" />
-      </button>
+      </Button>
     </div>
     <p class="pointer-events-none absolute bottom-4 left-15 text-[11px] text-muted-foreground">
       {{ t('atlas.hint') }}

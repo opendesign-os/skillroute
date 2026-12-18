@@ -1,5 +1,6 @@
 export * from './clipboard'
 export * from './language'
 export * from './options'
+export * from './size'
 export * from './theme'
 export * from './time'

@@ -21,7 +21,7 @@
   <rect width="1964" height="1240" fill="#ffffff"/>
   <text x="30" y="52" font-size="26" font-weight="700" fill="#0f172a">组织与权限模型</text>
   <text x="30" y="82" font-size="14" fill="#64748b">节点和授权各只有一种：资源层级是一棵节点树，各产品只是叫法不同；授权 = 主体 × 角色（功能权限）× 范围（数据权限），效果是允许或拒绝，可以到期；可见性和使用授权也是授权</text>
-  <rect x="18" y="118" width="264" height="596" rx="12" fill="#f5f3ff" stroke="#8b5cf6" stroke-opacity=".35"/>
+  <rect x="18" y="118" width="264" height="382" rx="12" fill="#f5f3ff" stroke="#8b5cf6" stroke-opacity=".35"/>
   <text x="22" y="108" class="rt" fill="#8b5cf6">身份</text>
   <rect x="285" y="118" width="270" height="878" rx="12" fill="#eff6ff" stroke="#3b82f6" stroke-opacity=".35"/>
   <text x="289" y="108" class="rt" fill="#3b82f6">主体</text>
@@ -33,19 +33,17 @@
   <text x="576" y="1070" class="rt" fill="#ef4444">模拟</text>
   <rect x="1420" y="118" width="532" height="506" rx="12" fill="#f0fdfa" stroke="#10b981" stroke-opacity=".35"/>
   <text x="1424" y="108" class="rt" fill="#10b981">层级与资源</text>
-  <rect x="30" y="160" width="240" height="152" rx="8" class="box"/>
+  <rect x="30" y="160" width="240" height="130" rx="8" class="box"/>
   <path d="M30,190 V168 a8,8 0 0 1 8,-8 H262 a8,8 0 0 1 8,8 V190 Z" fill="#8b5cf6"/>
   <text x="42" y="180" class="ht" fill="#ffffff">账号 account<tspan class="hv" dx="6">登录服务</tspan></text>
   <text x="42" y="213" class="fn">id</text>
   <text x="126" y="213" class="fd"></text>
-  <text x="42" y="235" class="fn">slug</text>
+  <text x="42" y="235" class="fn">username</text>
   <text x="126" y="235" class="fd">全局唯一，不能改</text>
   <text x="42" y="257" class="fn">email</text>
   <text x="126" y="257" class="fd">验证过才能登录</text>
   <text x="42" y="279" class="fn">name</text>
   <text x="126" y="279" class="fd">姓名</text>
-  <text x="42" y="301" class="fn">status</text>
-  <text x="126" y="301" class="fd">active、inactive</text>
   <rect x="30" y="350" width="240" height="130" rx="8" class="box"/>
   <path d="M30,380 V358 a8,8 0 0 1 8,-8 H262 a8,8 0 0 1 8,8 V380 Z" fill="#8b5cf6"/>
   <text x="42" y="370" class="ht" fill="#ffffff">身份绑定 identity<tspan class="hv" dx="6">登录服务</tspan></text>
@@ -57,22 +55,7 @@
   <text x="126" y="447" class="fd">签发方；密码登录为本地</text>
   <text x="42" y="469" class="fn">subject</text>
   <text x="126" y="469" class="fd">对方的用户 ID</text>
-  <rect x="30" y="520" width="240" height="174" rx="8" class="box"/>
-  <path d="M30,550 V528 a8,8 0 0 1 8,-8 H262 a8,8 0 0 1 8,8 V550 Z" fill="#8b5cf6"/>
-  <text x="42" y="540" class="ht" fill="#ffffff">身份源 provider</text>
-  <text x="42" y="573" class="fn">id</text>
-  <text x="126" y="573" class="fd"></text>
-  <text x="42" y="595" class="fn">node_id</text>
-  <text x="126" y="595" class="fk">→ 节点，租户</text>
-  <text x="42" y="617" class="fn">type</text>
-  <text x="126" y="617" class="fd">oidc、scim</text>
-  <text x="42" y="639" class="fn">issuer</text>
-  <text x="126" y="639" class="fd">信任的签发方</text>
-  <text x="42" y="661" class="fn">mapping</text>
-  <text x="126" y="661" class="fd">分组到用户组的映射</text>
-  <text x="42" y="683" class="fn">domains</text>
-  <text x="126" y="683" class="fd">按 DNS TXT 核实的域名</text>
-  <rect x="295" y="160" width="250" height="250" rx="8" class="box"/>
+  <rect x="295" y="160" width="250" height="228" rx="8" class="box"/>
   <path d="M295,190 V168 a8,8 0 0 1 8,-8 H537 a8,8 0 0 1 8,8 V190 Z" fill="#3b82f6"/>
   <text x="307" y="180" class="ht" fill="#ffffff">成员 member</text>
   <text x="307" y="213" class="fn">id</text>
@@ -91,18 +74,14 @@
   <text x="307" y="361" class="fn">status</text>
   <text x="391" y="361" class="fd">invited、active、</text>
   <text x="391" y="377" class="fd">inactive</text>
-  <text x="307" y="399" class="fn">source</text>
-  <text x="391" y="399" class="fd">manual、api、scim、oidc</text>
-  <rect x="295" y="440" width="250" height="108" rx="8" class="box"/>
+  <rect x="295" y="440" width="250" height="86" rx="8" class="box"/>
   <path d="M295,470 V448 a8,8 0 0 1 8,-8 H537 a8,8 0 0 1 8,8 V470 Z" fill="#3b82f6"/>
   <text x="307" y="460" class="ht" fill="#ffffff">组成员 membership</text>
   <text x="307" y="493" class="fn">group_id</text>
   <text x="391" y="493" class="fk">→ 用户组</text>
   <text x="307" y="515" class="fn">member_id</text>
   <text x="391" y="515" class="fk">→ 成员</text>
-  <text x="307" y="537" class="fn">source</text>
-  <text x="391" y="537" class="fd">manual、api、scim、oidc</text>
-  <rect x="295" y="590" width="250" height="152" rx="8" class="box"/>
+  <rect x="295" y="590" width="250" height="130" rx="8" class="box"/>
   <path d="M295,620 V598 a8,8 0 0 1 8,-8 H537 a8,8 0 0 1 8,8 V620 Z" fill="#3b82f6"/>
   <text x="307" y="610" class="ht" fill="#ffffff">用户组 group</text>
   <text x="307" y="643" class="fn">id</text>
@@ -113,8 +92,6 @@
   <text x="391" y="687" class="fd"></text>
   <text x="307" y="709" class="fn">name</text>
   <text x="391" y="709" class="fd"></text>
-  <text x="307" y="731" class="fn">source</text>
-  <text x="391" y="731" class="fd">manual、api、scim、oidc</text>
   <rect x="295" y="780" width="250" height="196" rx="8" class="box"/>
   <path d="M295,810 V788 a8,8 0 0 1 8,-8 H537 a8,8 0 0 1 8,8 V810 Z" fill="#3b82f6"/>
   <text x="307" y="800" class="ht" fill="#ffffff">密钥 key<tspan class="hv" dx="6">系统、租户、用户三级</tspan></text>
@@ -166,7 +143,7 @@
   <text x="960" y="309" class="fd"></text>
   <text x="856" y="331" class="fn">permissions</text>
   <text x="960" y="331" class="fd">权限列表</text>
-  <rect x="844" y="400" width="270" height="306" rx="8" class="box"/>
+  <rect x="844" y="400" width="270" height="284" rx="8" class="box"/>
   <path d="M844,430 V408 a8,8 0 0 1 8,-8 H1106 a8,8 0 0 1 8,8 V430 Z" fill="#f97316"/>
   <text x="856" y="420" class="ht" fill="#ffffff">授权 binding</text>
   <text x="856" y="453" class="fn">id</text>
@@ -185,14 +162,12 @@
   <text x="960" y="585" class="fd">范围的类型</text>
   <text x="856" y="607" class="fn">scope_id</text>
   <text x="960" y="607" class="fk">→ 范围，数据权限</text>
-  <text x="856" y="629" class="fn">source</text>
-  <text x="960" y="629" class="fd">manual、api、scim、oidc</text>
-  <text x="856" y="651" class="fn">effect</text>
-  <text x="960" y="651" class="fd">allow、deny（拒绝规则）</text>
-  <text x="856" y="673" class="fn">exceptions</text>
-  <text x="960" y="673" class="fd">拒绝规则的例外</text>
-  <text x="856" y="695" class="fn">expires_at</text>
-  <text x="960" y="695" class="fd">到期时间，空为一直有效</text>
+  <text x="856" y="629" class="fn">effect</text>
+  <text x="960" y="629" class="fd">allow、deny（拒绝规则）</text>
+  <text x="856" y="651" class="fn">exceptions</text>
+  <text x="960" y="651" class="fd">拒绝规则的例外</text>
+  <text x="856" y="673" class="fn">expires_at</text>
+  <text x="960" y="673" class="fd">到期时间，空为一直有效</text>
   <rect x="1164" y="440" width="230" height="152" rx="8" class="box" stroke-dasharray="6 4"/>
   <path d="M1164,470 V448 a8,8 0 0 1 8,-8 H1386 a8,8 0 0 1 8,8 V470 Z" fill="#f97316" fill-opacity=".18"/>
   <text x="1176" y="460" class="ht" fill="#f97316">范围 scope<tspan class="hv" dx="6">不存表</tspan></text>
@@ -306,9 +281,9 @@
   <text x="1826" y="567" class="fd"></text>
   <text x="1742" y="589" class="fn">selector</text>
   <text x="1826" y="589" class="fd">按标签归属用量</text>
-  <path d="M150.0,350 V312" class="ln"/>
+  <path d="M150.0,350 V290" class="ln"/>
   <text x="156.0" y="344" class="cd" text-anchor="start">N</text>
-  <text x="156.0" y="326" class="cd" text-anchor="start">1</text>
+  <text x="156.0" y="304" class="cd" text-anchor="start">1</text>
   <path d="M295,210 H270" class="ln"/>
   <text x="289" y="204" class="cd" text-anchor="end">N</text>
   <text x="276" y="204" class="cd" text-anchor="start">1</text>
@@ -316,11 +291,11 @@
   <text x="501" y="154" class="cd" text-anchor="start">N</text>
   <text x="1563" y="154" class="cd" text-anchor="start">1</text>
   <text x="960" y="131" class="rn" text-anchor="middle">node_id：成员所在的节点</text>
-  <path d="M420,440 V410" class="ln"/>
+  <path d="M420,440 V388" class="ln"/>
   <text x="426" y="438" class="cd" text-anchor="start">N</text>
-  <text x="426" y="423" class="cd" text-anchor="start">1</text>
-  <path d="M420,548 V590" class="ln"/>
-  <text x="426" y="562" class="cd" text-anchor="start">N</text>
+  <text x="426" y="401" class="cd" text-anchor="start">1</text>
+  <path d="M420,526 V590" class="ln"/>
+  <text x="426" y="540" class="cd" text-anchor="start">N</text>
   <text x="426" y="584" class="cd" text-anchor="start">1</text>
   <path d="M545,332 H563" class="ln"/>
   <path d="M545,654 H563" class="ln"/>

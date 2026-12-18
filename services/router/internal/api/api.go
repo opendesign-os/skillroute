@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"embed"
-	"errors"
 	"log/slog"
 	"net/http"
 
@@ -13,7 +12,6 @@ import (
 	"github.com/opendesign-os/skillroute/packages/go/adapter"
 	"github.com/opendesign-os/skillroute/packages/go/iam"
 	"github.com/opendesign-os/skillroute/packages/go/policy"
-	"github.com/opendesign-os/skillroute/packages/go/problem"
 	"github.com/opendesign-os/skillroute/packages/go/protocol"
 	"github.com/opendesign-os/skillroute/packages/go/rest"
 	"github.com/opendesign-os/skillroute/packages/go/skill"
@@ -63,34 +61,13 @@ func New(options Options) *rest.Server {
 	public.Handle("GET "+iam.MetadataPath+endpoint, guard.Metadata())
 	server := adapter.NewServer(service{options.Services}, version, options.Log)
 	transport := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, Logger: options.Log})
-	public.Handle(endpoint, guard.Require(scoped(options.Module, guard, options.Log, transport)))
+	public.Handle(endpoint, guard.Require(identify(guard.Demand(policy.Read, options.Log, transport))))
 	return public
 }
 
-func scoped(module *iam.Module, guard *iam.Guard, log *slog.Logger, next http.Handler) http.Handler {
+func identify(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		ctx := protocol.NewContext(request.Context(), protocol.Product(request.Header.Get("User-Agent")))
-		caller := iam.FromContext(ctx)
-		decision, err := module.Decide(ctx, caller, policy.Read)
-		if err == nil && !decision.Capped {
-			next.ServeHTTP(writer, request.WithContext(ctx))
-			return
-		}
-		if err == nil {
-			err = guard.Forbidden(ctx, caller, policy.Read, iam.Target{Personal: true, Owner: caller.MemberID()}, problem.Forbidden("Permission %s required", policy.Read))
-		}
-		var headered huma.HeadersError
-		if errors.As(err, &headered) {
-			for name, values := range headered.GetHeaders() {
-				writer.Header()[name] = values
-			}
-		}
-		var failure *problem.ErrorModel
-		if !errors.As(err, &failure) {
-			log.ErrorContext(ctx, "request failed", "error", err)
-			failure = problem.Fail(http.StatusInternalServerError, "Internal error; see the service logs")
-		}
-		rest.Refuse(writer, request, failure)
+		next.ServeHTTP(writer, request.WithContext(protocol.NewContext(request.Context(), protocol.Product(request.Header.Get("User-Agent")))))
 	})
 }
 

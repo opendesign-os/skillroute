@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"strings"
@@ -15,39 +14,15 @@ import (
 	"github.com/opendesign-os/skillroute/packages/go/iam/internal/schemas"
 )
 
-const install int64 = 0x696e7374616c6c
-
 func (s *Services) Install(ctx context.Context) error {
 	if err := s.Publish(ctx); err != nil {
 		return fmt.Errorf("publish registry: %w", err)
 	}
-	connection, err := s.store.Acquire(ctx)
-	if err != nil {
-		return err
+	system, err := s.System(ctx)
+	if err == nil && system == 0 {
+		s.log.Info("no tenant exists yet: the first account to create a tenant becomes the system administrator")
 	}
-	queries := schemas.New(connection)
-	locked, err := queries.TryLock(ctx, install)
-	if err != nil || !locked {
-		connection.Release()
-		return err
-	}
-	release := func() { _ = connection.Hijack().Close(context.WithoutCancel(ctx)) }
-	installation, err := queries.GetInstallation(ctx)
-	if err != nil || installation.TenantID != 0 {
-		release()
-		return err
-	}
-	token := rand.Text()
-	if err := queries.SetInstallation(ctx, domain.Hash(token)); err != nil {
-		release()
-		return err
-	}
-	s.log.Warn("no tenant exists yet: create the first tenant with this installation token; a restart replaces it until then", "token", token)
-	go func() {
-		<-ctx.Done()
-		release()
-	}()
-	return nil
+	return err
 }
 
 func (s *Services) Maintain(ctx context.Context) error {
@@ -110,7 +85,7 @@ func (s *Services) Recover(ctx context.Context, email string) error {
 		return err
 	}
 	if system == 0 {
-		return errors.New("no system tenant exists yet: create the first tenant with the installation token from the server log")
+		return errors.New("no system tenant exists yet: the first account to create a tenant becomes the system administrator")
 	}
 	err = s.transact(ctx, func(_ pgx.Tx, queries *schemas.Queries) error {
 		var records []Record

@@ -76,7 +76,7 @@ func migrate() *cobra.Command {
 
 func admin() *cobra.Command {
 	var path string
-	command := &cobra.Command{Use: "admin <email>", Short: "Grant the platform admin role to the account with this email, joining it to the system tenant first if needed", Args: cobra.ExactArgs(1),
+	command := &cobra.Command{Use: "admin <email>", Short: "Grant the system admin role to the account with this email, joining it to the system tenant first if needed", Args: cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
 			config, err := app.Load(path)
 			if err != nil {
@@ -85,7 +85,7 @@ func admin() *cobra.Command {
 			if err := app.Recover(command.Context(), config, args[0]); err != nil {
 				return err
 			}
-			_, err = fmt.Fprintln(command.OutOrStdout(), args[0], "is a platform admin")
+			_, err = fmt.Fprintln(command.OutOrStdout(), args[0], "is a system admin")
 			return err
 		}}
 	command.Flags().StringVar(&path, "config", "config.yaml", "Configuration file")

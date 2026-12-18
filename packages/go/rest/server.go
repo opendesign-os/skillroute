@@ -42,6 +42,7 @@ func NewServer(options Options) *Server {
 		options.Log = slog.Default()
 	}
 	config := huma.DefaultConfig(options.Title, options.Version)
+	config.DocsPath = ""
 	config.Info.Description = options.Description
 	config.CreateHooks = nil
 	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{"bearer": {Type: "http", Scheme: "bearer", BearerFormat: "JWT"}}

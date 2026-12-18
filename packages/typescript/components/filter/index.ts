@@ -1,3 +1,5 @@
-export { default as Segments } from './Segments.vue'
 export * from './option'
 export { default as Picker } from './Picker.vue'
+export { default as Query } from './Query.vue'
+export * from './query'
+export { default as Segments } from './Segments.vue'

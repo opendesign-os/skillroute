@@ -64,10 +64,30 @@ func (s *Services) issue(ctx context.Context, caller domain.Caller, row schemas.
 		}
 		return s.authorize(ctx, caller, domain.KeysWrite, s.Node(row.NodeID), record)
 	}
-	if caller.Key != nil || !s.owns(caller, row) {
-		return problem.Forbidden("Only the member signed in creates and rotates their user keys")
+	if caller.Key == nil {
+		if !s.owns(caller, row) {
+			return problem.Forbidden("Only the member signed in creates and rotates their user keys")
+		}
+		return nil
 	}
-	return nil
+	if caller.Key.Level() != domain.SystemKey {
+		return problem.Forbidden("Only people and system keys manage user keys")
+	}
+	target, err := s.store.Queries().GetMember(ctx, string(row.MemberID))
+	if err != nil {
+		return absent(err, problem.NotFound("Member %s not found", row.MemberID))
+	}
+	if target.Status != domain.Active || target.AccountID == "" {
+		return problem.Conflict("Only active members who signed in get user keys")
+	}
+	elevated, err := s.elevated(ctx, target)
+	if err != nil {
+		return err
+	}
+	if elevated {
+		return problem.Conflict("Members with platform bindings get no user keys from system keys")
+	}
+	return s.authorize(ctx, caller, domain.KeysWrite, s.Node(row.NodeID), record)
 }
 
 func (s *Services) ListKeys(ctx context.Context, caller domain.Caller, query models.KeyQuery) (models.Keys, error) {
@@ -115,13 +135,18 @@ func (s *Services) CreateKey(ctx context.Context, caller domain.Caller, input mo
 		}
 		row.NodeID, prefix = node.ID, domain.TenantKey
 	case "user":
-		if caller.Member == nil || caller.Key != nil {
-			return models.KeySecret{}, problem.Forbidden("Only the member signed in creates and rotates their user keys")
-		}
 		if len(draft.Grants) == 0 {
 			return models.KeySecret{}, invalid("body.grants", nil, "required")
 		}
-		row.NodeID, row.MemberID, prefix = caller.Member.TenantID, zeronull.Text(caller.Member.ID), domain.UserKey
+		member := cmp.Or(draft.MemberID, caller.MemberID())
+		if member == "" {
+			return models.KeySecret{}, invalid("body.member_id", nil, "required")
+		}
+		target, err := s.store.Queries().GetMember(ctx, member)
+		if err != nil {
+			return models.KeySecret{}, absent(err, problem.NotFound("Member %s not found", member))
+		}
+		row.NodeID, row.MemberID, prefix = target.TenantID, zeronull.Text(target.ID), domain.UserKey
 	}
 	record := Record{Action: "iam.keys.create", Node: row.NodeID, Object: reference(domain.TypeNode, row.NodeID), Event: true}
 	if err := s.issue(ctx, caller, row, record); err != nil {
@@ -159,7 +184,7 @@ func (s *Services) CreateKey(ctx context.Context, caller domain.Caller, input mo
 	}
 	secret := domain.NewKey(prefix)
 	parent := ""
-	if prefix == domain.TenantKey && caller.Key != nil {
+	if caller.Key != nil {
 		parent = caller.Key.Path
 	}
 	var created schemas.Key

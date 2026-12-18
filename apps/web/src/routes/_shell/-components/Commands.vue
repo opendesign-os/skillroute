@@ -8,14 +8,15 @@ import { refDebounced } from '@vueuse/core'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isUri, short } from '../../../utils'
-import { useActions, useAreas } from './menu'
+import { useAccount, useActions, useMenu } from './menu'
 
 const emit = defineEmits<{ done: [] }>()
 
 const { t } = useI18n()
 const navigate = useNavigate()
 const { filterState } = useCommand()
-const areas = useAreas()
+const menu = useMenu()
+const settings = useAccount()
 const actions = useActions()
 
 const term = refDebounced(computed(() => filterState.search.trim()), 200)
@@ -58,16 +59,23 @@ function jump(event: KeyboardEvent) {
         <span class="ml-auto max-w-56 truncate text-xs text-muted-foreground">{{ skill.description }}</span>
       </CommandItem>
     </div>
-    <CommandGroup v-for="area in areas" :key="area.key" :heading="area.label">
-      <CommandItem v-for="entry in area.pages" :key="entry.key" :value="`${area.key} ${entry.key}`" @select="emit('done'); navigate(entry.link)">
-        <component :is="entry.icon" />
-        {{ entry.label }}
+    <CommandGroup v-for="section in menu" :key="section.key" :heading="section.label">
+      <template v-for="item in section.items" :key="item.key">
+        <CommandItem v-for="entry in item.pages" :key="entry.key" :value="`${item.label} ${entry.label} ${entry.key}`" @select="emit('done'); navigate(entry.link)">
+          <component :is="entry.icon" />
+          {{ entry.label }}
+        </CommandItem>
+      </template>
+      <CommandItem v-if="section.key === 'workspace'" :value="`${settings.label} ${settings.key}`" @select="emit('done'); navigate(settings.link)">
+        <component :is="settings.icon" />
+        {{ settings.label }}
       </CommandItem>
     </CommandGroup>
-    <CommandGroup :heading="t('shell.quick')">
-      <CommandItem v-for="item in actions" :key="item.key" :value="`quick ${item.key}`" @select="emit('done'); navigate(item.link)">
+    <CommandGroup v-for="section in actions" :key="section.key" :heading="section.label">
+      <CommandItem v-for="item in section.items" :key="item.key" :value="`${item.label} ${item.note} ${item.key}`" @select="emit('done'); navigate(item.link)">
         <component :is="item.icon" />
-        {{ item.label }}
+        <span class="shrink-0">{{ item.label }}</span>
+        <span class="ml-auto truncate text-xs text-muted-foreground">{{ item.note }}</span>
       </CommandItem>
     </CommandGroup>
   </CommandList>

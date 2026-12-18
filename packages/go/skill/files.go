@@ -10,9 +10,9 @@ import (
 )
 
 type File struct {
-	Path   string `json:"path"`
-	Digest string `json:"digest"`
-	Size   int64  `json:"size"`
+	Path   string `json:"path" doc:"Path relative to the skill directory, separated by /, such as SKILL.md"`
+	Digest string `json:"digest" doc:"sha256: and 64 hex digits of the file content"`
+	Size   int64  `json:"size" doc:"Size in bytes"`
 }
 
 func Digest(data []byte) string {

@@ -22,7 +22,7 @@ const (
 	instruction = `You generate metadata for a skill in a skill library. Read the skill's name, description and body, and output one JSON object and nothing else:
 {"domain": "…", "tags": ["…"], "requires": ["…"], "questions": ["…"]}
 - domain: the best fit among these domains: %s
-- tags: 3 to 6 key concepts, each written both in Chinese and in English (for example 退款 and refund), used for browsing, filtering and keyword search; write English in lowercase
+- tags: 3 to 6 key concepts used for browsing, filtering and keyword search; give each concept as two separate items, one in Chinese and one in English (for example "退款", "refund"), never both languages in one item; write English in lowercase
 - requires: other skills the body explicitly says to use first, as skill URIs (skill://…) or skill names; an empty array when there are none; never this skill
 - questions: 10 ways a user might ask, 5 in Chinese and 5 in English, each phrased naturally in its language rather than translated line by line; state the task in the user's voice instead of copying the description`
 	declaration = `

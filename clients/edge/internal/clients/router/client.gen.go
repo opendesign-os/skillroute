@@ -120,6 +120,24 @@ func (e TraceFallback) Valid() bool {
 	}
 }
 
+// Defines values for ListEventsParamsOrder.
+const (
+	Asc  ListEventsParamsOrder = "asc"
+	Desc ListEventsParamsOrder = "desc"
+)
+
+// Valid indicates whether the value is a known member of the ListEventsParamsOrder enum.
+func (e ListEventsParamsOrder) Valid() bool {
+	switch e {
+	case Asc:
+		return true
+	case Desc:
+		return true
+	default:
+		return false
+	}
+}
+
 // Candidate defines model for Candidate.
 type Candidate struct {
 	// Evidence Excerpt with the most word overlap with the request
@@ -263,7 +281,7 @@ type Outcome struct {
 	// Source feedback is explicit feedback; load is implicit feedback from loading with a trace; choice is the skill the user picked when asked
 	Source OutcomeSource `json:"source"`
 
-	// Trace Route record id
+	// Trace Handle of the route record, the id returned by POST /traces
 	Trace string `json:"trace"`
 
 	// URI Skill URI
@@ -344,7 +362,7 @@ type Trace struct {
 	// Fallback Fallback: keyword uses keyword recall only; rank skips reranking and decides by recall rank; null without fallback
 	Fallback *TraceFallback `json:"fallback"`
 
-	// ID Route record id to pass when loading, running and giving feedback; null on dry_run
+	// ID Handle of the route record to pass unchanged when loading, running and giving feedback: it is signed for the caller and accepted while the route record is kept; null on dry_run
 	ID *string `json:"id"`
 
 	// Skills For route, the recommended skills sorted by dependency; for ambiguous, the candidates for the user to choose from
@@ -365,7 +383,13 @@ type ListEventsParams struct {
 	// After Pagination cursor: next from the previous page
 	After *int64 `form:"after,omitempty" json:"after,omitempty"`
 	Limit *int32 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Order asc reads oldest first, for following changes incrementally; desc reads newest first, for showing recent changes
+	Order *ListEventsParamsOrder `form:"order,omitempty" json:"order,omitempty"`
 }
+
+// ListEventsParamsOrder defines parameters for ListEvents.
+type ListEventsParamsOrder string
 
 // ReadFileParams defines parameters for ReadFile.
 type ReadFileParams struct {
@@ -850,6 +874,18 @@ func NewListEventsRequest(server string, params *ListEventsParams) (*http.Reques
 		if params.Limit != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Order != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "order", *params.Order, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

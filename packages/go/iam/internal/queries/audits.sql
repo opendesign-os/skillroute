@@ -4,7 +4,13 @@ VALUES (@node_id, sqlc.narg(member_id), @principal_type, sqlc.narg(principal_id)
 RETURNING id;
 
 -- name: ListAudits :many
-SELECT a.* FROM audits a LEFT JOIN nodes n ON n.id = a.node_id
+SELECT sqlc.embed(a), coalesce(nullif(mu.name, ''), mb.email, '')::text AS member_name, coalesce(nullif(pu.name, ''), pb.email, '')::text AS principal_name
+FROM audits a
+LEFT JOIN nodes n ON n.id = a.node_id
+LEFT JOIN members mb ON mb.id = a.member_id
+LEFT JOIN "user" mu ON mu.id = mb.account_id
+LEFT JOIN members pb ON a.principal_type = 'member' AND pb.id::text = a.principal_id
+LEFT JOIN "user" pu ON pu.id = pb.account_id
 WHERE (@everything::boolean OR n.path <@ ANY (sqlc.arg(nodes)::text[]::ltree[]) OR (@self::text <> '' AND a.member_id::text = @self::text))
   AND (@member_id::text = '' OR a.member_id::text = @member_id::text)
   AND (@account_id::text = '' OR a.member_id IN (SELECT m.id FROM members m WHERE m.account_id = @account_id::text))
@@ -35,13 +41,15 @@ WITH matched AS (
     AND (@outcome::text = '' OR a.outcome = @outcome::text)
     AND a.created_at >= @since::timestamptz AND a.created_at < @until::timestamptz
 )
-SELECT 'action'::text AS field, action AS value, count(*) AS total FROM matched GROUP BY action
-UNION ALL SELECT 'outcome', outcome, count(*) FROM matched GROUP BY outcome
-UNION ALL SELECT 'principal_type', principal_type, count(*) FROM matched GROUP BY principal_type
-UNION ALL SELECT 'member_id', coalesce(member_id::text, ''), count(*) FROM matched GROUP BY member_id
-UNION ALL SELECT 'client', coalesce(client, ''), count(*) FROM matched GROUP BY client
-UNION ALL SELECT 'object_type', coalesce(object_type, ''), count(*) FROM matched GROUP BY object_type
-UNION ALL SELECT 'time', to_char(date_trunc(@bucket::text, created_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), count(*) FROM matched GROUP BY 2;
+SELECT 'action'::text AS field, action AS value, ''::text AS label, count(*) AS total FROM matched GROUP BY action
+UNION ALL SELECT 'outcome', outcome, '', count(*) FROM matched GROUP BY outcome
+UNION ALL SELECT 'principal_type', principal_type, '', count(*) FROM matched GROUP BY principal_type
+UNION ALL SELECT 'member_id', coalesce(matched.member_id::text, ''), coalesce(nullif(mu.name, ''), mb.email, ''), count(*)
+  FROM matched LEFT JOIN members mb ON mb.id = matched.member_id LEFT JOIN "user" mu ON mu.id = mb.account_id
+  GROUP BY matched.member_id, mb.email, mu.name
+UNION ALL SELECT 'client', coalesce(client, ''), '', count(*) FROM matched GROUP BY client
+UNION ALL SELECT 'object_type', coalesce(object_type, ''), '', count(*) FROM matched GROUP BY object_type
+UNION ALL SELECT 'time', to_char(date_trunc(@bucket::text, created_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), '', count(*) FROM matched GROUP BY 2;
 
 -- name: MaintainAudits :exec
 SELECT audits_maintain();

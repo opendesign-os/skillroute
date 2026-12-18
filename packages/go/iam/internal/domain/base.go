@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	PlatformAdmin = "platform-admin"
+	PlatformAdmin = "superadmin"
 	Access        = "iam.access"
 	Admin         = "iam:admin"
 	Lifetime      = "iam.keys.lifetime"
@@ -32,7 +32,7 @@ const (
 	Impersonate   = "iam.members.impersonate"
 )
 
-var platform = []string{PlatformWrite, "iam.accounts.write", Impersonate, "iam.events.read", "iam.registry.write"}
+var platform = []string{PlatformWrite, Impersonate, "iam.events.read", "iam.registry.write"}
 
 func Base() Registry {
 	nodes := []string{KindNode}
@@ -54,12 +54,7 @@ func Base() Registry {
 		{Name: SettingsRead, Scopes: nodes},
 		{Name: SettingsWrite, Scopes: nodes},
 		{Name: AuditsRead, Scopes: []string{KindNode, KindSelf}},
-		{Name: "iam.providers.read", Scopes: tenants},
-		{Name: "iam.providers.write", Scopes: tenants},
-		{Name: "iam.scim.write", Scopes: tenants},
-		{Name: "iam.accounts.create", Scopes: []string{KindPlatform}},
 		{Name: PlatformWrite, Scopes: []string{KindPlatform}, Human: true},
-		{Name: "iam.accounts.write", Scopes: []string{KindPlatform}, Human: true},
 		{Name: Impersonate, Scopes: []string{KindPlatform}, Human: true},
 		{Name: "iam.events.read", Scopes: []string{KindPlatform}},
 		{Name: "iam.registry.write", Scopes: []string{KindPlatform}},
@@ -77,10 +72,10 @@ func Base() Registry {
 	return Registry{
 		Permissions: permissions,
 		Roles: []Role{
-			{Slug: "iam-admin", Permissions: admin, Admin: true},
-			{Slug: "iam-auditor", Permissions: auditor},
+			{Slug: "owner", Permissions: admin, Admin: true},
+			{Slug: "auditor", Permissions: auditor},
 			{Slug: PlatformAdmin},
-			{Slug: "iam-sync", Permissions: []string{"iam.events.read", "iam.registry.write"}},
+			{Slug: "connector", Permissions: []string{"iam.events.read", "iam.registry.write"}},
 		},
 		Settings: []Setting{
 			{Name: Lifetime, Default: json.RawMessage(`365`), Nodes: []string{KindPlatform, KindTenant}, Schema: json.RawMessage(`{"type":"integer","minimum":1,"maximum":365}`)},

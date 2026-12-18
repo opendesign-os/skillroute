@@ -10,16 +10,13 @@ SELECT id, email, name, coalesce(username, '') AS username FROM "user" WHERE id 
 SELECT id, email, name, coalesce(username, '') AS username FROM "user" WHERE email = @email;
 
 -- name: ListSigningKeys :many
-SELECT id, public_key, coalesce(alg, '') AS alg FROM jwks;
+SELECT id, public_key, coalesce(alg, '') AS alg FROM jwks WHERE expires_at IS NULL OR expires_at > now() - interval '30 days';
 
 -- name: GetInstallation :one
-SELECT digest, tenant_id FROM installation;
-
--- name: SetInstallation :exec
-UPDATE installation SET digest = @digest WHERE tenant_id IS NULL;
+SELECT tenant_id FROM installation;
 
 -- name: ClaimInstallation :one
-UPDATE installation SET digest = NULL, tenant_id = @tenant_id WHERE digest = @digest AND tenant_id IS NULL RETURNING tenant_id;
+UPDATE installation SET tenant_id = @tenant_id WHERE tenant_id IS NULL RETURNING tenant_id;
 
 -- name: CreateImpersonation :one
 INSERT INTO impersonations (id, digest, member_id, actor_id, expires_at) VALUES (@id, @digest, @member_id, @actor_id, @expires_at) RETURNING *;
@@ -29,6 +26,9 @@ SELECT * FROM impersonations WHERE id = @id;
 
 -- name: LatestImpersonation :one
 SELECT * FROM impersonations WHERE member_id = @member_id AND actor_id = @actor_id ORDER BY created_at DESC LIMIT 1;
+
+-- name: DeleteImpersonation :exec
+DELETE FROM impersonations WHERE id = @id;
 
 -- name: PruneImpersonations :exec
 DELETE FROM impersonations WHERE created_at < now() - interval '1 day';

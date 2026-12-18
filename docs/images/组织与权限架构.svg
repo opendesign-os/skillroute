@@ -23,8 +23,8 @@
   <text x="30" y="116" class="pt" text-anchor="start">接入统一登录服务：多个应用共用一套账号、组织和授权</text>
   <rect x="640" y="130" width="220" height="62" rx="8" class="box"/>
   <path d="M640,158 V138 a8,8 0 0 1 8,-8 H852 a8,8 0 0 1 8,8 V158 Z" fill="#8b5cf6"/>
-  <text x="652" y="149" class="ct">租户的身份提供方</text>
-  <text x="652" y="180" class="cb">Entra ID、Okta、飞书、钉钉…</text>
+  <text x="652" y="149" class="ct">Google、GitHub</text>
+  <text x="652" y="180" class="cb">第三方账号登录，可选</text>
   <rect x="870" y="130" width="170" height="62" rx="8" class="box"/>
   <path d="M870,158 V138 a8,8 0 0 1 8,-8 H1032 a8,8 0 0 1 8,8 V158 Z" fill="#8b5cf6"/>
   <text x="882" y="149" class="ct">SMTP 服务</text>
@@ -59,7 +59,7 @@
   <path d="M710,294 V274 a8,8 0 0 1 8,-8 H1002 a8,8 0 0 1 8,8 V294 Z" fill="#6366f1"/>
   <text x="722" y="285" class="ct">登录服务：登录页面（Nuxt）</text>
   <text x="722" y="316" class="cb">邮箱密码、两步验证、通行密钥</text>
-  <text x="722" y="336" class="cb">先问邮箱，核实过的域名走单点登录</text>
+  <text x="722" y="336" class="cb">第三方账号：Google、GitHub</text>
   <text x="722" y="356" class="cb">选租户；凭模拟许可建模拟会话</text>
   <text x="390" y="394" class="rn" text-anchor="start" fill="#3b82f6">组织与权限模块：判断都在这里</text>
   <rect x="390" y="408" width="200" height="102" rx="8" class="box"/>
@@ -67,12 +67,12 @@
   <text x="402" y="427" class="ct">目录与管理接口</text>
   <text x="402" y="458" class="cb">租户、节点、成员和邀请</text>
   <text x="402" y="478" class="cb">用户组、三级密钥、角色</text>
-  <text x="402" y="498" class="cb">授权、开关、身份源</text>
+  <text x="402" y="498" class="cb">授权和开关</text>
   <rect x="600" y="408" width="200" height="102" rx="8" class="box"/>
   <path d="M600,436 V416 a8,8 0 0 1 8,-8 H792 a8,8 0 0 1 8,8 V436 Z" fill="#3b82f6"/>
-  <text x="612" y="427" class="ct">SCIM、外部应用接口</text>
-  <text x="612" y="458" class="cb">身份提供方推送成员和组</text>
-  <text x="612" y="478" class="cb">外部应用开通租户、账号和成员</text>
+  <text x="612" y="427" class="ct">外部应用接口</text>
+  <text x="612" y="458" class="cb">和控制台同一套管理接口</text>
+  <text x="612" y="478" class="cb">开通租户、邀请成员、建密钥</text>
   <text x="612" y="498" class="cb">按租户和密钥限流</text>
   <rect x="810" y="408" width="200" height="102" rx="8" class="box"/>
   <path d="M810,436 V416 a8,8 0 0 1 8,-8 H1002 a8,8 0 0 1 8,8 V436 Z" fill="#3b82f6"/>
@@ -142,9 +142,6 @@
   <path d="M950,266 V192" class="ln" marker-end="url(#arrow)"/>
   <circle cx="780" cy="209" r="10" class="sc"/>
   <text x="780" y="213" class="sn" text-anchor="middle">2</text>
-  <path d="M700,192 V408" class="ln" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
-  <circle cx="700" cy="209" r="10" class="sc"/>
-  <text x="700" y="213" class="sn" text-anchor="middle">6</text>
   <path d="M45,297 H38" class="ln"/>
   <path d="M45,375 H38" class="ln"/>
   <path d="M45,453 H38" class="ln"/>
@@ -169,11 +166,11 @@
   <path d="M390,878 V858 a8,8 0 0 1 8,-8 H1002 a8,8 0 0 1 8,8 V878 Z" fill="#6366f1"/>
   <text x="402" y="869" class="ct">登录服务（Nuxt + Better Auth）</text>
   <text x="402" y="900" class="cb">登录、注册、选租户、授权确认和账号安全的页面，签发令牌</text>
-  <text x="402" y="920" class="cb">读目录和事件流，执行模块的决定：发邀请邮件、建账号、停用账号、建模拟会话</text>
+  <text x="402" y="920" class="cb">读目录和事件流，执行模块的决定：发邀请邮件、建模拟会话</text>
   <rect x="390" y="950" width="620" height="82" rx="8" class="box"/>
   <path d="M390,978 V958 a8,8 0 0 1 8,-8 H1002 a8,8 0 0 1 8,8 V978 Z" fill="#3b82f6"/>
   <text x="402" y="969" class="ct">入库服务（内嵌组织与权限模块）</text>
-  <text x="402" y="1000" class="cb">目录与管理接口、SCIM、审计、事件流、模拟许可</text>
+  <text x="402" y="1000" class="cb">目录与管理接口、审计、事件流、模拟许可</text>
   <text x="402" y="1020" class="cb">技能入库、审核、共享、启用策略和管理接口</text>
   <rect x="1110" y="850" width="300" height="182" rx="8" class="box"/>
   <path d="M1110,878 V858 a8,8 0 0 1 8,-8 H1402 a8,8 0 0 1 8,8 V878 Z" fill="#f97316"/>
@@ -212,7 +209,7 @@
   <text x="78" y="1180" class="lg" text-anchor="start">登录：控制台、命令行和 MCP 宿主从应用的资源元数据找到登录服务，授权码 + PKCE 或设备授权，选租户后拿到 JWT 和 refresh token</text>
   <circle cx="60" cy="1206" r="10" class="sc"/>
   <text x="60" y="1210" class="sn" text-anchor="middle">2</text>
-  <text x="78" y="1210" class="lg" text-anchor="start">联合与邮件：登录服务按邮箱域名转到租户核实过的身份提供方，否则用密码；验证、重设密码和邀请邮件经 SMTP 发出</text>
+  <text x="78" y="1210" class="lg" text-anchor="start">第三方账号与邮件：登录服务可以转到 Google、GitHub 登录；验证、重设密码和邀请邮件经 SMTP 发出</text>
   <circle cx="60" cy="1236" r="10" class="sc"/>
   <text x="60" y="1240" class="sn" text-anchor="middle">3</text>
   <text x="78" y="1240" class="lg" text-anchor="start">调用：带 JWT（resource 指明应用，tenant 指明租户）或 API key 调用应用，应用在本地验签，用 can 和 scope 判断</text>
@@ -222,11 +219,8 @@
   <circle cx="940" cy="1206" r="10" class="sc"/>
   <text x="940" y="1210" class="sn" text-anchor="middle">5</text>
   <text x="958" y="1210" class="lg" text-anchor="start">注册：同步任务用系统级密钥上报应用的权限、角色、资源类型、开关和客户端</text>
-  <circle cx="940" cy="1236" r="10" class="sc"/>
-  <text x="940" y="1240" class="sn" text-anchor="middle">6</text>
-  <text x="958" y="1240" class="lg" text-anchor="start">推送：身份提供方用 SCIM 推送成员和用户组</text>
   <path d="M1500,1142 H1540" class="ln" marker-end="url(#arrow)"/>
   <text x="1548" y="1146" class="lg" text-anchor="start">请求调用</text>
   <path d="M1630,1142 H1670" class="ln" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
-  <text x="1678" y="1146" class="lg" text-anchor="start">事件和推送</text>
+  <text x="1678" y="1146" class="lg" text-anchor="start">事件</text>
 </svg>

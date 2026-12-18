@@ -24,7 +24,7 @@ func (q *Queries) AddMembership(ctx context.Context, arg AddMembershipParams) er
 }
 
 const createGroup = `-- name: CreateGroup :one
-INSERT INTO groups (node_id, slug, name) VALUES ($1, $2, $3) RETURNING id, node_id, slug, name, source
+INSERT INTO groups (node_id, slug, name) VALUES ($1, $2, $3) RETURNING id, node_id, slug, name
 `
 
 type CreateGroupParams struct {
@@ -41,7 +41,6 @@ func (q *Queries) CreateGroup(ctx context.Context, arg CreateGroupParams) (Group
 		&i.NodeID,
 		&i.Slug,
 		&i.Name,
-		&i.Source,
 	)
 	return i, err
 }
@@ -55,43 +54,8 @@ func (q *Queries) DeleteGroup(ctx context.Context, id int64) error {
 	return err
 }
 
-const findGroups = `-- name: FindGroups :many
-SELECT id, node_id, slug, name, source FROM groups WHERE node_id = $1 AND slug = ANY ($2::text[])
-`
-
-type FindGroupsParams struct {
-	NodeID int64    `db:"node_id"`
-	Slugs  []string `db:"slugs"`
-}
-
-func (q *Queries) FindGroups(ctx context.Context, arg FindGroupsParams) ([]Group, error) {
-	rows, err := q.db.Query(ctx, findGroups, arg.NodeID, arg.Slugs)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Group
-	for rows.Next() {
-		var i Group
-		if err := rows.Scan(
-			&i.ID,
-			&i.NodeID,
-			&i.Slug,
-			&i.Name,
-			&i.Source,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const getGroup = `-- name: GetGroup :one
-SELECT id, node_id, slug, name, source FROM groups WHERE id = $1
+SELECT id, node_id, slug, name FROM groups WHERE id = $1
 `
 
 func (q *Queries) GetGroup(ctx context.Context, id int64) (Group, error) {
@@ -102,13 +66,12 @@ func (q *Queries) GetGroup(ctx context.Context, id int64) (Group, error) {
 		&i.NodeID,
 		&i.Slug,
 		&i.Name,
-		&i.Source,
 	)
 	return i, err
 }
 
 const getGroups = `-- name: GetGroups :many
-SELECT id, node_id, slug, name, source FROM groups WHERE id = ANY ($1::bigint[]) ORDER BY slug
+SELECT id, node_id, slug, name FROM groups WHERE id = ANY ($1::bigint[]) ORDER BY slug
 `
 
 func (q *Queries) GetGroups(ctx context.Context, ids []int64) ([]Group, error) {
@@ -125,7 +88,6 @@ func (q *Queries) GetGroups(ctx context.Context, ids []int64) ([]Group, error) {
 			&i.NodeID,
 			&i.Slug,
 			&i.Name,
-			&i.Source,
 		); err != nil {
 			return nil, err
 		}
@@ -138,7 +100,7 @@ func (q *Queries) GetGroups(ctx context.Context, ids []int64) ([]Group, error) {
 }
 
 const listGroups = `-- name: ListGroups :many
-SELECT g.id, g.node_id, g.slug, g.name, g.source, (SELECT count(*) FROM memberships ms WHERE ms.group_id = g.id) AS size
+SELECT g.id, g.node_id, g.slug, g.name, (SELECT count(*) FROM memberships ms WHERE ms.group_id = g.id) AS size
 FROM groups g WHERE g.node_id = $1 ORDER BY g.slug
 `
 
@@ -161,7 +123,6 @@ func (q *Queries) ListGroups(ctx context.Context, nodeID int64) ([]ListGroupsRow
 			&i.Group.NodeID,
 			&i.Group.Slug,
 			&i.Group.Name,
-			&i.Group.Source,
 			&i.Size,
 		); err != nil {
 			return nil, err
@@ -175,7 +136,7 @@ func (q *Queries) ListGroups(ctx context.Context, nodeID int64) ([]ListGroupsRow
 }
 
 const listMemberships = `-- name: ListMemberships :many
-SELECT ms.group_id, ms.member_id, ms.source, m.email, coalesce(u.name, '') AS name
+SELECT ms.group_id, ms.member_id, m.email, coalesce(u.name, '') AS name
 FROM memberships ms
 JOIN members m ON m.id = ms.member_id
 LEFT JOIN "user" u ON u.id = m.account_id
@@ -186,7 +147,6 @@ ORDER BY m.email
 type ListMembershipsRow struct {
 	GroupID  int64  `db:"group_id"`
 	MemberID string `db:"member_id"`
-	Source   string `db:"source"`
 	Email    string `db:"email"`
 	Name     string `db:"name"`
 }
@@ -203,7 +163,6 @@ func (q *Queries) ListMemberships(ctx context.Context, groupID int64) ([]ListMem
 		if err := rows.Scan(
 			&i.GroupID,
 			&i.MemberID,
-			&i.Source,
 			&i.Email,
 			&i.Name,
 		); err != nil {
@@ -218,7 +177,7 @@ func (q *Queries) ListMemberships(ctx context.Context, groupID int64) ([]ListMem
 }
 
 const memberGroups = `-- name: MemberGroups :many
-SELECT g.id, g.node_id, g.slug, g.name, g.source FROM memberships ms JOIN groups g ON g.id = ms.group_id WHERE ms.member_id = $1 ORDER BY g.slug
+SELECT g.id, g.node_id, g.slug, g.name FROM memberships ms JOIN groups g ON g.id = ms.group_id WHERE ms.member_id = $1 ORDER BY g.slug
 `
 
 func (q *Queries) MemberGroups(ctx context.Context, memberID string) ([]Group, error) {
@@ -235,7 +194,6 @@ func (q *Queries) MemberGroups(ctx context.Context, memberID string) ([]Group, e
 			&i.NodeID,
 			&i.Slug,
 			&i.Name,
-			&i.Source,
 		); err != nil {
 			return nil, err
 		}
@@ -265,7 +223,7 @@ func (q *Queries) RemoveMembership(ctx context.Context, arg RemoveMembershipPara
 }
 
 const updateGroup = `-- name: UpdateGroup :one
-UPDATE groups SET name = $1 WHERE id = $2 RETURNING id, node_id, slug, name, source
+UPDATE groups SET name = $1 WHERE id = $2 RETURNING id, node_id, slug, name
 `
 
 type UpdateGroupParams struct {
@@ -281,7 +239,6 @@ func (q *Queries) UpdateGroup(ctx context.Context, arg UpdateGroupParams) (Group
 		&i.NodeID,
 		&i.Slug,
 		&i.Name,
-		&i.Source,
 	)
 	return i, err
 }

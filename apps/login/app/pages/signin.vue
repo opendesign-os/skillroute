@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Clock, ShieldCheck } from '@lucide/vue'
-import { Field, FieldDescription, FieldError, FieldLabel, Input } from '@skillroute/shadcn'
+import { Field, FieldError, FieldLabel, Input } from '@skillroute/shadcn'
 import { useCountdown } from '@vueuse/core'
 
 const { t } = useI18n()
@@ -10,8 +10,7 @@ const { pending, failure, run } = useRequest()
 const email = useState('email', () => '')
 const password = ref('')
 const code = ref('')
-const step = ref<'email' | 'sso' | 'password' | 'limited' | 'totp' | 'recovery'>('email')
-const fallback = ref(false)
+const step = ref<'email' | 'password' | 'limited' | 'totp' | 'recovery'>('email')
 const pause = useCountdown(0, {
   onComplete: () => {
     if (step.value === 'limited') step.value = 'password'
@@ -28,10 +27,7 @@ function choose(next: typeof step.value) {
 }
 
 async function submit() {
-  if (step.value !== 'password') {
-    fallback.value = step.value === 'sso'
-    return choose('password')
-  }
+  if (step.value !== 'password') return choose('password')
   let retry = 0
   const { data, error } = await run(() =>
     auth.signIn.email(
@@ -109,8 +105,8 @@ async function authenticate() {
       </div>
     </form>
   </Frame>
-  <Frame v-else :title="step === 'sso' ? t('auth.sso.title') : t('auth.signin.title')" :detail="step === 'sso' ? t('auth.sso.detail') : t('auth.signin.detail')" notice>
-    <Social v-if="step === 'email'" @sso="choose('sso')" @passkey="authenticate" />
+  <Frame v-else :title="t('auth.signin.title')" :detail="t('auth.signin.detail')" notice>
+    <Social v-if="step === 'email'" @passkey="authenticate" />
     <form class="flex flex-col gap-6" @submit.prevent="submit">
       <Field class="gap-2">
         <div class="flex items-center justify-between">
@@ -133,9 +129,6 @@ async function authenticate() {
           </NuxtLink>
         </div>
         <Password id="password" v-model="password" autocomplete="current-password" autofocus />
-        <FieldDescription v-if="fallback" class="text-xs">
-          {{ t('auth.sso.fallback') }}
-        </FieldDescription>
       </Field>
       <FieldError v-if="failure">
         {{ failure }}
@@ -145,15 +138,10 @@ async function authenticate() {
           {{ step === 'password' ? t('auth.signin.title') : t('auth.next') }}
         </Action>
         <p class="text-center text-xs text-muted-foreground">
-          <button v-if="step === 'sso'" type="button" class="font-medium text-foreground underline-offset-4 hover:underline" @click="choose('email')">
-            {{ t('auth.sso.others') }}
-          </button>
-          <template v-else>
-            {{ t('auth.signin.none') }}
-            <NuxtLink :to="{ path: '/signup', query: route.query }" class="font-medium text-foreground underline-offset-4 hover:underline">
-              {{ t('auth.signin.create') }}
-            </NuxtLink>
-          </template>
+          {{ t('auth.signin.none') }}
+          <NuxtLink :to="{ path: '/signup', query: route.query }" class="font-medium text-foreground underline-offset-4 hover:underline">
+            {{ t('auth.signin.create') }}
+          </NuxtLink>
         </p>
       </div>
     </form>

@@ -24,7 +24,7 @@ export const Call = zod.object({
   "outcome": zod.enum(['ok', 'not_found', 'forbidden', 'error']).optional(),
   "paths": zod.array(zod.string()).describe('Files read, deduplicated, at most 50'),
   "principal_id": zod.string().optional(),
-  "principal_type": zod.enum(['member', 'key', 'system']).describe('Who made the call: the member (the platform admin during impersonation), an API key, or system for gap rows'),
+  "principal_type": zod.enum(['member', 'key', 'system']).describe('Who made the call: the member (the system admin during impersonation), an API key, or system for gap rows'),
   "reason": zod.enum(['missing', 'denied', 'off']).optional().describe('Why not_found: missing (absent or not visible), denied (deny rule) or off (availability); only for readers on the tenant'),
   "skill_uri": zod.string().optional(),
   "source": zod.enum(['router', 'edge']).describe('router: served by the router; edge: reported by Edge from its local cache, for reference only'),
@@ -47,7 +47,7 @@ export const Calls = zod.object({
   "outcome": zod.enum(['ok', 'not_found', 'forbidden', 'error']).optional(),
   "paths": zod.array(zod.string()).describe('Files read, deduplicated, at most 50'),
   "principal_id": zod.string().optional(),
-  "principal_type": zod.enum(['member', 'key', 'system']).describe('Who made the call: the member (the platform admin during impersonation), an API key, or system for gap rows'),
+  "principal_type": zod.enum(['member', 'key', 'system']).describe('Who made the call: the member (the system admin during impersonation), an API key, or system for gap rows'),
   "reason": zod.enum(['missing', 'denied', 'off']).optional().describe('Why not_found: missing (absent or not visible), denied (deny rule) or off (availability); only for readers on the tenant'),
   "skill_uri": zod.string().optional(),
   "source": zod.enum(['router', 'edge']).describe('router: served by the router; edge: reported by Edge from its local cache, for reference only'),
@@ -275,6 +275,33 @@ export const Evals = zod.object({
 export type Evals = zod.input<typeof Evals>;
 export type EvalsOutput = zod.output<typeof Evals>;
 
+export const Event = zod.object({
+  "action": zod.string().describe('Change type, such as channel, yank, revoke, delete, move, visibility, status, derive or availability'),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "id": zod.int(),
+  "origin": zod.string().optional().describe('Previous URI of a moved skill'),
+  "uri": zod.string().optional().describe('Skill URI; absent for availability, which changes which skills are on for the caller\'s tenant'),
+  "version": zod.string().optional()
+})
+
+export type Event = zod.input<typeof Event>;
+export type EventOutput = zod.output<typeof Event>;
+
+export const Events = zod.object({
+  "events": zod.array(zod.object({
+  "action": zod.string().describe('Change type, such as channel, yank, revoke, delete, move, visibility, status, derive or availability'),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "id": zod.int(),
+  "origin": zod.string().optional().describe('Previous URI of a moved skill'),
+  "uri": zod.string().optional().describe('Skill URI; absent for availability, which changes which skills are on for the caller\'s tenant'),
+  "version": zod.string().optional()
+})),
+  "next": zod.int().optional().describe('Cursor for the next page, passed as after; events the caller cannot see are skipped, so a page may hold fewer events; empty when there is no next page')
+})
+
+export type Events = zod.input<typeof Events>;
+export type EventsOutput = zod.output<typeof Events>;
+
 export const Pair = zod.object({
   "kind": zod.enum(['requires', 'successor', 'duplicate', 'rival']).describe('requires: source requires target; successor: target replaces the deprecated source; duplicate: near duplicates found in review; rival: often in the top 5 candidates together'),
   "source": zod.string(),
@@ -370,7 +397,7 @@ export const Trace = zod.object({
   "config": zod.string().describe('Routing configuration version'),
   "decision": zod.enum(['route', 'ambiguous', 'no_route']).describe('route: recommend; ambiguous: ask the user; no_route: recommend nothing'),
   "fallback": zod.union([zod.literal('keyword'),zod.literal('rank'),zod.literal(null)]).nullable().describe('Fallback: keyword uses keyword recall only; rank skips reranking and decides by recall rank; null without fallback'),
-  "id": zod.string().nullable().describe('Route record id to pass when loading, running and giving feedback; null on dry_run'),
+  "id": zod.string().nullable().describe('Handle of the route record to pass unchanged when loading, running and giving feedback: it is signed for the caller and accepted while the route record is kept; null on dry_run'),
   "skills": zod.array(zod.object({
   "evidence": zod.string().describe('Excerpt with the most word overlap with the request'),
   "fused": zod.number().describe('RRF fusion score of the three ranks'),
@@ -551,6 +578,20 @@ export const ListEvalsParams = zod.object({
 
 export type ListEvalsParams = zod.input<typeof ListEvalsParams>;
 export type ListEvalsParamsOutput = zod.output<typeof ListEvalsParams>;
+
+export const listEventsParamsLimitDefault = 100;
+export const listEventsParamsLimitMin = 1;
+export const listEventsParamsLimitMax = 500;
+
+export const listEventsParamsOrderDefault = `asc`;
+export const ListEventsParams = zod.object({
+  "after": zod.int().optional().describe('Pagination cursor: next from the previous page'),
+  "limit": zod.int().min(listEventsParamsLimitMin).max(listEventsParamsLimitMax).default(listEventsParamsLimitDefault),
+  "order": zod.enum(['asc', 'desc']).default(listEventsParamsOrderDefault).describe('asc reads oldest first, for following changes incrementally; desc reads newest first, for showing recent changes')
+})
+
+export type ListEventsParams = zod.input<typeof ListEventsParams>;
+export type ListEventsParamsOutput = zod.output<typeof ListEventsParams>;
 
 export const ReadFileParams = zod.object({
   "version": zod.string().optional().describe('Version; defaults to the stable channel')

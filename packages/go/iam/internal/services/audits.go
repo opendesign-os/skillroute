@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype/zeronull"
 
 	"github.com/opendesign-os/skillroute/packages/go/iam/internal/domain"
 	"github.com/opendesign-os/skillroute/packages/go/iam/internal/models"
@@ -20,7 +21,7 @@ var (
 	always     = time.Date(1, 1, 1, 0, 0, 0, 0, time.UTC)
 	activities = map[string]int{"create": 1, "read": 2, "update": 3, "delete": 4}
 	names      = map[int]string{1: "Create", 2: "Read", 3: "Update", 4: "Delete", 99: "Other"}
-	columns    = []string{"id", "created_at", "node_id", "member_id", "principal_type", "principal_id", "client", "address", "action", "object_type", "object_id", "outcome", "details"}
+	columns    = []string{"id", "created_at", "node_id", "member_id", "member_name", "principal_type", "principal_id", "principal_name", "client", "address", "action", "object_type", "object_id", "outcome", "details"}
 )
 
 type scope struct {
@@ -29,8 +30,9 @@ type scope struct {
 	self       string
 }
 
-func (s *Services) audit(row schemas.Audit) models.Audit {
-	return models.Audit{ID: row.ID, CreatedAt: row.CreatedAt, NodeID: row.NodeID, MemberID: text(row.MemberID), PrincipalType: row.PrincipalType, PrincipalID: text(row.PrincipalID), Client: text(row.Client), Address: text(row.Address), Action: row.Action, ObjectType: text(row.ObjectType), ObjectID: text(row.ObjectID), Outcome: row.Outcome, Details: row.Details}
+func (s *Services) audit(row schemas.ListAuditsRow) models.Audit {
+	audit := row.Audit
+	return models.Audit{ID: audit.ID, CreatedAt: audit.CreatedAt, NodeID: audit.NodeID, MemberID: text(audit.MemberID), MemberName: text(zeronull.Text(row.MemberName)), PrincipalType: audit.PrincipalType, PrincipalID: text(audit.PrincipalID), PrincipalName: text(zeronull.Text(row.PrincipalName)), Client: text(audit.Client), Address: text(audit.Address), Action: audit.Action, ObjectType: text(audit.ObjectType), ObjectID: text(audit.ObjectID), Outcome: audit.Outcome, Details: audit.Details}
 }
 
 func window(filter models.AuditFilter) (time.Time, time.Time) {
@@ -49,7 +51,7 @@ func (s *Services) auditor(ctx context.Context, caller domain.Caller) (scope, er
 	return scope{everything: decision.Platform || decision.Allow.All, nodes: decision.Allow.Nodes, self: decision.Allow.Self}, err
 }
 
-func (s *Services) audits(ctx context.Context, visible scope, filter models.AuditFilter, order string, after int64, limit int32) ([]schemas.Audit, error) {
+func (s *Services) audits(ctx context.Context, visible scope, filter models.AuditFilter, order string, after int64, limit int32) ([]schemas.ListAuditsRow, error) {
 	since, until := window(filter)
 	return s.store.Queries().ListAudits(ctx, schemas.ListAuditsParams{
 		Everything:    visible.everything,
@@ -72,15 +74,15 @@ func (s *Services) audits(ctx context.Context, visible scope, filter models.Audi
 	})
 }
 
-func (s *Services) page(rows []schemas.Audit, limit int32) models.Audits {
+func (s *Services) page(rows []schemas.ListAuditsRow, limit int32) models.Audits {
 	result := models.Audits{Audits: s.listing(rows)}
 	if len(rows) == int(limit) {
-		result.Next = rows[len(rows)-1].ID
+		result.Next = rows[len(rows)-1].Audit.ID
 	}
 	return result
 }
 
-func (s *Services) listing(rows []schemas.Audit) []models.Audit {
+func (s *Services) listing(rows []schemas.ListAuditsRow) []models.Audit {
 	var audits []models.Audit
 	for _, row := range rows {
 		audits = append(audits, s.audit(row))
@@ -138,7 +140,7 @@ func (s *Services) FacetAudits(ctx context.Context, caller domain.Caller, query 
 	var result models.AuditFacets
 	for _, row := range rows {
 		if row.Field != "time" {
-			result.Facets = append(result.Facets, models.Facet{Field: row.Field, Value: row.Value, Count: row.Total})
+			result.Facets = append(result.Facets, models.Facet{Field: row.Field, Value: row.Value, Label: text(zeronull.Text(row.Label)), Count: row.Total})
 			continue
 		}
 		start, err := time.Parse(time.RFC3339, row.Value)
@@ -183,14 +185,15 @@ func (s *Services) ExportAudits(ctx context.Context, caller domain.Caller, query
 	return export, err
 }
 
-func table(rows []schemas.Audit) ([]byte, error) {
+func table(rows []schemas.ListAuditsRow) ([]byte, error) {
 	var buffer bytes.Buffer
 	writer := csv.NewWriter(&buffer)
 	if err := writer.Write(columns); err != nil {
 		return nil, err
 	}
-	for _, row := range rows {
-		record := []string{strconv.FormatInt(row.ID, 10), row.CreatedAt.UTC().Format(time.RFC3339Nano), strconv.FormatInt(row.NodeID, 10), string(row.MemberID), row.PrincipalType, string(row.PrincipalID), string(row.Client), string(row.Address), row.Action, string(row.ObjectType), string(row.ObjectID), row.Outcome, string(row.Details)}
+	for _, item := range rows {
+		row := item.Audit
+		record := []string{strconv.FormatInt(row.ID, 10), row.CreatedAt.UTC().Format(time.RFC3339Nano), strconv.FormatInt(row.NodeID, 10), string(row.MemberID), item.MemberName, row.PrincipalType, string(row.PrincipalID), item.PrincipalName, string(row.Client), string(row.Address), row.Action, string(row.ObjectType), string(row.ObjectID), row.Outcome, string(row.Details)}
 		if err := writer.Write(record); err != nil {
 			return nil, err
 		}
@@ -199,9 +202,10 @@ func table(rows []schemas.Audit) ([]byte, error) {
 	return buffer.Bytes(), writer.Error()
 }
 
-func activity(rows []schemas.Audit) []map[string]any {
+func activity(rows []schemas.ListAuditsRow) []map[string]any {
 	events := make([]map[string]any, 0, len(rows))
-	for _, row := range rows {
+	for _, item := range rows {
+		row := item.Audit
 		verb := row.Action[strings.LastIndexByte(row.Action, '.')+1:]
 		id, ok := activities[verb]
 		if !ok {
@@ -215,12 +219,15 @@ func activity(rows []schemas.Audit) []map[string]any {
 		if row.MemberID != "" {
 			user["uid"] = string(row.MemberID)
 		}
+		if item.MemberName != "" {
+			user["name"] = item.MemberName
+		}
 		unmapped := map[string]any{"details": row.Details}
 		switch {
 		case row.PrincipalType == domain.TypeKey:
 			user["credential_uid"] = string(row.PrincipalID)
 		case row.PrincipalType == domain.TypeMember && row.PrincipalID != row.MemberID:
-			unmapped["actor"] = map[string]string{"type": row.PrincipalType, "uid": string(row.PrincipalID)}
+			unmapped["actor"] = map[string]string{"type": row.PrincipalType, "uid": string(row.PrincipalID), "name": item.PrincipalName}
 		}
 		actor := map[string]any{"user": user}
 		if row.Client != "" {

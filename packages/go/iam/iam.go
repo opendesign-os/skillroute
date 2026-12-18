@@ -39,8 +39,12 @@ func New(ctx context.Context, options Options) (*Module, error) {
 	if len(options.Resources) > 0 {
 		resource = options.Resources[0]
 	}
+	registry := domain.Build(options.Products...)
+	if err := registry.Validate(); err != nil {
+		return nil, fmt.Errorf("build registry: %w", err)
+	}
 	module := &Module{
-		Services: services.New(services.Options{Store: repositories.New(options.Pool), Registry: domain.Build(options.Products...), Hooks: options.Hooks, Issuer: options.Issuer, Audience: options.Audience, Resources: options.Resources, Metadata: metadata(resource), Origin: options.Origin, Log: options.Log}),
+		Services: services.New(services.Options{Store: repositories.New(options.Pool), Registry: registry, Hooks: options.Hooks, Issuer: options.Issuer, Audience: options.Audience, Resources: options.Resources, Metadata: metadata(resource), Origin: options.Origin, Log: options.Log}),
 		issuer:   options.Issuer,
 	}
 	module.guard = module.Protect(resource)

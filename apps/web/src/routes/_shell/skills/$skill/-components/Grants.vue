@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type * as models from '@skillroute/models'
-import { Enum, Picker } from '@skillroute/components'
+import { UserRoundCheck } from '@lucide/vue'
+import { Enum, Notice, Picker } from '@skillroute/components'
 import { useOptions } from '@skillroute/composables'
 import { ingest } from '@skillroute/queries'
-import { Badge, Button } from '@skillroute/shadcn'
+import { Badge, Button, Item, ItemActions, ItemContent, ItemGroup, ItemSeparator, ItemTitle } from '@skillroute/shadcn'
 import { Link } from '@tanstack/vue-router'
 import { computed, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -47,29 +48,34 @@ function change(binding: models.ingest.Binding, slug: string) {
 
 <template>
   <Problem v-if="query.isError.value" :error="query.error.value" @retry="query.refetch()" />
-  <ul v-else-if="bindings.length" class="divide-y">
-    <li v-for="binding in bindings" :key="binding.id" class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 first:pt-0 last:pb-0">
-      <span class="min-w-0 flex-1">
-        <span class="block truncate font-medium">{{ principal(binding) }}</span>
-        <span class="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <Enum kind="principal" :value="binding.principal_type" />
-          <Enum v-if="binding.effect === 'deny'" kind="effect" value="deny" />
-          <span v-if="binding.exceptions.length">{{ t('share.exceptions', { n: binding.exceptions.length }) }}</span>
-          <template v-if="origin(binding)">
-            <Badge variant="gray">{{ t('share.inherited') }}</Badge>
-            <Link to="/namespaces/$namespace" :params="{ namespace: origin(binding)! }" class="hover:underline">{{ origin(binding) }}</Link>
-          </template>
-        </span>
-      </span>
-      <Picker v-if="changeable(binding)" :model-value="binding.role_id" :options="choices" :label="t('share.role')" class="w-32" :disabled="busy" @update:model-value="(slug) => change(binding, slug)" />
-      <span v-else class="text-[13px]">{{ role(binding) }}</span>
-      <span class="w-24 text-right text-xs" :class="(days(binding) ?? 99) <= 3 ? 'text-bad' : 'text-muted-foreground'">{{ expiry(binding) }}</span>
-      <Button v-if="editable && !binding.inherited" variant="ghost" size="xs" class="text-bad hover:text-bad" :disabled="busy" @click="remove(binding)">
-        {{ t('ui.remove') }}
-      </Button>
-    </li>
-  </ul>
-  <p v-else class="text-muted-foreground">
-    {{ t('share.none') }}
-  </p>
+  <ItemGroup v-else-if="bindings.length">
+    <template v-for="(binding, index) in bindings" :key="binding.id">
+      <ItemSeparator v-if="index" class="my-2.5" />
+      <Item size="sm" class="gap-x-3 gap-y-1 p-0">
+        <ItemContent class="min-w-0 gap-0.5">
+          <ItemTitle class="w-full truncate">
+            {{ principal(binding) }}
+          </ItemTitle>
+          <span class="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            <Enum kind="principal" :value="binding.principal_type" />
+            <Enum v-if="binding.effect === 'deny'" kind="effect" value="deny" />
+            <span v-if="binding.exceptions.length">{{ t('share.exceptions', { n: binding.exceptions.length }) }}</span>
+            <template v-if="origin(binding)">
+              <Badge variant="gray">{{ t('share.inherited') }}</Badge>
+              <Link to="/namespaces/$namespace" :params="{ namespace: origin(binding)! }" class="hover:underline">{{ origin(binding) }}</Link>
+            </template>
+          </span>
+        </ItemContent>
+        <ItemActions>
+          <Picker v-if="changeable(binding)" :model-value="binding.role_id" :options="choices" :label="t('share.role')" class="w-32" :disabled="busy" @update:model-value="(slug) => change(binding, slug)" />
+          <span v-else class="text-[13px]">{{ role(binding) }}</span>
+          <span class="w-24 text-right text-xs" :class="(days(binding) ?? 99) <= 3 ? 'text-bad' : 'text-muted-foreground'">{{ expiry(binding) }}</span>
+          <Button v-if="editable && !binding.inherited" variant="ghost" size="xs" class="text-bad hover:text-bad" :disabled="busy" @click="remove(binding)">
+            {{ t('ui.remove') }}
+          </Button>
+        </ItemActions>
+      </Item>
+    </template>
+  </ItemGroup>
+  <Notice v-else :icon="UserRoundCheck" :description="t('share.none')" />
 </template>

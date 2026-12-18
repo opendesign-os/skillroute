@@ -111,7 +111,6 @@ type Group struct {
 	NodeID int64  `db:"node_id"`
 	Slug   string `db:"slug"`
 	Name   string `db:"name"`
-	Source string `db:"source"`
 }
 
 type Impersonation struct {
@@ -125,7 +124,6 @@ type Impersonation struct {
 
 type Installation struct {
 	ID       bool          `db:"id"`
-	Digest   []byte        `db:"digest"`
 	TenantID zeronull.Int8 `db:"tenant_id"`
 }
 
@@ -144,24 +142,20 @@ type Key struct {
 }
 
 type Member struct {
-	ID         pgtype.UUID     `db:"id"`
-	TenantID   int64           `db:"tenant_id"`
-	NodeID     int64           `db:"node_id"`
-	AccountID  zeronull.Text   `db:"account_id"`
-	Email      string          `db:"email"`
-	Path       string          `db:"path"`
-	Type       string          `db:"type"`
-	Status     string          `db:"status"`
-	Source     string          `db:"source"`
-	ExternalID zeronull.Text   `db:"external_id"`
-	Attributes json.RawMessage `db:"attributes"`
-	CreatedAt  time.Time       `db:"created_at"`
+	ID        pgtype.UUID   `db:"id"`
+	TenantID  int64         `db:"tenant_id"`
+	NodeID    int64         `db:"node_id"`
+	AccountID zeronull.Text `db:"account_id"`
+	Email     string        `db:"email"`
+	Path      string        `db:"path"`
+	Type      string        `db:"type"`
+	Status    string        `db:"status"`
+	CreatedAt time.Time     `db:"created_at"`
 }
 
 type Membership struct {
 	GroupID  int64       `db:"group_id"`
 	MemberID pgtype.UUID `db:"member_id"`
-	Source   string      `db:"source"`
 }
 
 type Node struct {
@@ -182,6 +176,11 @@ type Outbox struct {
 	ObjectType string          `db:"object_type"`
 	ObjectID   string          `db:"object_id"`
 	Details    json.RawMessage `db:"details"`
+}
+
+type Registry struct {
+	ID       bool            `db:"id"`
+	Document json.RawMessage `db:"document"`
 }
 
 type Request struct {

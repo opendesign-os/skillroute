@@ -10,8 +10,9 @@ const props = defineProps<{ title: string; description?: string; flush?: boolean
 <template>
   <Card :class="cn('min-w-0 gap-0 overflow-hidden py-0', props.class)">
     <CardHeader class="min-h-14 gap-0.5 px-5 pt-4 pb-3">
-      <CardTitle class="truncate text-[15px] tracking-tight">
-        {{ title }}
+      <CardTitle class="flex min-w-0 items-center gap-2 text-[15px] tracking-tight">
+        <span class="truncate">{{ title }}</span>
+        <slot name="badges" />
       </CardTitle>
       <CardDescription v-if="description" class="truncate text-xs" :title="description">
         {{ description }}
@@ -21,7 +22,7 @@ const props = defineProps<{ title: string; description?: string; flush?: boolean
       </CardAction>
     </CardHeader>
     <CardContent v-if="message" class="flex flex-1 flex-col px-5 pb-5">
-      <Notice :description="message" class="flex-1 gap-3 border-0 bg-muted/60 p-6 shadow-none md:p-6" />
+      <Notice :description="message" class="flex-1 gap-3 p-6 md:p-6" />
     </CardContent>
     <template v-else>
       <CardContent :class="flush ? 'flex flex-1 flex-col px-0' : 'flex flex-1 flex-col gap-4 px-5 pb-5'">

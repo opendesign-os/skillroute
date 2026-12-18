@@ -4,9 +4,7 @@ import { logger } from '../logger'
 import { oauthClient } from '../schemas'
 import { database } from './database'
 
-const standard = ['openid', 'profile', 'email', 'offline_access']
-
-export const scopes = [...standard]
+export const standard = ['openid', 'profile', 'email', 'offline_access']
 
 const grants = ['authorization_code', 'refresh_token']
 

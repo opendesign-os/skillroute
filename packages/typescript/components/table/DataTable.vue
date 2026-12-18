@@ -2,15 +2,40 @@
 import type { Features, Width } from './columns'
 import type { useDataTable } from './table'
 import type { Column, RowData } from '@tanstack/vue-table'
-import { ArrowDown, ArrowUp, ChevronsUpDown, Columns3, ListFilter } from '@lucide/vue'
-import { Button, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger, Skeleton, Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@skillroute/shadcn'
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, Columns3, Ellipsis, ListFilter } from '@lucide/vue'
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationNext,
+  PaginationPrevious,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Skeleton,
+  Table,
+  TableBody,
+  TableCell,
+  TableEmpty,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@skillroute/shadcn'
 import { FlexRender } from '@tanstack/vue-table'
-import { useVirtualizer } from '@tanstack/vue-virtual'
-import { computed, useTemplateRef } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Notice from '../page/Notice.vue'
+import { sizes } from './table'
 
-const props = withDefaults(defineProps<{ table: ReturnType<typeof useDataTable<T>>; loading?: boolean }>(), { loading: false })
+const props = withDefaults(defineProps<{ table: ReturnType<typeof useDataTable<T>>; loading?: boolean; more?: () => Promise<unknown> }>(), { loading: false, more: undefined })
 
 const slots = defineSlots<{
   filters?: () => unknown
@@ -18,32 +43,44 @@ const slots = defineSlots<{
   empty?: () => unknown
 }>()
 
-const { t } = useI18n()
-
-const frame = useTemplateRef<HTMLElement>('frame')
+const { t, n } = useI18n()
 
 const rows = computed(() => props.table.getRowModel().rows)
 const filtered = computed(() => props.table.getPreFilteredRowModel().rows.length > 0)
 const columns = computed(() => props.table.getVisibleLeafColumns())
-const virtualizer = useVirtualizer(
-  computed(() => ({
-    count: rows.value.length,
-    getScrollElement: () => frame.value?.querySelector<HTMLElement>('[data-slot=table-container]') ?? null,
-    estimateSize: () => 48,
-    overscan: 10,
-  })),
-)
-const items = computed(() => virtualizer.value.getVirtualItems())
-const before = computed(() => items.value[0]?.start ?? 0)
-const after = computed(() => Math.max(0, virtualizer.value.getTotalSize() - (items.value.at(-1)?.end ?? 0)))
-const measure = (element: unknown) => element instanceof Element && virtualizer.value.measureElement(element)
+const count = computed(() => props.table.getRowCount())
+const page = computed(() => props.table.atoms.pagination.get())
+const total = computed(() => (props.more ? (props.table.getPageCount() + 1) * page.value.pageSize : count.value))
+const range = computed(() => ({
+  from: n(page.value.pageIndex * page.value.pageSize + 1, 'integer'),
+  to: n(Math.min((page.value.pageIndex + 1) * page.value.pageSize, count.value), 'integer'),
+  total: props.more ? t('ui.over', { n: n(count.value, 'integer') }) : n(count.value, 'integer'),
+}))
+const fetching = ref(false)
+
+async function go(target: number) {
+  fetching.value = true
+  try {
+    for (let loaded = count.value; props.more && target * page.value.pageSize > loaded;) {
+      await props.more()
+      await nextTick()
+      if (count.value === loaded) break
+      loaded = count.value
+    }
+  } finally {
+    fetching.value = false
+  }
+  props.table.setPageIndex(Math.max(0, Math.min(target, props.table.getPageCount()) - 1))
+}
 
 const title = (column: Column<Features, T, unknown>) => {
   const header = column.columnDef.header
   return typeof header === 'function' ? String(header({ column, table: props.table } as never)) : String(header ?? column.id)
 }
 const hideable = computed(() => props.table.getAllLeafColumns().filter((column) => column.getCanHide() && column.columnDef.header))
-const toolbar = computed(() => hideable.value.length > 1 || !!slots.filters || !!slots.actions)
+const settings = computed(() => hideable.value.length > 1)
+const toolbar = computed(() => !!slots.filters || !!slots.actions)
+const groups = computed(() => props.table.getHeaderGroups())
 
 function clear() {
   props.table.resetColumnFilters(true)
@@ -67,26 +104,13 @@ const sorted = (value: false | 'asc' | 'desc') => (value === 'asc' ? 'ascending'
     <div v-if="toolbar" class="flex flex-wrap items-center gap-2 border-b px-5 py-2.5">
       <slot name="filters" />
       <div class="ml-auto flex items-center gap-2">
-        <DropdownMenu v-if="hideable.length > 1">
-          <DropdownMenuTrigger as-child>
-            <Button variant="outline" size="sm" class="font-normal">
-              <Columns3 class="text-muted-foreground" />
-              {{ t('ui.columns') }}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" class="w-52">
-            <DropdownMenuCheckboxItem v-for="column in hideable" :key="column.id" :model-value="column.getIsVisible()" @select.prevent @update:model-value="(on: boolean) => column.toggleVisibility(on)">
-              {{ title(column) }}
-            </DropdownMenuCheckboxItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
         <slot name="actions" />
       </div>
     </div>
-    <div ref="frame" class="@container/table [&_[data-slot=table-container]]:max-h-[min(70svh,44rem)]">
+    <div class="@container/table">
       <Table>
-        <TableHeader class="sticky top-0 z-10 bg-card">
-          <TableRow v-for="group in table.getHeaderGroups()" :key="group.id" class="border-0 bg-muted/60 hover:bg-muted/60">
+        <TableHeader>
+          <TableRow v-for="(group, index) in groups" :key="group.id" class="border-0 bg-muted/60 hover:bg-muted/60">
             <TableHead
               v-for="header in group.headers"
               :key="header.id"
@@ -106,40 +130,98 @@ const sorted = (value: false | 'asc' | 'desc') => (value === 'asc' ? 'ascending'
               </button>
               <FlexRender v-else-if="!header.isPlaceholder" :header="header" />
             </TableHead>
+            <TableHead v-if="settings" class="h-9 w-12 pr-3 text-right">
+              <DropdownMenu v-if="index === groups.length - 1">
+                <DropdownMenuTrigger as-child>
+                  <Button variant="ghost" size="icon-xs" class="text-muted-foreground" :aria-label="t('ui.columns')" :title="t('ui.columns')">
+                    <Columns3 />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" class="w-52">
+                  <DropdownMenuCheckboxItem v-for="column in hideable" :key="column.id" :model-value="column.getIsVisible()" @select.prevent @update:model-value="(on: boolean) => column.toggleVisibility(on)">
+                    {{ title(column) }}
+                  </DropdownMenuCheckboxItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           <template v-if="rows.length">
-            <tr v-if="before" :style="{ height: `${before}px` }" aria-hidden="true" />
-            <TableRow v-for="item in items" :key="rows[item.index]!.id" :ref="(element) => measure((element as { $el?: unknown } | null)?.$el)" :data-index="item.index">
+            <TableRow v-for="row in rows" :key="row.id">
               <TableCell
-                v-for="cell in rows[item.index]!.getVisibleCells()"
+                v-for="cell in row.getVisibleCells()"
                 :key="cell.id"
                 :class="[align(cell.column.columnDef.meta?.align), narrow(cell.column.columnDef.meta?.from), cell.column.columnDef.meta?.class, { 'text-muted-foreground': cell.column.columnDef.meta?.muted }, 'h-12 first:pl-5 last:pr-5']"
               >
                 <FlexRender :cell="cell" />
               </TableCell>
+              <TableCell v-if="settings" class="w-12" />
             </TableRow>
-            <tr v-if="after" :style="{ height: `${after}px` }" aria-hidden="true" />
           </template>
           <template v-else-if="loading">
             <TableRow v-for="index in 6" :key="index" class="hover:bg-transparent" aria-hidden="true">
               <TableCell v-for="column in columns" :key="column.id" :class="[narrow(column.columnDef.meta?.from), 'h-12 first:pl-5 last:pr-5']">
                 <Skeleton class="h-4 w-full max-w-40" />
               </TableCell>
+              <TableCell v-if="settings" class="w-12" />
             </TableRow>
           </template>
-          <TableEmpty v-else :colspan="columns.length">
-            <Notice v-if="filtered" :icon="ListFilter" :description="t('ui.filtered')" class="border-0 bg-transparent p-4 shadow-none md:p-4">
+          <TableEmpty v-else :colspan="columns.length + (settings ? 1 : 0)">
+            <Notice v-if="filtered" :icon="ListFilter" :description="t('ui.filtered')">
               <Button variant="outline" size="sm" @click="clear">
                 {{ t('ui.clear') }}
               </Button>
             </Notice>
             <slot v-else-if="slots.empty" name="empty" />
-            <Notice v-else :description="t('ui.empty')" class="border-0 bg-transparent p-4 shadow-none md:p-4" />
+            <Notice v-else :description="t('ui.empty')" />
           </TableEmpty>
         </TableBody>
       </Table>
+    </div>
+    <div v-if="count" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t px-5 py-2.5 text-xs text-muted-foreground">
+      <span class="tabular-nums">{{ t('ui.range', range) }}</span>
+      <div class="flex items-center gap-3">
+        <Select :model-value="String(page.pageSize)" @update:model-value="(value) => table.setPageSize(Number(value))">
+          <SelectTrigger size="sm" class="text-xs shadow-none" :aria-label="t('ui.size')">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="end">
+            <SelectItem v-for="option in sizes" :key="option" :value="String(option)" class="text-xs">
+              {{ t('ui.per', { n: option }) }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        <Pagination
+          v-slot="{ page: current }"
+          :page="page.pageIndex + 1"
+          :total="total"
+          :items-per-page="page.pageSize"
+          :sibling-count="1"
+          :disabled="fetching"
+          show-edges
+          class="mx-0 w-auto"
+          :aria-label="t('ui.pages')"
+          @update:page="go"
+        >
+          <PaginationContent v-slot="{ items }" class="gap-0.5">
+            <PaginationPrevious size="icon-sm" :aria-label="t('ui.previous')">
+              <ChevronLeft />
+            </PaginationPrevious>
+            <template v-for="(item, position) in items" :key="position">
+              <PaginationItem v-if="item.type === 'page'" :value="item.value" :is-active="item.value === current" size="icon-sm" class="text-xs tabular-nums" :aria-label="t('ui.page', { n: n(item.value, 'integer') })">
+                {{ n(item.value, 'integer') }}
+              </PaginationItem>
+              <PaginationEllipsis v-else :index="position" class="size-8">
+                <Ellipsis class="size-4" aria-hidden="true" />
+              </PaginationEllipsis>
+            </template>
+            <PaginationNext size="icon-sm" :aria-label="t('ui.next')">
+              <ChevronRight />
+            </PaginationNext>
+          </PaginationContent>
+        </Pagination>
+      </div>
     </div>
   </div>
 </template>

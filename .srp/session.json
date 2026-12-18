@@ -1,0 +1,43 @@
+{
+  "cookies": [
+    {
+      "name": "language",
+      "value": "zh-CN",
+      "domain": "localhost",
+      "path": "/",
+      "expires": 1829098978.310987,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "better-auth.session_token",
+      "value": "zHF5y2MWemGkNSCB5m0PGDtC9YWSAeNQ.2TlTGszEE0vzuMkuqoz6LtWEGgY9LrcwU9FP1uly3Yg%3D",
+      "domain": "localhost",
+      "path": "/",
+      "expires": 1798167780.489591,
+      "httpOnly": true,
+      "secure": false,
+      "sameSite": "Lax"
+    }
+  ],
+  "origins": [
+    {
+      "origin": "http://localhost:5180",
+      "localStorage": [
+        {
+          "name": "skillroute.recent",
+          "value": "[]"
+        },
+        {
+          "name": "skillroute.onboarding",
+          "value": "false"
+        },
+        {
+          "name": "skillroute.theme",
+          "value": "auto"
+        }
+      ]
+    }
+  ]
+}

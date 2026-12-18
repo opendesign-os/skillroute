@@ -405,7 +405,7 @@ func (s *Review) DecideVisibility(ctx context.Context, caller iam.Caller, in mod
 			return err
 		}
 		if len(requests) > 0 && requests[0].CreatedBy == judgment.author() {
-			return problem.Forbidden("The requester cannot decide their own request")
+			return problem.Forbidden("Requesters do not decide their own requests")
 		}
 		detail := map[string]any{"visibility": string(row.Requested), "comment": clearance.Comment}
 		verdict, action := rejected, "reject"

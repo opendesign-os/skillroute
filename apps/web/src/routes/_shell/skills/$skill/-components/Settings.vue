@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { CircleCheck, CircleOff, Trash2 } from '@lucide/vue'
 import { Panel } from '@skillroute/components'
+import * as models from '@skillroute/models'
 import { ingest, violations } from '@skillroute/queries'
 import { Button, Field, FieldContent, FieldDescription, FieldError, FieldLabel, Input, Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle, Spinner, Switch } from '@skillroute/shadcn'
 import { useForm } from '@tanstack/vue-form'
@@ -32,6 +33,7 @@ const update = reactive(ingest.useUpdateSkill({
 const deprecating = ref(false)
 const form = useForm({
   defaultValues: { successor: detail.value?.successor ? short(detail.value.successor) : '' },
+  validators: { onSubmit: models.ingest.UpdateSkillBody.pick({ successor: true }).required() },
   onSubmit: ({ value }) => {
     const target = value.successor.trim()
     update.mutate({ skill: key.value, data: { status: 'deprecated', successor: target ? absolute(target) : undefined } }, {
@@ -40,7 +42,7 @@ const form = useForm({
     })
   },
 })
-const ready = form.useStore((state) => state.canSubmit)
+const ready = form.useSelector((state) => state.canSubmit)
 const malformed = ({ value }: { value: string }) => (value.trim() && !isUri(value) ? t('skill.settings.malformed') : undefined)
 
 function list(listed: boolean) {

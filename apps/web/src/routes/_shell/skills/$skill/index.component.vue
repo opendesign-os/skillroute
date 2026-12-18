@@ -2,7 +2,7 @@
 import type { ApiError } from '@skillroute/queries'
 import { ArrowRight, ArrowRightLeft, CircleOff, ClipboardCheck, Copy, Ellipsis, FlaskConical, SearchX, Share2, ShieldX, Trash2, Undo2 } from '@lucide/vue'
 import { Enum, Menu, Notice, Page } from '@skillroute/components'
-import { useCopy, useOptions } from '@skillroute/composables'
+import { useCopy, useLabel, useOptions } from '@skillroute/composables'
 import * as models from '@skillroute/models'
 import { ingest } from '@skillroute/queries'
 import { Alert, AlertDescription, AlertTitle, Badge, Button, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@skillroute/shadcn'
@@ -19,6 +19,7 @@ const { search, update } = useSearchParams('/_shell/skills/$skill/')
 
 const { t } = useI18n()
 const copy = useCopy()
+const display = useLabel()
 const { held } = useMe()
 const { path, key, query, detail, versions, can, stable, pointers } = useSkill(() => params.value.skill)
 const missing = computed(() => (query.error.value as ApiError | null)?.status === 404)
@@ -61,7 +62,7 @@ const menu = computed(() => [
 
 <template>
   <Page v-if="!detail" :title="path">
-    <Notice v-if="missing" :icon="SearchX" :title="t('skill.missing')" :description="t('skill.missingNote')">
+    <Notice card v-if="missing" :icon="SearchX" :title="t('skill.missing')" :description="t('skill.missingNote')">
       <Button variant="outline" size="sm" as-child>
         <Link to="/skills">
           {{ t('skill.back') }}
@@ -88,7 +89,7 @@ const menu = computed(() => [
     <template #actions>
       <Button v-for="pointer in pointers" :key="pointer.name" variant="outline" size="sm" class="font-normal shadow-none" :title="pointer.version" as-child>
         <Link to="/skills/$skill/versions/$version" :params="{ skill: path, version: pointer.version }">
-          <span class="text-muted-foreground">{{ pointer.name }}</span>
+          <span class="text-muted-foreground">{{ display('channel', pointer.name) }}</span>
           <ArrowRight class="text-muted-foreground" aria-hidden="true" />
           <span class="font-mono font-medium">{{ pointer.caption }}</span>
         </Link>

@@ -3,6 +3,7 @@
 @import "@skillroute/shadcn/theme.css";
 @import "vue-sonner/style.css";
 
+@plugin "@tailwindcss/typography";
 @plugin "tailwind-scrollbar" {
   nocompatible: true;
   preferredstrategy: pseudoelements;

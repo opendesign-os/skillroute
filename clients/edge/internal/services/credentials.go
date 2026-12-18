@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"golang.org/x/oauth2"
 
 	"github.com/opendesign-os/skillroute/clients/edge/internal/clients"
 	"github.com/opendesign-os/skillroute/clients/edge/internal/repositories"
 )
+
+const userKey = "ak_usr_"
 
 var (
 	ErrBrowser = errors.New("no browser could be opened")
@@ -56,12 +59,23 @@ func (c *Credentials) Login(ctx context.Context, options LoginOptions) error {
 	if err != nil {
 		return err
 	}
+	return c.save(ctx, &repositories.Credential{Issuer: identity.Issuer(), Token: *token})
+}
+
+func (c *Credentials) Store(ctx context.Context, key string) error {
+	if !strings.HasPrefix(key, userKey) {
+		return fmt.Errorf("expected a user API key starting with %s, created under account settings in the console", userKey)
+	}
+	return c.save(ctx, &repositories.Credential{Token: oauth2.Token{AccessToken: key, TokenType: "Bearer"}})
+}
+
+func (c *Credentials) save(ctx context.Context, credential *repositories.Credential) error {
 	unlock, err := c.store.Lock(ctx)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	return c.store.Save(&repositories.Credential{Issuer: identity.Issuer(), Token: *token})
+	return c.store.Save(credential)
 }
 
 func (c *Credentials) Logout(ctx context.Context) error {
@@ -75,7 +89,7 @@ func (c *Credentials) Logout(ctx context.Context) error {
 		return err
 	}
 	var revoked error
-	if saved != nil {
+	if saved != nil && saved.Issuer != "" {
 		revoked = c.revoke(ctx, saved)
 	}
 	if err := c.store.Delete(); err != nil {

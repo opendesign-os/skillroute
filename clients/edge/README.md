@@ -62,7 +62,8 @@ cd clients/edge
 go build -o edge .
 ./edge login            # 打开浏览器登录；打不开浏览器且授权服务器支持时改用设备授权
 ./edge login --device   # 直接用设备授权：显示验证地址和用户码
-./edge logout           # 先在授权服务器吊销 refresh token，再删除本地凭据；吊销失败也删除并提示
+./edge login --key      # 从标准输入读控制台里建的用户级密钥（ak_usr_ 开头），存进凭据存储；终端里按提示粘贴
+./edge logout           # 先在授权服务器吊销 refresh token，再删除本地凭据；吊销失败也删除并提示；存的是密钥时只删除，密钥在控制台吊销
 ```
 
 批处理和 CI 没法打开浏览器，把令牌放进环境变量 `SKILLROUTE_TOKEN`，Edge 优先用它。

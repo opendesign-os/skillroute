@@ -11,11 +11,11 @@ import { eq, like, or } from 'drizzle-orm'
 import { impersonating, membership, send } from '../clients'
 import { env } from '../config'
 import { logger } from '../logger'
-import { database, scopes } from '../repositories'
+import { database } from '../repositories'
 import * as schema from '../schemas'
 import { hour, tenancy } from './tenancy'
 
-const restricted = ['/change-password', '/set-password', '/change-email', '/email-otp/request-email-change', '/email-otp/change-email', '/two-factor/', '/passkey/']
+const restricted = ['/change-password', '/set-password', '/change-email', '/email-otp/request-email-change', '/email-otp/change-email', '/two-factor/', '/passkey/', '/link-social', '/unlink-account']
 
 function reference(session: Record<string, unknown>) {
   if (typeof session.tenant !== 'string') return undefined
@@ -79,7 +79,7 @@ async function suggest(email: string) {
   return name
 }
 
-export const auth = betterAuth({
+export const configure = (scopes: string[]) => betterAuth({
   appName: 'skillroute',
   baseURL: origin,
   secret: env.BETTER_AUTH_SECRET,
@@ -88,6 +88,12 @@ export const auth = betterAuth({
   trustedOrigins: [origin],
   disabledPaths: ['/sign-in/email-otp', '/forget-password/email-otp', '/sign-in/username', '/device/token'],
   logger: { log: (level, message, ...args) => logger[level](args.length ? { args } : {}, message) },
+  onAPIError: {
+    onError: (error) => {
+      if (isAPIError(error) && error.statusCode < 500) logger.warn({ status: error.statusCode, code: error.body?.code ?? error.body?.error, detail: error.body?.message ?? error.body?.error_description }, 'auth request refused')
+      else logger.error({ err: error }, 'auth request failed')
+    },
+  },
   socialProviders,
   databaseHooks: {
     user: {
@@ -137,7 +143,7 @@ export const auth = betterAuth({
       displayUsername: false,
       immutableUsername: true,
     }),
-    jwt({ jwks: { keyPairConfig: { alg: 'ES256' } }, jwt: { issuer } }),
+    jwt({ jwks: { keyPairConfig: { alg: 'ES256' }, rotationInterval: 30 * 24 * 3600 }, jwt: { issuer } }),
     emailOTP({
       otpLength: 6,
       expiresIn: 600,
@@ -177,3 +183,5 @@ export const auth = betterAuth({
     tenancy(),
   ],
 })
+
+export type Auth = ReturnType<typeof configure>

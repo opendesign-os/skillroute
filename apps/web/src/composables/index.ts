@@ -1,5 +1,7 @@
+export * from './bindings'
 export * from './catalog'
 export * from './directory'
 export * from './me'
 export * from './rules'
 export * from './search'
+export * from './services'

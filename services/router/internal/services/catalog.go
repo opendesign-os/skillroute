@@ -170,7 +170,7 @@ func (s *Catalog) Events(ctx context.Context, caller iam.Caller, query protocol.
 	if err != nil {
 		return protocol.Events{}, err
 	}
-	rows, err := s.store.Events(ctx, schemas.EventsParams{After: query.After, Count: int64(query.Limit)})
+	rows, err := s.events(ctx, query)
 	if err != nil {
 		return protocol.Events{}, err
 	}
@@ -270,4 +270,16 @@ func (s *Catalog) certifies(ctx context.Context, found *scope, row schemas.Skill
 	}
 	decision, err := found.module.Decide(ctx, found.caller, policy.Certify)
 	return decision.Platform, err
+}
+
+func (s *Catalog) events(ctx context.Context, query protocol.EventQuery) ([]schemas.EventsRow, error) {
+	if query.Order != protocol.Newest {
+		return s.store.Events(ctx, schemas.EventsParams{After: query.After, Count: int64(query.Limit)})
+	}
+	latest, err := s.store.Latest(ctx, schemas.LatestParams{Before: query.After, Count: int64(query.Limit)})
+	rows := make([]schemas.EventsRow, len(latest))
+	for index, row := range latest {
+		rows[index] = schemas.EventsRow(row)
+	}
+	return rows, err
 }

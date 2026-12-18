@@ -61,7 +61,7 @@ func (s *Services) examinee(ctx context.Context, caller domain.Caller, check mod
 		}
 		subject.Username = account.Username
 	}
-	if subject.Groups, err = s.groups(ctx, found, nil); err != nil {
+	if subject.Groups, err = s.groups(ctx, found); err != nil {
 		return domain.Caller{}, false, err
 	}
 	return subject, active && row.Status == domain.Active, nil

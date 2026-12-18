@@ -1,24 +1,41 @@
 <script setup lang="ts">
 import type { Tile } from './series'
-import { CircleHelp } from '@lucide/vue'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@skillroute/shadcn'
-import { computed } from 'vue'
+import { ArrowUpRight, CircleHelp } from '@lucide/vue'
+import { Button, Card, Skeleton, Tooltip, TooltipContent, TooltipTrigger } from '@skillroute/shadcn'
+import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
+import Columns from './Columns.vue'
 import Delta from './Delta.vue'
-import { palette } from './series'
+import Gauge from './Gauge.vue'
+import { anchor, palette } from './series'
 import Split from './Split.vue'
+import Tally from './Tally.vue'
 
-const props = defineProps<Tile>()
+const props = withDefaults(defineProps<Tile & { visual?: boolean }>(), { visual: true })
 
-const { t } = useI18n()
+const { t, n } = useI18n()
+const Link = inject(anchor, null)
 
-const legend = computed(() => props.parts?.map((part, index) => ({ ...part, color: part.color ?? palette[index % palette.length]! })))
+const parts = computed(() => props.parts?.map((part, index) => ({ ...part, color: part.color ?? palette[index % palette.length]! })) ?? [])
+const drawn = computed(() => props.visual && props.value !== undefined && parts.value.length > 0)
+const summary = computed(() =>
+  props.visual
+    ? ''
+    : [...parts.value]
+        .filter((part) => part.value)
+        .sort((first, second) => (second.value ?? 0) - (first.value ?? 0))
+        .slice(0, 3)
+        .map((part) => `${part.label} ${part.detail ?? n(part.value ?? 0, 'integer')}`)
+        .join(' · '),
+)
+const note = computed(() => [props.detail, summary.value].filter(Boolean).join(' · '))
 </script>
 
 <template>
-  <div class="@container flex min-w-0 flex-col px-4 py-3.5">
-    <header class="flex h-5 min-w-0 items-center gap-1.5 text-muted-foreground">
-      <h3 class="truncate">
+  <Card class="@container min-w-0 gap-3 px-4 py-3.5">
+    <header class="flex h-8 min-w-0 items-center gap-2">
+      <component :is="icon" v-if="icon" class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <h3 class="truncate font-medium">
         {{ label }}
       </h3>
       <Tooltip v-if="hint">
@@ -31,28 +48,34 @@ const legend = computed(() => props.parts?.map((part, index) => ({ ...part, colo
           {{ hint }}
         </TooltipContent>
       </Tooltip>
+      <Button v-if="Link && link" variant="outline" size="icon" class="ml-auto size-8 shrink-0 rounded-full" as-child>
+        <component :is="Link" v-bind="link" :aria-label="label">
+          <ArrowUpRight />
+        </component>
+      </Button>
     </header>
-    <div class="mt-1 flex h-10 min-w-0 items-center gap-2">
-      <p class="min-w-0 truncate text-[26px] leading-none font-semibold tracking-tight tabular-nums">
-        {{ value }}
-      </p>
-      <Delta v-if="change" :change="change" :title="t('ui.compare')" class="hidden shrink-0 @min-[14rem]:inline-flex" />
+    <div class="flex min-w-0 items-end gap-3">
+      <div class="min-w-0 flex-1">
+        <template v-if="value === undefined">
+          <Skeleton class="h-8 w-20" />
+          <Skeleton class="mt-1.5 h-4 w-32 max-w-full" />
+        </template>
+        <template v-else>
+          <p class="flex min-w-0 items-center gap-2">
+            <span class="truncate text-[26px] leading-8 font-semibold tracking-tight tabular-nums">{{ value }}</span>
+            <Delta v-if="change" :change="change" :title="t('ui.compare')" class="shrink-0" />
+          </p>
+          <p class="mt-1.5 truncate text-xs leading-4 text-muted-foreground" :title="note">
+            {{ note }}
+          </p>
+        </template>
+      </div>
+      <Gauge v-if="drawn && mark === 'gauge'" :parts="parts" class="h-14 w-28 shrink-0" />
     </div>
-    <p class="mt-1 flex h-5 min-w-0 items-center gap-1.5 text-xs text-muted-foreground" :title="detail">
-      <Delta v-if="change" :change="change" :title="t('ui.compare')" class="shrink-0 @min-[14rem]:hidden" />
-      <span class="truncate">{{ detail }}</span>
-    </p>
-    <template v-if="legend">
-      <div class="mt-3 flex h-8 items-end">
-        <Split v-if="legend.length" :parts="legend" class="w-full" />
-      </div>
-      <div class="mt-1.5 flex h-4 min-w-0 items-center justify-between gap-3 overflow-hidden text-xs leading-4 whitespace-nowrap text-muted-foreground tabular-nums">
-        <span v-for="part in legend" :key="part.label" class="flex min-w-0 items-center gap-1.5">
-          <span class="size-2 shrink-0 rounded-full" :style="{ background: part.color }" aria-hidden="true" />
-          <span class="truncate">{{ part.label }}</span>
-          <span v-if="part.detail" class="font-medium text-foreground">{{ part.detail }}</span>
-        </span>
-      </div>
+    <template v-if="drawn">
+      <Tally v-if="mark === 'tally'" :parts="parts" class="mt-auto" />
+      <Columns v-else-if="mark === 'columns'" :parts="parts" :color="color" class="mt-auto" />
+      <Split v-else :parts="parts" :bar="mark !== 'gauge'" class="mt-auto" />
     </template>
-  </div>
+  </Card>
 </template>

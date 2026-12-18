@@ -31,7 +31,7 @@ docs/openapi.json     接口契约，从代码生成
 
 ## 接口
 
-接口、调用方、请求示例和 `model` 参数见[检索与模型层.md](../../docs/layers/检索与模型层.md#接口)，契约见 [docs/openapi.json](docs/openapi.json)；服务运行时可在 `/docs` 在线调试。
+接口、调用方、请求示例和 `model` 参数见[检索与模型层.md](../../docs/layers/检索与模型层.md#接口)，契约见 [docs/openapi.json](docs/openapi.json)；合并后的接口文档在控制台的 `/docs`。
 
 ## 配置
 

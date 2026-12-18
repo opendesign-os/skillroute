@@ -2,7 +2,7 @@
 
 skillroute 的管理控制台：成员、租户和命名空间的管理员、审计员、平台审核员和系统管理员在浏览器里浏览技能、修正生成结果、审核发布、共享和启用、审批申请、管理来源、目录和权限，并查看用量、调用记录、审计、健康清单、路由调试和评测。页面、导航和接口见 [展示层.md](../../docs/layers/展示层.md)。
 
-页面数据都来自各服务的接口：读数据用 `packages/typescript/queries` 里生成的查询，写操作用生成的变更，成功后按查询键让相关的列表和详情重新获取。打开任何页面前先经登录服务登录（授权码 + PKCE），令牌只放在内存里，请求时带上 `Authorization: Bearer`；接口返回 401 时重新登录。能看到哪些区域、页面和操作入口由 `GET /me` 返回的权限和范围决定（`_shell/-components/menu.ts` 的 `gates`，技能和版本页另看 `GET /skills/{skill}` 的 `permissions`），服务端仍会逐个校验。
+页面数据都来自各服务的接口：读数据用 `packages/typescript/queries` 里生成的查询，写操作用生成的变更，成功后按查询键让相关的列表和详情重新获取。打开任何页面前先经登录服务登录（授权码 + PKCE），令牌只放在内存里，请求时带上 `Authorization: Bearer`；接口返回 401 时重新登录。能看到哪些菜单、页面和操作入口由 `GET /me` 返回的权限和范围决定（`_shell/-components/menu.ts` 的 `gates`，技能和版本页另看 `GET /skills/{skill}` 的 `permissions`），服务端仍会逐个校验。
 
 ## 依赖
 
@@ -13,7 +13,7 @@ skillroute 的管理控制台：成员、租户和命名空间的管理员、审
 | 编码服务 | 运维页的服务状态，契约见 [encoder/docs/openapi.json](../../services/encoder/docs/openapi.json)，挂在同一个源的 `/encoder` 下 |
 | 登录服务 | OIDC 授权码 + PKCE 登录、切换租户和模拟后的重新授权，用 oidc-client-ts；按入库服务的资源元数据（`/.well-known/oauth-protected-resource`，RFC 9728）找到它，账号安全页在它的 `/auth/account`，见 [apps/login](../login/README.md) |
 
-主要的库：Vue 3、TanStack Router（按文件生成路由）、TanStack Query、TanStack Table、TanStack Form、Tailwind CSS 4、shadcn-vue（reka-ui）、Unovis（shadcn-vue 图表的底层，技能图谱也用它的 Graph 和 Heatmap）、vue-i18n、zod、VueUse、oidc-client-ts；调用服务的代码用 Orval 从各服务的契约生成。
+主要的库：Vue 3、TanStack Router（按文件生成路由）、TanStack Query、TanStack Table、TanStack Form、Tailwind CSS 4、shadcn-vue（reka-ui）、Unovis（shadcn-vue 图表的底层，技能图谱也用它的 Graph 和 Heatmap）、vue-i18n、zod、VueUse、oidc-client-ts、markdown-it 和 Shiki（文件抽屉里的 Markdown 和代码高亮，组件在 `packages/typescript/components`）、Monaco Editor（VS Code 的编辑器内核，文件抽屉里查看和编辑文件，打进构建产物、打开时才加载）、Tailwind Typography（富文本排版）、swagger-ui-dist（`/docs` 的接口文档，自带 React）；调用服务的代码用 Orval 从各服务的契约生成。
 
 ## 代码结构
 
@@ -21,15 +21,16 @@ skillroute 的管理控制台：成员、租户和命名空间的管理员、审
 vite.config.ts               构建配置；开发服务器把接口转发给本机的各个服务
 src/
 ├── main.ts                  创建应用：装上 i18n 和 QueryClient（401 时重新登录；变更按 meta 统一失效查询、弹出成功提示，失败时弹出服务端的 detail），给请求带上令牌和界面语言，挂载
-├── router.ts                创建路由，注册路由和 staticData（区域、页面）的类型
+├── router.ts                创建路由，注册路由和 staticData（页面）的类型
 ├── styles.css               Tailwind 入口和主题
 ├── routeTree.gen.ts         路由树，由 TanStack Router 插件生成
-├── routes/                  页面：x.ts 声明路由（查询参数、区域、页面），x.component.vue 是页面；有私有组件的页面是目录，组件放在它的 -components/
+├── routes/                  页面：x.ts 声明路由（查询参数、页面），x.component.vue 是页面；有私有组件的页面是目录，组件放在它的 -components/
 │   ├── __root.*             根路由、提示框、404 和出错页
 │   ├── login.*              登录服务的回调；没带授权码时转去登录
-│   ├── _shell.*             外壳：没登录时跳转登录；区域栏、页面导航、顶栏（面包屑、待办、租户、账号）、模拟横幅、命令面板，页面按 gates 判断有没有权限
-│   └── _shell/              各页面；外壳的组件和菜单在 -components/（菜单、区域和权限门槛在 menu.ts）
-├── components/              跨页面的组件：技能 URI、审核记录、开关（对自己的档位和开关）、申请权限、申请启用、出错和没有权限的提示、表单弹窗、二次确认框、技能图谱的画布和三种图
+│   ├── docs.*               接口文档：不用登录，用 Swagger UI 展示合并后的 docs/openapi.json
+│   ├── _shell.*             外壳：没登录时跳转登录；侧栏（租户切换、分组菜单、为我开启的技能、最近访问）、顶栏（面包屑、搜索、新建、待办、账号菜单）、模拟横幅、命令面板，页面按 gates 判断有没有权限
+│   └── _shell/              各页面；外壳的组件和菜单在 -components/（菜单、面包屑和权限门槛在 menu.ts）
+├── components/              跨页面的组件：技能 URI、审核记录、开关（对自己的档位和开关）、申请权限、申请启用、出错和没有权限的提示、文件抽屉（按内容显示、编辑后保存为新版本）、表单弹窗、二次确认框、技能图谱的画布和三种图
 ├── composables/
 │   ├── me.ts                useMe：GET /me，按权限和范围判断（held 任意范围、granted 本人之外的范围、covers 某个节点）
 │   ├── directory.ts         useDirectory：成员和用户组，把成员 ID、账号 ID、用户组 ID 显示成名字
@@ -39,8 +40,9 @@ src/
 └── utils/
     ├── auth.ts              按资源元数据找到登录服务；登录、切换租户、退出、续期和令牌
     ├── cache.ts             技能相关的写操作成功后要重新获取的查询
-    ├── display.ts           显示规则：URI、路径参数和版本号的写法，通道，可修正的字段
-    └── atlas.ts             技能图谱：关系、配色、球体渐变、热度色阶和星图布局
+    ├── display.ts           显示规则：URI、路径参数和版本号的写法，通道，可修正的字段，图表按本地日期分桶
+    ├── atlas.ts             技能图谱：关系、配色、球体渐变、热度色阶和星图布局
+    └── monaco.ts            Monaco 的 worker：JSON、CSS、HTML、TypeScript 用各自的语言服务，其余用通用的
 ```
 
 共享包在仓库根目录的 `packages/`（pnpm 工作区），按源码引用，不单独构建，只从包根导入：
@@ -80,7 +82,7 @@ pnpm dev                              # 同时启动控制台和各服务，入�
 pnpm --filter @skillroute/web dev     # 只启动控制台的开发服务器
 pnpm build                            # 编译全部；控制台构建到 apps/web/dist，并做类型检查
 pnpm typecheck                        # 所有包的类型检查
-pnpm generate                         # 从各服务的契约重新生成 models、queries
+pnpm generate                         # 从各服务的契约重新生成 models、queries，合并出 docs/openapi.json
 ```
 
 开发服务器把接口转发给 `.env` 里的各服务：入库服务（技能、审核、来源、上传、启用策略和组织与权限模块的 `/me`、`/registry`、`/nodes`、`/members`、`/groups`、`/keys`、`/roles`、`/bindings`、`/requests`、`/audits`、`/checks`、`/impersonations`、`/tenants` 等），路由服务（去掉 `/router`），编码服务（去掉 `/encoder`），登录服务（`/auth`，以及 RFC 8414 和 OIDC 发现按路径插入的地址）；资源元数据 `/.well-known/oauth-protected-resource` 转给入库服务，`/.well-known/oauth-protected-resource/router` 转给路由服务。页面和管理接口路径相同时，浏览器的页面请求（`Accept` 含 `text/html`）返回 `index.html`。登录用本机的[登录服务](../login/README.md#运行)。

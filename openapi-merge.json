@@ -1,0 +1,13 @@
+{
+  "inputs": [
+    { "inputFile": "./services/ingest/docs/openapi.json" },
+    { "inputFile": "./services/router/docs/openapi.json", "pathModification": { "prepend": "/router" }, "dispute": { "prefix": "Router" } },
+    { "inputFile": "./services/encoder/docs/openapi.json", "pathModification": { "prepend": "/encoder" }, "operationSelection": { "includePaths": [{ "path": "/health" }] }, "dispute": { "prefix": "Encoder" } }
+  ],
+  "info": {
+    "title": "skillroute API",
+    "description": "Public HTTP API of skillroute as served by the gateway: the ingest service answers at the root, the router service under /router, and the encoder exposes only /encoder/health. Send an API key or an OAuth 2.1 access token from the login service in the Authorization: Bearer header; the authorization server metadata is at /.well-known/oauth-authorization-server/auth. The login service's own endpoints under /auth follow Better Auth and OAuth 2.1 and are not listed here. MCP clients connect to /router/mcp."
+  },
+  "pruneUnusedComponents": true,
+  "output": "./docs/openapi.json"
+}

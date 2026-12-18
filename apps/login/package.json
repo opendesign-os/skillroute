@@ -8,7 +8,7 @@
     "build:migrate": "esbuild server/migrate.ts --bundle --platform=node --external:pg-native --outfile=.output/migrate.cjs",
     "start": "node --env-file-if-exists=.env --import ./.output/server/telemetry.mjs .output/server/index.mjs",
     "migrate": "pnpm run build:migrate && node --env-file-if-exists=.env .output/migrate.cjs",
-    "generate": "auth generate --config server/services/auth.ts --adapter drizzle --dialect postgresql --output server/schemas/index.ts --yes && drizzle-kit generate",
+    "generate": "auth generate --config server/services/schema.ts --adapter drizzle --dialect postgresql --output server/schemas/index.ts --yes && drizzle-kit generate",
     "typecheck": "nuxt typecheck"
   },
   "dependencies": {

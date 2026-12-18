@@ -17,7 +17,9 @@ SELECT k.*, NOT EXISTS (
 FROM keys k WHERE k.digest = @digest;
 
 -- name: ListKeys :many
-SELECT * FROM keys WHERE node_id = @node_id AND (@member_id::text = '' OR member_id::text = @member_id::text) ORDER BY id DESC;
+SELECT k.* FROM keys k JOIN nodes n ON n.id = k.node_id
+WHERE n.path <@ (SELECT top.path FROM nodes top WHERE top.id = @node_id) AND (@member_id::text = '' OR k.member_id::text = @member_id::text)
+ORDER BY k.id DESC;
 
 -- name: RotateKey :one
 UPDATE keys SET digest = @digest, suffix = @suffix, expires_at = @expires_at WHERE id = @id AND revoked_at IS NULL RETURNING *;

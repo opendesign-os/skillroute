@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Fingerprint, KeyRound } from '@lucide/vue'
+import { Fingerprint } from '@lucide/vue'
 import { Button, FieldError, FieldSeparator } from '@skillroute/shadcn'
 import { siGithub, siGoogle } from 'simple-icons'
 
-defineProps<{ onSso?: () => void, onPasskey?: () => void }>()
+defineProps<{ onPasskey?: () => void }>()
 
 const icons = { google: siGoogle, github: siGithub }
 
@@ -19,7 +19,7 @@ function start(provider: keyof typeof icons) {
 </script>
 
 <template>
-  <template v-if="providers.length || onSso || onPasskey">
+  <template v-if="providers.length || onPasskey">
     <div class="flex flex-col gap-3">
       <div class="flex gap-2">
         <Button v-for="provider in providers" :key="provider" type="button" variant="outline" class="h-9 flex-1 rounded-full text-xs" @click="start(provider)">
@@ -31,10 +31,6 @@ function start(provider: keyof typeof icons) {
         <Button v-if="onPasskey" type="button" variant="outline" class="h-9 flex-1 rounded-full text-xs" @click="onPasskey">
           <Fingerprint />
           {{ t('auth.passkey') }}
-        </Button>
-        <Button v-if="onSso" type="button" variant="outline" class="h-9 flex-1 rounded-full text-xs" @click="onSso">
-          <KeyRound />
-          {{ t('auth.sso.label') }}
         </Button>
       </div>
       <FieldError v-if="failure">

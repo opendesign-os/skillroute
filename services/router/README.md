@@ -38,13 +38,13 @@ docs/openapi.json            接口契约，从代码生成
 
 ## 接口
 
-契约见 [docs/openapi.json](docs/openapi.json)；服务运行时可在 `/docs` 在线调试。
+契约见 [docs/openapi.json](docs/openapi.json)；合并后的接口文档在控制台的 `/docs`。
 
 | 接口 | 作用 |
 |---|---|
 | `GET /health` | 数据库、技能库版本、本地索引里的技能数 |
 | `POST /traces` | 路由一次任务请求并写入路由记录和调用记录；`dry_run=true` 只返回结果，用于调试和回放 |
-| `POST /outcomes` | 记录推荐的技能是否用了、有没有帮助 |
+| `POST /outcomes` | 记录推荐的技能是否用了、有没有帮助；trace 不是调用方本人的、超过 `retention` 或签名不对时 404 |
 | `GET /skills` | 调用方可见、对他开着、标记为 listed 的已发布技能的清单，按 URI 分页 |
 | `GET /skills/{skill}` | 技能的文件清单和原样的 frontmatter；不传 `version` 时取 stable |
 | `GET /files/{file}` | 按文件 URI 读取原始字节，带 ETag 和 Cache-Control |
@@ -75,6 +75,7 @@ docs/openapi.json            接口契约，从代码生成
 | — | `STORAGE_URL` | 无，必填 | 内容层的 [gocloud.dev 地址](https://gocloud.dev/howto/blob/)，和入库服务的 `STORAGE_URL` 指向同一处：`file://` 本地目录，或 `s3://` S3 协议的对象存储，凭据用 `AWS_ACCESS_KEY_ID` 等标准环境变量 |
 | — | `ENCODER_URL` | 空 | 编码服务地址；不填时只用关键词召回 |
 | — | `IDENTITY_ISSUER`、`IDENTITY_AUDIENCE` | 见说明 | 签发令牌的授权服务器和控制台令牌的受众，和入库服务相同：签发方默认是 `URL` 的源加 `/auth`，受众默认是 `URL` 的源；令牌按[接口](#接口)里的规则校验 `aud` |
+| — | `SECRET_KEY` | 无，必填 | 给 trace（路由记录的句柄）算 HMAC 的密钥，各实例相同，用足够长的随机串，如 `openssl rand -base64 32` 的输出；换掉后已发出的 trace 全部失效（[决策 62](../../README.md#关键决策)） |
 | `retention` | — | `720h` | 路由记录和反馈的保留期，不少于 `24h`；调用记录的保留天数是各租户的开关 `skills.calls`，按天汇总长期保留 |
 | `redact` | — | 空 | 对隐私敏感的租户（slug）：这些租户的调用方的请求只存关键词，原文换成 sha256 |
 | `recall`、`rerank`、`calibration`、`cost`、`select`、`prior` | `RERANK_URL`、`RERANK_MODEL`、`RERANK_API_KEY` | 见[路由层.md](../../docs/layers/路由层.md#配置) | 路由参数、重排模型和单技能先验修正；没写的项取默认值。重排模型的接口地址、模型名和 API key 只从三个环境变量读 |

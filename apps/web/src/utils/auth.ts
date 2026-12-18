@@ -17,7 +17,7 @@ const manager = fetch('/.well-known/oauth-protected-resource')
       client_id: 'skillroute-console',
       redirect_uri: `${location.origin}/login`,
       post_logout_redirect_uri: `${location.origin}/login`,
-      scope: 'openid profile email offline_access',
+      scope: 'openid profile email offline_access iam:admin skills:admin',
       resource,
       userStore: new WebStorageStateStore({ store: new InMemoryWebStorage() }),
       automaticSilentRenew: true,
@@ -37,9 +37,21 @@ export const subject = () => account.value?.profile.sub
 
 const here = () => location.pathname + location.search
 
-export const signin = async (target = here(), prompt?: string) => (await manager).signinRedirect({ state: target, prompt })
+export const signin = async (target = here()) => (await manager).signinRedirect({ state: target })
 
 export const signout = async () => (await manager).signoutRedirect()
+
+export async function enter(tenant: number) {
+  const response = await fetch('/auth/api/tenant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tenant: String(tenant) }) })
+  if (!response.ok) throw new Error(`Tenant selection failed with status ${response.status}`)
+  await signin('/')
+}
+
+export async function restore() {
+  const response = await fetch('/auth/api/impersonate', { method: 'DELETE' })
+  if (!response.ok) throw new Error(`Ending the impersonation failed with status ${response.status}`)
+  await signin('/')
+}
 
 export async function finish(): Promise<string> {
   const user = await (await manager).signinRedirectCallback()

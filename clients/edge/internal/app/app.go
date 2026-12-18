@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bufio"
 	"cmp"
 	"context"
 	"errors"
@@ -155,6 +156,8 @@ func Open(ctx context.Context, config Config, directory, host string, log *slog.
 
 type LoginOptions struct {
 	Device bool
+	Key    bool
+	Input  io.Reader
 	Output io.Writer
 }
 
@@ -162,6 +165,13 @@ func Login(ctx context.Context, config Config, options LoginOptions) error {
 	credentials, err := account(config)
 	if err != nil {
 		return err
+	}
+	if options.Key {
+		key, err := prompt(options.Input, options.Output)
+		if err != nil {
+			return err
+		}
+		return credentials.Store(ctx, key)
 	}
 	return credentials.Login(ctx, services.LoginOptions{
 		Device: options.Device,
@@ -178,6 +188,19 @@ func Login(ctx context.Context, config Config, options LoginOptions) error {
 			return err
 		},
 	})
+}
+
+func prompt(in io.Reader, out io.Writer) (string, error) {
+	if file, ok := in.(*os.File); ok {
+		if info, err := file.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
+			_, _ = fmt.Fprint(out, "Paste the user API key and press Enter: ")
+		}
+	}
+	line, err := bufio.NewReader(in).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", err
+	}
+	return strings.TrimSpace(line), nil
 }
 
 func Logout(ctx context.Context, config Config, out io.Writer) error {

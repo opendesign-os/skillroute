@@ -14,7 +14,7 @@ import (
 const createMember = `-- name: CreateMember :one
 INSERT INTO members (id, tenant_id, node_id, account_id, email, path, type, status)
 VALUES ($1, $2, $3, $4, $5, $6::text::ltree, $7, $8)
-RETURNING id, tenant_id, node_id, account_id, email, path, type, status, source, external_id, attributes, created_at
+RETURNING id, tenant_id, node_id, account_id, email, path, type, status, created_at
 `
 
 type CreateMemberParams struct {
@@ -49,9 +49,6 @@ func (q *Queries) CreateMember(ctx context.Context, arg CreateMemberParams) (Mem
 		&i.Path,
 		&i.Type,
 		&i.Status,
-		&i.Source,
-		&i.ExternalID,
-		&i.Attributes,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -148,7 +145,7 @@ func (q *Queries) ExpireInvitations(ctx context.Context) ([]ExpireInvitationsRow
 }
 
 const findMember = `-- name: FindMember :one
-SELECT id, tenant_id, node_id, account_id, email, path, type, status, source, external_id, attributes, created_at FROM members WHERE tenant_id = $1 AND account_id = $2::text
+SELECT id, tenant_id, node_id, account_id, email, path, type, status, created_at FROM members WHERE tenant_id = $1 AND account_id = $2::text
 `
 
 type FindMemberParams struct {
@@ -168,16 +165,13 @@ func (q *Queries) FindMember(ctx context.Context, arg FindMemberParams) (Member,
 		&i.Path,
 		&i.Type,
 		&i.Status,
-		&i.Source,
-		&i.ExternalID,
-		&i.Attributes,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const getMember = `-- name: GetMember :one
-SELECT id, tenant_id, node_id, account_id, email, path, type, status, source, external_id, attributes, created_at FROM members WHERE id = $1
+SELECT id, tenant_id, node_id, account_id, email, path, type, status, created_at FROM members WHERE id = $1
 `
 
 func (q *Queries) GetMember(ctx context.Context, id string) (Member, error) {
@@ -192,16 +186,13 @@ func (q *Queries) GetMember(ctx context.Context, id string) (Member, error) {
 		&i.Path,
 		&i.Type,
 		&i.Status,
-		&i.Source,
-		&i.ExternalID,
-		&i.Attributes,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const linkMember = `-- name: LinkMember :one
-UPDATE members SET account_id = $1::text, status = 'active' WHERE id = $2 RETURNING id, tenant_id, node_id, account_id, email, path, type, status, source, external_id, attributes, created_at
+UPDATE members SET account_id = $1::text, status = 'active' WHERE id = $2 RETURNING id, tenant_id, node_id, account_id, email, path, type, status, created_at
 `
 
 type LinkMemberParams struct {
@@ -221,16 +212,13 @@ func (q *Queries) LinkMember(ctx context.Context, arg LinkMemberParams) (Member,
 		&i.Path,
 		&i.Type,
 		&i.Status,
-		&i.Source,
-		&i.ExternalID,
-		&i.Attributes,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const listMembers = `-- name: ListMembers :many
-SELECT m.id, m.tenant_id, m.node_id, m.account_id, m.email, m.path, m.type, m.status, m.source, m.external_id, m.attributes, m.created_at, coalesce(u.email, '') AS address, coalesce(u.name, '') AS name, coalesce(u.username, '') AS username
+SELECT m.id, m.tenant_id, m.node_id, m.account_id, m.email, m.path, m.type, m.status, m.created_at, coalesce(u.email, '') AS address, coalesce(u.name, '') AS name, coalesce(u.username, '') AS username
 FROM members m
 JOIN nodes n ON n.id = m.node_id
 LEFT JOIN "user" u ON u.id = m.account_id
@@ -293,9 +281,6 @@ func (q *Queries) ListMembers(ctx context.Context, arg ListMembersParams) ([]Lis
 			&i.Member.Path,
 			&i.Member.Type,
 			&i.Member.Status,
-			&i.Member.Source,
-			&i.Member.ExternalID,
-			&i.Member.Attributes,
 			&i.Member.CreatedAt,
 			&i.Address,
 			&i.Name,
@@ -312,7 +297,7 @@ func (q *Queries) ListMembers(ctx context.Context, arg ListMembersParams) ([]Lis
 }
 
 const matchMember = `-- name: MatchMember :one
-SELECT id, tenant_id, node_id, account_id, email, path, type, status, source, external_id, attributes, created_at FROM members WHERE tenant_id = $1 AND email = $2
+SELECT id, tenant_id, node_id, account_id, email, path, type, status, created_at FROM members WHERE tenant_id = $1 AND email = $2
 `
 
 type MatchMemberParams struct {
@@ -332,9 +317,6 @@ func (q *Queries) MatchMember(ctx context.Context, arg MatchMemberParams) (Membe
 		&i.Path,
 		&i.Type,
 		&i.Status,
-		&i.Source,
-		&i.ExternalID,
-		&i.Attributes,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -357,7 +339,7 @@ func (q *Queries) MoveChains(ctx context.Context, arg MoveChainsParams) error {
 }
 
 const updateMember = `-- name: UpdateMember :one
-UPDATE members SET node_id = $1, type = $2, status = $3 WHERE id = $4 RETURNING id, tenant_id, node_id, account_id, email, path, type, status, source, external_id, attributes, created_at
+UPDATE members SET node_id = $1, type = $2, status = $3 WHERE id = $4 RETURNING id, tenant_id, node_id, account_id, email, path, type, status, created_at
 `
 
 type UpdateMemberParams struct {
@@ -384,9 +366,6 @@ func (q *Queries) UpdateMember(ctx context.Context, arg UpdateMemberParams) (Mem
 		&i.Path,
 		&i.Type,
 		&i.Status,
-		&i.Source,
-		&i.ExternalID,
-		&i.Attributes,
 		&i.CreatedAt,
 	)
 	return i, err

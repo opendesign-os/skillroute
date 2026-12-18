@@ -2,18 +2,17 @@ import type { Component } from 'vue'
 import {
   Activity,
   Boxes,
+  Building2,
+  ChartColumn,
   ClipboardCheck,
   FileClock,
   FlaskConical,
   FolderTree,
-  Gauge,
   GitBranch,
-  Globe,
   HeartPulse,
   House,
   Inbox,
   KeyRound,
-  Library,
   ListTree,
   Orbit,
   Route,
@@ -24,11 +23,8 @@ import {
   SlidersHorizontal,
   ToggleRight,
   Upload,
-  UserRound,
   Users,
   UsersRound,
-  Building2,
-  ChartColumn,
 } from '@lucide/vue'
 import { ingest } from '@skillroute/queries'
 import { linkOptions, useMatches, useParams } from '@tanstack/vue-router'
@@ -36,8 +32,6 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useMe } from '../../../composables'
 import { digest } from '../../../utils'
-
-export type Area = 'library' | 'review' | 'governance' | 'admin' | 'account'
 
 export type Screen =
   | 'overview'
@@ -72,11 +66,9 @@ type Access = ReturnType<typeof useMe>
 
 const anyone = () => true
 
-export const gates: Partial<Record<Screen | 'versions' | 'visibility', (access: Access) => boolean>> = {
+export const gates: Partial<Record<Screen, (access: Access) => boolean>> = {
   sources: ({ held }) => held('skills.sources.write'),
   upload: ({ held }) => held('skills.versions.write'),
-  versions: ({ held, granted }) => granted('skills.versions.review') || held('skills.public.review'),
-  visibility: ({ held }) => held('skills.public.review'),
   reviews: ({ held }) => held('skills.versions.review') || held('skills.public.review'),
   usage: ({ held }) => held('skills.stats.read'),
   health: ({ held }) => held('skills.stats.read'),
@@ -96,68 +88,88 @@ export const gates: Partial<Record<Screen | 'versions' | 'visibility', (access: 
   ops: ({ held }) => held('skills.derived.rebuild'),
 }
 
-const loose = { includeSearch: false }
+const pages = {
+  overview: { icon: House, link: linkOptions({ to: '/', activeOptions: { exact: true } }) },
+  skills: { icon: Boxes, link: linkOptions({ to: '/skills' }) },
+  atlas: { icon: Orbit, link: linkOptions({ to: '/atlas' }) },
+  sources: { icon: GitBranch, link: linkOptions({ to: '/sources' }) },
+  reviews: { icon: ClipboardCheck, link: linkOptions({ to: '/reviews' }) },
+  requests: { icon: Inbox, link: linkOptions({ to: '/requests' }) },
+  usage: { icon: ChartColumn, link: linkOptions({ to: '/usage' }) },
+  calls: { icon: Activity, link: linkOptions({ to: '/calls' }) },
+  health: { icon: HeartPulse, link: linkOptions({ to: '/health' }) },
+  evals: { icon: FlaskConical, link: linkOptions({ to: '/evals' }) },
+  namespaces: { icon: FolderTree, link: linkOptions({ to: '/namespaces' }) },
+  members: { icon: Users, link: linkOptions({ to: '/members' }) },
+  groups: { icon: UsersRound, link: linkOptions({ to: '/groups' }) },
+  roles: { icon: ListTree, link: linkOptions({ to: '/roles' }) },
+  checks: { icon: ScanSearch, link: linkOptions({ to: '/checks' }) },
+  keys: { icon: KeyRound, link: linkOptions({ to: '/keys' }) },
+  availability: { icon: ToggleRight, link: linkOptions({ to: '/availability' }) },
+  audits: { icon: FileClock, link: linkOptions({ to: '/audits' }) },
+  settings: { icon: SlidersHorizontal, link: linkOptions({ to: '/settings' }) },
+  tenants: { icon: Building2, link: linkOptions({ to: '/tenants' }) },
+  ops: { icon: Server, link: linkOptions({ to: '/ops' }) },
+  account: { icon: Settings, link: linkOptions({ to: '/account' }) },
+} satisfies Partial<Record<Screen, { icon: Component; link: { to: string } }>>
 
-const areas = [
+type Page = keyof typeof pages
+
+type Item = 'overview' | 'library' | 'approvals' | 'usage' | 'calls' | 'health' | 'people' | 'permissions' | 'keys' | 'availability' | 'namespaces' | 'audits' | 'settings' | 'tenants' | 'evals' | 'ops'
+
+const sections: Array<{ key: 'workspace' | 'insights' | 'access' | 'governance' | 'platform'; items: Array<{ key: Item; icon: Component; pages: Page[]; details?: Screen[] }> }> = [
   {
-    key: 'library',
-    icon: Library,
-    pages: [
-      { key: 'overview', icon: House, link: linkOptions({ to: '/', activeOptions: { exact: true, includeSearch: false } }) },
-      { key: 'skills', icon: Boxes, link: linkOptions({ to: '/skills', activeOptions: loose }) },
-      { key: 'atlas', icon: Orbit, link: linkOptions({ to: '/atlas', activeOptions: loose }) },
-      { key: 'sources', icon: GitBranch, link: linkOptions({ to: '/sources', activeOptions: loose }) },
-      { key: 'upload', icon: Upload, link: linkOptions({ to: '/upload' }) },
+    key: 'workspace',
+    items: [
+      { key: 'overview', icon: House, pages: ['overview'] },
+      { key: 'library', icon: Boxes, pages: ['skills', 'atlas', 'sources'], details: ['skill', 'version', 'upload'] },
+      { key: 'approvals', icon: ClipboardCheck, pages: ['reviews', 'requests'] },
     ],
   },
   {
-    key: 'review',
-    icon: ClipboardCheck,
-    pages: [
-      { key: 'versions', icon: ClipboardCheck, link: linkOptions({ to: '/reviews', search: { tab: 'versions' } }) },
-      { key: 'visibility', icon: Globe, link: linkOptions({ to: '/reviews', search: { tab: 'visibility' } }) },
-      { key: 'requests', icon: Inbox, link: linkOptions({ to: '/requests', activeOptions: loose }) },
+    key: 'insights',
+    items: [
+      { key: 'usage', icon: ChartColumn, pages: ['usage'] },
+      { key: 'calls', icon: Activity, pages: ['calls'] },
+      { key: 'health', icon: HeartPulse, pages: ['health'] },
+    ],
+  },
+  {
+    key: 'access',
+    items: [
+      { key: 'people', icon: Users, pages: ['members', 'groups'] },
+      { key: 'permissions', icon: ShieldCheck, pages: ['roles', 'checks'] },
+      { key: 'keys', icon: KeyRound, pages: ['keys'] },
     ],
   },
   {
     key: 'governance',
-    icon: Gauge,
-    pages: [
-      { key: 'usage', icon: ChartColumn, link: linkOptions({ to: '/usage', activeOptions: loose }) },
-      { key: 'health', icon: HeartPulse, link: linkOptions({ to: '/health', activeOptions: loose }) },
-      { key: 'calls', icon: Activity, link: linkOptions({ to: '/calls', activeOptions: loose }) },
-      { key: 'availability', icon: ToggleRight, link: linkOptions({ to: '/availability' }) },
-      { key: 'debug', icon: Route, link: linkOptions({ to: '/debug' }) },
-      { key: 'evals', icon: FlaskConical, link: linkOptions({ to: '/evals', activeOptions: loose }) },
+    items: [
+      { key: 'availability', icon: ToggleRight, pages: ['availability'] },
+      { key: 'namespaces', icon: FolderTree, pages: ['namespaces'], details: ['namespace'] },
+      { key: 'audits', icon: FileClock, pages: ['audits'] },
+      { key: 'settings', icon: SlidersHorizontal, pages: ['settings'] },
     ],
   },
   {
-    key: 'admin',
-    icon: ShieldCheck,
-    pages: [
-      { key: 'namespaces', icon: FolderTree, link: linkOptions({ to: '/namespaces', activeOptions: loose }) },
-      { key: 'checks', icon: ScanSearch, link: linkOptions({ to: '/checks' }) },
-      { key: 'members', icon: Users, link: linkOptions({ to: '/members', activeOptions: loose }) },
-      { key: 'groups', icon: UsersRound, link: linkOptions({ to: '/groups', activeOptions: loose }) },
-      { key: 'roles', icon: ListTree, link: linkOptions({ to: '/roles', activeOptions: loose }) },
-      { key: 'keys', icon: KeyRound, link: linkOptions({ to: '/keys', activeOptions: loose }) },
-      { key: 'audits', icon: FileClock, link: linkOptions({ to: '/audits', activeOptions: loose }) },
-      { key: 'settings', icon: SlidersHorizontal, link: linkOptions({ to: '/settings' }) },
-      { key: 'tenants', icon: Building2, link: linkOptions({ to: '/tenants', activeOptions: loose }) },
-      { key: 'ops', icon: Server, link: linkOptions({ to: '/ops' }) },
+    key: 'platform',
+    items: [
+      { key: 'tenants', icon: Building2, pages: ['tenants'] },
+      { key: 'evals', icon: FlaskConical, pages: ['evals'] },
+      { key: 'ops', icon: Server, pages: ['ops'] },
     ],
   },
-  {
-    key: 'account',
-    icon: UserRound,
-    pages: [{ key: 'account', icon: Settings, link: linkOptions({ to: '/account' }) }],
-  },
-] as const satisfies ReadonlyArray<{ key: Area; icon: Component; pages: ReadonlyArray<{ key: keyof typeof gates | Screen; icon: Component; link: { to: string } }> }>
+]
 
 const actions = [
-  { key: 'upload', icon: Upload, link: linkOptions({ to: '/upload' }), gate: gates.upload },
-  { key: 'bind', icon: GitBranch, link: linkOptions({ to: '/sources' }), gate: gates.sources },
-  { key: 'debug', icon: Route, link: linkOptions({ to: '/debug' }), gate: anyone },
+  {
+    key: 'create',
+    items: [
+      { key: 'upload', icon: Upload, tone: 'bg-tone-blue text-tone-blue-foreground', link: linkOptions({ to: '/upload' }), gate: gates.upload! },
+      { key: 'bind', icon: GitBranch, tone: 'bg-tone-green text-tone-green-foreground', link: linkOptions({ to: '/sources' }), gate: gates.sources! },
+    ],
+  },
+  { key: 'tools', items: [{ key: 'debug', icon: Route, tone: 'bg-tone-orange text-tone-orange-foreground', link: linkOptions({ to: '/debug' }), gate: anyone }] },
 ] as const
 
 export function useQueue() {
@@ -177,58 +189,72 @@ export function useQueue() {
   })
 }
 
-export function useAreas() {
+export function usePage() {
+  const matches = useMatches()
+  return computed(() => matches.value.map((match) => match.staticData.page).filter(Boolean).at(-1))
+}
+
+export function useMenu() {
   const { t } = useI18n()
   const access = useMe()
-  const queue = useQueue()
-  const counts = computed<Record<string, number>>(() => ({ versions: queue.value.versions.length, visibility: queue.value.visibility.length, requests: queue.value.decisions.length }))
+  const page = usePage()
   return computed(() =>
-    areas
-      .map((area) => {
-        const pages = area.pages
-          .filter((item) => (gates[item.key] ?? anyone)(access))
-          .map((item) => ({ key: item.key, label: t(`shell.pages.${item.key}`), icon: item.icon, link: item.link, count: counts.value[item.key] ?? 0 }))
-        return { key: area.key, label: t(`shell.areas.${area.key}`), icon: area.icon, home: pages[0]?.link, pages }
-      })
-      .filter((area) => area.pages.length),
+    sections
+      .map((section) => ({
+        key: section.key,
+        label: t(`shell.sections.${section.key}`),
+        items: section.items
+          .map((item) => {
+            const children = item.pages
+              .filter((key) => (gates[key] ?? anyone)(access))
+              .map((key) => ({ key, label: t(`shell.pages.${key}`), icon: pages[key].icon, link: pages[key].link, active: key === page.value }))
+            const active = children.some((child) => child.active) || Boolean(page.value && item.details?.includes(page.value))
+            return { key: item.key, label: t(`shell.menu.${item.key}`), icon: item.icon, link: children[0]?.link, pages: children, active }
+          })
+          .filter((item) => item.pages.length),
+      }))
+      .filter((section) => section.items.length),
   )
 }
 
 export function useActions() {
   const { t } = useI18n()
   const access = useMe()
-  return computed(() => actions.filter((action) => action.gate!(access)).map((action) => ({ key: action.key, label: t(`shell.actions.${action.key}`), icon: action.icon, link: action.link })))
+  return computed(() =>
+    actions
+      .map((section) => ({
+        key: section.key,
+        label: t(`shell.quick.${section.key}`),
+        items: section.items
+          .filter((item) => item.gate(access))
+          .map((item) => ({ key: item.key, label: t(`shell.quick.${item.key}`), note: t(`shell.quick.${item.key}Note`), icon: item.icon, tone: item.tone, link: item.link })),
+      }))
+      .filter((section) => section.items.length),
+  )
 }
 
-export function usePage() {
-  const matches = useMatches()
-  return computed(() => matches.value.map((match) => match.staticData.page).filter(Boolean).at(-1))
-}
-
-export function useArea() {
-  const matches = useMatches()
-  const all = useAreas()
-  return computed(() => {
-    const key = matches.value.map((match) => match.staticData.area).filter(Boolean).at(-1)
-    return all.value.find((area) => area.key === key) ?? all.value[0]!
-  })
+export function useAccount() {
+  const { t } = useI18n()
+  return computed(() => ({ key: 'account', label: t('shell.pages.account'), icon: pages.account.icon, link: pages.account.link }))
 }
 
 export function useCrumbs() {
   const { t } = useI18n()
   const page = usePage()
+  const menu = useMenu()
   const params = useParams({ strict: false })
   return computed(() => {
+    const current = page.value
+    if (!current) return []
     const { skill = '', version = '', namespace = '' } = params.value
-    if (page.value === 'skill') return [{ label: t('shell.pages.skills'), link: linkOptions({ to: '/skills' }) }, { label: skill }]
-    if (page.value === 'version') {
-      return [
-        { label: t('shell.pages.skills'), link: linkOptions({ to: '/skills' }) },
-        { label: skill, link: linkOptions({ to: '/skills/$skill', params: { skill } }) },
-        { label: digest(version) },
-      ]
-    }
-    if (page.value === 'namespace') return [{ label: t('shell.pages.namespaces'), link: linkOptions({ to: '/namespaces' }) }, { label: namespace }]
-    return page.value ? [{ label: t(`shell.pages.${page.value}`) }] : []
+    const item = menu.value.flatMap((section) => section.items).find((entry) => entry.active)
+    const label = t(`shell.pages.${current}`)
+    if (!item) return [{ label }]
+    const root = { label: item.label, link: item.link }
+    if (current === 'skill') return [root, { label: skill }]
+    if (current === 'namespace') return [root, { label: namespace }]
+    if (current === 'version') return [root, { label: skill, link: linkOptions({ to: '/skills/$skill', params: { skill } }) }, { label: digest(version) }]
+    if (item.pages.length > 1 || item.pages[0]?.key !== current) return [root, { label }]
+    return [{ label }]
   })
 }

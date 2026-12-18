@@ -10,7 +10,7 @@
 <仓库>/
 ├── README.md        总文档
 ├── AGENTS.md        规范（本文）
-├── docs/            层文档（layers/）和插图（images/）
+├── docs/            层文档（layers/）、插图（images/）和合并的对外接口文档（openapi.json）
 ├── apps/            有界面的应用
 ├── services/        服务端的服务
 ├── clients/         装在用户机器上的程序
@@ -108,16 +108,16 @@
 ### 生成的代码
 
 - 表只手写一份：Go 手写 SQL，用 `sqlc generate` 生成 `schemas`；Python 手写 SQLAlchemy 的 `schemas`，用 Alembic 生成迁移；TypeScript 用 Drizzle 定义 `schemas`，用 drizzle-kit 生成迁移，登录服务的 `schemas` 由 Better Auth 的 CLI 按插件配置生成。迁移只向前，只由服务的 `migrate` 命令执行，部署时由人运行，服务启动时和 compose 都不执行；一张表只有一个服务写，读别的服务的表时不改它的结构。
-- 契约只手写一份：`openapi` 命令从 `models`、共用的数据结构和路由登记生成 `docs/openapi.json`，再在根目录运行 `pnpm generate` 生成前端的 `models`、`queries`；Go 调其他服务的客户端用 oapi-codegen 从对方的契约生成（`go generate`），只生成用到的操作。
+- 契约只手写一份：`openapi` 命令从 `models`、共用的数据结构和路由登记生成 `docs/openapi.json`，再在根目录运行 `pnpm generate` 生成前端的 `models`、`queries`，并按 `openapi-merge.json` 把各服务的契约按网关的路径合并成 `docs/openapi.json`；Go 调其他服务的客户端用 oapi-codegen 从对方的契约生成（`go generate`），只生成用到的操作。
 - 生成的代码、迁移和契约都提交、不手改；CI 检查 `sqlc diff`、`alembic check` 和重新生成后的 `git diff --exit-code`。
 
 ### TypeScript 和 Vue
 
-- 用 `<script setup lang="ts">`；样式只写 Tailwind 的类，主题变量在 `packages/typescript/shadcn/theme.css`。组件用 shadcn-vue，图标用 Lucide；控制台的路由、查询、表格、表单用 TanStack，图表用 Unovis，按授权码 + PKCE 向登录服务取令牌、续期和退出用 oidc-client-ts。
+- 用 `<script setup lang="ts">`；样式只写 Tailwind 的类，主题变量在 `packages/typescript/shadcn/theme.css`。组件用 shadcn-vue（reka-ui），图标用 Lucide；控制台的路由、查询、表格、表单用 TanStack，表单的校验用 zod 模型，图表用 Unovis（经 shadcn-vue 的图表组件），按授权码 + PKCE 向登录服务取令牌、续期和退出用 oidc-client-ts。页面不手写这些库已有的东西：不画 SVG 图表，不拼 `<table>`，不用 `<ul>` 拼卡片列表，不自己做头像、进度条、弹层和表单校验。
 - 登录服务的页面调用 Better Auth 用它的 Vue 客户端；国际化用 @nuxtjs/i18n 的 `no_prefix` 策略，因为 Better Auth 配置里的登录页、授权确认页、选租户页和设备码页的地址是固定的，不能带语言前缀；邮件用 Nodemailer，数据库用 Drizzle ORM 和 node-postgres，Better Auth 经它的 Drizzle 适配器读写；配置只读环境变量，在 `server/config.ts` 用 @t3-oss/env-core 加 zod 声明，沿用 `DATABASE_URL`、`BETTER_AUTH_SECRET`、`BETTER_AUTH_URL` 这些通行的名字，监听地址是 Nuxt 和 Nitro 自己读的 `HOST`、`PORT`，开发时 Nuxt 读 `.env`，运行时用 Node 的 `--env-file-if-exists=.env`。控制台的开发服务器同样在 `vite.config.ts` 用 @t3-oss/env-core 声明监听地址和转发目标，用 Vite 的 `loadEnv` 读 `.env`，不用 `VITE_` 前缀，构建时不校验。
 - 依赖写在用到它的 `package.json` 里，写具体版本，工作区内的包写 `workspace:*`。TypeScript 用 7，含 `.vue` 的包用 6（vue-tsc 3.3 还不支持 7）；在根目录运行 `pnpm typecheck`。
 - 请求带界面语言的 `Accept-Language`；失败时抛出带 `status` 和 `info`（错误响应体）的 Error，成功时直接返回数据；界面直接显示服务端已本地化的 `detail` 和字段的 `message`；登录服务的错误按 Better Auth 的错误码在语言包的 `auth` 作用域里取文案。
-- 页面在 `staticData` 里声明区域和页面，菜单、面包屑和标题都从这里取；菜单链接用 `linkOptions`；没有自己内容的索引路由在 `beforeLoad` 里抛出 `redirect`。
+- 页面在 `staticData` 里声明页面，菜单项、面包屑和标题都按页面取；菜单链接用 `linkOptions`；没有自己内容的索引路由在 `beforeLoad` 里抛出 `redirect`。
 - search 参数用 zod 模型校验，字段写成 `.default(x).catch(x)`，路由加 `stripSearchParams`；用 `getRouteApi(<路由 ID>)` 的 `useSearch()` 读取、`useNavigate()` 修改。
 - 国际化用 vue-i18n 的组合式 API（登录服务经 @nuxtjs/i18n），两个应用共用 `packages/typescript/i18n` 的语言包：`zh-CN.ts` 是类型来源，`en-US.ts` 标注为同一类型；界面文字都用 `t()` 取，两个语言包同时加键；键按 `ui`、`shell`、每种枚举、每个页面分作用域；数据里只放枚举值和中性的时间，显示时再翻译和格式化，计数用复数写法，嵌进加粗的数字用 `I18nT`；可见性、角色、通道这类枚举值也翻译，语言包里没有的值（如自定义的通道名）原样显示；客户的数据和技术标识（URI、命名空间、MCP 的工具名）不翻译。
 
@@ -139,6 +139,7 @@
 - 列表响应包一层对象，schema 名和数组字段用同一个复数名词，如 `Skills{skills}`；分页用 `after`、`limit`，响应里的 `next` 是下一页的游标。
 - 路径里的技能写作 `{skill}`：去掉 `skill://` 的 URI，整体 URL 编码。operationId 用短横线连接的动词短语，如 `list-skills`；tag 和 summary 用英文。
 - 入参严格按契约校验：契约外的字段、类型不对的值返回 422；`Content-Type` 缺失或不对返回 415，`detail` 是 `Unsupported request body type`。
+- 每个操作有 summary 和 description：description 写清谁能调（权限和范围）、副作用、分页和筛选，以及列出的错误码各在什么时候出现；每个参数和字段都有说明：含义、格式和单位、何时为空或省略、默认值、枚举值各是什么意思。
 - 按状态码列出全部响应，不写 `default`；同一个状态码在各服务用同一句说明，如 404 `Resource not found or not visible`、422 `Request validation failed`。
 - 错误按 RFC 9457 返回，类型 `application/problem+json`，`ErrorModel` 的字段是 `type`、`title`、`status`、`detail`、`instance`、`errors`；`title` 是标准短语，`detail` 说明原因。校验失败 422；不存在或看不到 404，路径不存在时 `detail` 是 `Endpoint not found`；方法不对 405，`detail` 形如 `Method POST not allowed` 并带 `Allow` 头；外部系统失败 502；内部错误 500，不暴露细节。
 - 校验失败时 `detail` 是 `Request validation failed`，字段问题逐条放在 `errors`（`message`、`location`、`value`）：`location` 形如 `body.filter.os`，缺少的字段指向它自己，请求体整体有问题时是 `body`；缺少字段时省略 `value`；`message` 用下表的措辞，与 huma 的默认文案一致：

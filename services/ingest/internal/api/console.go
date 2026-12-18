@@ -28,15 +28,11 @@ func Console(directory string, next http.Handler) http.Handler {
 			static.ServeHTTP(writer, request)
 			return
 		}
-		if strings.Contains(request.Header.Get("Accept"), "text/html") && !documented(request.URL.Path) {
+		if strings.Contains(request.Header.Get("Accept"), "text/html") && !strings.HasPrefix(request.URL.Path, "/openapi") {
 			writer.Header().Set("Cache-Control", "no-cache")
 			http.ServeFileFS(writer, request, files, "index.html")
 			return
 		}
 		next.ServeHTTP(writer, request)
 	})
-}
-
-func documented(route string) bool {
-	return route == "/docs" || strings.HasPrefix(route, "/docs/") || strings.HasPrefix(route, "/openapi")
 }

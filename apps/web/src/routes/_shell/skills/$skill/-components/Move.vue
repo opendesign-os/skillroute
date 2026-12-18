@@ -1,14 +1,19 @@
 <script setup lang="ts">
-import type * as models from '@skillroute/models'
 import { Picker } from '@skillroute/components'
 import { useLabel, useOptions } from '@skillroute/composables'
-import { ingest } from '@skillroute/queries'
-import { Button, Field, FieldDescription, FieldGroup, FieldLabel } from '@skillroute/shadcn'
+import * as models from '@skillroute/models'
+import { ingest, violations } from '@skillroute/queries'
+import { Button, Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@skillroute/shadcn'
+import { useForm } from '@tanstack/vue-form'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { z } from 'zod'
 import { Confirm, Modal } from '../../../../../components'
 import { affected, channels, label } from '../../../../../utils'
 import { useSkill } from './skill'
+
+const Pointer = models.ingest.MoveChannelBody.extend({ version: models.ingest.MoveChannelBody.shape.version.min(1), channel: z.string().min(1) })
+type Pointer = z.input<typeof Pointer>
 
 const props = defineProps<{ skill: string }>()
 
@@ -19,15 +24,7 @@ const display = useLabel()
 const choices = useOptions('channel', channels)
 const { key, detail, versions, caption } = useSkill(() => props.skill)
 
-const channel = ref('stable')
-const target = ref('')
 const clearing = ref(false)
-
-watch(open, (value) => {
-  if (!value) return
-  channel.value = 'stable'
-  target.value = detail.value?.channels.find((item) => item.name === 'stable')?.version ?? ''
-})
 
 function blocked(version: models.ingest.Version) {
   if (version.state !== 'published') return t('skill.move.blocked', { state: t(`state.${version.state}`) })
@@ -36,7 +33,6 @@ function blocked(version: models.ingest.Version) {
 }
 
 const options = computed(() => versions.value.map((version) => ({ value: version.id, label: label(version), disabled: !!blocked(version), detail: blocked(version) })))
-const pointed = computed(() => detail.value?.channels.some((item) => item.name === channel.value) ?? false)
 
 const move = reactive(ingest.useMoveChannel({
   mutation: {
@@ -55,9 +51,27 @@ const clear = reactive(ingest.useRemoveChannel({
   },
 }))
 
-function submit() {
-  move.mutate({ skill: key.value, channel: channel.value, data: { version: target.value } }, { onSuccess: () => (open.value = false) })
-}
+const blank = (): Pointer => ({ channel: 'stable', version: detail.value?.channels.find((item) => item.name === 'stable')?.version ?? '' })
+
+const form = useForm({
+  defaultValues: blank(),
+  validators: { onSubmit: Pointer },
+  onSubmit: ({ value }) =>
+    move.mutate({ skill: key.value, channel: value.channel, data: { version: value.version } }, {
+      onSuccess: () => (open.value = false),
+      onError: (error) => form.setErrorMap({ onSubmit: { fields: violations(error) } }),
+    }),
+})
+const channel = form.useSelector((state) => state.values.channel)
+const target = form.useSelector((state) => state.values.version)
+const ready = form.useSelector((state) => state.canSubmit)
+const pointed = computed(() => detail.value?.channels.some((item) => item.name === channel.value) ?? false)
+
+watch(open, (value) => {
+  if (!value) return
+  form.reset(blank())
+  move.reset()
+})
 
 function empty() {
   clear.mutate({ skill: key.value, channel: channel.value }, {
@@ -76,23 +90,31 @@ function empty() {
     :description="t('skill.move.description')"
     :action="t('skill.move.submit')"
     :busy="move.isPending"
-    :disabled="!target"
-    @submit="submit"
+    :disabled="!target || !ready"
+    @submit="form.handleSubmit()"
   >
     <FieldGroup>
-      <Field>
-        <FieldLabel for="channel">
-          {{ t('term.channel') }}
-        </FieldLabel>
-        <Picker id="channel" v-model="channel" :options="choices" :label="t('term.channel')" class="w-full" />
-      </Field>
-      <Field>
-        <FieldLabel for="version">
-          {{ t('term.version') }}
-        </FieldLabel>
-        <Picker id="version" v-model="target" :options="options" :label="t('skill.move.pick')" class="w-full" />
-        <FieldDescription>{{ detail?.visibility === 'public' ? t('skill.move.public') : t('skill.move.note') }}</FieldDescription>
-      </Field>
+      <form.Field v-slot="{ field }" name="channel">
+        <Field :data-invalid="field.state.meta.errors.length > 0 || undefined">
+          <FieldLabel for="move-channel">
+            {{ t('term.channel') }}
+          </FieldLabel>
+          <Picker id="move-channel" :model-value="field.state.value" :options="choices" :label="t('term.channel')" class="w-full" @update:model-value="field.handleChange" />
+          <FieldError v-if="field.state.meta.errors.length" :errors="field.state.meta.errors" />
+        </Field>
+      </form.Field>
+      <form.Field v-slot="{ field }" name="version">
+        <Field :data-invalid="field.state.meta.errors.length > 0 || undefined">
+          <FieldLabel for="move-version">
+            {{ t('term.version') }}
+          </FieldLabel>
+          <Picker id="move-version" :model-value="field.state.value" :options="options" :label="t('skill.move.pick')" class="w-full" @update:model-value="field.handleChange" />
+          <FieldError v-if="field.state.meta.errors.length" :errors="field.state.meta.errors" />
+          <FieldDescription v-else>
+            {{ detail?.visibility === 'public' ? t('skill.move.public') : t('skill.move.note') }}
+          </FieldDescription>
+        </Field>
+      </form.Field>
     </FieldGroup>
     <template #footer>
       <Button v-if="pointed" type="button" variant="ghost" class="text-bad hover:text-bad sm:mr-auto" :disabled="move.isPending" @click="clearing = true">

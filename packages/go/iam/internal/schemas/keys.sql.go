@@ -125,7 +125,9 @@ func (q *Queries) GetKey(ctx context.Context, id int64) (Key, error) {
 }
 
 const listKeys = `-- name: ListKeys :many
-SELECT id, node_id, member_id, path, name, digest, suffix, created_at, expires_at, used_at, revoked_at FROM keys WHERE node_id = $1 AND ($2::text = '' OR member_id::text = $2::text) ORDER BY id DESC
+SELECT k.id, k.node_id, k.member_id, k.path, k.name, k.digest, k.suffix, k.created_at, k.expires_at, k.used_at, k.revoked_at FROM keys k JOIN nodes n ON n.id = k.node_id
+WHERE n.path <@ (SELECT top.path FROM nodes top WHERE top.id = $1) AND ($2::text = '' OR k.member_id::text = $2::text)
+ORDER BY k.id DESC
 `
 
 type ListKeysParams struct {

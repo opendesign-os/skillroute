@@ -108,24 +108,24 @@ type Run struct {
 }
 
 type Scores struct {
-	Recall   float64 `json:"recall"`
-	Full     float64 `json:"full"`
-	Hit      float64 `json:"hit"`
-	NDCG     float64 `json:"ndcg"`
-	Coverage float64 `json:"coverage"`
-	ECE      float64 `json:"ece"`
-	Cost     float64 `json:"cost"`
-	Negative float64 `json:"negative"`
-	Success  float64 `json:"success"`
-	Adoption float64 `json:"adoption"`
-	Ask      float64 `json:"ask"`
-	Latency  float64 `json:"latency"`
+	Recall   float64 `json:"recall" doc:"Recall@50: fraction of the tasks with expected skills where at least one of them is among the first 50 recalled skills; 0 when no task has expected skills"`
+	Full     float64 `json:"full" doc:"FullRecall@50: fraction of the tasks with expected skills where all of them are among the first 50 recalled skills; 0 when no task has expected skills"`
+	Hit      float64 `json:"hit" doc:"Hit@1: fraction of the tasks with expected skills whose first candidate in rank order is one of them; 0 when no task has expected skills"`
+	NDCG     float64 `json:"ndcg" doc:"nDCG@3: normalized discounted cumulative gain of the first 3 candidates in rank order, graded by the labeled relevance (1 for an expected skill without a grade, 0 for other skills), averaged over the tasks with expected skills; 0 when there are none"`
+	Coverage float64 `json:"coverage" doc:"FullCoverage@3: fraction of the tasks with expected skills where all of them are among the first 3 candidates in rank order; 0 when no task has expected skills"`
+	ECE      float64 `json:"ece" doc:"Expected calibration error: the gap between accuracy and confidence of each reliability bin, averaged with the bin counts as weights; 0 when no candidate has a probability"`
+	Cost     float64 `json:"cost" doc:"Mean cost per task under the routing cost settings: ask for an ambiguous decision, wrong for route when the first candidate is not an expected skill, miss for no_route on a task with expected skills, and 0 otherwise"`
+	Negative float64 `json:"negative" doc:"False recommendation rate: fraction of the tasks without expected skills that were routed; 0 when every task has expected skills"`
+	Success  float64 `json:"success" doc:"Task success rate over all tasks: no_route on a task without expected skills, or route with an expected skill as the first candidate on a task with expected skills"`
+	Adoption float64 `json:"adoption" doc:"Adoption rate in production rather than in the evaluation set: recommendations later reported used divided by all recommendations over the last 30 days including today, from the daily usage summary; 0 when nothing was recommended"`
+	Ask      float64 `json:"ask" doc:"Ask rate: fraction of all tasks decided ambiguous"`
+	Latency  float64 `json:"latency" doc:"P95 latency per task in milliseconds: the 95th percentile, by nearest rank, of the wall-clock time to route each task during the run"`
 }
 
 type Bin struct {
-	Confidence float64 `json:"confidence"`
-	Accuracy   float64 `json:"accuracy"`
-	Count      int     `json:"count"`
+	Confidence float64 `json:"confidence" doc:"Mean probability of the candidates in the bin; 0 for an empty bin"`
+	Accuracy   float64 `json:"accuracy" doc:"Observed hit rate: fraction of the candidates in the bin that are expected skills of their task; 0 for an empty bin"`
+	Count      int     `json:"count" doc:"Number of candidates, over all tasks, whose probability falls in the bin; candidates without a probability are left out"`
 }
 
 func Measure(runs []Run, cost Cost) (Scores, map[string]map[string]int, []Bin) {
@@ -198,10 +198,10 @@ func Measure(runs []Run, cost Cost) (Scores, map[string]map[string]int, []Bin) {
 }
 
 type Check struct {
-	Name     string   `json:"name"`
-	Passed   bool     `json:"passed"`
-	Current  float64  `json:"current"`
-	Baseline *float64 `json:"baseline"`
+	Name     string   `json:"name" doc:"Metric checked: recall, which must not fall below the baseline; hit, which must not fall more than 0.01 below it; negative, which must not rise above it; or latency, which must stay within 800 ms"`
+	Passed   bool     `json:"passed" doc:"Whether the metric meets its rule; without a baseline run only latency can fail"`
+	Current  float64  `json:"current" doc:"Value of the metric in this run, as in scores: a fraction from 0 to 1, or milliseconds for latency"`
+	Baseline *float64 `json:"baseline" doc:"Value of the metric in the baseline run; null for latency and when there is no baseline run"`
 }
 
 func Gate(current Scores, baseline *Scores) (bool, []Check) {

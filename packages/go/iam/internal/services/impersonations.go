@@ -27,7 +27,7 @@ func (s *Services) impersonation(row schemas.Impersonation) models.Impersonation
 
 func (s *Services) elevated(ctx context.Context, row schemas.Member) (bool, error) {
 	member := person(row)
-	groups, err := s.groups(ctx, member, nil)
+	groups, err := s.groups(ctx, member)
 	if err != nil {
 		return false, err
 	}
@@ -99,6 +99,9 @@ func (s *Services) EndImpersonation(ctx context.Context, caller domain.Caller, i
 		return err
 	}
 	return s.transact(ctx, func(_ pgx.Tx, queries *schemas.Queries) error {
+		if err := queries.DeleteImpersonation(ctx, row.ID); err != nil {
+			return err
+		}
 		return Write(ctx, queries, caller, Record{Action: "iam.impersonations.end", Node: target.TenantID, Object: domain.Reference{Type: typeImpersonation, ID: row.ID}, Details: change{Before: s.impersonation(row)}})
 	})
 }
