@@ -12,9 +12,9 @@
 import * as zod from 'zod';
 
 export const Health = zod.object({
-  "model": zod.string(),
-  "models": zod.array(zod.string()),
-  "skills": zod.int()
+  "model": zod.string().describe('Default model, set by OPENAI_MODEL; used when a request omits model'),
+  "models": zod.array(zod.string()).describe('Configured models that have a vector collection, always including the default model; writes, updates and deletes apply to all of them'),
+  "skills": zod.int().describe('Number of skills stored for the default model, each counted once whatever its questions; 0 before the first write')
 })
 
 export type Health = zod.input<typeof Health>;

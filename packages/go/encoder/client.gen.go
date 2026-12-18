@@ -58,16 +58,16 @@ func (e VisibilityVisibility) Valid() bool {
 
 // Access defines model for Access.
 type Access struct {
-	// Allow Granted paths; their skills outside personal spaces are visible, and * covers every tenant
+	// Allow Granted paths without skill://, such as acme/billing; their skills outside personal spaces are visible, and * covers every tenant
 	Allow []string `json:"allow,omitempty"`
 
-	// Deny Paths covered by deny rules; their skills outside personal spaces are excluded
+	// Deny Paths covered by deny rules; their skills outside personal spaces are excluded even when public or granted
 	Deny []string `json:"deny,omitempty"`
 
-	// Person Personal space of the caller, such as acme/~alice; its skills are visible
+	// Person Personal space of the caller, such as acme/~alice; all its skills are visible; empty for none
 	Person *string `json:"person,omitempty"`
 
-	// Tenant Tenant of the caller; its internal skills are visible
+	// Tenant Tenant of the caller, such as acme; its internal skills are visible; empty for none
 	Tenant *string `json:"tenant,omitempty"`
 }
 
@@ -76,65 +76,85 @@ type Availability struct {
 	// Defaults Whether skills under no path in on or off are on, by source; skills of the caller's tenant and personal space are on
 	Defaults Defaults `json:"defaults"`
 
-	// Off Paths of skills and namespaces turned off
+	// Off Paths of skills and namespaces turned off; a deeper path in on still turns part of them on
 	Off []string `json:"off,omitempty"`
 
-	// On Paths of skills and namespaces turned on
+	// On Paths of skills and namespaces turned on, without skill://, such as platform/pdf; a deeper path in off still turns part of them off
 	On []string `json:"on,omitempty"`
 }
 
 // Comparison defines model for Comparison.
 type Comparison struct {
-	// Model Model to use; defaults to the default model
-	Model *string  `json:"model"`
-	Text  string   `json:"text"`
-	URIs  []string `json:"uris"`
+	// Model Name of a configured embedding model, which is also its Qdrant collection; omitted or null uses the default model, and a name that is not configured returns 404
+	Model *string `json:"model"`
+
+	// Text Task request; the first 2000 characters are encoded with the query template of the model, and its direction is removed from every skill vector before comparing
+	Text string `json:"text"`
+
+	// URIs Full URIs of the candidate skills to compare, such as skill://acme/billing/refunds; skills without vectors get rows and columns of zeros
+	URIs []string `json:"uris"`
 }
 
 // Defaults defines model for Defaults.
 type Defaults struct {
-	// Public Whether platform skills are on: public skills of other tenants
+	// Public Whether platform skills, the public skills of other tenants, are on when no path in on or off covers them
 	Public bool `json:"public"`
 
-	// Shared Whether non-public skills of other tenants, granted through allow, are on
+	// Shared Whether non-public skills of other tenants, visible through allow, are on when no path in on or off covers them
 	Shared bool `json:"shared"`
 }
 
 // Draft defines model for Draft.
 type Draft struct {
-	Body        string `json:"body"`
-	Description string `json:"description"`
-	Limit       *int64 `json:"limit,omitempty"`
+	// Body Markdown body of SKILL.md after the frontmatter; the first 8000 characters are encoded
+	Body string `json:"body"`
 
-	// Model Model to use; defaults to the default model
+	// Description Skill description from the frontmatter; the first 500 characters are encoded
+	Description string `json:"description"`
+
+	// Limit Maximum number of near duplicates to return
+	Limit *int64 `json:"limit,omitempty"`
+
+	// Model Name of a configured embedding model, which is also its Qdrant collection; omitted or null uses the default model, and a name that is not configured returns 404
 	Model *string `json:"model"`
-	Name  string  `json:"name"`
-	URI   string  `json:"uri"`
+
+	// Name Skill name from the frontmatter of SKILL.md
+	Name string `json:"name"`
+
+	// URI Full URI of the skill the draft belongs to, such as skill://acme/billing/refunds; its owner decides which skills are compared, and the skill itself is skipped
+	URI string `json:"uri"`
 }
 
 // Duplicate defines model for Duplicate.
 type Duplicate struct {
+	// Similarity Cosine similarity between the draft and the skill vector, from the duplicate threshold (0.95 by default) up to 1
 	Similarity float64 `json:"similarity"`
-	URI        string  `json:"uri"`
+
+	// URI URI of an existing skill that is a near duplicate, such as skill://platform/finance/refund
+	URI string `json:"uri"`
 }
 
 // Duplicates defines model for Duplicates.
 type Duplicates struct {
+	// Duplicates Near duplicates among public skills and skills of the same owner, most similar first; empty when none reaches the threshold or the model has no vectors yet
 	Duplicates []Duplicate `json:"duplicates"`
-	Model      string      `json:"model"`
+
+	// Model Model the draft was encoded and compared with
+	Model string `json:"model"`
 }
 
 // Encoding defines model for Encoding.
 type Encoding struct {
+	// Model Default model; the skill was written to it and to every other model that already has vectors
 	Model string `json:"model"`
 }
 
 // Environment defines model for Environment.
 type Environment struct {
-	// Commands Commands available to the caller; null disables command filtering
+	// Commands Commands available to the caller; keeps skills whose commands are all listed, so an empty list keeps only skills that need none; null disables command filtering
 	Commands []string `json:"commands"`
 
-	// OS Operating system of the caller; empty disables OS filtering
+	// OS Operating system of the caller, such as linux, macos or windows; keeps skills that list it or list none; empty disables OS filtering
 	OS *string `json:"os,omitempty"`
 }
 
@@ -179,68 +199,104 @@ type Filter struct {
 	// Availability Which skills are on for the caller; the deepest path in on or off decides; null turns all on
 	Availability *Availability `json:"availability"`
 
-	// Environment What the caller can run
+	// Environment What the caller can run; omitted disables both OS and command filtering
 	Environment *Environment `json:"environment,omitempty"`
 }
 
 // Health defines model for Health.
 type Health struct {
-	Model  string   `json:"model"`
+	// Model Default model, set by OPENAI_MODEL; used when a request omits model
+	Model string `json:"model"`
+
+	// Models Configured models that have a vector collection, always including the default model; writes, updates and deletes apply to all of them
 	Models []string `json:"models"`
-	Skills int64    `json:"skills"`
+
+	// Skills Number of skills stored for the default model, each counted once whatever its questions; 0 before the first write
+	Skills int64 `json:"skills"`
 }
 
 // Query defines model for Query.
 type Query struct {
+	// Filter Which skills may match, computed by the router for the caller and applied inside the vector search; omitted means only public skills with no other filtering
 	Filter *Filter `json:"filter,omitempty"`
-	Limit  *int64  `json:"limit,omitempty"`
 
-	// Model Model to use; defaults to the default model
+	// Limit Maximum number of skills to return
+	Limit *int64 `json:"limit,omitempty"`
+
+	// Model Name of a configured embedding model, which is also its Qdrant collection; omitted or null uses the default model, and a name that is not configured returns 404
 	Model *string `json:"model"`
-	Text  string  `json:"text"`
+
+	// Text Task request; the first 2000 characters are encoded with the query template of the model
+	Text string `json:"text"`
 }
 
 // Result defines model for Result.
 type Result struct {
 	// Question Matched expanded question; null when the skill itself matched
 	Question *string `json:"question"`
-	Score    float64 `json:"score"`
-	URI      string  `json:"uri"`
+
+	// Score Cosine similarity between the request and the best matching vector of the skill, its skill vector or one of its questions; at most 1, higher is closer
+	Score float64 `json:"score"`
+
+	// URI URI of a matching skill, such as skill://acme/billing/refunds
+	URI string `json:"uri"`
 }
 
 // Results defines model for Results.
 type Results struct {
-	Model   string   `json:"model"`
+	// Model Model used for the search
+	Model string `json:"model"`
+
+	// Results Matching skills, best first and each once, at most limit; empty when the model has no vectors yet
 	Results []Result `json:"results"`
 }
 
 // Similarity defines model for Similarity.
 type Similarity struct {
-	Model   string      `json:"model"`
+	// Model Model used for the comparison
+	Model string `json:"model"`
+
+	// Overlap Square matrix in the order of uris: entry i, j is the cosine similarity of the residuals of skills i and j after removing the request direction, from -1 to 1, rounded to 6 decimals
 	Overlap [][]float64 `json:"overlap"`
 }
 
 // Skill defines model for Skill.
 type Skill struct {
-	Body        string          `json:"body"`
-	Commands    []string        `json:"commands,omitempty"`
-	Description string          `json:"description"`
-	Name        string          `json:"name"`
-	OS          []string        `json:"os,omitempty"`
-	Questions   []string        `json:"questions,omitempty"`
-	Version     string          `json:"version"`
-	Visibility  SkillVisibility `json:"visibility"`
+	// Body Markdown body of SKILL.md after the frontmatter; the first 8000 characters are encoded
+	Body string `json:"body"`
+
+	// Commands Commands the skill needs, declared in scripts.yaml; a search with a command list returns the skill only when all of them are available
+	Commands []string `json:"commands,omitempty"`
+
+	// Description Skill description from the frontmatter; the first 500 characters are encoded
+	Description string `json:"description"`
+
+	// Name Skill name from the frontmatter; the skill vector encodes name | description | body
+	Name string `json:"name"`
+
+	// OS Operating systems the skill runs on, such as linux, macos or windows; empty means any
+	OS []string `json:"os,omitempty"`
+
+	// Questions Expanded questions, each stored as its own vector encoded with the query template of the model, so that requests worded like them find the skill
+	Questions []string `json:"questions,omitempty"`
+
+	// Version Version ID being written, the sha256: content digest of the version; stored with the vectors for re-encoding
+	Version string `json:"version"`
+
+	// Visibility public: every caller can find it; internal: callers of its tenant can; private: only callers granted its path can. Grants reveal skills of any visibility outside personal spaces, and the owner of a personal space sees all of its skills
+	Visibility SkillVisibility `json:"visibility"`
 }
 
-// SkillVisibility defines model for Skill.Visibility.
+// SkillVisibility public: every caller can find it; internal: callers of its tenant can; private: only callers granted its path can. Grants reveal skills of any visibility outside personal spaces, and the owner of a personal space sees all of its skills
 type SkillVisibility string
 
 // Visibility defines model for Visibility.
 type Visibility struct {
+	// Visibility New visibility, public, internal or private, applied to every stored vector of the skill in every model
 	Visibility VisibilityVisibility `json:"visibility"`
 }
 
-// VisibilityVisibility defines model for Visibility.Visibility.
+// VisibilityVisibility New visibility, public, internal or private, applied to every stored vector of the skill in every model
 type VisibilityVisibility string
 
 // FindDuplicatesJSONRequestBody defines body for FindDuplicates for application/json ContentType.
@@ -334,12 +390,16 @@ type ClientInterface interface {
 
 	// FindDuplicatesWithBody Find near duplicates without writing
 	//
+	// Called by the ingest service inside the network, without authentication, before a version goes to review; it writes nothing. Encodes the draft like a skill vector and returns existing skills whose skill vector reaches the duplicate threshold (0.95 by default), among public skills and skills of the same owner, skipping the URI of the draft. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
+	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /duplicates (the `FindDuplicates` operationId).
 	FindDuplicatesWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// FindDuplicates Find near duplicates without writing
+	//
+	// Called by the ingest service inside the network, without authentication, before a version goes to review; it writes nothing. Encodes the draft like a skill vector and returns existing skills whose skill vector reaches the duplicate threshold (0.95 by default), among public skills and skills of the same owner, skipping the URI of the draft. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -348,10 +408,14 @@ type ClientInterface interface {
 
 	// Health Default model, models with vectors and skill count
 	//
+	// For operators, and for the console through the gateway, which exposes only this endpoint of the encoder; no authentication. Reports the default model, the models that have vectors and the number of skills. 502 when Qdrant fails, 500 on any other error.
+	//
 	// Corresponds with GET /health (the `Health` operationId).
 	Health(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SearchWithBody Search skills visible to the caller
+	//
+	// Called by the router inside the network, without authentication, for dense recall. Encodes text with the query template of the model, caching the vector per model and text, searches skill and question vectors within the filter and returns each skill once with its best score, or nothing when the model has no vectors yet. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -360,12 +424,16 @@ type ClientInterface interface {
 
 	// Search Search skills visible to the caller
 	//
+	// Called by the router inside the network, without authentication, for dense recall. Encodes text with the query template of the model, caching the vector per model and text, searches skill and question vectors within the filter and returns each skill once with its best score, or nothing when the model has no vectors yet. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
+	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /search (the `Search` operationId).
 	Search(ctx context.Context, body SearchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CompareSkillsWithBody Pairwise residual similarity between candidate skills
+	//
+	// Called by the router inside the network, without authentication, to tell complementary candidates from substitutes. Encodes text, removes the request direction from the skill vector of each candidate and returns the pairwise cosine similarity of what remains. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -374,6 +442,8 @@ type ClientInterface interface {
 
 	// CompareSkills Pairwise residual similarity between candidate skills
 	//
+	// Called by the router inside the network, without authentication, to tell complementary candidates from substitutes. Encodes text, removes the request direction from the skill vector of each candidate and returns the pairwise cosine similarity of what remains. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
+	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /similarity (the `CompareSkills` operationId).
@@ -381,10 +451,14 @@ type ClientInterface interface {
 
 	// DeleteSkill Delete a skill
 	//
+	// Called by the ingest service inside the network, without authentication, when a skill stops being active or no longer has a stable version. Deletes every vector of the skill from every model that has vectors. 404 when the default model has no vectors for the skill, 422 when the path names no skill, 502 when Qdrant fails, 500 on any other error.
+	//
 	// Corresponds with DELETE /skills/{skill} (the `DeleteSkill` operationId).
 	DeleteSkill(ctx context.Context, skill string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateSkillWithBody Update visibility
+	//
+	// Called by the ingest service inside the network, without authentication, when only the visibility of a skill changed, so nothing is re-encoded. Sets the visibility of every vector of the skill in every model that has vectors. 404 when the default model has no vectors for the skill, which the caller then writes with set-skill; 415 when the body is not JSON, 422 when the path or a field is invalid, 502 when Qdrant fails, 500 on any other error.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -393,12 +467,16 @@ type ClientInterface interface {
 
 	// UpdateSkill Update visibility
 	//
+	// Called by the ingest service inside the network, without authentication, when only the visibility of a skill changed, so nothing is re-encoded. Sets the visibility of every vector of the skill in every model that has vectors. 404 when the default model has no vectors for the skill, which the caller then writes with set-skill; 415 when the body is not JSON, 422 when the path or a field is invalid, 502 when Qdrant fails, 500 on any other error.
+	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PATCH /skills/{skill} (the `UpdateSkill` operationId).
 	UpdateSkill(ctx context.Context, skill string, body UpdateSkillJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetSkillWithBody Write a skill: encode it with its expanded questions and store the vectors and filter fields
+	//
+	// Called by the ingest service inside the network, without authentication, when it derives the stable version of an active skill. Encodes the skill text and each expanded question, then replaces the vectors and filter fields of the skill in every model that has vectors, creating the collection of the default model on the first write. 415 when the body is not JSON, 422 when the path or a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -407,6 +485,8 @@ type ClientInterface interface {
 
 	// SetSkill Write a skill: encode it with its expanded questions and store the vectors and filter fields
 	//
+	// Called by the ingest service inside the network, without authentication, when it derives the stable version of an active skill. Encodes the skill text and each expanded question, then replaces the vectors and filter fields of the skill in every model that has vectors, creating the collection of the default model on the first write. 415 when the body is not JSON, 422 when the path or a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
+	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /skills/{skill} (the `SetSkill` operationId).
@@ -414,6 +494,8 @@ type ClientInterface interface {
 }
 
 // FindDuplicatesWithBody Find near duplicates without writing
+//
+// Called by the ingest service inside the network, without authentication, before a version goes to review; it writes nothing. Encodes the draft like a skill vector and returns existing skills whose skill vector reaches the duplicate threshold (0.95 by default), among public skills and skills of the same owner, skipping the URI of the draft. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
 //
 // Takes any type of body and a specified content type.
 //
@@ -432,6 +514,8 @@ func (c *Client) FindDuplicatesWithBody(ctx context.Context, contentType string,
 
 // FindDuplicates Find near duplicates without writing
 //
+// Called by the ingest service inside the network, without authentication, before a version goes to review; it writes nothing. Encodes the draft like a skill vector and returns existing skills whose skill vector reaches the duplicate threshold (0.95 by default), among public skills and skills of the same owner, skipping the URI of the draft. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
+//
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with POST /duplicates (the `FindDuplicates` operationId).
@@ -449,6 +533,8 @@ func (c *Client) FindDuplicates(ctx context.Context, body FindDuplicatesJSONRequ
 
 // Health Default model, models with vectors and skill count
 //
+// For operators, and for the console through the gateway, which exposes only this endpoint of the encoder; no authentication. Reports the default model, the models that have vectors and the number of skills. 502 when Qdrant fails, 500 on any other error.
+//
 // Corresponds with GET /health (the `Health` operationId).
 func (c *Client) Health(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewHealthRequest(c.Server)
@@ -463,6 +549,8 @@ func (c *Client) Health(ctx context.Context, reqEditors ...RequestEditorFn) (*ht
 }
 
 // SearchWithBody Search skills visible to the caller
+//
+// Called by the router inside the network, without authentication, for dense recall. Encodes text with the query template of the model, caching the vector per model and text, searches skill and question vectors within the filter and returns each skill once with its best score, or nothing when the model has no vectors yet. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
 //
 // Takes any type of body and a specified content type.
 //
@@ -481,6 +569,8 @@ func (c *Client) SearchWithBody(ctx context.Context, contentType string, body io
 
 // Search Search skills visible to the caller
 //
+// Called by the router inside the network, without authentication, for dense recall. Encodes text with the query template of the model, caching the vector per model and text, searches skill and question vectors within the filter and returns each skill once with its best score, or nothing when the model has no vectors yet. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
+//
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with POST /search (the `Search` operationId).
@@ -497,6 +587,8 @@ func (c *Client) Search(ctx context.Context, body SearchJSONRequestBody, reqEdit
 }
 
 // CompareSkillsWithBody Pairwise residual similarity between candidate skills
+//
+// Called by the router inside the network, without authentication, to tell complementary candidates from substitutes. Encodes text, removes the request direction from the skill vector of each candidate and returns the pairwise cosine similarity of what remains. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
 //
 // Takes any type of body and a specified content type.
 //
@@ -515,6 +607,8 @@ func (c *Client) CompareSkillsWithBody(ctx context.Context, contentType string, 
 
 // CompareSkills Pairwise residual similarity between candidate skills
 //
+// Called by the router inside the network, without authentication, to tell complementary candidates from substitutes. Encodes text, removes the request direction from the skill vector of each candidate and returns the pairwise cosine similarity of what remains. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
+//
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with POST /similarity (the `CompareSkills` operationId).
@@ -532,6 +626,8 @@ func (c *Client) CompareSkills(ctx context.Context, body CompareSkillsJSONReques
 
 // DeleteSkill Delete a skill
 //
+// Called by the ingest service inside the network, without authentication, when a skill stops being active or no longer has a stable version. Deletes every vector of the skill from every model that has vectors. 404 when the default model has no vectors for the skill, 422 when the path names no skill, 502 when Qdrant fails, 500 on any other error.
+//
 // Corresponds with DELETE /skills/{skill} (the `DeleteSkill` operationId).
 func (c *Client) DeleteSkill(ctx context.Context, skill string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDeleteSkillRequest(c.Server, skill)
@@ -546,6 +642,8 @@ func (c *Client) DeleteSkill(ctx context.Context, skill string, reqEditors ...Re
 }
 
 // UpdateSkillWithBody Update visibility
+//
+// Called by the ingest service inside the network, without authentication, when only the visibility of a skill changed, so nothing is re-encoded. Sets the visibility of every vector of the skill in every model that has vectors. 404 when the default model has no vectors for the skill, which the caller then writes with set-skill; 415 when the body is not JSON, 422 when the path or a field is invalid, 502 when Qdrant fails, 500 on any other error.
 //
 // Takes any type of body and a specified content type.
 //
@@ -564,6 +662,8 @@ func (c *Client) UpdateSkillWithBody(ctx context.Context, skill string, contentT
 
 // UpdateSkill Update visibility
 //
+// Called by the ingest service inside the network, without authentication, when only the visibility of a skill changed, so nothing is re-encoded. Sets the visibility of every vector of the skill in every model that has vectors. 404 when the default model has no vectors for the skill, which the caller then writes with set-skill; 415 when the body is not JSON, 422 when the path or a field is invalid, 502 when Qdrant fails, 500 on any other error.
+//
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with PATCH /skills/{skill} (the `UpdateSkill` operationId).
@@ -581,6 +681,8 @@ func (c *Client) UpdateSkill(ctx context.Context, skill string, body UpdateSkill
 
 // SetSkillWithBody Write a skill: encode it with its expanded questions and store the vectors and filter fields
 //
+// Called by the ingest service inside the network, without authentication, when it derives the stable version of an active skill. Encodes the skill text and each expanded question, then replaces the vectors and filter fields of the skill in every model that has vectors, creating the collection of the default model on the first write. 415 when the body is not JSON, 422 when the path or a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
+//
 // Takes any type of body and a specified content type.
 //
 // Corresponds with PUT /skills/{skill} (the `SetSkill` operationId).
@@ -597,6 +699,8 @@ func (c *Client) SetSkillWithBody(ctx context.Context, skill string, contentType
 }
 
 // SetSkill Write a skill: encode it with its expanded questions and store the vectors and filter fields
+//
+// Called by the ingest service inside the network, without authentication, when it derives the stable version of an active skill. Encodes the skill text and each expanded question, then replaces the vectors and filter fields of the skill in every model that has vectors, creating the collection of the default model on the first write. 415 when the body is not JSON, 422 when the path or a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -934,12 +1038,16 @@ type ClientWithResponsesInterface interface {
 
 	// FindDuplicatesWithBodyWithResponse Find near duplicates without writing
 	//
+	// Called by the ingest service inside the network, without authentication, before a version goes to review; it writes nothing. Encodes the draft like a skill vector and returns existing skills whose skill vector reaches the duplicate threshold (0.95 by default), among public skills and skills of the same owner, skipping the URI of the draft. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
+	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /duplicates (the `FindDuplicates` operationId).
 	FindDuplicatesWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FindDuplicatesResponse, error)
 
 	// FindDuplicatesWithResponse Find near duplicates without writing
+	//
+	// Called by the ingest service inside the network, without authentication, before a version goes to review; it writes nothing. Encodes the draft like a skill vector and returns existing skills whose skill vector reaches the duplicate threshold (0.95 by default), among public skills and skills of the same owner, skipping the URI of the draft. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -948,12 +1056,16 @@ type ClientWithResponsesInterface interface {
 
 	// HealthWithResponse Default model, models with vectors and skill count
 	//
+	// For operators, and for the console through the gateway, which exposes only this endpoint of the encoder; no authentication. Reports the default model, the models that have vectors and the number of skills. 502 when Qdrant fails, 500 on any other error.
+	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /health (the `Health` operationId).
 	HealthWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*HealthResponse, error)
 
 	// SearchWithBodyWithResponse Search skills visible to the caller
+	//
+	// Called by the router inside the network, without authentication, for dense recall. Encodes text with the query template of the model, caching the vector per model and text, searches skill and question vectors within the filter and returns each skill once with its best score, or nothing when the model has no vectors yet. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -962,12 +1074,16 @@ type ClientWithResponsesInterface interface {
 
 	// SearchWithResponse Search skills visible to the caller
 	//
+	// Called by the router inside the network, without authentication, for dense recall. Encodes text with the query template of the model, caching the vector per model and text, searches skill and question vectors within the filter and returns each skill once with its best score, or nothing when the model has no vectors yet. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
+	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /search (the `Search` operationId).
 	SearchWithResponse(ctx context.Context, body SearchJSONRequestBody, reqEditors ...RequestEditorFn) (*SearchResponse, error)
 
 	// CompareSkillsWithBodyWithResponse Pairwise residual similarity between candidate skills
+	//
+	// Called by the router inside the network, without authentication, to tell complementary candidates from substitutes. Encodes text, removes the request direction from the skill vector of each candidate and returns the pairwise cosine similarity of what remains. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -976,12 +1092,16 @@ type ClientWithResponsesInterface interface {
 
 	// CompareSkillsWithResponse Pairwise residual similarity between candidate skills
 	//
+	// Called by the router inside the network, without authentication, to tell complementary candidates from substitutes. Encodes text, removes the request direction from the skill vector of each candidate and returns the pairwise cosine similarity of what remains. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
+	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /similarity (the `CompareSkills` operationId).
 	CompareSkillsWithResponse(ctx context.Context, body CompareSkillsJSONRequestBody, reqEditors ...RequestEditorFn) (*CompareSkillsResponse, error)
 
 	// DeleteSkillWithResponse Delete a skill
+	//
+	// Called by the ingest service inside the network, without authentication, when a skill stops being active or no longer has a stable version. Deletes every vector of the skill from every model that has vectors. 404 when the default model has no vectors for the skill, 422 when the path names no skill, 502 when Qdrant fails, 500 on any other error.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -990,12 +1110,16 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateSkillWithBodyWithResponse Update visibility
 	//
+	// Called by the ingest service inside the network, without authentication, when only the visibility of a skill changed, so nothing is re-encoded. Sets the visibility of every vector of the skill in every model that has vectors. 404 when the default model has no vectors for the skill, which the caller then writes with set-skill; 415 when the body is not JSON, 422 when the path or a field is invalid, 502 when Qdrant fails, 500 on any other error.
+	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PATCH /skills/{skill} (the `UpdateSkill` operationId).
 	UpdateSkillWithBodyWithResponse(ctx context.Context, skill string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSkillResponse, error)
 
 	// UpdateSkillWithResponse Update visibility
+	//
+	// Called by the ingest service inside the network, without authentication, when only the visibility of a skill changed, so nothing is re-encoded. Sets the visibility of every vector of the skill in every model that has vectors. 404 when the default model has no vectors for the skill, which the caller then writes with set-skill; 415 when the body is not JSON, 422 when the path or a field is invalid, 502 when Qdrant fails, 500 on any other error.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1004,12 +1128,16 @@ type ClientWithResponsesInterface interface {
 
 	// SetSkillWithBodyWithResponse Write a skill: encode it with its expanded questions and store the vectors and filter fields
 	//
+	// Called by the ingest service inside the network, without authentication, when it derives the stable version of an active skill. Encodes the skill text and each expanded question, then replaces the vectors and filter fields of the skill in every model that has vectors, creating the collection of the default model on the first write. 415 when the body is not JSON, 422 when the path or a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
+	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /skills/{skill} (the `SetSkill` operationId).
 	SetSkillWithBodyWithResponse(ctx context.Context, skill string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetSkillResponse, error)
 
 	// SetSkillWithResponse Write a skill: encode it with its expanded questions and store the vectors and filter fields
+	//
+	// Called by the ingest service inside the network, without authentication, when it derives the stable version of an active skill. Encodes the skill text and each expanded question, then replaces the vectors and filter fields of the skill in every model that has vectors, creating the collection of the default model on the first write. 415 when the body is not JSON, 422 when the path or a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1502,6 +1630,8 @@ func (r SetSkillResponse) ContentType() string {
 
 // FindDuplicatesWithBodyWithResponse Find near duplicates without writing
 //
+// Called by the ingest service inside the network, without authentication, before a version goes to review; it writes nothing. Encodes the draft like a skill vector and returns existing skills whose skill vector reaches the duplicate threshold (0.95 by default), among public skills and skills of the same owner, skipping the URI of the draft. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
+//
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /duplicates (the `FindDuplicates` operationId).
@@ -1514,6 +1644,8 @@ func (c *ClientWithResponses) FindDuplicatesWithBodyWithResponse(ctx context.Con
 }
 
 // FindDuplicatesWithResponse Find near duplicates without writing
+//
+// Called by the ingest service inside the network, without authentication, before a version goes to review; it writes nothing. Encodes the draft like a skill vector and returns existing skills whose skill vector reaches the duplicate threshold (0.95 by default), among public skills and skills of the same owner, skipping the URI of the draft. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -1528,6 +1660,8 @@ func (c *ClientWithResponses) FindDuplicatesWithResponse(ctx context.Context, bo
 
 // HealthWithResponse Default model, models with vectors and skill count
 //
+// For operators, and for the console through the gateway, which exposes only this endpoint of the encoder; no authentication. Reports the default model, the models that have vectors and the number of skills. 502 when Qdrant fails, 500 on any other error.
+//
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /health (the `Health` operationId).
@@ -1540,6 +1674,8 @@ func (c *ClientWithResponses) HealthWithResponse(ctx context.Context, reqEditors
 }
 
 // SearchWithBodyWithResponse Search skills visible to the caller
+//
+// Called by the router inside the network, without authentication, for dense recall. Encodes text with the query template of the model, caching the vector per model and text, searches skill and question vectors within the filter and returns each skill once with its best score, or nothing when the model has no vectors yet. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -1554,6 +1690,8 @@ func (c *ClientWithResponses) SearchWithBodyWithResponse(ctx context.Context, co
 
 // SearchWithResponse Search skills visible to the caller
 //
+// Called by the router inside the network, without authentication, for dense recall. Encodes text with the query template of the model, caching the vector per model and text, searches skill and question vectors within the filter and returns each skill once with its best score, or nothing when the model has no vectors yet. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
+//
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /search (the `Search` operationId).
@@ -1566,6 +1704,8 @@ func (c *ClientWithResponses) SearchWithResponse(ctx context.Context, body Searc
 }
 
 // CompareSkillsWithBodyWithResponse Pairwise residual similarity between candidate skills
+//
+// Called by the router inside the network, without authentication, to tell complementary candidates from substitutes. Encodes text, removes the request direction from the skill vector of each candidate and returns the pairwise cosine similarity of what remains. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -1580,6 +1720,8 @@ func (c *ClientWithResponses) CompareSkillsWithBodyWithResponse(ctx context.Cont
 
 // CompareSkillsWithResponse Pairwise residual similarity between candidate skills
 //
+// Called by the router inside the network, without authentication, to tell complementary candidates from substitutes. Encodes text, removes the request direction from the skill vector of each candidate and returns the pairwise cosine similarity of what remains. 404 when model is not configured, 415 when the body is not JSON, 422 when a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
+//
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /similarity (the `CompareSkills` operationId).
@@ -1592,6 +1734,8 @@ func (c *ClientWithResponses) CompareSkillsWithResponse(ctx context.Context, bod
 }
 
 // DeleteSkillWithResponse Delete a skill
+//
+// Called by the ingest service inside the network, without authentication, when a skill stops being active or no longer has a stable version. Deletes every vector of the skill from every model that has vectors. 404 when the default model has no vectors for the skill, 422 when the path names no skill, 502 when Qdrant fails, 500 on any other error.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -1606,6 +1750,8 @@ func (c *ClientWithResponses) DeleteSkillWithResponse(ctx context.Context, skill
 
 // UpdateSkillWithBodyWithResponse Update visibility
 //
+// Called by the ingest service inside the network, without authentication, when only the visibility of a skill changed, so nothing is re-encoded. Sets the visibility of every vector of the skill in every model that has vectors. 404 when the default model has no vectors for the skill, which the caller then writes with set-skill; 415 when the body is not JSON, 422 when the path or a field is invalid, 502 when Qdrant fails, 500 on any other error.
+//
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with PATCH /skills/{skill} (the `UpdateSkill` operationId).
@@ -1618,6 +1764,8 @@ func (c *ClientWithResponses) UpdateSkillWithBodyWithResponse(ctx context.Contex
 }
 
 // UpdateSkillWithResponse Update visibility
+//
+// Called by the ingest service inside the network, without authentication, when only the visibility of a skill changed, so nothing is re-encoded. Sets the visibility of every vector of the skill in every model that has vectors. 404 when the default model has no vectors for the skill, which the caller then writes with set-skill; 415 when the body is not JSON, 422 when the path or a field is invalid, 502 when Qdrant fails, 500 on any other error.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -1632,6 +1780,8 @@ func (c *ClientWithResponses) UpdateSkillWithResponse(ctx context.Context, skill
 
 // SetSkillWithBodyWithResponse Write a skill: encode it with its expanded questions and store the vectors and filter fields
 //
+// Called by the ingest service inside the network, without authentication, when it derives the stable version of an active skill. Encodes the skill text and each expanded question, then replaces the vectors and filter fields of the skill in every model that has vectors, creating the collection of the default model on the first write. 415 when the body is not JSON, 422 when the path or a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
+//
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with PUT /skills/{skill} (the `SetSkill` operationId).
@@ -1644,6 +1794,8 @@ func (c *ClientWithResponses) SetSkillWithBodyWithResponse(ctx context.Context, 
 }
 
 // SetSkillWithResponse Write a skill: encode it with its expanded questions and store the vectors and filter fields
+//
+// Called by the ingest service inside the network, without authentication, when it derives the stable version of an active skill. Encodes the skill text and each expanded question, then replaces the vectors and filter fields of the skill in every model that has vectors, creating the collection of the default model on the first write. 415 when the body is not JSON, 422 when the path or a field is invalid, 502 when the embedding model or Qdrant fails, 500 on any other error.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

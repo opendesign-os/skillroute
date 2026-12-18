@@ -14,22 +14,22 @@
 import * as zod from 'zod';
 
 export const Call = zod.object({
-  "client": zod.string().optional().describe('OAuth client from the token'),
-  "count": zod.int().describe('Number of calls merged into this row'),
-  "created_at": zod.iso.datetime({"offset":true}).describe('Time of the call; for calls merged per minute, the first of them'),
-  "harness": zod.string().optional().describe('Harness the host reports, from MCP clientInfo or the User-Agent; for reference only'),
-  "id": zod.int().describe('Assigned in commit order'),
-  "member_id": zod.string().optional().describe('Member the call was made as; the impersonated member during impersonation'),
-  "method": zod.enum(['route', 'list', 'get', 'read', 'feedback', 'gap']).describe('gap: calls dropped because the queue was full, counted in count'),
-  "outcome": zod.enum(['ok', 'not_found', 'forbidden', 'error']).optional(),
-  "paths": zod.array(zod.string()).describe('Files read, deduplicated, at most 50'),
-  "principal_id": zod.string().optional(),
+  "client": zod.string().optional().describe('OAuth client ID of the token, such as skillroute-edge or skillroute-console; absent for API keys and gap rows'),
+  "count": zod.int().describe('Number of identical calls of the same minute merged into this row; for gap rows, the number of calls dropped'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('Time of the call, RFC 3339; for a row merging calls of the same minute, the time of the first of them'),
+  "harness": zod.string().optional().describe('Harness name without version, from the first product of the User-Agent or from MCP clientInfo, such as claude-code; self-reported and for reference only; absent when unknown'),
+  "id": zod.int().describe('Call record id, assigned in commit order; passed as after when paging'),
+  "member_id": zod.string().optional().describe('Member ID (a UUID) the call was made as, the impersonated member during impersonation; absent for tenant and system API keys and for gap rows'),
+  "method": zod.enum(['route', 'list', 'get', 'read', 'feedback', 'gap']).describe('route: routing a task; list: listing skills; get: reading a manifest; read: reading a file; feedback: recording an outcome; gap: calls dropped because the queue was full, counted in count'),
+  "outcome": zod.enum(['ok', 'not_found', 'forbidden', 'error']).optional().describe('ok: succeeded; not_found: the skill, version, file or trace was absent or unusable for the caller, see reason; forbidden: the caller lacked the permission; error: internal or upstream failure; absent for gap rows'),
+  "paths": zod.array(zod.string()).describe('Paths of the files read, relative to the skill directory, such as SKILL.md; deduplicated across merged calls and at most 50; empty when no file was read'),
+  "principal_id": zod.string().optional().describe('Id of the principal: the member ID of the caller, of the impersonating system admin during impersonation, or the numeric id of the API key; absent for system'),
   "principal_type": zod.enum(['member', 'key', 'system']).describe('Who made the call: the member (the system admin during impersonation), an API key, or system for gap rows'),
-  "reason": zod.enum(['missing', 'denied', 'off']).optional().describe('Why not_found: missing (absent or not visible), denied (deny rule) or off (availability); only for readers on the tenant'),
-  "skill_uri": zod.string().optional(),
+  "reason": zod.enum(['missing', 'denied', 'off']).optional().describe('Why the call failed: missing (absent or not visible, including invalid or expired traces), denied (a deny rule, or the permission refused for forbidden) or off (turned off by availability); only shown to readers granted skills.calls.read on the whole tenant of the call or on the platform'),
+  "skill_uri": zod.string().optional().describe('URI of the skill the call was about, such as skill://acme/billing/refunds; absent for route, list and gap calls and for calls refused before a skill was named'),
   "source": zod.enum(['router', 'edge']).describe('router: served by the router; edge: reported by Edge from its local cache, for reference only'),
-  "trace_id": zod.string().optional().describe('Route record of the call'),
-  "version_id": zod.string().optional()
+  "trace_id": zod.string().optional().describe('Id of the route record (a UUID) that a route call wrote or that feedback referred to, not the signed handle returned by POST /traces; absent for other calls'),
+  "version_id": zod.string().optional().describe('Version ID served, the sha256: content digest of the version; absent when no version was resolved, as for route, list, feedback and gap calls')
 })
 
 export type Call = zod.input<typeof Call>;
@@ -37,24 +37,24 @@ export type CallOutput = zod.output<typeof Call>;
 
 export const Calls = zod.object({
   "calls": zod.array(zod.object({
-  "client": zod.string().optional().describe('OAuth client from the token'),
-  "count": zod.int().describe('Number of calls merged into this row'),
-  "created_at": zod.iso.datetime({"offset":true}).describe('Time of the call; for calls merged per minute, the first of them'),
-  "harness": zod.string().optional().describe('Harness the host reports, from MCP clientInfo or the User-Agent; for reference only'),
-  "id": zod.int().describe('Assigned in commit order'),
-  "member_id": zod.string().optional().describe('Member the call was made as; the impersonated member during impersonation'),
-  "method": zod.enum(['route', 'list', 'get', 'read', 'feedback', 'gap']).describe('gap: calls dropped because the queue was full, counted in count'),
-  "outcome": zod.enum(['ok', 'not_found', 'forbidden', 'error']).optional(),
-  "paths": zod.array(zod.string()).describe('Files read, deduplicated, at most 50'),
-  "principal_id": zod.string().optional(),
+  "client": zod.string().optional().describe('OAuth client ID of the token, such as skillroute-edge or skillroute-console; absent for API keys and gap rows'),
+  "count": zod.int().describe('Number of identical calls of the same minute merged into this row; for gap rows, the number of calls dropped'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('Time of the call, RFC 3339; for a row merging calls of the same minute, the time of the first of them'),
+  "harness": zod.string().optional().describe('Harness name without version, from the first product of the User-Agent or from MCP clientInfo, such as claude-code; self-reported and for reference only; absent when unknown'),
+  "id": zod.int().describe('Call record id, assigned in commit order; passed as after when paging'),
+  "member_id": zod.string().optional().describe('Member ID (a UUID) the call was made as, the impersonated member during impersonation; absent for tenant and system API keys and for gap rows'),
+  "method": zod.enum(['route', 'list', 'get', 'read', 'feedback', 'gap']).describe('route: routing a task; list: listing skills; get: reading a manifest; read: reading a file; feedback: recording an outcome; gap: calls dropped because the queue was full, counted in count'),
+  "outcome": zod.enum(['ok', 'not_found', 'forbidden', 'error']).optional().describe('ok: succeeded; not_found: the skill, version, file or trace was absent or unusable for the caller, see reason; forbidden: the caller lacked the permission; error: internal or upstream failure; absent for gap rows'),
+  "paths": zod.array(zod.string()).describe('Paths of the files read, relative to the skill directory, such as SKILL.md; deduplicated across merged calls and at most 50; empty when no file was read'),
+  "principal_id": zod.string().optional().describe('Id of the principal: the member ID of the caller, of the impersonating system admin during impersonation, or the numeric id of the API key; absent for system'),
   "principal_type": zod.enum(['member', 'key', 'system']).describe('Who made the call: the member (the system admin during impersonation), an API key, or system for gap rows'),
-  "reason": zod.enum(['missing', 'denied', 'off']).optional().describe('Why not_found: missing (absent or not visible), denied (deny rule) or off (availability); only for readers on the tenant'),
-  "skill_uri": zod.string().optional(),
+  "reason": zod.enum(['missing', 'denied', 'off']).optional().describe('Why the call failed: missing (absent or not visible, including invalid or expired traces), denied (a deny rule, or the permission refused for forbidden) or off (turned off by availability); only shown to readers granted skills.calls.read on the whole tenant of the call or on the platform'),
+  "skill_uri": zod.string().optional().describe('URI of the skill the call was about, such as skill://acme/billing/refunds; absent for route, list and gap calls and for calls refused before a skill was named'),
   "source": zod.enum(['router', 'edge']).describe('router: served by the router; edge: reported by Edge from its local cache, for reference only'),
-  "trace_id": zod.string().optional().describe('Route record of the call'),
-  "version_id": zod.string().optional()
-})),
-  "next": zod.int().optional().describe('Cursor for the next page, passed as after; empty when there is no next page')
+  "trace_id": zod.string().optional().describe('Id of the route record (a UUID) that a route call wrote or that feedback referred to, not the signed handle returned by POST /traces; absent for other calls'),
+  "version_id": zod.string().optional().describe('Version ID served, the sha256: content digest of the version; absent when no version was resolved, as for route, list, feedback and gap calls')
+})).describe('Call records in the requested order'),
+  "next": zod.int().optional().describe('Id of the last call when the page is full, passed as after for the next page; absent when the page holds fewer than limit calls')
 })
 
 export type Calls = zod.input<typeof Calls>;
@@ -87,8 +87,8 @@ export type ErrorModel = zod.input<typeof ErrorModel>;
 export type ErrorModelOutput = zod.output<typeof ErrorModel>;
 
 export const Facet = zod.object({
-  "count": zod.int().describe('Number of calls'),
-  "field": zod.enum(['method', 'outcome', 'source', 'harness', 'client', 'member_id', 'skill_uri']),
+  "count": zod.int().describe('Number of calls with this value, counting each call merged into a row'),
+  "field": zod.enum(['method', 'outcome', 'source', 'harness', 'client', 'member_id', 'skill_uri']).describe('Filter field counted, named as its query parameter'),
   "value": zod.string().describe('Value of the field; empty for calls without it')
 })
 
@@ -96,9 +96,9 @@ export type Facet = zod.input<typeof Facet>;
 export type FacetOutput = zod.output<typeof Facet>;
 
 export const Bucket = zod.object({
-  "count": zod.int().describe('Number of calls'),
-  "outcome": zod.string().describe('Outcome; empty for gap rows'),
-  "start": zod.iso.datetime({"offset":true}).describe('Start of the bucket: a minute, an hour or a day, depending on the time range')
+  "count": zod.int().describe('Number of calls with this outcome in the bucket'),
+  "outcome": zod.string().describe('Outcome of the calls in the bucket: ok, not_found, forbidden or error; empty for gap rows'),
+  "start": zod.iso.datetime({"offset":true}).describe('Start of the bucket in UTC, RFC 3339; buckets are days when since is omitted or the range exceeds 7 days, hours when it exceeds 6 hours, and minutes otherwise')
 })
 
 export type Bucket = zod.input<typeof Bucket>;
@@ -106,33 +106,33 @@ export type BucketOutput = zod.output<typeof Bucket>;
 
 export const Facets = zod.object({
   "facets": zod.array(zod.object({
-  "count": zod.int().describe('Number of calls'),
-  "field": zod.enum(['method', 'outcome', 'source', 'harness', 'client', 'member_id', 'skill_uri']),
+  "count": zod.int().describe('Number of calls with this value, counting each call merged into a row'),
+  "field": zod.enum(['method', 'outcome', 'source', 'harness', 'client', 'member_id', 'skill_uri']).describe('Filter field counted, named as its query parameter'),
   "value": zod.string().describe('Value of the field; empty for calls without it')
-})).describe('Number of calls per value of each filter field'),
+})).describe('Number of calls per value of each filter field, under all the filters'),
   "histogram": zod.array(zod.object({
-  "count": zod.int().describe('Number of calls'),
-  "outcome": zod.string().describe('Outcome; empty for gap rows'),
-  "start": zod.iso.datetime({"offset":true}).describe('Start of the bucket: a minute, an hour or a day, depending on the time range')
-})).describe('Number of calls per time bucket and outcome')
+  "count": zod.int().describe('Number of calls with this outcome in the bucket'),
+  "outcome": zod.string().describe('Outcome of the calls in the bucket: ok, not_found, forbidden or error; empty for gap rows'),
+  "start": zod.iso.datetime({"offset":true}).describe('Start of the bucket in UTC, RFC 3339; buckets are days when since is omitted or the range exceeds 7 days, hours when it exceeds 6 hours, and minutes otherwise')
+})).describe('Number of calls per time bucket and outcome, oldest bucket first')
 })
 
 export type Facets = zod.input<typeof Facets>;
 export type FacetsOutput = zod.output<typeof Facets>;
 
 export const Calibration = zod.object({
-  "a": zod.number(),
-  "b": zod.number()
+  "a": zod.number().describe('Slope: weight of the rerank score in probability = 1 / (1 + exp(-(a * score + b)))'),
+  "b": zod.number().describe('Intercept: offset added to a * score in probability = 1 / (1 + exp(-(a * score + b)))')
 })
 
 export type Calibration = zod.input<typeof Calibration>;
 export type CalibrationOutput = zod.output<typeof Calibration>;
 
 export const Check = zod.object({
-  "baseline": zod.number().nullable(),
-  "current": zod.number(),
-  "name": zod.string(),
-  "passed": zod.boolean()
+  "baseline": zod.number().nullable().describe('Value of the metric in the baseline run; null for latency and when there is no baseline run'),
+  "current": zod.number().describe('Value of the metric in this run, as in scores: a fraction from 0 to 1, or milliseconds for latency'),
+  "name": zod.string().describe('Metric checked: recall, which must not fall below the baseline; hit, which must not fall more than 0.01 below it; negative, which must not rise above it; or latency, which must stay within 800 ms'),
+  "passed": zod.boolean().describe('Whether the metric meets its rule; without a baseline run only latency can fail')
 })
 
 export type Check = zod.input<typeof Check>;
@@ -140,7 +140,7 @@ export type CheckOutput = zod.output<typeof Check>;
 
 export const Cell = zod.object({
   "actual": zod.enum(['route', 'ambiguous', 'no_route']).describe('Decision made by the router'),
-  "count": zod.int(),
+  "count": zod.int().describe('Number of tasks with this labeled and actual decision'),
   "expected": zod.enum(['route', 'ambiguous', 'no_route']).describe('Decision labeled in the evaluation set')
 })
 
@@ -148,76 +148,76 @@ export type Cell = zod.input<typeof Cell>;
 export type CellOutput = zod.output<typeof Cell>;
 
 export const Bin = zod.object({
-  "accuracy": zod.number(),
-  "confidence": zod.number(),
-  "count": zod.int()
+  "accuracy": zod.number().describe('Observed hit rate: fraction of the candidates in the bin that are expected skills of their task; 0 for an empty bin'),
+  "confidence": zod.number().describe('Mean probability of the candidates in the bin; 0 for an empty bin'),
+  "count": zod.int().describe('Number of candidates, over all tasks, whose probability falls in the bin; candidates without a probability are left out')
 })
 
 export type Bin = zod.input<typeof Bin>;
 export type BinOutput = zod.output<typeof Bin>;
 
 export const Scores = zod.object({
-  "adoption": zod.number(),
-  "ask": zod.number(),
-  "cost": zod.number(),
-  "coverage": zod.number(),
-  "ece": zod.number(),
-  "full": zod.number(),
-  "hit": zod.number(),
-  "latency": zod.number(),
-  "ndcg": zod.number(),
-  "negative": zod.number(),
-  "recall": zod.number(),
-  "success": zod.number()
+  "adoption": zod.number().describe('Adoption rate in production rather than in the evaluation set: recommendations later reported used divided by all recommendations over the last 30 days including today, from the daily usage summary; 0 when nothing was recommended'),
+  "ask": zod.number().describe('Ask rate: fraction of all tasks decided ambiguous'),
+  "cost": zod.number().describe('Mean cost per task under the routing cost settings: ask for an ambiguous decision, wrong for route when the first candidate is not an expected skill, miss for no_route on a task with expected skills, and 0 otherwise'),
+  "coverage": zod.number().describe('FullCoverage@3: fraction of the tasks with expected skills where all of them are among the first 3 candidates in rank order; 0 when no task has expected skills'),
+  "ece": zod.number().describe('Expected calibration error: the gap between accuracy and confidence of each reliability bin, averaged with the bin counts as weights; 0 when no candidate has a probability'),
+  "full": zod.number().describe('FullRecall@50: fraction of the tasks with expected skills where all of them are among the first 50 recalled skills; 0 when no task has expected skills'),
+  "hit": zod.number().describe('Hit@1: fraction of the tasks with expected skills whose first candidate in rank order is one of them; 0 when no task has expected skills'),
+  "latency": zod.number().describe('P95 latency per task in milliseconds: the 95th percentile, by nearest rank, of the wall-clock time to route each task during the run'),
+  "ndcg": zod.number().describe('nDCG@3: normalized discounted cumulative gain of the first 3 candidates in rank order, graded by the labeled relevance (1 for an expected skill without a grade, 0 for other skills), averaged over the tasks with expected skills; 0 when there are none'),
+  "negative": zod.number().describe('False recommendation rate: fraction of the tasks without expected skills that were routed; 0 when every task has expected skills'),
+  "recall": zod.number().describe('Recall@50: fraction of the tasks with expected skills where at least one of them is among the first 50 recalled skills; 0 when no task has expected skills'),
+  "success": zod.number().describe('Task success rate over all tasks: no_route on a task without expected skills, or route with an expected skill as the first candidate on a task with expected skills')
 })
 
 export type Scores = zod.input<typeof Scores>;
 export type ScoresOutput = zod.output<typeof Scores>;
 
 export const Eval = zod.object({
-  "baseline": zod.int().nullable().describe('Id of the evaluation the gate compared against; null when there is none'),
+  "baseline": zod.int().nullable().describe('Id of the last earlier passing run of the same dataset, which the gate compared against; null when there is none'),
   "calibration": zod.object({
-  "a": zod.number(),
-  "b": zod.number()
-}).optional().describe('Calibration fitted to this run\'s rerank scores, ready for the calibration setting; absent without rerank scores'),
-  "cases": zod.int().describe('Number of tasks'),
-  "catalog": zod.int().describe('Catalog version'),
+  "a": zod.number().describe('Slope: weight of the rerank score in probability = 1 / (1 + exp(-(a * score + b)))'),
+  "b": zod.number().describe('Intercept: offset added to a * score in probability = 1 / (1 + exp(-(a * score + b)))')
+}).optional().describe('Logistic calibration fitted to this run\'s rerank scores, giving probability = 1 / (1 + exp(-(a * score + b))), ready for the calibration setting; absent without rerank scores of both relevant and irrelevant candidates'),
+  "cases": zod.int().describe('Number of tasks run'),
+  "catalog": zod.int().describe('Catalog version the run used: the largest event id applied to the local index'),
   "checks": zod.array(zod.object({
-  "baseline": zod.number().nullable(),
-  "current": zod.number(),
-  "name": zod.string(),
-  "passed": zod.boolean()
-})).describe('Gate checks: recall must not drop, hit must not drop by more than 1 percentage point, negative must not rise, latency must stay within 800 ms'),
-  "config": zod.string().describe('Routing configuration version'),
+  "baseline": zod.number().nullable().describe('Value of the metric in the baseline run; null for latency and when there is no baseline run'),
+  "current": zod.number().describe('Value of the metric in this run, as in scores: a fraction from 0 to 1, or milliseconds for latency'),
+  "name": zod.string().describe('Metric checked: recall, which must not fall below the baseline; hit, which must not fall more than 0.01 below it; negative, which must not rise above it; or latency, which must stay within 800 ms'),
+  "passed": zod.boolean().describe('Whether the metric meets its rule; without a baseline run only latency can fail')
+})).describe('Gate checks named recall, hit, negative and latency, each with passed, current and baseline (the value of the baseline run; null for latency and when there is no baseline run): recall must not drop, hit must not drop by more than 1 percentage point, negative must not rise, and latency must stay within 800 ms'),
+  "config": zod.string().describe('Routing configuration version: the first 12 hex characters of the SHA-256 of the routing parameters'),
   "confusion": zod.array(zod.object({
   "actual": zod.enum(['route', 'ambiguous', 'no_route']).describe('Decision made by the router'),
-  "count": zod.int(),
+  "count": zod.int().describe('Number of tasks with this labeled and actual decision'),
   "expected": zod.enum(['route', 'ambiguous', 'no_route']).describe('Decision labeled in the evaluation set')
-})).describe('Confusion matrix of decisions'),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "dataset": zod.string().describe('Evaluation set name; the gate only compares against the last passing run of the same set'),
-  "id": zod.int(),
-  "model": zod.string().describe('Rerank model; empty without reranking'),
-  "passed": zod.boolean().describe('Whether the release gate passed'),
+})).describe('Confusion matrix of decisions: one cell for each of the 9 pairs of labeled and actual decision'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('Time the run was recorded, RFC 3339'),
+  "dataset": zod.string().describe('Evaluation set name, by default the name of the directory holding tasks.jsonl; the gate only compares against the last passing run of the same set'),
+  "id": zod.int().describe('Id of the evaluation run, increasing with each run'),
+  "model": zod.string().describe('Rerank model name; empty when no rerank model is configured'),
+  "passed": zod.boolean().describe('Whether every gate check passed; without a baseline only the latency check can fail'),
   "reliability": zod.array(zod.object({
-  "accuracy": zod.number(),
-  "confidence": zod.number(),
-  "count": zod.int()
-})).describe('Reliability curve: calibrated probabilities in 10 bins, each with its mean probability, observed hit rate and sample count'),
+  "accuracy": zod.number().describe('Observed hit rate: fraction of the candidates in the bin that are expected skills of their task; 0 for an empty bin'),
+  "confidence": zod.number().describe('Mean probability of the candidates in the bin; 0 for an empty bin'),
+  "count": zod.int().describe('Number of candidates, over all tasks, whose probability falls in the bin; candidates without a probability are left out')
+})).describe('Reliability curve: probabilities of the candidates (calibrated rerank score plus the skill\'s adoption shift) in 10 equal-width bins from 0 to 1, each with confidence (mean probability), accuracy (observed hit rate) and count (samples); empty bins hold zeros'),
   "scores": zod.object({
-  "adoption": zod.number(),
-  "ask": zod.number(),
-  "cost": zod.number(),
-  "coverage": zod.number(),
-  "ece": zod.number(),
-  "full": zod.number(),
-  "hit": zod.number(),
-  "latency": zod.number(),
-  "ndcg": zod.number(),
-  "negative": zod.number(),
-  "recall": zod.number(),
-  "success": zod.number()
-}).describe('Stage metrics: recall and full are Recall@50 and FullRecall@50; hit, ndcg and coverage are Hit@1, nDCG@3 and FullCoverage@3; ece is the calibration error; cost is the mean expected cost; negative is the false recommendation rate on negative cases; success and ask are the task success and ask rates; adoption is the production adoption rate over the last 30 days; latency is the P95 latency in milliseconds')
+  "adoption": zod.number().describe('Adoption rate in production rather than in the evaluation set: recommendations later reported used divided by all recommendations over the last 30 days including today, from the daily usage summary; 0 when nothing was recommended'),
+  "ask": zod.number().describe('Ask rate: fraction of all tasks decided ambiguous'),
+  "cost": zod.number().describe('Mean cost per task under the routing cost settings: ask for an ambiguous decision, wrong for route when the first candidate is not an expected skill, miss for no_route on a task with expected skills, and 0 otherwise'),
+  "coverage": zod.number().describe('FullCoverage@3: fraction of the tasks with expected skills where all of them are among the first 3 candidates in rank order; 0 when no task has expected skills'),
+  "ece": zod.number().describe('Expected calibration error: the gap between accuracy and confidence of each reliability bin, averaged with the bin counts as weights; 0 when no candidate has a probability'),
+  "full": zod.number().describe('FullRecall@50: fraction of the tasks with expected skills where all of them are among the first 50 recalled skills; 0 when no task has expected skills'),
+  "hit": zod.number().describe('Hit@1: fraction of the tasks with expected skills whose first candidate in rank order is one of them; 0 when no task has expected skills'),
+  "latency": zod.number().describe('P95 latency per task in milliseconds: the 95th percentile, by nearest rank, of the wall-clock time to route each task during the run'),
+  "ndcg": zod.number().describe('nDCG@3: normalized discounted cumulative gain of the first 3 candidates in rank order, graded by the labeled relevance (1 for an expected skill without a grade, 0 for other skills), averaged over the tasks with expected skills; 0 when there are none'),
+  "negative": zod.number().describe('False recommendation rate: fraction of the tasks without expected skills that were routed; 0 when every task has expected skills'),
+  "recall": zod.number().describe('Recall@50: fraction of the tasks with expected skills where at least one of them is among the first 50 recalled skills; 0 when no task has expected skills'),
+  "success": zod.number().describe('Task success rate over all tasks: no_route on a task without expected skills, or route with an expected skill as the first candidate on a task with expected skills')
+}).describe('Stage metrics, rates as fractions from 0 to 1: recall and full are Recall@50 and FullRecall@50; hit, ndcg and coverage are Hit@1, nDCG@3 and FullCoverage@3; ece is the expected calibration error; cost is the mean cost each task\'s decision incurred under the routing cost settings; negative is the false recommendation rate on negative cases; success and ask are the task success and ask rates; adoption is the production adoption rate over the last 30 days; latency is the P95 latency per task in milliseconds')
 })
 
 export type Eval = zod.input<typeof Eval>;
@@ -225,63 +225,63 @@ export type EvalOutput = zod.output<typeof Eval>;
 
 export const Evals = zod.object({
   "evals": zod.array(zod.object({
-  "baseline": zod.int().nullable().describe('Id of the evaluation the gate compared against; null when there is none'),
+  "baseline": zod.int().nullable().describe('Id of the last earlier passing run of the same dataset, which the gate compared against; null when there is none'),
   "calibration": zod.object({
-  "a": zod.number(),
-  "b": zod.number()
-}).optional().describe('Calibration fitted to this run\'s rerank scores, ready for the calibration setting; absent without rerank scores'),
-  "cases": zod.int().describe('Number of tasks'),
-  "catalog": zod.int().describe('Catalog version'),
+  "a": zod.number().describe('Slope: weight of the rerank score in probability = 1 / (1 + exp(-(a * score + b)))'),
+  "b": zod.number().describe('Intercept: offset added to a * score in probability = 1 / (1 + exp(-(a * score + b)))')
+}).optional().describe('Logistic calibration fitted to this run\'s rerank scores, giving probability = 1 / (1 + exp(-(a * score + b))), ready for the calibration setting; absent without rerank scores of both relevant and irrelevant candidates'),
+  "cases": zod.int().describe('Number of tasks run'),
+  "catalog": zod.int().describe('Catalog version the run used: the largest event id applied to the local index'),
   "checks": zod.array(zod.object({
-  "baseline": zod.number().nullable(),
-  "current": zod.number(),
-  "name": zod.string(),
-  "passed": zod.boolean()
-})).describe('Gate checks: recall must not drop, hit must not drop by more than 1 percentage point, negative must not rise, latency must stay within 800 ms'),
-  "config": zod.string().describe('Routing configuration version'),
+  "baseline": zod.number().nullable().describe('Value of the metric in the baseline run; null for latency and when there is no baseline run'),
+  "current": zod.number().describe('Value of the metric in this run, as in scores: a fraction from 0 to 1, or milliseconds for latency'),
+  "name": zod.string().describe('Metric checked: recall, which must not fall below the baseline; hit, which must not fall more than 0.01 below it; negative, which must not rise above it; or latency, which must stay within 800 ms'),
+  "passed": zod.boolean().describe('Whether the metric meets its rule; without a baseline run only latency can fail')
+})).describe('Gate checks named recall, hit, negative and latency, each with passed, current and baseline (the value of the baseline run; null for latency and when there is no baseline run): recall must not drop, hit must not drop by more than 1 percentage point, negative must not rise, and latency must stay within 800 ms'),
+  "config": zod.string().describe('Routing configuration version: the first 12 hex characters of the SHA-256 of the routing parameters'),
   "confusion": zod.array(zod.object({
   "actual": zod.enum(['route', 'ambiguous', 'no_route']).describe('Decision made by the router'),
-  "count": zod.int(),
+  "count": zod.int().describe('Number of tasks with this labeled and actual decision'),
   "expected": zod.enum(['route', 'ambiguous', 'no_route']).describe('Decision labeled in the evaluation set')
-})).describe('Confusion matrix of decisions'),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "dataset": zod.string().describe('Evaluation set name; the gate only compares against the last passing run of the same set'),
-  "id": zod.int(),
-  "model": zod.string().describe('Rerank model; empty without reranking'),
-  "passed": zod.boolean().describe('Whether the release gate passed'),
+})).describe('Confusion matrix of decisions: one cell for each of the 9 pairs of labeled and actual decision'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('Time the run was recorded, RFC 3339'),
+  "dataset": zod.string().describe('Evaluation set name, by default the name of the directory holding tasks.jsonl; the gate only compares against the last passing run of the same set'),
+  "id": zod.int().describe('Id of the evaluation run, increasing with each run'),
+  "model": zod.string().describe('Rerank model name; empty when no rerank model is configured'),
+  "passed": zod.boolean().describe('Whether every gate check passed; without a baseline only the latency check can fail'),
   "reliability": zod.array(zod.object({
-  "accuracy": zod.number(),
-  "confidence": zod.number(),
-  "count": zod.int()
-})).describe('Reliability curve: calibrated probabilities in 10 bins, each with its mean probability, observed hit rate and sample count'),
+  "accuracy": zod.number().describe('Observed hit rate: fraction of the candidates in the bin that are expected skills of their task; 0 for an empty bin'),
+  "confidence": zod.number().describe('Mean probability of the candidates in the bin; 0 for an empty bin'),
+  "count": zod.int().describe('Number of candidates, over all tasks, whose probability falls in the bin; candidates without a probability are left out')
+})).describe('Reliability curve: probabilities of the candidates (calibrated rerank score plus the skill\'s adoption shift) in 10 equal-width bins from 0 to 1, each with confidence (mean probability), accuracy (observed hit rate) and count (samples); empty bins hold zeros'),
   "scores": zod.object({
-  "adoption": zod.number(),
-  "ask": zod.number(),
-  "cost": zod.number(),
-  "coverage": zod.number(),
-  "ece": zod.number(),
-  "full": zod.number(),
-  "hit": zod.number(),
-  "latency": zod.number(),
-  "ndcg": zod.number(),
-  "negative": zod.number(),
-  "recall": zod.number(),
-  "success": zod.number()
-}).describe('Stage metrics: recall and full are Recall@50 and FullRecall@50; hit, ndcg and coverage are Hit@1, nDCG@3 and FullCoverage@3; ece is the calibration error; cost is the mean expected cost; negative is the false recommendation rate on negative cases; success and ask are the task success and ask rates; adoption is the production adoption rate over the last 30 days; latency is the P95 latency in milliseconds')
-})),
-  "next": zod.int().optional().describe('Cursor for the next page, passed as after; empty when there is no next page')
+  "adoption": zod.number().describe('Adoption rate in production rather than in the evaluation set: recommendations later reported used divided by all recommendations over the last 30 days including today, from the daily usage summary; 0 when nothing was recommended'),
+  "ask": zod.number().describe('Ask rate: fraction of all tasks decided ambiguous'),
+  "cost": zod.number().describe('Mean cost per task under the routing cost settings: ask for an ambiguous decision, wrong for route when the first candidate is not an expected skill, miss for no_route on a task with expected skills, and 0 otherwise'),
+  "coverage": zod.number().describe('FullCoverage@3: fraction of the tasks with expected skills where all of them are among the first 3 candidates in rank order; 0 when no task has expected skills'),
+  "ece": zod.number().describe('Expected calibration error: the gap between accuracy and confidence of each reliability bin, averaged with the bin counts as weights; 0 when no candidate has a probability'),
+  "full": zod.number().describe('FullRecall@50: fraction of the tasks with expected skills where all of them are among the first 50 recalled skills; 0 when no task has expected skills'),
+  "hit": zod.number().describe('Hit@1: fraction of the tasks with expected skills whose first candidate in rank order is one of them; 0 when no task has expected skills'),
+  "latency": zod.number().describe('P95 latency per task in milliseconds: the 95th percentile, by nearest rank, of the wall-clock time to route each task during the run'),
+  "ndcg": zod.number().describe('nDCG@3: normalized discounted cumulative gain of the first 3 candidates in rank order, graded by the labeled relevance (1 for an expected skill without a grade, 0 for other skills), averaged over the tasks with expected skills; 0 when there are none'),
+  "negative": zod.number().describe('False recommendation rate: fraction of the tasks without expected skills that were routed; 0 when every task has expected skills'),
+  "recall": zod.number().describe('Recall@50: fraction of the tasks with expected skills where at least one of them is among the first 50 recalled skills; 0 when no task has expected skills'),
+  "success": zod.number().describe('Task success rate over all tasks: no_route on a task without expected skills, or route with an expected skill as the first candidate on a task with expected skills')
+}).describe('Stage metrics, rates as fractions from 0 to 1: recall and full are Recall@50 and FullRecall@50; hit, ndcg and coverage are Hit@1, nDCG@3 and FullCoverage@3; ece is the expected calibration error; cost is the mean cost each task\'s decision incurred under the routing cost settings; negative is the false recommendation rate on negative cases; success and ask are the task success and ask rates; adoption is the production adoption rate over the last 30 days; latency is the P95 latency per task in milliseconds')
+})).describe('Evaluation runs, newest first'),
+  "next": zod.int().optional().describe('Id of the last run when the page is full, passed as after for the next page; absent when the page holds fewer than limit runs')
 })
 
 export type Evals = zod.input<typeof Evals>;
 export type EvalsOutput = zod.output<typeof Evals>;
 
 export const Event = zod.object({
-  "action": zod.string().describe('Change type, such as channel, yank, revoke, delete, move, visibility, status, derive or availability'),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "id": zod.int(),
+  "action": zod.string().describe('Change type: ingest, annotate, override, derive, update, status, request (public visibility requested or withdrawn), visibility, approve, reject, certify, channel, yank, revoke, move, delete or availability'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the change was recorded, RFC 3339'),
+  "id": zod.int().describe('Event id, increasing in commit order; after and next are event ids'),
   "origin": zod.string().optional().describe('Previous URI of a moved skill'),
   "uri": zod.string().optional().describe('Skill URI; absent for availability, which changes which skills are on for the caller\'s tenant'),
-  "version": zod.string().optional()
+  "version": zod.string().optional().describe('ID of the version the change concerns, such as the version a channel moved to; absent for a removed channel, for changes to the whole skill and for availability')
 })
 
 export type Event = zod.input<typeof Event>;
@@ -289,14 +289,14 @@ export type EventOutput = zod.output<typeof Event>;
 
 export const Events = zod.object({
   "events": zod.array(zod.object({
-  "action": zod.string().describe('Change type, such as channel, yank, revoke, delete, move, visibility, status, derive or availability'),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "id": zod.int(),
+  "action": zod.string().describe('Change type: ingest, annotate, override, derive, update, status, request (public visibility requested or withdrawn), visibility, approve, reject, certify, channel, yank, revoke, move, delete or availability'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the change was recorded, RFC 3339'),
+  "id": zod.int().describe('Event id, increasing in commit order; after and next are event ids'),
   "origin": zod.string().optional().describe('Previous URI of a moved skill'),
   "uri": zod.string().optional().describe('Skill URI; absent for availability, which changes which skills are on for the caller\'s tenant'),
-  "version": zod.string().optional()
-})),
-  "next": zod.int().optional().describe('Cursor for the next page, passed as after; events the caller cannot see are skipped, so a page may hold fewer events; empty when there is no next page')
+  "version": zod.string().optional().describe('ID of the version the change concerns, such as the version a channel moved to; absent for a removed channel, for changes to the whole skill and for availability')
+})).describe('Events visible to the caller, by id ascending for order=asc and descending for order=desc'),
+  "next": zod.int().optional().describe('Cursor for the next page, passed as after; set whenever limit events were read, counting the ones the caller cannot see and skipped, so a page may hold fewer events and the next page may be empty; omitted when fewer were read')
 })
 
 export type Events = zod.input<typeof Events>;
@@ -304,42 +304,42 @@ export type EventsOutput = zod.output<typeof Events>;
 
 export const Pair = zod.object({
   "kind": zod.enum(['requires', 'successor', 'duplicate', 'rival']).describe('requires: source requires target; successor: target replaces the deprecated source; duplicate: near duplicates found in review; rival: often in the top 5 candidates together'),
-  "source": zod.string(),
-  "target": zod.string(),
-  "weight": zod.number().describe('Similarity for duplicate, times in the top 5 candidates together for rival, 1 otherwise')
+  "source": zod.string().describe('URI of the skill on the source side: the requiring skill, the deprecated skill, the reviewed skill of a duplicate pair, or the lexicographically smaller URI of a rival pair'),
+  "target": zod.string().describe('URI of the skill on the target side: the required skill, the successor, the near duplicate or the other rival'),
+  "weight": zod.number().describe('Similarity score from the duplicate review for duplicate; for rival, the number of route records in the period with both in the top 5 candidates; 1 otherwise')
 })
 
 export type Pair = zod.input<typeof Pair>;
 export type PairOutput = zod.output<typeof Pair>;
 
 export const Tally = zod.object({
-  "adopted": zod.int().describe('Times it was loaded after a recommendation; adopted / recommended is the adoption rate'),
-  "candidates": zod.int().describe('Times it entered reranking'),
-  "helpful": zod.int().describe('Times feedback said it helped'),
+  "adopted": zod.int().describe('Times it was recommended and then reported used, by loading it with the trace or by feedback; adopted / recommended is the adoption rate'),
+  "candidates": zod.int().describe('Times it was a candidate in a route record, by entering reranking or being matched explicitly'),
+  "helpful": zod.int().describe('Route records in which feedback said it helped'),
   "recommended": zod.int().describe('Times it was recommended'),
-  "unhelpful": zod.int().describe('Times feedback said it did not help'),
-  "uri": zod.string()
+  "unhelpful": zod.int().describe('Route records in which feedback said it did not help'),
+  "uri": zod.string().describe('URI of the skill these counts are for')
 })
 
 export type Tally = zod.input<typeof Tally>;
 export type TallyOutput = zod.output<typeof Tally>;
 
 export const Stats = zod.object({
-  "days": zod.int().describe('Number of days counted, up to today'),
+  "days": zod.int().describe('Length of the counting period in days, ending today (UTC); always 30'),
   "pairs": zod.array(zod.object({
   "kind": zod.enum(['requires', 'successor', 'duplicate', 'rival']).describe('requires: source requires target; successor: target replaces the deprecated source; duplicate: near duplicates found in review; rival: often in the top 5 candidates together'),
-  "source": zod.string(),
-  "target": zod.string(),
-  "weight": zod.number().describe('Similarity for duplicate, times in the top 5 candidates together for rival, 1 otherwise')
-})).describe('Relations between skills that are both visible to the caller; rival pairs need skills.stats.read'),
+  "source": zod.string().describe('URI of the skill on the source side: the requiring skill, the deprecated skill, the reviewed skill of a duplicate pair, or the lexicographically smaller URI of a rival pair'),
+  "target": zod.string().describe('URI of the skill on the target side: the required skill, the successor, the near duplicate or the other rival'),
+  "weight": zod.number().describe('Similarity score from the duplicate review for duplicate; for rival, the number of route records in the period with both in the top 5 candidates; 1 otherwise')
+})).describe('Relations between skills that are both visible to the caller; rival pairs need skills.stats.read, appear only when the two were top 5 candidates together at least 3 times in the period, and are capped at 500'),
   "skills": zod.array(zod.object({
-  "adopted": zod.int().describe('Times it was loaded after a recommendation; adopted / recommended is the adoption rate'),
-  "candidates": zod.int().describe('Times it entered reranking'),
-  "helpful": zod.int().describe('Times feedback said it helped'),
+  "adopted": zod.int().describe('Times it was recommended and then reported used, by loading it with the trace or by feedback; adopted / recommended is the adoption rate'),
+  "candidates": zod.int().describe('Times it was a candidate in a route record, by entering reranking or being matched explicitly'),
+  "helpful": zod.int().describe('Route records in which feedback said it helped'),
   "recommended": zod.int().describe('Times it was recommended'),
-  "unhelpful": zod.int().describe('Times feedback said it did not help'),
-  "uri": zod.string()
-})).describe('Skills that were candidates in the period; counts need skills.stats.read and cover the skills of the namespaces it is granted on across all tenants, and other skills only as used by the caller\'s tenant when granted on the tenant')
+  "unhelpful": zod.int().describe('Route records in which feedback said it did not help'),
+  "uri": zod.string().describe('URI of the skill these counts are for')
+})).describe('Skills that were candidates in the period, sorted by URI; empty without skills.stats.read, and otherwise covering the skills of the namespaces it is granted on across all tenants, and other skills only as used by the caller\'s tenant when granted on the tenant')
 })
 
 export type Stats = zod.input<typeof Stats>;
@@ -363,7 +363,7 @@ export type TaskOutput = zod.output<typeof Task>;
 export const Candidate = zod.object({
   "evidence": zod.string().describe('Excerpt with the most word overlap with the request'),
   "fused": zod.number().describe('RRF fusion score of the three ranks'),
-  "probability": zod.number().nullable().describe('Calibrated probability; null without reranking'),
+  "probability": zod.number().nullable().describe('Probability from 0 to 1 that the skill fits the task: the calibrated rerank score plus the skill\'s adoption shift from production feedback, clamped to 0..1; null without reranking'),
   "question": zod.string().nullable().describe('Expanded question matched by dense recall; null when no question matched'),
   "ranks": zod.record(zod.string(), zod.int()).describe('Rank in each of the lexicon, grams and dense recalls; recalls that missed are absent'),
   "reason": zod.enum(['explicit', 'rule', 'continue', 'recall']).describe('explicit: named in the request; rule: project rule; continue: carried over from the session; recall: retrieved'),
@@ -371,8 +371,8 @@ export const Candidate = zod.object({
   "score": zod.number().nullable().describe('Rerank score; null without reranking'),
   "selected": zod.boolean().describe('Whether it was recommended'),
   "substitute": zod.boolean().describe('Judged a substitute because it is highly similar to a recommended skill'),
-  "uri": zod.string(),
-  "version": zod.string()
+  "uri": zod.string().describe('Skill URI'),
+  "version": zod.string().describe('ID of the version on the stable channel that routing considered')
 })
 
 export type Candidate = zod.input<typeof Candidate>;
@@ -382,7 +382,7 @@ export const Trace = zod.object({
   "candidates": zod.array(zod.object({
   "evidence": zod.string().describe('Excerpt with the most word overlap with the request'),
   "fused": zod.number().describe('RRF fusion score of the three ranks'),
-  "probability": zod.number().nullable().describe('Calibrated probability; null without reranking'),
+  "probability": zod.number().nullable().describe('Probability from 0 to 1 that the skill fits the task: the calibrated rerank score plus the skill\'s adoption shift from production feedback, clamped to 0..1; null without reranking'),
   "question": zod.string().nullable().describe('Expanded question matched by dense recall; null when no question matched'),
   "ranks": zod.record(zod.string(), zod.int()).describe('Rank in each of the lexicon, grams and dense recalls; recalls that missed are absent'),
   "reason": zod.enum(['explicit', 'rule', 'continue', 'recall']).describe('explicit: named in the request; rule: project rule; continue: carried over from the session; recall: retrieved'),
@@ -390,8 +390,8 @@ export const Trace = zod.object({
   "score": zod.number().nullable().describe('Rerank score; null without reranking'),
   "selected": zod.boolean().describe('Whether it was recommended'),
   "substitute": zod.boolean().describe('Judged a substitute because it is highly similar to a recommended skill'),
-  "uri": zod.string(),
-  "version": zod.string()
+  "uri": zod.string().describe('Skill URI'),
+  "version": zod.string().describe('ID of the version on the stable channel that routing considered')
 })).describe('All candidates that entered reranking, in final rank order'),
   "catalog": zod.int().describe('Catalog version: the largest event id applied to the local index'),
   "config": zod.string().describe('Routing configuration version'),
@@ -401,7 +401,7 @@ export const Trace = zod.object({
   "skills": zod.array(zod.object({
   "evidence": zod.string().describe('Excerpt with the most word overlap with the request'),
   "fused": zod.number().describe('RRF fusion score of the three ranks'),
-  "probability": zod.number().nullable().describe('Calibrated probability; null without reranking'),
+  "probability": zod.number().nullable().describe('Probability from 0 to 1 that the skill fits the task: the calibrated rerank score plus the skill\'s adoption shift from production feedback, clamped to 0..1; null without reranking'),
   "question": zod.string().nullable().describe('Expanded question matched by dense recall; null when no question matched'),
   "ranks": zod.record(zod.string(), zod.int()).describe('Rank in each of the lexicon, grams and dense recalls; recalls that missed are absent'),
   "reason": zod.enum(['explicit', 'rule', 'continue', 'recall']).describe('explicit: named in the request; rule: project rule; continue: carried over from the session; recall: retrieved'),
@@ -409,8 +409,8 @@ export const Trace = zod.object({
   "score": zod.number().nullable().describe('Rerank score; null without reranking'),
   "selected": zod.boolean().describe('Whether it was recommended'),
   "substitute": zod.boolean().describe('Judged a substitute because it is highly similar to a recommended skill'),
-  "uri": zod.string(),
-  "version": zod.string()
+  "uri": zod.string().describe('Skill URI'),
+  "version": zod.string().describe('ID of the version on the stable channel that routing considered')
 })).describe('For route, the recommended skills sorted by dependency; for ambiguous, the candidates for the user to choose from'),
   "timings": zod.record(zod.string(), zod.number()).describe('Duration of each stage in milliseconds: filter, recall, rerank, decide')
 })
@@ -419,92 +419,92 @@ export type Trace = zod.input<typeof Trace>;
 export type TraceOutput = zod.output<typeof Trace>;
 
 export const Counts = zod.object({
-  "adopted": zod.int().describe('Times skills were loaded after a recommendation; adopted / recommended is the adoption rate'),
-  "candidates": zod.int().describe('Times skills entered reranking'),
-  "helpful": zod.int().describe('Times feedback said a skill helped'),
-  "loaded": zod.int().describe('Times SKILL.md was read'),
+  "adopted": zod.int().describe('Times skills were recommended and then reported used, by loading with the trace or by feedback; adopted / recommended is the adoption rate'),
+  "candidates": zod.int().describe('Times skills were candidates in a route record, by entering reranking or being matched explicitly'),
+  "helpful": zod.int().describe('Route records in which feedback said a skill helped'),
+  "loaded": zod.int().describe('Successful reads of SKILL.md, served by the router or reported by Edge; each one loads a skill'),
   "members": zod.int().describe('Distinct members who loaded or read skills; computed from call records, so only within their retention'),
-  "read": zod.int().describe('Times other files of skills were read'),
+  "read": zod.int().describe('Successful reads of other files of skills, served by the router or reported by Edge'),
   "recommended": zod.int().describe('Times skills were recommended'),
-  "unhelpful": zod.int().describe('Times feedback said a skill did not help')
+  "unhelpful": zod.int().describe('Route records in which feedback said a skill did not help')
 })
 
 export type Counts = zod.input<typeof Counts>;
 export type CountsOutput = zod.output<typeof Counts>;
 
 export const Row = zod.object({
-  "adopted": zod.int().describe('Times skills were loaded after a recommendation; adopted / recommended is the adoption rate'),
-  "candidates": zod.int().describe('Times skills entered reranking'),
-  "helpful": zod.int().describe('Times feedback said a skill helped'),
+  "adopted": zod.int().describe('Times skills were recommended and then reported used, by loading with the trace or by feedback; adopted / recommended is the adoption rate'),
+  "candidates": zod.int().describe('Times skills were candidates in a route record, by entering reranking or being matched explicitly'),
+  "helpful": zod.int().describe('Route records in which feedback said a skill helped'),
   "key": zod.string().describe('Skill URI, harness name (empty when unknown), group ID or member ID, by the by parameter'),
-  "loaded": zod.int().describe('Times SKILL.md was read'),
+  "loaded": zod.int().describe('Successful reads of SKILL.md, served by the router or reported by Edge; each one loads a skill'),
   "members": zod.int().describe('Distinct members who loaded or read skills; computed from call records, so only within their retention'),
-  "read": zod.int().describe('Times other files of skills were read'),
+  "read": zod.int().describe('Successful reads of other files of skills, served by the router or reported by Edge'),
   "recommended": zod.int().describe('Times skills were recommended'),
-  "unhelpful": zod.int().describe('Times feedback said a skill did not help')
+  "unhelpful": zod.int().describe('Route records in which feedback said a skill did not help')
 })
 
 export type Row = zod.input<typeof Row>;
 export type RowOutput = zod.output<typeof Row>;
 
 export const Period = zod.object({
-  "adopted": zod.int().describe('Times skills were loaded after a recommendation; adopted / recommended is the adoption rate'),
-  "candidates": zod.int().describe('Times skills entered reranking'),
-  "helpful": zod.int().describe('Times feedback said a skill helped'),
-  "loaded": zod.int().describe('Times SKILL.md was read'),
+  "adopted": zod.int().describe('Times skills were recommended and then reported used, by loading with the trace or by feedback; adopted / recommended is the adoption rate'),
+  "candidates": zod.int().describe('Times skills were candidates in a route record, by entering reranking or being matched explicitly'),
+  "helpful": zod.int().describe('Route records in which feedback said a skill helped'),
+  "loaded": zod.int().describe('Successful reads of SKILL.md, served by the router or reported by Edge; each one loads a skill'),
   "members": zod.int().describe('Distinct members who loaded or read skills; computed from call records, so only within their retention'),
-  "read": zod.int().describe('Times other files of skills were read'),
+  "read": zod.int().describe('Successful reads of other files of skills, served by the router or reported by Edge'),
   "recommended": zod.int().describe('Times skills were recommended'),
-  "start": zod.iso.datetime({"offset":true}).describe('First UTC day of the point'),
-  "unhelpful": zod.int().describe('Times feedback said a skill did not help')
+  "start": zod.iso.datetime({"offset":true}).describe('First UTC day of the point, as an RFC 3339 time at midnight UTC; a Monday for weekly points'),
+  "unhelpful": zod.int().describe('Route records in which feedback said a skill did not help')
 })
 
 export type Period = zod.input<typeof Period>;
 export type PeriodOutput = zod.output<typeof Period>;
 
 export const Usage = zod.object({
-  "as_of": zod.iso.datetime({"offset":true}).optional().describe('When the daily summary was last computed; counts from routing and feedback include data up to this time; absent before the first summary'),
+  "as_of": zod.iso.datetime({"offset":true}).optional().describe('When the daily summary, recomputed every hour, last ran, as an RFC 3339 time; totals, series and skill or harness rows include data up to this time, while member counts and group or member rows are live; absent before the first summary'),
   "previous": zod.object({
-  "adopted": zod.int().describe('Times skills were loaded after a recommendation; adopted / recommended is the adoption rate'),
-  "candidates": zod.int().describe('Times skills entered reranking'),
-  "helpful": zod.int().describe('Times feedback said a skill helped'),
-  "loaded": zod.int().describe('Times SKILL.md was read'),
+  "adopted": zod.int().describe('Times skills were recommended and then reported used, by loading with the trace or by feedback; adopted / recommended is the adoption rate'),
+  "candidates": zod.int().describe('Times skills were candidates in a route record, by entering reranking or being matched explicitly'),
+  "helpful": zod.int().describe('Route records in which feedback said a skill helped'),
+  "loaded": zod.int().describe('Successful reads of SKILL.md, served by the router or reported by Edge; each one loads a skill'),
   "members": zod.int().describe('Distinct members who loaded or read skills; computed from call records, so only within their retention'),
-  "read": zod.int().describe('Times other files of skills were read'),
+  "read": zod.int().describe('Successful reads of other files of skills, served by the router or reported by Edge'),
   "recommended": zod.int().describe('Times skills were recommended'),
-  "unhelpful": zod.int().describe('Times feedback said a skill did not help')
-}).describe('Totals of the period of the same length just before it'),
+  "unhelpful": zod.int().describe('Route records in which feedback said a skill did not help')
+}).describe('Totals of the period of the same length just before it, for comparison'),
   "rows": zod.array(zod.object({
-  "adopted": zod.int().describe('Times skills were loaded after a recommendation; adopted / recommended is the adoption rate'),
-  "candidates": zod.int().describe('Times skills entered reranking'),
-  "helpful": zod.int().describe('Times feedback said a skill helped'),
+  "adopted": zod.int().describe('Times skills were recommended and then reported used, by loading with the trace or by feedback; adopted / recommended is the adoption rate'),
+  "candidates": zod.int().describe('Times skills were candidates in a route record, by entering reranking or being matched explicitly'),
+  "helpful": zod.int().describe('Route records in which feedback said a skill helped'),
   "key": zod.string().describe('Skill URI, harness name (empty when unknown), group ID or member ID, by the by parameter'),
-  "loaded": zod.int().describe('Times SKILL.md was read'),
+  "loaded": zod.int().describe('Successful reads of SKILL.md, served by the router or reported by Edge; each one loads a skill'),
   "members": zod.int().describe('Distinct members who loaded or read skills; computed from call records, so only within their retention'),
-  "read": zod.int().describe('Times other files of skills were read'),
+  "read": zod.int().describe('Successful reads of other files of skills, served by the router or reported by Edge'),
   "recommended": zod.int().describe('Times skills were recommended'),
-  "unhelpful": zod.int().describe('Times feedback said a skill did not help')
-})).describe('Totals of the period per skill, harness, group or member'),
+  "unhelpful": zod.int().describe('Route records in which feedback said a skill did not help')
+})).describe('Totals of the period per skill, harness, group or member, by the by parameter'),
   "series": zod.array(zod.object({
-  "adopted": zod.int().describe('Times skills were loaded after a recommendation; adopted / recommended is the adoption rate'),
-  "candidates": zod.int().describe('Times skills entered reranking'),
-  "helpful": zod.int().describe('Times feedback said a skill helped'),
-  "loaded": zod.int().describe('Times SKILL.md was read'),
+  "adopted": zod.int().describe('Times skills were recommended and then reported used, by loading with the trace or by feedback; adopted / recommended is the adoption rate'),
+  "candidates": zod.int().describe('Times skills were candidates in a route record, by entering reranking or being matched explicitly'),
+  "helpful": zod.int().describe('Route records in which feedback said a skill helped'),
+  "loaded": zod.int().describe('Successful reads of SKILL.md, served by the router or reported by Edge; each one loads a skill'),
   "members": zod.int().describe('Distinct members who loaded or read skills; computed from call records, so only within their retention'),
-  "read": zod.int().describe('Times other files of skills were read'),
+  "read": zod.int().describe('Successful reads of other files of skills, served by the router or reported by Edge'),
   "recommended": zod.int().describe('Times skills were recommended'),
-  "start": zod.iso.datetime({"offset":true}).describe('First UTC day of the point'),
-  "unhelpful": zod.int().describe('Times feedback said a skill did not help')
-})).describe('Totals per day or week of the period'),
+  "start": zod.iso.datetime({"offset":true}).describe('First UTC day of the point, as an RFC 3339 time at midnight UTC; a Monday for weekly points'),
+  "unhelpful": zod.int().describe('Route records in which feedback said a skill did not help')
+})).describe('Totals per point of the period, a day or a week by the bucket parameter'),
   "total": zod.object({
-  "adopted": zod.int().describe('Times skills were loaded after a recommendation; adopted / recommended is the adoption rate'),
-  "candidates": zod.int().describe('Times skills entered reranking'),
-  "helpful": zod.int().describe('Times feedback said a skill helped'),
-  "loaded": zod.int().describe('Times SKILL.md was read'),
+  "adopted": zod.int().describe('Times skills were recommended and then reported used, by loading with the trace or by feedback; adopted / recommended is the adoption rate'),
+  "candidates": zod.int().describe('Times skills were candidates in a route record, by entering reranking or being matched explicitly'),
+  "helpful": zod.int().describe('Route records in which feedback said a skill helped'),
+  "loaded": zod.int().describe('Successful reads of SKILL.md, served by the router or reported by Edge; each one loads a skill'),
   "members": zod.int().describe('Distinct members who loaded or read skills; computed from call records, so only within their retention'),
-  "read": zod.int().describe('Times other files of skills were read'),
+  "read": zod.int().describe('Successful reads of other files of skills, served by the router or reported by Edge'),
   "recommended": zod.int().describe('Times skills were recommended'),
-  "unhelpful": zod.int().describe('Times feedback said a skill did not help')
+  "unhelpful": zod.int().describe('Route records in which feedback said a skill did not help')
 }).describe('Totals of the period')
 })
 
@@ -517,18 +517,18 @@ export const listCallsParamsLimitMax = 1000;
 
 
 export const ListCallsParams = zod.object({
-  "member_id": zod.string().optional().describe('Member the calls were made as'),
-  "skill_uri": zod.string().optional().describe('Skill URI, with or without skill://; a trailing * matches every skill under the prefix'),
-  "harness": zod.string().optional().describe('Harness name, such as claude-code'),
-  "client": zod.string().optional().describe('OAuth client ID'),
-  "method": zod.enum(['route', 'list', 'get', 'read', 'feedback', 'gap']).optional(),
-  "outcome": zod.enum(['ok', 'not_found', 'forbidden', 'error']).optional(),
-  "source": zod.enum(['router', 'edge']).optional(),
-  "since": zod.iso.datetime({"offset":true}).optional().describe('Start of the time range, inclusive'),
-  "until": zod.iso.datetime({"offset":true}).optional().describe('End of the time range, exclusive; defaults to now'),
-  "after": zod.int().optional().describe('Pagination cursor: next from the previous page'),
-  "order": zod.enum(['asc', 'desc']).default(listCallsParamsOrderDefault).describe('desc pages newest first for the console; asc with after pulls new calls incrementally'),
-  "limit": zod.int().min(listCallsParamsLimitMin).max(listCallsParamsLimitMax).default(listCallsParamsLimitDefault)
+  "member_id": zod.string().optional().describe('Only calls made as this member, by member ID (a UUID); during impersonation that is the impersonated member'),
+  "skill_uri": zod.string().optional().describe('Only calls about this skill, by URI with or without skill://; matched exactly, or with a trailing * as a prefix covering every skill under it'),
+  "harness": zod.string().optional().describe('Only calls from this harness, by its name without version, such as claude-code'),
+  "client": zod.string().optional().describe('Only calls made with tokens of this OAuth client ID, such as skillroute-edge or skillroute-console'),
+  "method": zod.enum(['route', 'list', 'get', 'read', 'feedback', 'gap']).optional().describe('Only calls of this method: route (routing a task), list (listing skills), get (reading a manifest), read (reading a file), feedback (recording an outcome) or gap (calls dropped because the queue was full)'),
+  "outcome": zod.enum(['ok', 'not_found', 'forbidden', 'error']).optional().describe('Only calls with this outcome: ok (succeeded), not_found (absent or unusable for the caller), forbidden (permission missing) or error (internal or upstream failure)'),
+  "source": zod.enum(['router', 'edge']).optional().describe('Only calls served by the router itself (router) or reported by Edge from its local cache (edge)'),
+  "since": zod.iso.datetime({"offset":true}).optional().describe('Start of the time range as an RFC 3339 time, inclusive; no lower bound when omitted'),
+  "until": zod.iso.datetime({"offset":true}).optional().describe('End of the time range as an RFC 3339 time, exclusive; defaults to one minute after the current time'),
+  "after": zod.int().optional().describe('Pagination cursor: next from the previous page, a call id; desc then returns calls with a smaller id and asc calls with a larger id; omitted or 0 starts at the newest call for desc and the oldest for asc'),
+  "order": zod.enum(['asc', 'desc']).default(listCallsParamsOrderDefault).describe('desc lists calls by id from newest to oldest, for paging in the console; asc lists them by increasing id, so passing the last id seen as after pulls new calls incrementally'),
+  "limit": zod.int().min(listCallsParamsLimitMin).max(listCallsParamsLimitMax).default(listCallsParamsLimitDefault).describe('Maximum number of calls on the page')
 })
 
 export type ListCallsParams = zod.input<typeof ListCallsParams>;
@@ -536,31 +536,31 @@ export type ListCallsParamsOutput = zod.output<typeof ListCallsParams>;
 
 export const exportCallsParamsFormatDefault = `csv`;
 export const ExportCallsParams = zod.object({
-  "member_id": zod.string().optional().describe('Member the calls were made as'),
-  "skill_uri": zod.string().optional().describe('Skill URI, with or without skill://; a trailing * matches every skill under the prefix'),
-  "harness": zod.string().optional().describe('Harness name, such as claude-code'),
-  "client": zod.string().optional().describe('OAuth client ID'),
-  "method": zod.enum(['route', 'list', 'get', 'read', 'feedback', 'gap']).optional(),
-  "outcome": zod.enum(['ok', 'not_found', 'forbidden', 'error']).optional(),
-  "source": zod.enum(['router', 'edge']).optional(),
-  "since": zod.iso.datetime({"offset":true}).optional().describe('Start of the time range, inclusive'),
-  "until": zod.iso.datetime({"offset":true}).optional().describe('End of the time range, exclusive; defaults to now'),
-  "format": zod.enum(['csv', 'json']).default(exportCallsParamsFormatDefault)
+  "member_id": zod.string().optional().describe('Only calls made as this member, by member ID (a UUID); during impersonation that is the impersonated member'),
+  "skill_uri": zod.string().optional().describe('Only calls about this skill, by URI with or without skill://; matched exactly, or with a trailing * as a prefix covering every skill under it'),
+  "harness": zod.string().optional().describe('Only calls from this harness, by its name without version, such as claude-code'),
+  "client": zod.string().optional().describe('Only calls made with tokens of this OAuth client ID, such as skillroute-edge or skillroute-console'),
+  "method": zod.enum(['route', 'list', 'get', 'read', 'feedback', 'gap']).optional().describe('Only calls of this method: route (routing a task), list (listing skills), get (reading a manifest), read (reading a file), feedback (recording an outcome) or gap (calls dropped because the queue was full)'),
+  "outcome": zod.enum(['ok', 'not_found', 'forbidden', 'error']).optional().describe('Only calls with this outcome: ok (succeeded), not_found (absent or unusable for the caller), forbidden (permission missing) or error (internal or upstream failure)'),
+  "source": zod.enum(['router', 'edge']).optional().describe('Only calls served by the router itself (router) or reported by Edge from its local cache (edge)'),
+  "since": zod.iso.datetime({"offset":true}).optional().describe('Start of the time range as an RFC 3339 time, inclusive; no lower bound when omitted'),
+  "until": zod.iso.datetime({"offset":true}).optional().describe('End of the time range as an RFC 3339 time, exclusive; defaults to one minute after the current time'),
+  "format": zod.enum(['csv', 'json']).default(exportCallsParamsFormatDefault).describe('File format: csv has a header row and one row per call, with paths as a JSON array and times in RFC 3339 UTC; json is a Calls object without next')
 })
 
 export type ExportCallsParams = zod.input<typeof ExportCallsParams>;
 export type ExportCallsParamsOutput = zod.output<typeof ExportCallsParams>;
 
 export const ListCallFacetsParams = zod.object({
-  "member_id": zod.string().optional().describe('Member the calls were made as'),
-  "skill_uri": zod.string().optional().describe('Skill URI, with or without skill://; a trailing * matches every skill under the prefix'),
-  "harness": zod.string().optional().describe('Harness name, such as claude-code'),
-  "client": zod.string().optional().describe('OAuth client ID'),
-  "method": zod.enum(['route', 'list', 'get', 'read', 'feedback', 'gap']).optional(),
-  "outcome": zod.enum(['ok', 'not_found', 'forbidden', 'error']).optional(),
-  "source": zod.enum(['router', 'edge']).optional(),
-  "since": zod.iso.datetime({"offset":true}).optional().describe('Start of the time range, inclusive'),
-  "until": zod.iso.datetime({"offset":true}).optional().describe('End of the time range, exclusive; defaults to now')
+  "member_id": zod.string().optional().describe('Only calls made as this member, by member ID (a UUID); during impersonation that is the impersonated member'),
+  "skill_uri": zod.string().optional().describe('Only calls about this skill, by URI with or without skill://; matched exactly, or with a trailing * as a prefix covering every skill under it'),
+  "harness": zod.string().optional().describe('Only calls from this harness, by its name without version, such as claude-code'),
+  "client": zod.string().optional().describe('Only calls made with tokens of this OAuth client ID, such as skillroute-edge or skillroute-console'),
+  "method": zod.enum(['route', 'list', 'get', 'read', 'feedback', 'gap']).optional().describe('Only calls of this method: route (routing a task), list (listing skills), get (reading a manifest), read (reading a file), feedback (recording an outcome) or gap (calls dropped because the queue was full)'),
+  "outcome": zod.enum(['ok', 'not_found', 'forbidden', 'error']).optional().describe('Only calls with this outcome: ok (succeeded), not_found (absent or unusable for the caller), forbidden (permission missing) or error (internal or upstream failure)'),
+  "source": zod.enum(['router', 'edge']).optional().describe('Only calls served by the router itself (router) or reported by Edge from its local cache (edge)'),
+  "since": zod.iso.datetime({"offset":true}).optional().describe('Start of the time range as an RFC 3339 time, inclusive; no lower bound when omitted'),
+  "until": zod.iso.datetime({"offset":true}).optional().describe('End of the time range as an RFC 3339 time, exclusive; defaults to one minute after the current time')
 })
 
 export type ListCallFacetsParams = zod.input<typeof ListCallFacetsParams>;
@@ -572,8 +572,8 @@ export const listEvalsParamsLimitMax = 100;
 
 
 export const ListEvalsParams = zod.object({
-  "after": zod.int().optional().describe('Pagination cursor: id of the last evaluation on the previous page; newest first'),
-  "limit": zod.int().min(listEvalsParamsLimitMin).max(listEvalsParamsLimitMax).default(listEvalsParamsLimitDefault)
+  "after": zod.int().optional().describe('Pagination cursor: next from the previous page, an evaluation id; only older runs follow; omitted or 0 starts at the newest run'),
+  "limit": zod.int().min(listEvalsParamsLimitMin).max(listEvalsParamsLimitMax).default(listEvalsParamsLimitDefault).describe('Maximum number of evaluation runs on the page')
 })
 
 export type ListEvalsParams = zod.input<typeof ListEvalsParams>;
@@ -586,7 +586,7 @@ export const listEventsParamsLimitMax = 500;
 export const listEventsParamsOrderDefault = `asc`;
 export const ListEventsParams = zod.object({
   "after": zod.int().optional().describe('Pagination cursor: next from the previous page'),
-  "limit": zod.int().min(listEventsParamsLimitMin).max(listEventsParamsLimitMax).default(listEventsParamsLimitDefault),
+  "limit": zod.int().min(listEventsParamsLimitMin).max(listEventsParamsLimitMax).default(listEventsParamsLimitDefault).describe('Maximum number of events read for the page, counting those skipped because the caller cannot see them'),
   "order": zod.enum(['asc', 'desc']).default(listEventsParamsOrderDefault).describe('asc reads oldest first, for following changes incrementally; desc reads newest first, for showing recent changes')
 })
 
@@ -601,7 +601,7 @@ export type ReadFileParams = zod.input<typeof ReadFileParams>;
 export type ReadFileParamsOutput = zod.output<typeof ReadFileParams>;
 
 export const GetStatsParams = zod.object({
-  "namespace": zod.string().optional().describe('Only count skills under this namespace prefix, matched by whole segments')
+  "namespace": zod.string().optional().describe('Namespace path without skill://, matched by whole segments: only skills under it are counted and only pairs with at least one skill under it are listed; all skills when omitted')
 })
 
 export type GetStatsParams = zod.input<typeof GetStatsParams>;
@@ -623,7 +623,7 @@ export type CreateTraceBody = zod.input<typeof CreateTraceBody>;
 export type CreateTraceBodyOutput = zod.output<typeof CreateTraceBody>;
 
 export const CreateTraceParams = zod.object({
-  "dry_run": zod.boolean().optional().describe('Return the result without writing a route record, for debugging')
+  "dry_run": zod.boolean().optional().describe('When true, route without writing a route record or a call record and return a null id, for debugging and replay; defaults to false')
 })
 
 export type CreateTraceParams = zod.input<typeof CreateTraceParams>;
@@ -632,12 +632,12 @@ export type CreateTraceParamsOutput = zod.output<typeof CreateTraceParams>;
 export const getUsageParamsBucketDefault = `day`;
 export const getUsageParamsByDefault = `skill`;
 export const GetUsageParams = zod.object({
-  "since": zod.iso.datetime({"offset":true}).optional().describe('Start of the period, rounded down to a UTC day; defaults to 30 days before until'),
-  "until": zod.iso.datetime({"offset":true}).optional().describe('End of the period, exclusive, rounded up to a UTC day; defaults to the end of today'),
-  "bucket": zod.enum(['day', 'week']).default(getUsageParamsBucketDefault).describe('Length of each point in series'),
-  "by": zod.enum(['skill', 'harness', 'group', 'member']).default(getUsageParamsByDefault).describe('What rows break the period down by; group lists only groups with at least 5 active members; member needs skills.calls.read'),
-  "skill_uri": zod.string().optional().describe('Skill URI, with or without skill://; a trailing * matches every skill under the prefix'),
-  "source": zod.enum(['public', 'tenant', 'shared', 'personal']).optional().describe('Source of the skills relative to the caller\'s tenant')
+  "since": zod.iso.datetime({"offset":true}).optional().describe('Start of the period as an RFC 3339 time, rounded down to a UTC day; defaults to 30 days before until'),
+  "until": zod.iso.datetime({"offset":true}).optional().describe('End of the period as an RFC 3339 time, exclusive, rounded up to a UTC day; defaults to the end of today (UTC)'),
+  "bucket": zod.enum(['day', 'week']).default(getUsageParamsBucketDefault).describe('Length of each point in series: a UTC day, or a week starting on Monday'),
+  "by": zod.enum(['skill', 'harness', 'group', 'member']).default(getUsageParamsByDefault).describe('What rows break the period down by: skill, harness, group or member; group lists only groups with at least 5 active members; member needs skills.calls.read and lists only the members it covers'),
+  "skill_uri": zod.string().optional().describe('Only skills with this URI, with or without skill://; matched exactly, or with a trailing * as a prefix covering every skill under it'),
+  "source": zod.enum(['public', 'tenant', 'shared', 'personal']).optional().describe('Only skills of this source relative to the caller\'s tenant: personal (in a personal space), tenant (of the caller\'s tenant), public (public skills of other tenants) or shared (other skills of other tenants); all sources when omitted')
 })
 
 export type GetUsageParams = zod.input<typeof GetUsageParams>;

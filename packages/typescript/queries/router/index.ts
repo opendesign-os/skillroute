@@ -99,6 +99,7 @@ export const getListCallsUrl = (params?: ListCallsParams,) => {
 }
 
 /**
+ * Called by the console for the call log, and by tools that pull new calls incrementally with order=asc and after. Needs skills.calls.read, which every member holds for their own calls and roles such as admin and analyst hold on the nodes they are granted; returns the call records it covers that match the filters, paged by after. 401 without a valid token or API key, 403 when the token, key or grants give no skills.calls.read, 422 when a filter or limit is invalid.
  * @summary Call records visible to the caller (skills.calls.read), newest first, or by id ascending for incremental pulls
  */
 export const listCalls = async (params?: ListCallsParams, options?: Parameters<typeof send>[1]): Promise<Calls> => {
@@ -145,7 +146,10 @@ export type ListCallsQueryResult = NonNullable<Awaited<ReturnType<typeof listCal
 export type ListCallsQueryError = ErrorModel
 
 
-/** @summary Call records visible to the caller (skills.calls.read), newest first, or by id ascending for incremental pulls */
+/**
+ * Called by the console for the call log, and by tools that pull new calls incrementally with order=asc and after. Needs skills.calls.read, which every member holds for their own calls and roles such as admin and analyst hold on the nodes they are granted; returns the call records it covers that match the filters, paged by after. 401 without a valid token or API key, 403 when the token, key or grants give no skills.calls.read, 422 when a filter or limit is invalid.
+ * @summary Call records visible to the caller (skills.calls.read), newest first, or by id ascending for incremental pulls
+ */
 export function useListCalls<TData = Awaited<ReturnType<typeof listCalls>>, TError = ErrorModel>(
  params?: MaybeRefOrGetter<ListCallsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCalls>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -182,6 +186,7 @@ export const getExportCallsUrl = (params?: ExportCallsParams,) => {
 }
 
 /**
+ * Called by the console to download the call log. Needs skills.calls.read; exports up to 100000 matching calls it covers, newest first, as CSV or JSON, and writes the audit record skills.calls.export with the filters, count and format. 401 without a valid token or API key, 403 when the token, key or grants give no skills.calls.read, 422 when more than 100000 calls match, so the filters must be narrowed, or when a filter is invalid.
  * @summary Export the call records matching the filters as CSV or JSON, and write an audit record
  */
 export const exportCalls = async (params?: ExportCallsParams, options?: Parameters<typeof send>[1]): Promise<Calls | string> => {
@@ -228,7 +233,10 @@ export type ExportCallsQueryResult = NonNullable<Awaited<ReturnType<typeof expor
 export type ExportCallsQueryError = ErrorModel
 
 
-/** @summary Export the call records matching the filters as CSV or JSON, and write an audit record */
+/**
+ * Called by the console to download the call log. Needs skills.calls.read; exports up to 100000 matching calls it covers, newest first, as CSV or JSON, and writes the audit record skills.calls.export with the filters, count and format. 401 without a valid token or API key, 403 when the token, key or grants give no skills.calls.read, 422 when more than 100000 calls match, so the filters must be narrowed, or when a filter is invalid.
+ * @summary Export the call records matching the filters as CSV or JSON, and write an audit record
+ */
 export function useExportCalls<TData = Awaited<ReturnType<typeof exportCalls>>, TError = ErrorModel>(
  params?: MaybeRefOrGetter<ExportCallsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportCalls>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -265,6 +273,7 @@ export const getListCallFacetsUrl = (params?: ListCallFacetsParams,) => {
 }
 
 /**
+ * Called by the console to show counts beside each filter and the histogram of the call log. Needs skills.calls.read and covers the same calls as list-calls under the same filters, without paging; histogram buckets are minutes, hours or days depending on the time range. 401 without a valid token or API key, 403 when the token, key or grants give no skills.calls.read, 422 when a filter is invalid.
  * @summary Counts per value of each filter field and a histogram by time and outcome, under the same filters as list-calls
  */
 export const listCallFacets = async (params?: ListCallFacetsParams, options?: Parameters<typeof send>[1]): Promise<Facets> => {
@@ -311,7 +320,10 @@ export type ListCallFacetsQueryResult = NonNullable<Awaited<ReturnType<typeof li
 export type ListCallFacetsQueryError = ErrorModel
 
 
-/** @summary Counts per value of each filter field and a histogram by time and outcome, under the same filters as list-calls */
+/**
+ * Called by the console to show counts beside each filter and the histogram of the call log. Needs skills.calls.read and covers the same calls as list-calls under the same filters, without paging; histogram buckets are minutes, hours or days depending on the time range. 401 without a valid token or API key, 403 when the token, key or grants give no skills.calls.read, 422 when a filter is invalid.
+ * @summary Counts per value of each filter field and a histogram by time and outcome, under the same filters as list-calls
+ */
 export function useListCallFacets<TData = Awaited<ReturnType<typeof listCallFacets>>, TError = ErrorModel>(
  params?: MaybeRefOrGetter<ListCallFacetsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCallFacets>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -348,6 +360,7 @@ export const getListEvalsUrl = (params?: ListEvalsParams,) => {
 }
 
 /**
+ * Called by the console for its evaluation page; runs are written by the router eval command, not through the API. Needs skills.evals.read on the platform; lists runs newest first, paged by after. 401 without a valid token or API key, 403 without that permission on the platform, 422 when after or limit is invalid.
  * @summary Evaluation runs, newest first (skills.evals.read)
  */
 export const listEvals = async (params?: ListEvalsParams, options?: Parameters<typeof send>[1]): Promise<Evals> => {
@@ -394,7 +407,10 @@ export type ListEvalsQueryResult = NonNullable<Awaited<ReturnType<typeof listEva
 export type ListEvalsQueryError = ErrorModel
 
 
-/** @summary Evaluation runs, newest first (skills.evals.read) */
+/**
+ * Called by the console for its evaluation page; runs are written by the router eval command, not through the API. Needs skills.evals.read on the platform; lists runs newest first, paged by after. 401 without a valid token or API key, 403 without that permission on the platform, 422 when after or limit is invalid.
+ * @summary Evaluation runs, newest first (skills.evals.read)
+ */
 export function useListEvals<TData = Awaited<ReturnType<typeof listEvals>>, TError = ErrorModel>(
  params?: MaybeRefOrGetter<ListEvalsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listEvals>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -424,6 +440,7 @@ export const getGetEvalUrl = (id: number,) => {
 }
 
 /**
+ * Called by the console to show one evaluation run in detail. Needs skills.evals.read on the platform. 401 without a valid token or API key, 403 without that permission on the platform, 404 when no run has this id.
  * @summary Metrics, confusion matrix, reliability curve, release gate and fitted calibration of an evaluation run (skills.evals.read)
  */
 export const getEval = async (id: number, options?: Parameters<typeof send>[1]): Promise<Eval> => {
@@ -470,7 +487,10 @@ export type GetEvalQueryResult = NonNullable<Awaited<ReturnType<typeof getEval>>
 export type GetEvalQueryError = ErrorModel
 
 
-/** @summary Metrics, confusion matrix, reliability curve, release gate and fitted calibration of an evaluation run (skills.evals.read) */
+/**
+ * Called by the console to show one evaluation run in detail. Needs skills.evals.read on the platform. 401 without a valid token or API key, 403 without that permission on the platform, 404 when no run has this id.
+ * @summary Metrics, confusion matrix, reliability curve, release gate and fitted calibration of an evaluation run (skills.evals.read)
+ */
 export function useGetEval<TData = Awaited<ReturnType<typeof getEval>>, TError = ErrorModel>(
  id: MaybeRefOrGetter<number>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEval>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -507,6 +527,7 @@ export const getListEventsUrl = (params?: ListEventsParams,) => {
 }
 
 /**
+ * Called by Edge to keep its local cache current and by the console to show recent changes. Needs skills.skills.read; returns change events of skills visible to the caller, including deletes and moves with the previous URI, and availability changes of the caller's tenant, oldest first with order=asc or newest first with order=desc, paged by after; events the caller cannot see are skipped, so a page may hold fewer than limit. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when after, limit or order is invalid.
  * @summary Change events of skills visible to the caller, read incrementally by id
  */
 export const listEvents = async (params?: ListEventsParams, options?: Parameters<typeof send>[1]): Promise<Events> => {
@@ -553,7 +574,10 @@ export type ListEventsQueryResult = NonNullable<Awaited<ReturnType<typeof listEv
 export type ListEventsQueryError = ErrorModel
 
 
-/** @summary Change events of skills visible to the caller, read incrementally by id */
+/**
+ * Called by Edge to keep its local cache current and by the console to show recent changes. Needs skills.skills.read; returns change events of skills visible to the caller, including deletes and moves with the previous URI, and availability changes of the caller's tenant, oldest first with order=asc or newest first with order=desc, paged by after; events the caller cannot see are skipped, so a page may hold fewer than limit. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when after, limit or order is invalid.
+ * @summary Change events of skills visible to the caller, read incrementally by id
+ */
 export function useListEvents<TData = Awaited<ReturnType<typeof listEvents>>, TError = ErrorModel>(
  params?: MaybeRefOrGetter<ListEventsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listEvents>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -591,6 +615,7 @@ export const getReadFileUrl = (file: string,
 }
 
 /**
+ * Called by Edge and the console to read a file such as SKILL.md, a reference or a script; the read tool at /mcp does the same. Needs skills.skills.read; serves the given version, or the one on the stable channel when version is omitted, with ETag and Cache-Control, and records a read call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill, version or file is absent or unusable for the caller, 502 when content storage fails.
  * @summary Read the raw bytes of a file by URI; only files of skills visible to the caller and on for them
  */
 export const readFile = async (file: string,
@@ -640,7 +665,10 @@ export type ReadFileQueryResult = NonNullable<Awaited<ReturnType<typeof readFile
 export type ReadFileQueryError = ErrorModel
 
 
-/** @summary Read the raw bytes of a file by URI; only files of skills visible to the caller and on for them */
+/**
+ * Called by Edge and the console to read a file such as SKILL.md, a reference or a script; the read tool at /mcp does the same. Needs skills.skills.read; serves the given version, or the one on the stable channel when version is omitted, with ETag and Cache-Control, and records a read call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill, version or file is absent or unusable for the caller, 502 when content storage fails.
+ * @summary Read the raw bytes of a file by URI; only files of skills visible to the caller and on for them
+ */
 export function useReadFile<TData = Awaited<ReturnType<typeof readFile>>, TError = ErrorModel>(
  file: MaybeRefOrGetter<string>,
     params?: MaybeRefOrGetter<ReadFileParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readFile>>, TError, TData>>, request?: SecondParameter<typeof send>}
@@ -678,6 +706,7 @@ export const getGetStatsUrl = (params?: GetStatsParams,) => {
 }
 
 /**
+ * Called by the console for its overview and skill pages. Needs skills.skills.read for the requires, successor and duplicate pairs of visible skills; the per-skill counts and rival pairs also need skills.stats.read, are empty without it, and come from the daily summary of the last 30 days including today. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read.
  * @summary Recommendation, load and feedback counts over the last 30 days for skills visible to the caller, plus requires, successor, duplicate and rival pairs
  */
 export const getStats = async (params?: GetStatsParams, options?: Parameters<typeof send>[1]): Promise<Stats> => {
@@ -724,7 +753,10 @@ export type GetStatsQueryResult = NonNullable<Awaited<ReturnType<typeof getStats
 export type GetStatsQueryError = ErrorModel
 
 
-/** @summary Recommendation, load and feedback counts over the last 30 days for skills visible to the caller, plus requires, successor, duplicate and rival pairs */
+/**
+ * Called by the console for its overview and skill pages. Needs skills.skills.read for the requires, successor and duplicate pairs of visible skills; the per-skill counts and rival pairs also need skills.stats.read, are empty without it, and come from the daily summary of the last 30 days including today. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read.
+ * @summary Recommendation, load and feedback counts over the last 30 days for skills visible to the caller, plus requires, successor, duplicate and rival pairs
+ */
 export function useGetStats<TData = Awaited<ReturnType<typeof getStats>>, TError = ErrorModel>(
  params?: MaybeRefOrGetter<GetStatsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getStats>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -761,6 +793,7 @@ export const getCreateTraceUrl = (params?: CreateTraceParams,) => {
 }
 
 /**
+ * Called by Edge, and by the console with dry_run=true for debugging; MCP hosts reach the same routing through the route tool at /mcp. Needs skills.skills.read, which the skills:use scope allows, and considers only skills visible to the caller and on for them; unless dry_run, it writes the route record and a call record asynchronously and returns a trace handle signed for the caller, to pass on to load and feedback. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when request is empty or a field is invalid.
  * @summary Route a task request: recommend, ask or recommend nothing, and write a route record
  */
 export const createTrace = async (task: Task,
@@ -813,7 +846,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateTraceMutationError = ErrorModel
     export type CreateTraceMutationVariables = {data: Task;params?: CreateTraceParams}
 
-    /** @summary Route a task request: recommend, ask or recommend nothing, and write a route record */
+    /**
+ * Called by Edge, and by the console with dry_run=true for debugging; MCP hosts reach the same routing through the route tool at /mcp. Needs skills.skills.read, which the skills:use scope allows, and considers only skills visible to the caller and on for them; unless dry_run, it writes the route record and a call record asynchronously and returns a trace handle signed for the caller, to pass on to load and feedback. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when request is empty or a field is invalid.
+ * @summary Route a task request: recommend, ask or recommend nothing, and write a route record
+ */
 export const useCreateTrace = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTrace>>, TError,CreateTraceMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -841,6 +877,7 @@ export const getGetUsageUrl = (params?: GetUsageParams,) => {
 }
 
 /**
+ * Called by the console for its usage and skill pages. Needs skills.stats.read and counts only the skills and tenants it covers; by=member also needs skills.calls.read and lists only the members that covers; totals, series and skill or harness rows come from the daily summary up to as_of, while member counts and group or member rows are live. 401 without a valid token or API key, 403 without skills.stats.read, or without skills.calls.read for by=member, 422 when a parameter is invalid.
  * @summary Usage totals, trend and breakdown over a period, with the previous period for comparison (skills.stats.read)
  */
 export const getUsage = async (params?: GetUsageParams, options?: Parameters<typeof send>[1]): Promise<Usage> => {
@@ -887,7 +924,10 @@ export type GetUsageQueryResult = NonNullable<Awaited<ReturnType<typeof getUsage
 export type GetUsageQueryError = ErrorModel
 
 
-/** @summary Usage totals, trend and breakdown over a period, with the previous period for comparison (skills.stats.read) */
+/**
+ * Called by the console for its usage and skill pages. Needs skills.stats.read and counts only the skills and tenants it covers; by=member also needs skills.calls.read and lists only the members that covers; totals, series and skill or harness rows come from the daily summary up to as_of, while member counts and group or member rows are live. 401 without a valid token or API key, 403 without skills.stats.read, or without skills.calls.read for by=member, 422 when a parameter is invalid.
+ * @summary Usage totals, trend and breakdown over a period, with the previous period for comparison (skills.stats.read)
+ */
 export function useGetUsage<TData = Awaited<ReturnType<typeof getUsage>>, TError = ErrorModel>(
  params?: MaybeRefOrGetter<GetUsageParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUsage>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient

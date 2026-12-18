@@ -417,6 +417,7 @@ export const getListAvailabilityUrl = () => {
 }
 
 /**
+ * Needs only a valid token. Returns every tenant-wide and group rule of the caller's tenant, not only those that apply to the caller, plus the caller's own choices, in creation order; callers outside any tenant get an empty list. Not paginated; returns 401 without a valid token or API key.
  * @summary Availability rules of the caller's tenant and the caller's own choices
  */
 export const listAvailability = async ( options?: Parameters<typeof send>[1]): Promise<Rules> => {
@@ -463,7 +464,10 @@ export type ListAvailabilityQueryResult = NonNullable<Awaited<ReturnType<typeof 
 export type ListAvailabilityQueryError = ErrorModel
 
 
-/** @summary Availability rules of the caller's tenant and the caller's own choices */
+/**
+ * Needs only a valid token. Returns every tenant-wide and group rule of the caller's tenant, not only those that apply to the caller, plus the caller's own choices, in creation order; callers outside any tenant get an empty list. Not paginated; returns 401 without a valid token or API key.
+ * @summary Availability rules of the caller's tenant and the caller's own choices
+ */
 export function useListAvailability<TData = Awaited<ReturnType<typeof listAvailability>>, TError = ErrorModel>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAvailability>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -493,6 +497,7 @@ export const getSetAvailabilityUrl = () => {
 }
 
 /**
+ * Tenant and group rules need skills.availability.write on the caller's tenant; a member's own choice needs it for the caller themselves, targets a single skill and is enabled or blocked. A rule for the same principal and target is replaced, so only its tier changes, and the change is written to the audit log and the event stream that routers read. Returns 401 without a valid token or API key, 403 without the permission or for callers outside any tenant, 404 when a target skill does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid tier, a principal other than the caller's tenant, one of its groups or the caller, or a malformed target or unknown target namespace.
  * @summary Create or change a rule for the tenant or a group, or the caller's own choice on a skill (skills.availability.write)
  */
 export const setAvailability = async (setAvailabilityBody: SetAvailabilityBody, options?: Parameters<typeof send>[1]): Promise<Rule> => {
@@ -544,7 +549,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SetAvailabilityMutationError = ErrorModel
     export type SetAvailabilityMutationVariables = {data: SetAvailabilityBody}
 
-    /** @summary Create or change a rule for the tenant or a group, or the caller's own choice on a skill (skills.availability.write) */
+    /**
+ * Tenant and group rules need skills.availability.write on the caller's tenant; a member's own choice needs it for the caller themselves, targets a single skill and is enabled or blocked. A rule for the same principal and target is replaced, so only its tier changes, and the change is written to the audit log and the event stream that routers read. Returns 401 without a valid token or API key, 403 without the permission or for callers outside any tenant, 404 when a target skill does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid tier, a principal other than the caller's tenant, one of its groups or the caller, or a malformed target or unknown target namespace.
+ * @summary Create or change a rule for the tenant or a group, or the caller's own choice on a skill (skills.availability.write)
+ */
 export const useSetAvailability = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setAvailability>>, TError,SetAvailabilityMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -565,6 +573,7 @@ export const getDeleteAvailabilityUrl = (id: number,) => {
 }
 
 /**
+ * Rules need skills.availability.write on the caller's tenant, and own choices need it for the caller themselves; the deletion is written to the audit log and the event stream that routers read. Returns 401 without a valid token or API key, 403 without the permission, 404 when the rule does not exist, belongs to another tenant or is another member's choice, and 422 when id is not an integer.
  * @summary Delete a rule or the caller's own choice (skills.availability.write)
  */
 export const deleteAvailability = async (id: number, options?: Parameters<typeof send>[1]): Promise<void> => {
@@ -616,7 +625,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteAvailabilityMutationError = ErrorModel
     export type DeleteAvailabilityMutationVariables = {id: number}
 
-    /** @summary Delete a rule or the caller's own choice (skills.availability.write) */
+    /**
+ * Rules need skills.availability.write on the caller's tenant, and own choices need it for the caller themselves; the deletion is written to the audit log and the event stream that routers read. Returns 401 without a valid token or API key, 403 without the permission, 404 when the rule does not exist, belongs to another tenant or is another member's choice, and 422 when id is not an integer.
+ * @summary Delete a rule or the caller's own choice (skills.availability.write)
+ */
 export const useDeleteAvailability = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAvailability>>, TError,DeleteAvailabilityMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -2527,6 +2539,7 @@ export const getListNamespacesUrl = () => {
 }
 
 /**
+ * Needs only a valid token. Lists the active namespaces, tenants included, where the caller holds skills.versions.write, plus the caller's personal space once the first upload has created it, sorted by path; these are the namespaces the caller can upload to. Not paginated; returns 401 without a valid token or API key.
  * @summary Namespaces where the caller has skills.versions.write, with skill counts and the effective review setting
  */
 export const listNamespaces = async ( options?: Parameters<typeof send>[1]): Promise<Namespaces> => {
@@ -2573,7 +2586,10 @@ export type ListNamespacesQueryResult = NonNullable<Awaited<ReturnType<typeof li
 export type ListNamespacesQueryError = ErrorModel
 
 
-/** @summary Namespaces where the caller has skills.versions.write, with skill counts and the effective review setting */
+/**
+ * Needs only a valid token. Lists the active namespaces, tenants included, where the caller holds skills.versions.write, plus the caller's personal space once the first upload has created it, sorted by path; these are the namespaces the caller can upload to. Not paginated; returns 401 without a valid token or API key.
+ * @summary Namespaces where the caller has skills.versions.write, with skill counts and the effective review setting
+ */
 export function useListNamespaces<TData = Awaited<ReturnType<typeof listNamespaces>>, TError = ErrorModel>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNamespaces>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
@@ -3156,6 +3172,7 @@ export const getRebuildUrl = () => {
 }
 
 /**
+ * Needs skills.derived.rebuild on the platform. Queues a background job for every skill and returns 202 with their number at once; each job rewrites the skill's derived entry from its stable version and sets, updates or removes its vectors in the encoder, which repairs lost derived data or vectors. The request is written to the audit log; returns 401 without a valid token or API key and 403 without the permission.
  * @summary Rebuild all derived data and vectors from metadata and content (skills.derived.rebuild)
  */
 export const rebuild = async ( options?: Parameters<typeof send>[1]): Promise<Rebuild> => {
@@ -3207,7 +3224,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RebuildMutationError = ErrorModel
 
 
-    /** @summary Rebuild all derived data and vectors from metadata and content (skills.derived.rebuild) */
+    /**
+ * Needs skills.derived.rebuild on the platform. Queues a background job for every skill and returns 202 with their number at once; each job rewrites the skill's derived entry from its stable version and sets, updates or removes its vectors in the encoder, which repairs lost derived data or vectors. The request is written to the audit log; returns 401 without a valid token or API key and 403 without the permission.
+ * @summary Rebuild all derived data and vectors from metadata and content (skills.derived.rebuild)
+ */
 export const useRebuild = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rebuild>>, TError,void, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -5695,6 +5715,7 @@ export const getSyncSourceUrl = (id: number,) => {
 }
 
 /**
+ * Needs skills.sources.write on the source's namespace. Runs while the request waits and always reads the full directory, even when the branch has not moved, so it also retries a failed sync; it returns one result per skill as upload does, records the revision, error and time on the source, and writes the request to the audit log. Returns 401 without a valid token or API key, 403 without the permission or when the repository is no longer allowed for the namespace, 404 when the source does not exist, 409 while another sync of the source is running, and 502 when the fetch from git fails.
  * @summary Fetch the latest content of a source and ingest it now; 409 while the source is syncing (skills.sources.write)
  */
 export const syncSource = async (id: number, options?: Parameters<typeof send>[1]): Promise<Results> => {
@@ -5746,7 +5767,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SyncSourceMutationError = ErrorModel
     export type SyncSourceMutationVariables = {id: number}
 
-    /** @summary Fetch the latest content of a source and ingest it now; 409 while the source is syncing (skills.sources.write) */
+    /**
+ * Needs skills.sources.write on the source's namespace. Runs while the request waits and always reads the full directory, even when the branch has not moved, so it also retries a failed sync; it returns one result per skill as upload does, records the revision, error and time on the source, and writes the request to the audit log. Returns 401 without a valid token or API key, 403 without the permission or when the repository is no longer allowed for the namespace, 404 when the source does not exist, 409 while another sync of the source is running, and 502 when the fetch from git fails.
+ * @summary Fetch the latest content of a source and ingest it now; 409 while the source is syncing (skills.sources.write)
+ */
 export const useSyncSource = <TError = ErrorModel,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncSource>>, TError,SyncSourceMutationVariables, TContext>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient): UseMutationReturnType<

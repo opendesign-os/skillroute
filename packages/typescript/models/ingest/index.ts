@@ -120,7 +120,7 @@ export type AuditFacetsOutput = zod.output<typeof AuditFacets>;
 export const Rule = zod.object({
   "id": zod.int().describe('Rule ID assigned by the server; pass it to delete-availability'),
   "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for the public skills of other tenants or the non-public skills of other tenants that the caller can see. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
   "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
 })
 
@@ -131,7 +131,7 @@ export const Rules = zod.object({
   "rules": zod.array(zod.object({
   "id": zod.int().describe('Rule ID assigned by the server; pass it to delete-availability'),
   "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for the public skills of other tenants or the non-public skills of other tenants that the caller can see. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
   "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
 })).describe('Tenant and group rules of the caller\'s tenant and the caller\'s own choices, in creation order')
 })
@@ -775,8 +775,8 @@ export type Rebuild = zod.input<typeof Rebuild>;
 export type RebuildOutput = zod.output<typeof Rebuild>;
 
 export const Client = zod.object({
-  "id": zod.string(),
-  "public": zod.boolean(),
+  "id": zod.string().describe('OAuth client ID under which the login service registers the client, such as skillroute-console or skillroute-edge'),
+  "public": zod.boolean().describe('true for a public client, which has no client secret, such as the console and Edge; false for a confidential client'),
   "scopes": zod.array(zod.string()).describe('OAuth scopes the first-party client requests; the login service adds openid, profile, email and offline_access itself')
 })
 
@@ -784,9 +784,9 @@ export type Client = zod.input<typeof Client>;
 export type ClientOutput = zod.output<typeof Client>;
 
 export const Permission = zod.object({
-  "deniable": zod.boolean(),
+  "deniable": zod.boolean().describe('Whether deny bindings can withhold the permission; a deny binding has no effect on a permission that is not deniable, such as any iam permission'),
   "human": zod.boolean().describe('Grantable to members and groups only, never to keys'),
-  "name": zod.string(),
+  "name": zod.string().describe('Permission name in the form domain.resource.action, such as skills.skills.read; the iam domain belongs to IAM and each product uses its own'),
   "scopes": zod.array(zod.string()).describe('Scope kinds the permission takes effect on: platform, tenant, node, self, relative or a resource type'),
   "shared": zod.boolean().describe('Grantable to nodes of other tenants')
 })
@@ -795,7 +795,7 @@ export type Permission = zod.input<typeof Permission>;
 export type PermissionOutput = zod.output<typeof Permission>;
 
 export const RequestType = zod.object({
-  "name": zod.string(),
+  "name": zod.string().describe('Request type name, such as iam.access or skills.enable'),
   "object": zod.string().describe('Object type the request is about'),
   "permission": zod.string().describe('Permission the approver needs on the object')
 })
@@ -816,7 +816,7 @@ export const ResourceType = zod.object({
   "setting": zod.string().describe('Setting that decides whether the resource can be granted to nodes of other tenants'),
   "value": zod.unknown().describe('Value of the setting that allows it')
 }).optional().describe('Absent when the resource is never granted to nodes of other tenants'),
-  "type": zod.string()
+  "type": zod.string().describe('Resource type name, such as skill: the scope_type of bindings on a resource of this type, and a scope kind of the permissions that take effect on resources')
 })
 
 export type ResourceType = zod.input<typeof ResourceType>;
@@ -824,24 +824,24 @@ export type ResourceTypeOutput = zod.output<typeof ResourceType>;
 
 export const Preset = zod.object({
   "admin": zod.boolean().describe('Granted to the creator of a new tenant'),
-  "permissions": zod.array(zod.string()),
-  "slug": zod.string()
+  "permissions": zod.array(zod.string()).describe('Names of the permissions the role grants; superadmin holds every permission in the registry'),
+  "slug": zod.string().describe('Preset role identifier, unique across the registry, such as owner or reader; bindings use it as role_id with role_type preset')
 })
 
 export type Preset = zod.input<typeof Preset>;
 export type PresetOutput = zod.output<typeof Preset>;
 
 export const OAuthScope = zod.object({
-  "name": zod.string(),
-  "permissions": zod.array(zod.string())
+  "name": zod.string().describe('Scope name a client requests, such as skills:use or iam:admin'),
+  "permissions": zod.array(zod.string()).describe('Permissions a token with the scope may use; a token can use only permissions listed by one of its scopes, and only where the caller holds them')
 })
 
 export type OAuthScope = zod.input<typeof OAuthScope>;
 export type OAuthScopeOutput = zod.output<typeof OAuthScope>;
 
 export const SettingType = zod.object({
-  "default": zod.unknown(),
-  "name": zod.string(),
+  "default": zod.unknown().describe('Default value as JSON, in effect when neither the node nor any node above it sets the setting'),
+  "name": zod.string().describe('Setting name, such as iam.keys.lifetime or skills.review'),
   "nodes": zod.array(zod.string()).describe('Node kinds the setting can be set on: platform, tenant or node'),
   "personal": zod.unknown().optional().describe('Value in personal spaces, which do not inherit'),
   "schema": zod.unknown().describe('JSON Schema of the value')
@@ -852,20 +852,20 @@ export type SettingTypeOutput = zod.output<typeof SettingType>;
 
 export const Registry = zod.object({
   "clients": zod.array(zod.object({
-  "id": zod.string(),
-  "public": zod.boolean(),
+  "id": zod.string().describe('OAuth client ID under which the login service registers the client, such as skillroute-console or skillroute-edge'),
+  "public": zod.boolean().describe('true for a public client, which has no client secret, such as the console and Edge; false for a confidential client'),
   "scopes": zod.array(zod.string()).describe('OAuth scopes the first-party client requests; the login service adds openid, profile, email and offline_access itself')
 })).describe('First-party OAuth clients, which the iam.clients setting never blocks'),
   "member": zod.array(zod.string()).describe('Permissions of the implicit member role on relative:self'),
   "permissions": zod.array(zod.object({
-  "deniable": zod.boolean(),
+  "deniable": zod.boolean().describe('Whether deny bindings can withhold the permission; a deny binding has no effect on a permission that is not deniable, such as any iam permission'),
   "human": zod.boolean().describe('Grantable to members and groups only, never to keys'),
-  "name": zod.string(),
+  "name": zod.string().describe('Permission name in the form domain.resource.action, such as skills.skills.read; the iam domain belongs to IAM and each product uses its own'),
   "scopes": zod.array(zod.string()).describe('Scope kinds the permission takes effect on: platform, tenant, node, self, relative or a resource type'),
   "shared": zod.boolean().describe('Grantable to nodes of other tenants')
 })).describe('Every permission of IAM and the products, with the scope kinds it takes effect on'),
   "requests": zod.array(zod.object({
-  "name": zod.string(),
+  "name": zod.string().describe('Request type name, such as iam.access or skills.enable'),
   "object": zod.string().describe('Object type the request is about'),
   "permission": zod.string().describe('Permission the approver needs on the object')
 })).describe('Request types, the object type each is about and the permission an approver needs'),
@@ -874,20 +874,20 @@ export const Registry = zod.object({
   "setting": zod.string().describe('Setting that decides whether the resource can be granted to nodes of other tenants'),
   "value": zod.unknown().describe('Value of the setting that allows it')
 }).optional().describe('Absent when the resource is never granted to nodes of other tenants'),
-  "type": zod.string()
+  "type": zod.string().describe('Resource type name, such as skill: the scope_type of bindings on a resource of this type, and a scope kind of the permissions that take effect on resources')
 })).describe('Product resource types that bindings, checks and requests can name'),
   "roles": zod.array(zod.object({
   "admin": zod.boolean().describe('Granted to the creator of a new tenant'),
-  "permissions": zod.array(zod.string()),
-  "slug": zod.string()
+  "permissions": zod.array(zod.string()).describe('Names of the permissions the role grants; superadmin holds every permission in the registry'),
+  "slug": zod.string().describe('Preset role identifier, unique across the registry, such as owner or reader; bindings use it as role_id with role_type preset')
 })).describe('Preset roles, bound with role_type preset'),
   "scopes": zod.array(zod.object({
-  "name": zod.string(),
-  "permissions": zod.array(zod.string())
+  "name": zod.string().describe('Scope name a client requests, such as skills:use or iam:admin'),
+  "permissions": zod.array(zod.string()).describe('Permissions a token with the scope may use; a token can use only permissions listed by one of its scopes, and only where the caller holds them')
 })).describe('OAuth scopes and the permissions each one lets a token use'),
   "settings": zod.array(zod.object({
-  "default": zod.unknown(),
-  "name": zod.string(),
+  "default": zod.unknown().describe('Default value as JSON, in effect when neither the node nor any node above it sets the setting'),
+  "name": zod.string().describe('Setting name, such as iam.keys.lifetime or skills.review'),
   "nodes": zod.array(zod.string()).describe('Node kinds the setting can be set on: platform, tenant or node'),
   "personal": zod.unknown().optional().describe('Value in personal spaces, which do not inherit'),
   "schema": zod.unknown().describe('JSON Schema of the value')
@@ -1062,14 +1062,14 @@ export const Verdict = zod.object({
   "choice": zod.object({
   "id": zod.int().describe('Rule ID assigned by the server; pass it to delete-availability'),
   "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for the public skills of other tenants or the non-public skills of other tenants that the caller can see. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
   "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
 }).optional().describe('The caller\'s own choice when it decides; absent without a choice, and for the blocked and required tiers, where choices do not count'),
   "on": zod.boolean().describe('Whether the skill is on for the caller\'s agents: true for the enabled and required tiers, unless the caller\'s own choice turns an optional or enabled skill on or off'),
   "rule": zod.object({
   "id": zod.int().describe('Rule ID assigned by the server; pass it to delete-availability'),
   "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for the public skills of other tenants or the non-public skills of other tenants that the caller can see. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
   "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
 }).optional().describe('Rule that set the tier; absent when the default applies'),
   "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('Tier in effect for the caller. Without a matching rule it follows the skill\'s source: required for skills of the caller\'s tenant, enabled for public skills of other tenants, and blocked for skills shared by other tenants; personal skills ignore rules and are enabled, or blocked when the tenant turned personal skills off')
@@ -1083,14 +1083,14 @@ export const Listing = zod.object({
   "choice": zod.object({
   "id": zod.int().describe('Rule ID assigned by the server; pass it to delete-availability'),
   "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for the public skills of other tenants or the non-public skills of other tenants that the caller can see. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
   "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
 }).optional().describe('The caller\'s own choice when it decides; absent without a choice, and for the blocked and required tiers, where choices do not count'),
   "on": zod.boolean().describe('Whether the skill is on for the caller\'s agents: true for the enabled and required tiers, unless the caller\'s own choice turns an optional or enabled skill on or off'),
   "rule": zod.object({
   "id": zod.int().describe('Rule ID assigned by the server; pass it to delete-availability'),
   "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for the public skills of other tenants or the non-public skills of other tenants that the caller can see. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
   "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
 }).optional().describe('Rule that set the tier; absent when the default applies'),
   "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('Tier in effect for the caller. Without a matching rule it follows the skill\'s source: required for skills of the caller\'s tenant, enabled for public skills of other tenants, and blocked for skills shared by other tenants; personal skills ignore rules and are enabled, or blocked when the tenant turned personal skills off')
@@ -1106,7 +1106,7 @@ export const Listing = zod.object({
   "tags": zod.array(zod.string()).describe('Effective tags of the stable version in lowercase: the override when set, otherwise the merged metadata; empty when there are none'),
   "trigger": zod.boolean().describe('Whether SKILL.md of the stable version has a trigger section (content under headings such as When to use)'),
   "uri": zod.string().describe('Skill URI skill://<namespace>/<name>; the namespace path starts with the tenant slug, or is <tenant>/~<username> for a personal skill, and the name comes from SKILL.md'),
-  "visibility": zod.enum(['public', 'internal', 'private']).describe('public: visible to every caller; internal: visible to members of the owning tenant except guests; private: visible only to callers granted skills.skills.read on the skill or its namespace. New skills start as private, and personal skills are always private')
+  "visibility": zod.enum(['public', 'internal', 'private']).describe('public: visible to every caller; internal: visible to members of the owning tenant except guests; private: visible only to callers granted skills.skills.read on the skill or its namespace. Deny rules hide public and internal skills from callers without such a grant. New skills start as private, and personal skills are always private')
 })
 
 export type Listing = zod.input<typeof Listing>;
@@ -1119,14 +1119,14 @@ export const Skills = zod.object({
   "choice": zod.object({
   "id": zod.int().describe('Rule ID assigned by the server; pass it to delete-availability'),
   "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for the public skills of other tenants or the non-public skills of other tenants that the caller can see. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
   "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
 }).optional().describe('The caller\'s own choice when it decides; absent without a choice, and for the blocked and required tiers, where choices do not count'),
   "on": zod.boolean().describe('Whether the skill is on for the caller\'s agents: true for the enabled and required tiers, unless the caller\'s own choice turns an optional or enabled skill on or off'),
   "rule": zod.object({
   "id": zod.int().describe('Rule ID assigned by the server; pass it to delete-availability'),
   "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for the public skills of other tenants or the non-public skills of other tenants that the caller can see. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
   "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
 }).optional().describe('Rule that set the tier; absent when the default applies'),
   "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('Tier in effect for the caller. Without a matching rule it follows the skill\'s source: required for skills of the caller\'s tenant, enabled for public skills of other tenants, and blocked for skills shared by other tenants; personal skills ignore rules and are enabled, or blocked when the tenant turned personal skills off')
@@ -1142,7 +1142,7 @@ export const Skills = zod.object({
   "tags": zod.array(zod.string()).describe('Effective tags of the stable version in lowercase: the override when set, otherwise the merged metadata; empty when there are none'),
   "trigger": zod.boolean().describe('Whether SKILL.md of the stable version has a trigger section (content under headings such as When to use)'),
   "uri": zod.string().describe('Skill URI skill://<namespace>/<name>; the namespace path starts with the tenant slug, or is <tenant>/~<username> for a personal skill, and the name comes from SKILL.md'),
-  "visibility": zod.enum(['public', 'internal', 'private']).describe('public: visible to every caller; internal: visible to members of the owning tenant except guests; private: visible only to callers granted skills.skills.read on the skill or its namespace. New skills start as private, and personal skills are always private')
+  "visibility": zod.enum(['public', 'internal', 'private']).describe('public: visible to every caller; internal: visible to members of the owning tenant except guests; private: visible only to callers granted skills.skills.read on the skill or its namespace. Deny rules hide public and internal skills from callers without such a grant. New skills start as private, and personal skills are always private')
 })).describe('Skills on this page, sorted by URI')
 })
 
@@ -1162,14 +1162,14 @@ export const SkillDetail = zod.object({
   "choice": zod.object({
   "id": zod.int().describe('Rule ID assigned by the server; pass it to delete-availability'),
   "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for the public skills of other tenants or the non-public skills of other tenants that the caller can see. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
   "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
 }).optional().describe('The caller\'s own choice when it decides; absent without a choice, and for the blocked and required tiers, where choices do not count'),
   "on": zod.boolean().describe('Whether the skill is on for the caller\'s agents: true for the enabled and required tiers, unless the caller\'s own choice turns an optional or enabled skill on or off'),
   "rule": zod.object({
   "id": zod.int().describe('Rule ID assigned by the server; pass it to delete-availability'),
   "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for the public skills of other tenants or the non-public skills of other tenants that the caller can see. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
   "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
 }).optional().describe('Rule that set the tier; absent when the default applies'),
   "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('Tier in effect for the caller. Without a matching rule it follows the skill\'s source: required for skills of the caller\'s tenant, enabled for public skills of other tenants, and blocked for skills shared by other tenants; personal skills ignore rules and are enabled, or blocked when the tenant turned personal skills off')
@@ -1186,7 +1186,7 @@ export const SkillDetail = zod.object({
   "status": zod.enum(['active', 'deprecated']).describe('active, or deprecated: still readable but left out of automatic recommendations. New skills are active'),
   "successor": zod.string().optional().describe('URI of the skill that replaces this one after a rename or transfer; omitted when not set, and cleared when that skill is deleted'),
   "uri": zod.string().describe('Skill URI skill://<namespace>/<name>; the namespace path starts with the tenant slug, or is <tenant>/~<username> for a personal skill, and the name comes from SKILL.md'),
-  "visibility": zod.enum(['public', 'internal', 'private']).describe('public: visible to every caller; internal: visible to members of the owning tenant except guests; private: visible only to callers granted skills.skills.read on the skill or its namespace. New skills start as private, and personal skills are always private')
+  "visibility": zod.enum(['public', 'internal', 'private']).describe('public: visible to every caller; internal: visible to members of the owning tenant except guests; private: visible only to callers granted skills.skills.read on the skill or its namespace. Deny rules hide public and internal skills from callers without such a grant. New skills start as private, and personal skills are always private')
 })
 
 export type SkillDetail = zod.input<typeof SkillDetail>;
@@ -1207,7 +1207,7 @@ export const Skill = zod.object({
   "status": zod.enum(['active', 'deprecated']).describe('active, or deprecated: still readable but left out of automatic recommendations. New skills are active'),
   "successor": zod.string().optional().describe('URI of the skill that replaces this one after a rename or transfer; omitted when not set, and cleared when that skill is deleted'),
   "uri": zod.string().describe('Skill URI skill://<namespace>/<name>; the namespace path starts with the tenant slug, or is <tenant>/~<username> for a personal skill, and the name comes from SKILL.md'),
-  "visibility": zod.enum(['public', 'internal', 'private']).describe('public: visible to every caller; internal: visible to members of the owning tenant except guests; private: visible only to callers granted skills.skills.read on the skill or its namespace. New skills start as private, and personal skills are always private')
+  "visibility": zod.enum(['public', 'internal', 'private']).describe('public: visible to every caller; internal: visible to members of the owning tenant except guests; private: visible only to callers granted skills.skills.read on the skill or its namespace. Deny rules hide public and internal skills from callers without such a grant. New skills start as private, and personal skills are always private')
 })
 
 export type Skill = zod.input<typeof Skill>;
@@ -1328,7 +1328,7 @@ export type RevisionOutput = zod.output<typeof Revision>;
 
 export const Finding = zod.object({
   "field": zod.string().describe('Field or file with the problem'),
-  "message": zod.string(),
+  "message": zod.string().describe('Description of the problem in English, such as SKILL.md is missing'),
   "severity": zod.enum(['error', 'warning']).describe('error blocks ingestion; warning is advisory')
 })
 
@@ -1340,12 +1340,12 @@ export const Result = zod.object({
   "error": zod.string().optional().describe('Why this skill was not ingested, such as failed checks, content that was revoked or erased, a metadata.version used by another version, a channel written by another source, or a storage failure; omitted on success'),
   "findings": zod.array(zod.object({
   "field": zod.string().describe('Field or file with the problem'),
-  "message": zod.string(),
+  "message": zod.string().describe('Description of the problem in English, such as SKILL.md is missing'),
   "severity": zod.enum(['error', 'warning']).describe('error blocks ingestion; warning is advisory')
 })).describe('Check results for paths, limits, SKILL.md and scripts.yaml: error findings block ingestion, warnings are advisory and reported even when the skill is ingested'),
   "label": zod.string().optional().describe('metadata.version from the frontmatter, for display only'),
   "state": zod.string().optional().describe('State of the version after this request: draft for new content, or the current state of an existing version; omitted when error is set'),
-  "uri": zod.string().describe('URI of the skill, from the namespace and the name in SKILL.md; when the checks fail before the name is known, the directory name, or ? for a skill at the zip root, stands in for the name'),
+  "uri": zod.string().describe('URI of the skill, from the namespace and the name in SKILL.md; when the checks fail, the directory name, or ? for a skill at the zip root, stands in for the name'),
   "version": zod.string().optional().describe('Version ID of the content; omitted when the skill failed its checks')
 })
 
@@ -1358,12 +1358,12 @@ export const Results = zod.object({
   "error": zod.string().optional().describe('Why this skill was not ingested, such as failed checks, content that was revoked or erased, a metadata.version used by another version, a channel written by another source, or a storage failure; omitted on success'),
   "findings": zod.array(zod.object({
   "field": zod.string().describe('Field or file with the problem'),
-  "message": zod.string(),
+  "message": zod.string().describe('Description of the problem in English, such as SKILL.md is missing'),
   "severity": zod.enum(['error', 'warning']).describe('error blocks ingestion; warning is advisory')
 })).describe('Check results for paths, limits, SKILL.md and scripts.yaml: error findings block ingestion, warnings are advisory and reported even when the skill is ingested'),
   "label": zod.string().optional().describe('metadata.version from the frontmatter, for display only'),
   "state": zod.string().optional().describe('State of the version after this request: draft for new content, or the current state of an existing version; omitted when error is set'),
-  "uri": zod.string().describe('URI of the skill, from the namespace and the name in SKILL.md; when the checks fail before the name is known, the directory name, or ? for a skill at the zip root, stands in for the name'),
+  "uri": zod.string().describe('URI of the skill, from the namespace and the name in SKILL.md; when the checks fail, the directory name, or ? for a skill at the zip root, stands in for the name'),
   "version": zod.string().optional().describe('Version ID of the content; omitted when the skill failed its checks')
 })).describe('One result per skill found, sorted by directory: the skill at the root of the zip or bound directory, or each top-level directory with a SKILL.md')
 })
@@ -1381,34 +1381,34 @@ export type Requirement = zod.input<typeof Requirement>;
 export type RequirementOutput = zod.output<typeof Requirement>;
 
 export const Annotation = zod.object({
-  "domain": zod.string(),
+  "domain": zod.string().describe('Domain from the platform\'s domain list: the author\'s metadata.domain when it is in the list, otherwise the model\'s choice when it is; empty when neither is'),
   "model": zod.string().describe('Model that generated it; empty when no model was called'),
-  "questions": zod.array(zod.string()),
+  "questions": zod.array(zod.string()).describe('Expanded questions used for recall: ways a user might ask for the skill, generated by the model; at most 10, without repeats of the description; empty when no model is configured'),
   "requires": zod.array(zod.object({
   "from": zod.enum(['author', 'rule', 'model']).describe('Origin: declared by the author, inferred by rules or generated by a model'),
   "ref": zod.string().describe('Skill name or URI'),
   "uri": zod.string().optional().describe('The single skill URI it resolves to; empty when unresolved and left for a person to confirm')
-})),
-  "tags": zod.array(zod.string())
+})).describe('Skills this one depends on: the author\'s metadata.requires, then skill:// URIs written in the body, then the model\'s, deduplicated by reference and at most 10; references to the skill itself are dropped'),
+  "tags": zod.array(zod.string()).describe('Tags in lowercase: the author\'s metadata.tags, then the languages of script and code files, then the model\'s, deduplicated; at most 16, and tags over 64 characters are dropped')
 })
 
 export type Annotation = zod.input<typeof Annotation>;
 export type AnnotationOutput = zod.output<typeof Annotation>;
 
 export const Effective = zod.object({
-  "domain": zod.string(),
-  "questions": zod.array(zod.string()),
-  "requires": zod.array(zod.string()),
-  "tags": zod.array(zod.string())
+  "domain": zod.string().describe('Domain in effect: the domain override when set, otherwise the merged domain; empty when there is none'),
+  "questions": zod.array(zod.string()).describe('Expanded questions in effect: the questions override when set, otherwise the merged questions; empty when there are none'),
+  "requires": zod.array(zod.string()).describe('URIs of the skills this one depends on: the requires override when set, otherwise the merged requirements that resolved to a skill; empty when there are none'),
+  "tags": zod.array(zod.string()).describe('Tags in effect: the tags override when set, otherwise the merged tags; empty when there are none')
 })
 
 export type Effective = zod.input<typeof Effective>;
 export type EffectiveOutput = zod.output<typeof Effective>;
 
 export const File = zod.object({
-  "digest": zod.string(),
-  "path": zod.string(),
-  "size": zod.int()
+  "digest": zod.string().describe('sha256: and 64 hex digits of the file content'),
+  "path": zod.string().describe('Path relative to the skill directory, separated by /, such as SKILL.md'),
+  "size": zod.int().describe('Size in bytes')
 })
 
 export type File = zod.input<typeof File>;
@@ -1427,33 +1427,33 @@ export type ReviewOutput = zod.output<typeof Review>;
 
 export const VersionDetail = zod.object({
   "annotation": zod.object({
-  "domain": zod.string(),
+  "domain": zod.string().describe('Domain from the platform\'s domain list: the author\'s metadata.domain when it is in the list, otherwise the model\'s choice when it is; empty when neither is'),
   "model": zod.string().describe('Model that generated it; empty when no model was called'),
-  "questions": zod.array(zod.string()),
+  "questions": zod.array(zod.string()).describe('Expanded questions used for recall: ways a user might ask for the skill, generated by the model; at most 10, without repeats of the description; empty when no model is configured'),
   "requires": zod.array(zod.object({
   "from": zod.enum(['author', 'rule', 'model']).describe('Origin: declared by the author, inferred by rules or generated by a model'),
   "ref": zod.string().describe('Skill name or URI'),
   "uri": zod.string().optional().describe('The single skill URI it resolves to; empty when unresolved and left for a person to confirm')
-})),
-  "tags": zod.array(zod.string())
+})).describe('Skills this one depends on: the author\'s metadata.requires, then skill:// URIs written in the body, then the model\'s, deduplicated by reference and at most 10; references to the skill itself are dropped'),
+  "tags": zod.array(zod.string()).describe('Tags in lowercase: the author\'s metadata.tags, then the languages of script and code files, then the model\'s, deduplicated; at most 16, and tags over 64 characters are dropped')
 }).optional().describe('Domain, tags, requires and expanded questions merged from author declarations, rule inference and model generation, with the origin of each requirement; absent until generated and for revoked versions'),
   "channels": zod.array(zod.string()).describe('Names of the channels pointing to this version; empty for revoked versions'),
   "conflicts": zod.array(zod.string()).describe('Fields whose override differs from what this version generated, so the override needs another look; empty when there is none'),
   "created_at": zod.iso.datetime({"offset":true}).describe('When the version was first ingested'),
   "created_by": zod.string().describe('Who ingested the version: the uploader\'s account ID, the principal of a key without an account such as key:<id>, or source:<id> for a bound source'),
   "effective": zod.object({
-  "domain": zod.string(),
-  "questions": zod.array(zod.string()),
-  "requires": zod.array(zod.string()),
-  "tags": zod.array(zod.string())
+  "domain": zod.string().describe('Domain in effect: the domain override when set, otherwise the merged domain; empty when there is none'),
+  "questions": zod.array(zod.string()).describe('Expanded questions in effect: the questions override when set, otherwise the merged questions; empty when there are none'),
+  "requires": zod.array(zod.string()).describe('URIs of the skills this one depends on: the requires override when set, otherwise the merged requirements that resolved to a skill; empty when there are none'),
+  "tags": zod.array(zod.string()).describe('Tags in effect: the tags override when set, otherwise the merged tags; empty when there are none')
 }).describe('Values in effect for this version: each field\'s override when set, otherwise the merged result, where requires lists only resolved skill URIs. Empty for revoked versions'),
   "frontmatter": zod.record(zod.string(), zod.unknown()).optional().describe('Frontmatter of SKILL.md as written by the author; absent for revoked versions'),
   "id": zod.string().describe('Version ID: sha256: and 64 hex digits, the digest of the file manifest (the path, size and digest of every file), so identical files always give the same ID'),
   "label": zod.string().optional().describe('metadata.version from the frontmatter, for display only; unique within a skill and omitted when not set'),
   "manifest": zod.array(zod.object({
-  "digest": zod.string(),
-  "path": zod.string(),
-  "size": zod.int()
+  "digest": zod.string().describe('sha256: and 64 hex digits of the file content'),
+  "path": zod.string().describe('Path relative to the skill directory, separated by /, such as SKILL.md'),
+  "size": zod.int().describe('Size in bytes')
 })).describe('Files of the version sorted by path, each with its sha256 digest and size in bytes; empty for revoked versions'),
   "reviews": zod.array(zod.object({
   "created_at": zod.iso.datetime({"offset":true}).describe('When the review was recorded'),
@@ -1656,7 +1656,7 @@ export type GetAuditFacetsParamsOutput = zod.output<typeof GetAuditFacetsParams>
 
 export const SetAvailabilityBody = zod.object({
   "principal": zod.string().describe('Who the rule applies to: node:<tenant id> for every member of the caller\'s tenant, group:<group id> for the members of a group in that tenant, or member:<member id> for the caller\'s own choice'),
-  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
+  "target": zod.string().describe('What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for the public skills of other tenants or the non-public skills of other tenants that the caller can see. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins'),
   "tier": zod.enum(['blocked', 'optional', 'enabled', 'required']).describe('blocked: off, and members cannot turn it on; optional: off until a member turns it on; enabled: on until a member turns it off; required: on, and members cannot turn it off. A member\'s own choice is enabled or blocked')
 })
 

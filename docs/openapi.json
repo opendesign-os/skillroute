@@ -684,6 +684,7 @@
     },
     "/availability": {
       "get": {
+        "description": "Needs only a valid token. Returns every tenant-wide and group rule of the caller's tenant, not only those that apply to the caller, plus the caller's own choices, in creation order; callers outside any tenant get an empty list. Not paginated; returns 401 without a valid token or API key.",
         "operationId": "list-availability",
         "responses": {
           "200": {
@@ -728,6 +729,7 @@
         ]
       },
       "put": {
+        "description": "Tenant and group rules need skills.availability.write on the caller's tenant; a member's own choice needs it for the caller themselves, targets a single skill and is enabled or blocked. A rule for the same principal and target is replaced, so only its tier changes, and the change is written to the audit log and the event stream that routers read. Returns 401 without a valid token or API key, 403 without the permission or for callers outside any tenant, 404 when a target skill does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid tier, a principal other than the caller's tenant, one of its groups or the caller, or a malformed target or unknown target namespace.",
         "operationId": "set-availability",
         "requestBody": {
           "content": {
@@ -824,6 +826,7 @@
     },
     "/availability/{id}": {
       "delete": {
+        "description": "Rules need skills.availability.write on the caller's tenant, and own choices need it for the caller themselves; the deletion is written to the audit log and the event stream that routers read. Returns 401 without a valid token or API key, 403 without the permission, 404 when the rule does not exist, belongs to another tenant or is another member's choice, and 422 when id is not an integer.",
         "operationId": "delete-availability",
         "parameters": [
           {
@@ -3331,6 +3334,7 @@
     },
     "/namespaces": {
       "get": {
+        "description": "Needs only a valid token. Lists the active namespaces, tenants included, where the caller holds skills.versions.write, plus the caller's personal space once the first upload has created it, sorted by path; these are the namespaces the caller can upload to. Not paginated; returns 401 without a valid token or API key.",
         "operationId": "list-namespaces",
         "responses": {
           "200": {
@@ -4087,6 +4091,7 @@
     },
     "/rebuild": {
       "post": {
+        "description": "Needs skills.derived.rebuild on the platform. Queues a background job for every skill and returns 202 with their number at once; each job rewrites the skill's derived entry from its stable version and sets, updates or removes its vectors in the encoder, which repairs lost derived data or vectors. The request is written to the audit log; returns 401 without a valid token or API key and 403 without the permission.",
         "operationId": "rebuild",
         "responses": {
           "202": {
@@ -7344,6 +7349,7 @@
     },
     "/sources/{id}/sync": {
       "post": {
+        "description": "Needs skills.sources.write on the source's namespace. Runs while the request waits and always reads the full directory, even when the branch has not moved, so it also retries a failed sync; it returns one result per skill as upload does, records the revision, error and time on the source, and writes the request to the audit log. Returns 401 without a valid token or API key, 403 without the permission or when the repository is no longer allowed for the namespace, 404 when the source does not exist, 409 while another sync of the source is running, and 502 when the fetch from git fails.",
         "operationId": "sync-source",
         "parameters": [
           {
@@ -7733,6 +7739,7 @@
               }
             }
           },
+          "description": "Zip of at most 64 MiB, and at most 4096 files and 64 MiB unpacked, with a skill at the root or one skill in each top-level directory",
           "required": true
         },
         "responses": {
@@ -7867,6 +7874,7 @@
               }
             }
           },
+          "description": "Push event payload of the git platform, unmodified, since X-Hub-Signature-256 is an HMAC of these exact bytes; only ref, after, deleted and the repository addresses under repository or project are read",
           "required": true
         },
         "responses": {
@@ -7959,25 +7967,26 @@
     },
     "/router/calls": {
       "get": {
+        "description": "Called by the console for the call log, and by tools that pull new calls incrementally with order=asc and after. Needs skills.calls.read, which every member holds for their own calls and roles such as admin and analyst hold on the nodes they are granted; returns the call records it covers that match the filters, paged by after. 401 without a valid token or API key, 403 when the token, key or grants give no skills.calls.read, 422 when a filter or limit is invalid.",
         "operationId": "list-calls",
         "parameters": [
           {
-            "description": "Member the calls were made as",
+            "description": "Only calls made as this member, by member ID (a UUID); during impersonation that is the impersonated member",
             "explode": false,
             "in": "query",
             "name": "member_id",
             "schema": {
-              "description": "Member the calls were made as",
+              "description": "Only calls made as this member, by member ID (a UUID); during impersonation that is the impersonated member",
               "type": "string"
             }
           },
           {
-            "description": "Skill URI, with or without skill://; a trailing * matches every skill under the prefix",
+            "description": "Only calls about this skill, by URI with or without skill://; matched exactly, or with a trailing * as a prefix covering every skill under it",
             "explode": false,
             "in": "query",
             "name": "skill_uri",
             "schema": {
-              "description": "Skill URI, with or without skill://; a trailing * matches every skill under the prefix",
+              "description": "Only calls about this skill, by URI with or without skill://; matched exactly, or with a trailing * as a prefix covering every skill under it",
               "examples": [
                 "acme/billing/*"
               ],
@@ -7985,30 +7994,32 @@
             }
           },
           {
-            "description": "Harness name, such as claude-code",
+            "description": "Only calls from this harness, by its name without version, such as claude-code",
             "explode": false,
             "in": "query",
             "name": "harness",
             "schema": {
-              "description": "Harness name, such as claude-code",
+              "description": "Only calls from this harness, by its name without version, such as claude-code",
               "type": "string"
             }
           },
           {
-            "description": "OAuth client ID",
+            "description": "Only calls made with tokens of this OAuth client ID, such as skillroute-edge or skillroute-console",
             "explode": false,
             "in": "query",
             "name": "client",
             "schema": {
-              "description": "OAuth client ID",
+              "description": "Only calls made with tokens of this OAuth client ID, such as skillroute-edge or skillroute-console",
               "type": "string"
             }
           },
           {
+            "description": "Only calls of this method: route (routing a task), list (listing skills), get (reading a manifest), read (reading a file), feedback (recording an outcome) or gap (calls dropped because the queue was full)",
             "explode": false,
             "in": "query",
             "name": "method",
             "schema": {
+              "description": "Only calls of this method: route (routing a task), list (listing skills), get (reading a manifest), read (reading a file), feedback (recording an outcome) or gap (calls dropped because the queue was full)",
               "enum": [
                 "route",
                 "list",
@@ -8021,10 +8032,12 @@
             }
           },
           {
+            "description": "Only calls with this outcome: ok (succeeded), not_found (absent or unusable for the caller), forbidden (permission missing) or error (internal or upstream failure)",
             "explode": false,
             "in": "query",
             "name": "outcome",
             "schema": {
+              "description": "Only calls with this outcome: ok (succeeded), not_found (absent or unusable for the caller), forbidden (permission missing) or error (internal or upstream failure)",
               "enum": [
                 "ok",
                 "not_found",
@@ -8035,10 +8048,12 @@
             }
           },
           {
+            "description": "Only calls served by the router itself (router) or reported by Edge from its local cache (edge)",
             "explode": false,
             "in": "query",
             "name": "source",
             "schema": {
+              "description": "Only calls served by the router itself (router) or reported by Edge from its local cache (edge)",
               "enum": [
                 "router",
                 "edge"
@@ -8047,46 +8062,46 @@
             }
           },
           {
-            "description": "Start of the time range, inclusive",
+            "description": "Start of the time range as an RFC 3339 time, inclusive; no lower bound when omitted",
             "explode": false,
             "in": "query",
             "name": "since",
             "schema": {
-              "description": "Start of the time range, inclusive",
+              "description": "Start of the time range as an RFC 3339 time, inclusive; no lower bound when omitted",
               "format": "date-time",
               "type": "string"
             }
           },
           {
-            "description": "End of the time range, exclusive; defaults to now",
+            "description": "End of the time range as an RFC 3339 time, exclusive; defaults to one minute after the current time",
             "explode": false,
             "in": "query",
             "name": "until",
             "schema": {
-              "description": "End of the time range, exclusive; defaults to now",
+              "description": "End of the time range as an RFC 3339 time, exclusive; defaults to one minute after the current time",
               "format": "date-time",
               "type": "string"
             }
           },
           {
-            "description": "Pagination cursor: next from the previous page",
+            "description": "Pagination cursor: next from the previous page, a call id; desc then returns calls with a smaller id and asc calls with a larger id; omitted or 0 starts at the newest call for desc and the oldest for asc",
             "explode": false,
             "in": "query",
             "name": "after",
             "schema": {
-              "description": "Pagination cursor: next from the previous page",
+              "description": "Pagination cursor: next from the previous page, a call id; desc then returns calls with a smaller id and asc calls with a larger id; omitted or 0 starts at the newest call for desc and the oldest for asc",
               "format": "int64",
               "type": "integer"
             }
           },
           {
-            "description": "desc pages newest first for the console; asc with after pulls new calls incrementally",
+            "description": "desc lists calls by id from newest to oldest, for paging in the console; asc lists them by increasing id, so passing the last id seen as after pulls new calls incrementally",
             "explode": false,
             "in": "query",
             "name": "order",
             "schema": {
               "default": "desc",
-              "description": "desc pages newest first for the console; asc with after pulls new calls incrementally",
+              "description": "desc lists calls by id from newest to oldest, for paging in the console; asc lists them by increasing id, so passing the last id seen as after pulls new calls incrementally",
               "enum": [
                 "asc",
                 "desc"
@@ -8095,11 +8110,13 @@
             }
           },
           {
+            "description": "Maximum number of calls on the page",
             "explode": false,
             "in": "query",
             "name": "limit",
             "schema": {
               "default": 50,
+              "description": "Maximum number of calls on the page",
               "format": "int32",
               "maximum": 1000,
               "minimum": 1,
@@ -8170,6 +8187,7 @@
         ]
       },
       "post": {
+        "description": "Called by Edge to report calls it answered from its local cache: offline routing, manifests and file reads; each report is checked against what the caller can see and recorded with outcome not_found when the skill is unusable. Needs skills.skills.read; returns 202 once the reports are queued, and the calls are merged with identical calls of the same minute and written in batches, normally within about a minute; reports that do not fit the queue are dropped and counted in a gap row. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when a get or read report has no valid skill URI or the body breaks its limits of 1 to 1000 reports with at most 50 paths each.",
         "operationId": "create-calls",
         "requestBody": {
           "content": {
@@ -8249,25 +8267,26 @@
     },
     "/router/calls/export": {
       "get": {
+        "description": "Called by the console to download the call log. Needs skills.calls.read; exports up to 100000 matching calls it covers, newest first, as CSV or JSON, and writes the audit record skills.calls.export with the filters, count and format. 401 without a valid token or API key, 403 when the token, key or grants give no skills.calls.read, 422 when more than 100000 calls match, so the filters must be narrowed, or when a filter is invalid.",
         "operationId": "export-calls",
         "parameters": [
           {
-            "description": "Member the calls were made as",
+            "description": "Only calls made as this member, by member ID (a UUID); during impersonation that is the impersonated member",
             "explode": false,
             "in": "query",
             "name": "member_id",
             "schema": {
-              "description": "Member the calls were made as",
+              "description": "Only calls made as this member, by member ID (a UUID); during impersonation that is the impersonated member",
               "type": "string"
             }
           },
           {
-            "description": "Skill URI, with or without skill://; a trailing * matches every skill under the prefix",
+            "description": "Only calls about this skill, by URI with or without skill://; matched exactly, or with a trailing * as a prefix covering every skill under it",
             "explode": false,
             "in": "query",
             "name": "skill_uri",
             "schema": {
-              "description": "Skill URI, with or without skill://; a trailing * matches every skill under the prefix",
+              "description": "Only calls about this skill, by URI with or without skill://; matched exactly, or with a trailing * as a prefix covering every skill under it",
               "examples": [
                 "acme/billing/*"
               ],
@@ -8275,30 +8294,32 @@
             }
           },
           {
-            "description": "Harness name, such as claude-code",
+            "description": "Only calls from this harness, by its name without version, such as claude-code",
             "explode": false,
             "in": "query",
             "name": "harness",
             "schema": {
-              "description": "Harness name, such as claude-code",
+              "description": "Only calls from this harness, by its name without version, such as claude-code",
               "type": "string"
             }
           },
           {
-            "description": "OAuth client ID",
+            "description": "Only calls made with tokens of this OAuth client ID, such as skillroute-edge or skillroute-console",
             "explode": false,
             "in": "query",
             "name": "client",
             "schema": {
-              "description": "OAuth client ID",
+              "description": "Only calls made with tokens of this OAuth client ID, such as skillroute-edge or skillroute-console",
               "type": "string"
             }
           },
           {
+            "description": "Only calls of this method: route (routing a task), list (listing skills), get (reading a manifest), read (reading a file), feedback (recording an outcome) or gap (calls dropped because the queue was full)",
             "explode": false,
             "in": "query",
             "name": "method",
             "schema": {
+              "description": "Only calls of this method: route (routing a task), list (listing skills), get (reading a manifest), read (reading a file), feedback (recording an outcome) or gap (calls dropped because the queue was full)",
               "enum": [
                 "route",
                 "list",
@@ -8311,10 +8332,12 @@
             }
           },
           {
+            "description": "Only calls with this outcome: ok (succeeded), not_found (absent or unusable for the caller), forbidden (permission missing) or error (internal or upstream failure)",
             "explode": false,
             "in": "query",
             "name": "outcome",
             "schema": {
+              "description": "Only calls with this outcome: ok (succeeded), not_found (absent or unusable for the caller), forbidden (permission missing) or error (internal or upstream failure)",
               "enum": [
                 "ok",
                 "not_found",
@@ -8325,10 +8348,12 @@
             }
           },
           {
+            "description": "Only calls served by the router itself (router) or reported by Edge from its local cache (edge)",
             "explode": false,
             "in": "query",
             "name": "source",
             "schema": {
+              "description": "Only calls served by the router itself (router) or reported by Edge from its local cache (edge)",
               "enum": [
                 "router",
                 "edge"
@@ -8337,33 +8362,35 @@
             }
           },
           {
-            "description": "Start of the time range, inclusive",
+            "description": "Start of the time range as an RFC 3339 time, inclusive; no lower bound when omitted",
             "explode": false,
             "in": "query",
             "name": "since",
             "schema": {
-              "description": "Start of the time range, inclusive",
+              "description": "Start of the time range as an RFC 3339 time, inclusive; no lower bound when omitted",
               "format": "date-time",
               "type": "string"
             }
           },
           {
-            "description": "End of the time range, exclusive; defaults to now",
+            "description": "End of the time range as an RFC 3339 time, exclusive; defaults to one minute after the current time",
             "explode": false,
             "in": "query",
             "name": "until",
             "schema": {
-              "description": "End of the time range, exclusive; defaults to now",
+              "description": "End of the time range as an RFC 3339 time, exclusive; defaults to one minute after the current time",
               "format": "date-time",
               "type": "string"
             }
           },
           {
+            "description": "File format: csv has a header row and one row per call, with paths as a JSON array and times in RFC 3339 UTC; json is a Calls object without next",
             "explode": false,
             "in": "query",
             "name": "format",
             "schema": {
               "default": "csv",
+              "description": "File format: csv has a header row and one row per call, with paths as a JSON array and times in RFC 3339 UTC; json is a Calls object without next",
               "enum": [
                 "csv",
                 "json"
@@ -8390,11 +8417,13 @@
             "headers": {
               "Content-Disposition": {
                 "schema": {
+                  "description": "attachment, with the file name calls.csv or calls.json",
                   "type": "string"
                 }
               },
               "Content-Type": {
                 "schema": {
+                  "description": "text/csv for format=csv, application/json for format=json",
                   "type": "string"
                 }
               }
@@ -8454,25 +8483,26 @@
     },
     "/router/calls/facets": {
       "get": {
+        "description": "Called by the console to show counts beside each filter and the histogram of the call log. Needs skills.calls.read and covers the same calls as list-calls under the same filters, without paging; histogram buckets are minutes, hours or days depending on the time range. 401 without a valid token or API key, 403 when the token, key or grants give no skills.calls.read, 422 when a filter is invalid.",
         "operationId": "list-call-facets",
         "parameters": [
           {
-            "description": "Member the calls were made as",
+            "description": "Only calls made as this member, by member ID (a UUID); during impersonation that is the impersonated member",
             "explode": false,
             "in": "query",
             "name": "member_id",
             "schema": {
-              "description": "Member the calls were made as",
+              "description": "Only calls made as this member, by member ID (a UUID); during impersonation that is the impersonated member",
               "type": "string"
             }
           },
           {
-            "description": "Skill URI, with or without skill://; a trailing * matches every skill under the prefix",
+            "description": "Only calls about this skill, by URI with or without skill://; matched exactly, or with a trailing * as a prefix covering every skill under it",
             "explode": false,
             "in": "query",
             "name": "skill_uri",
             "schema": {
-              "description": "Skill URI, with or without skill://; a trailing * matches every skill under the prefix",
+              "description": "Only calls about this skill, by URI with or without skill://; matched exactly, or with a trailing * as a prefix covering every skill under it",
               "examples": [
                 "acme/billing/*"
               ],
@@ -8480,30 +8510,32 @@
             }
           },
           {
-            "description": "Harness name, such as claude-code",
+            "description": "Only calls from this harness, by its name without version, such as claude-code",
             "explode": false,
             "in": "query",
             "name": "harness",
             "schema": {
-              "description": "Harness name, such as claude-code",
+              "description": "Only calls from this harness, by its name without version, such as claude-code",
               "type": "string"
             }
           },
           {
-            "description": "OAuth client ID",
+            "description": "Only calls made with tokens of this OAuth client ID, such as skillroute-edge or skillroute-console",
             "explode": false,
             "in": "query",
             "name": "client",
             "schema": {
-              "description": "OAuth client ID",
+              "description": "Only calls made with tokens of this OAuth client ID, such as skillroute-edge or skillroute-console",
               "type": "string"
             }
           },
           {
+            "description": "Only calls of this method: route (routing a task), list (listing skills), get (reading a manifest), read (reading a file), feedback (recording an outcome) or gap (calls dropped because the queue was full)",
             "explode": false,
             "in": "query",
             "name": "method",
             "schema": {
+              "description": "Only calls of this method: route (routing a task), list (listing skills), get (reading a manifest), read (reading a file), feedback (recording an outcome) or gap (calls dropped because the queue was full)",
               "enum": [
                 "route",
                 "list",
@@ -8516,10 +8548,12 @@
             }
           },
           {
+            "description": "Only calls with this outcome: ok (succeeded), not_found (absent or unusable for the caller), forbidden (permission missing) or error (internal or upstream failure)",
             "explode": false,
             "in": "query",
             "name": "outcome",
             "schema": {
+              "description": "Only calls with this outcome: ok (succeeded), not_found (absent or unusable for the caller), forbidden (permission missing) or error (internal or upstream failure)",
               "enum": [
                 "ok",
                 "not_found",
@@ -8530,10 +8564,12 @@
             }
           },
           {
+            "description": "Only calls served by the router itself (router) or reported by Edge from its local cache (edge)",
             "explode": false,
             "in": "query",
             "name": "source",
             "schema": {
+              "description": "Only calls served by the router itself (router) or reported by Edge from its local cache (edge)",
               "enum": [
                 "router",
                 "edge"
@@ -8542,23 +8578,23 @@
             }
           },
           {
-            "description": "Start of the time range, inclusive",
+            "description": "Start of the time range as an RFC 3339 time, inclusive; no lower bound when omitted",
             "explode": false,
             "in": "query",
             "name": "since",
             "schema": {
-              "description": "Start of the time range, inclusive",
+              "description": "Start of the time range as an RFC 3339 time, inclusive; no lower bound when omitted",
               "format": "date-time",
               "type": "string"
             }
           },
           {
-            "description": "End of the time range, exclusive; defaults to now",
+            "description": "End of the time range as an RFC 3339 time, exclusive; defaults to one minute after the current time",
             "explode": false,
             "in": "query",
             "name": "until",
             "schema": {
-              "description": "End of the time range, exclusive; defaults to now",
+              "description": "End of the time range as an RFC 3339 time, exclusive; defaults to one minute after the current time",
               "format": "date-time",
               "type": "string"
             }
@@ -8629,6 +8665,7 @@
     },
     "/router/commands": {
       "get": {
+        "description": "Called by Edge to probe which of these commands exist on the local machine, so that routing can leave out skills whose commands are missing. Needs skills.skills.read; returns the commands declared in scripts.yaml by every skill visible to the caller, whether on or off for them, deduplicated and sorted. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read.",
         "operationId": "list-commands",
         "responses": {
           "200": {
@@ -8685,25 +8722,28 @@
     },
     "/router/evals": {
       "get": {
+        "description": "Called by the console for its evaluation page; runs are written by the router eval command, not through the API. Needs skills.evals.read on the platform; lists runs newest first, paged by after. 401 without a valid token or API key, 403 without that permission on the platform, 422 when after or limit is invalid.",
         "operationId": "list-evals",
         "parameters": [
           {
-            "description": "Pagination cursor: id of the last evaluation on the previous page; newest first",
+            "description": "Pagination cursor: next from the previous page, an evaluation id; only older runs follow; omitted or 0 starts at the newest run",
             "explode": false,
             "in": "query",
             "name": "after",
             "schema": {
-              "description": "Pagination cursor: id of the last evaluation on the previous page; newest first",
+              "description": "Pagination cursor: next from the previous page, an evaluation id; only older runs follow; omitted or 0 starts at the newest run",
               "format": "int64",
               "type": "integer"
             }
           },
           {
+            "description": "Maximum number of evaluation runs on the page",
             "explode": false,
             "in": "query",
             "name": "limit",
             "schema": {
               "default": 20,
+              "description": "Maximum number of evaluation runs on the page",
               "format": "int32",
               "maximum": 100,
               "minimum": 1,
@@ -8776,15 +8816,16 @@
     },
     "/router/evals/{id}": {
       "get": {
+        "description": "Called by the console to show one evaluation run in detail. Needs skills.evals.read on the platform. 401 without a valid token or API key, 403 without that permission on the platform, 404 when no run has this id.",
         "operationId": "get-eval",
         "parameters": [
           {
-            "description": "Evaluation id",
+            "description": "Id of the evaluation run, as listed by list-evals",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "Evaluation id",
+              "description": "Id of the evaluation run, as listed by list-evals",
               "format": "int64",
               "type": "integer"
             }
@@ -8865,6 +8906,7 @@
     },
     "/router/events": {
       "get": {
+        "description": "Called by Edge to keep its local cache current and by the console to show recent changes. Needs skills.skills.read; returns change events of skills visible to the caller, including deletes and moves with the previous URI, and availability changes of the caller's tenant, oldest first with order=asc or newest first with order=desc, paged by after; events the caller cannot see are skipped, so a page may hold fewer than limit. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when after, limit or order is invalid.",
         "operationId": "list-events",
         "parameters": [
           {
@@ -8879,11 +8921,13 @@
             }
           },
           {
+            "description": "Maximum number of events read for the page, counting those skipped because the caller cannot see them",
             "explode": false,
             "in": "query",
             "name": "limit",
             "schema": {
               "default": 100,
+              "description": "Maximum number of events read for the page, counting those skipped because the caller cannot see them",
               "format": "int32",
               "maximum": 500,
               "minimum": 1,
@@ -8971,6 +9015,7 @@
     },
     "/router/files/{file}": {
       "get": {
+        "description": "Called by Edge and the console to read a file such as SKILL.md, a reference or a script; the read tool at /mcp does the same. Needs skills.skills.read; serves the given version, or the one on the stable channel when version is omitted, with ETag and Cache-Control, and records a read call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill, version or file is absent or unusable for the caller, 502 when content storage fails.",
         "operationId": "read-file",
         "parameters": [
           {
@@ -9012,16 +9057,19 @@
             "headers": {
               "Cache-Control": {
                 "schema": {
+                  "description": "public for files of public skills, private otherwise; max-age=300 when version is omitted, or max-age=31536000 and immutable when version is given",
                   "type": "string"
                 }
               },
               "Content-Type": {
                 "schema": {
+                  "description": "Media type from the file extension: text/markdown for .md, application/octet-stream when the extension is unknown",
                   "type": "string"
                 }
               },
               "ETag": {
                 "schema": {
+                  "description": "Strong validator: the sha256: content digest of the file, in quotes",
                   "type": "string"
                 }
               }
@@ -9101,6 +9149,7 @@
     },
     "/router/health": {
       "get": {
+        "description": "Public and without a token, for load balancers and monitoring. Reports the database as ok, with the catalog version and the number of skills in the local index of this instance; 503 when the database does not answer a ping.",
         "operationId": "Routerhealth",
         "responses": {
           "200": {
@@ -9142,6 +9191,7 @@
     },
     "/router/outcomes": {
       "post": {
+        "description": "Called by Edge for the MCP tools it serves, while the same tools at /mcp record outcomes in process: the feedback tool sends feedback, loading a skill with a trace sends load, and the user's pick after an ambiguous decision sends choice. Needs skills.skills.read; writes an outcome row, which feeds the adoption and helpfulness counts, and a call record, then returns 204. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the trace is invalid, signed for another caller, older than the retention (30 days by default) or, for choice, older than an hour, or when the skill is absent or unusable for the caller, 415 when the body is not JSON, 422 when uri is not a valid skill URI or a field is invalid.",
         "operationId": "create-outcome",
         "requestBody": {
           "content": {
@@ -9231,6 +9281,7 @@
     },
     "/router/skills": {
       "get": {
+        "description": "Called by Edge to fill its local cache. Needs skills.skills.read; returns the manifests of the stable versions of active skills that are listed, visible to the caller and on for them, ordered by URI and paged with after and limit, and records a list call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when limit is out of range, 502 when content storage fails while reading a SKILL.md.",
         "operationId": "Routerlist-skills",
         "parameters": [
           {
@@ -9244,11 +9295,13 @@
             }
           },
           {
+            "description": "Maximum number of skills on the page",
             "explode": false,
             "in": "query",
             "name": "limit",
             "schema": {
               "default": 50,
+              "description": "Maximum number of skills on the page",
               "format": "int32",
               "maximum": 100,
               "minimum": 1,
@@ -9331,6 +9384,7 @@
     },
     "/router/skills/{skill}": {
       "get": {
+        "description": "Called by Edge when a host loads a skill; the load tool at /mcp does the same. Needs skills.skills.read; returns the files and frontmatter of the given version, or of the one on the stable channel when version is omitted, accepts the old address of a renamed or moved namespace, and records a get call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill or version is absent, revoked, unreleased without skills.versions.read, not visible, denied or off for the caller, 502 when content storage fails.",
         "operationId": "Routerget-skill",
         "parameters": [
           {
@@ -9442,15 +9496,16 @@
     },
     "/router/stats": {
       "get": {
+        "description": "Called by the console for its overview and skill pages. Needs skills.skills.read for the requires, successor and duplicate pairs of visible skills; the per-skill counts and rival pairs also need skills.stats.read, are empty without it, and come from the daily summary of the last 30 days including today. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read.",
         "operationId": "get-stats",
         "parameters": [
           {
-            "description": "Only count skills under this namespace prefix, matched by whole segments",
+            "description": "Namespace path without skill://, matched by whole segments: only skills under it are counted and only pairs with at least one skill under it are listed; all skills when omitted",
             "explode": false,
             "in": "query",
             "name": "namespace",
             "schema": {
-              "description": "Only count skills under this namespace prefix, matched by whole segments",
+              "description": "Namespace path without skill://, matched by whole segments: only skills under it are counted and only pairs with at least one skill under it are listed; all skills when omitted",
               "examples": [
                 "acme/billing"
               ],
@@ -9523,15 +9578,16 @@
     },
     "/router/traces": {
       "post": {
+        "description": "Called by Edge, and by the console with dry_run=true for debugging; MCP hosts reach the same routing through the route tool at /mcp. Needs skills.skills.read, which the skills:use scope allows, and considers only skills visible to the caller and on for them; unless dry_run, it writes the route record and a call record asynchronously and returns a trace handle signed for the caller, to pass on to load and feedback. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when request is empty or a field is invalid.",
         "operationId": "create-trace",
         "parameters": [
           {
-            "description": "Return the result without writing a route record, for debugging",
+            "description": "When true, route without writing a route record or a call record and return a null id, for debugging and replay; defaults to false",
             "explode": false,
             "in": "query",
             "name": "dry_run",
             "schema": {
-              "description": "Return the result without writing a route record, for debugging",
+              "description": "When true, route without writing a route record or a call record and return a null id, for debugging and replay; defaults to false",
               "type": "boolean"
             }
           }
@@ -9621,38 +9677,39 @@
     },
     "/router/usage": {
       "get": {
+        "description": "Called by the console for its usage and skill pages. Needs skills.stats.read and counts only the skills and tenants it covers; by=member also needs skills.calls.read and lists only the members that covers; totals, series and skill or harness rows come from the daily summary up to as_of, while member counts and group or member rows are live. 401 without a valid token or API key, 403 without skills.stats.read, or without skills.calls.read for by=member, 422 when a parameter is invalid.",
         "operationId": "get-usage",
         "parameters": [
           {
-            "description": "Start of the period, rounded down to a UTC day; defaults to 30 days before until",
+            "description": "Start of the period as an RFC 3339 time, rounded down to a UTC day; defaults to 30 days before until",
             "explode": false,
             "in": "query",
             "name": "since",
             "schema": {
-              "description": "Start of the period, rounded down to a UTC day; defaults to 30 days before until",
+              "description": "Start of the period as an RFC 3339 time, rounded down to a UTC day; defaults to 30 days before until",
               "format": "date-time",
               "type": "string"
             }
           },
           {
-            "description": "End of the period, exclusive, rounded up to a UTC day; defaults to the end of today",
+            "description": "End of the period as an RFC 3339 time, exclusive, rounded up to a UTC day; defaults to the end of today (UTC)",
             "explode": false,
             "in": "query",
             "name": "until",
             "schema": {
-              "description": "End of the period, exclusive, rounded up to a UTC day; defaults to the end of today",
+              "description": "End of the period as an RFC 3339 time, exclusive, rounded up to a UTC day; defaults to the end of today (UTC)",
               "format": "date-time",
               "type": "string"
             }
           },
           {
-            "description": "Length of each point in series",
+            "description": "Length of each point in series: a UTC day, or a week starting on Monday",
             "explode": false,
             "in": "query",
             "name": "bucket",
             "schema": {
               "default": "day",
-              "description": "Length of each point in series",
+              "description": "Length of each point in series: a UTC day, or a week starting on Monday",
               "enum": [
                 "day",
                 "week"
@@ -9661,13 +9718,13 @@
             }
           },
           {
-            "description": "What rows break the period down by; group lists only groups with at least 5 active members; member needs skills.calls.read",
+            "description": "What rows break the period down by: skill, harness, group or member; group lists only groups with at least 5 active members; member needs skills.calls.read and lists only the members it covers",
             "explode": false,
             "in": "query",
             "name": "by",
             "schema": {
               "default": "skill",
-              "description": "What rows break the period down by; group lists only groups with at least 5 active members; member needs skills.calls.read",
+              "description": "What rows break the period down by: skill, harness, group or member; group lists only groups with at least 5 active members; member needs skills.calls.read and lists only the members it covers",
               "enum": [
                 "skill",
                 "harness",
@@ -9678,12 +9735,12 @@
             }
           },
           {
-            "description": "Skill URI, with or without skill://; a trailing * matches every skill under the prefix",
+            "description": "Only skills with this URI, with or without skill://; matched exactly, or with a trailing * as a prefix covering every skill under it",
             "explode": false,
             "in": "query",
             "name": "skill_uri",
             "schema": {
-              "description": "Skill URI, with or without skill://; a trailing * matches every skill under the prefix",
+              "description": "Only skills with this URI, with or without skill://; matched exactly, or with a trailing * as a prefix covering every skill under it",
               "examples": [
                 "acme/billing/*"
               ],
@@ -9691,12 +9748,12 @@
             }
           },
           {
-            "description": "Source of the skills relative to the caller's tenant",
+            "description": "Only skills of this source relative to the caller's tenant: personal (in a personal space), tenant (of the caller's tenant), public (public skills of other tenants) or shared (other skills of other tenants); all sources when omitted",
             "explode": false,
             "in": "query",
             "name": "source",
             "schema": {
-              "description": "Source of the skills relative to the caller's tenant",
+              "description": "Only skills of this source relative to the caller's tenant: personal (in a personal space), tenant (of the caller's tenant), public (public skills of other tenants) or shared (other skills of other tenants); all sources when omitted",
               "enum": [
                 "public",
                 "tenant",
@@ -9776,6 +9833,7 @@
           "Operations"
         ],
         "summary": "Default model, models with vectors and skill count",
+        "description": "For operators, and for the console through the gateway, which exposes only this endpoint of the encoder; no authentication. Reports the default model, the models that have vectors and the number of skills. 502 when Qdrant fails, 500 on any other error.",
         "operationId": "Encoderhealth",
         "responses": {
           "200": {
@@ -9846,6 +9904,7 @@
         "additionalProperties": false,
         "properties": {
           "domain": {
+            "description": "Domain from the platform's domain list: the author's metadata.domain when it is in the list, otherwise the model's choice when it is; empty when neither is",
             "type": "string"
           },
           "model": {
@@ -9853,18 +9912,21 @@
             "type": "string"
           },
           "questions": {
+            "description": "Expanded questions used for recall: ways a user might ask for the skill, generated by the model; at most 10, without repeats of the description; empty when no model is configured",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "requires": {
+            "description": "Skills this one depends on: the author's metadata.requires, then skill:// URIs written in the body, then the model's, deduplicated by reference and at most 10; references to the skill itself are dropped",
             "items": {
               "$ref": "#/components/schemas/Requirement"
             },
             "type": "array"
           },
           "tags": {
+            "description": "Tags in lowercase: the author's metadata.tags, then the languages of script and code files, then the model's, deduplicated; at most 16, and tags over 64 characters are dropped",
             "items": {
               "type": "string"
             },
@@ -10428,9 +10490,11 @@
         "additionalProperties": false,
         "properties": {
           "id": {
+            "description": "OAuth client ID under which the login service registers the client, such as skillroute-console or skillroute-edge",
             "type": "string"
           },
           "public": {
+            "description": "true for a public client, which has no client secret, such as the console and Edge; false for a confidential client",
             "type": "boolean"
           },
           "scopes": {
@@ -10493,21 +10557,25 @@
         "additionalProperties": false,
         "properties": {
           "domain": {
+            "description": "Domain in effect: the domain override when set, otherwise the merged domain; empty when there is none",
             "type": "string"
           },
           "questions": {
+            "description": "Expanded questions in effect: the questions override when set, otherwise the merged questions; empty when there are none",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "requires": {
+            "description": "URIs of the skills this one depends on: the requires override when set, otherwise the merged requirements that resolved to a skill; empty when there are none",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "tags": {
+            "description": "Tags in effect: the tags override when set, otherwise the merged tags; empty when there are none",
             "items": {
               "type": "string"
             },
@@ -10728,12 +10796,15 @@
         "additionalProperties": false,
         "properties": {
           "digest": {
+            "description": "sha256: and 64 hex digits of the file content",
             "type": "string"
           },
           "path": {
+            "description": "Path relative to the skill directory, separated by /, such as SKILL.md",
             "type": "string"
           },
           "size": {
+            "description": "Size in bytes",
             "format": "int64",
             "type": "integer"
           }
@@ -10753,6 +10824,7 @@
             "type": "string"
           },
           "message": {
+            "description": "Description of the problem in English, such as SKILL.md is missing",
             "type": "string"
           },
           "severity": {
@@ -11320,7 +11392,7 @@
             "type": "string"
           },
           "visibility": {
-            "description": "public: visible to every caller; internal: visible to members of the owning tenant except guests; private: visible only to callers granted skills.skills.read on the skill or its namespace. New skills start as private, and personal skills are always private",
+            "description": "public: visible to every caller; internal: visible to members of the owning tenant except guests; private: visible only to callers granted skills.skills.read on the skill or its namespace. Deny rules hide public and internal skills from callers without such a grant. New skills start as private, and personal skills are always private",
             "enum": [
               "public",
               "internal",
@@ -11763,9 +11835,11 @@
         "additionalProperties": false,
         "properties": {
           "name": {
+            "description": "Scope name a client requests, such as skills:use or iam:admin",
             "type": "string"
           },
           "permissions": {
+            "description": "Permissions a token with the scope may use; a token can use only permissions listed by one of its scopes, and only where the caller holds them",
             "items": {
               "type": "string"
             },
@@ -11841,6 +11915,7 @@
         "additionalProperties": false,
         "properties": {
           "deniable": {
+            "description": "Whether deny bindings can withhold the permission; a deny binding has no effect on a permission that is not deniable, such as any iam permission",
             "type": "boolean"
           },
           "human": {
@@ -11848,6 +11923,7 @@
             "type": "boolean"
           },
           "name": {
+            "description": "Permission name in the form domain.resource.action, such as skills.skills.read; the iam domain belongs to IAM and each product uses its own",
             "type": "string"
           },
           "scopes": {
@@ -11879,12 +11955,14 @@
             "type": "boolean"
           },
           "permissions": {
+            "description": "Names of the permissions the role grants; superadmin holds every permission in the registry",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "slug": {
+            "description": "Preset role identifier, unique across the registry, such as owner or reader; bindings use it as role_id with role_type preset",
             "type": "string"
           }
         },
@@ -12134,6 +12212,7 @@
         "additionalProperties": false,
         "properties": {
           "name": {
+            "description": "Request type name, such as iam.access or skills.enable",
             "type": "string"
           },
           "object": {
@@ -12222,6 +12301,7 @@
             "description": "Absent when the resource is never granted to nodes of other tenants"
           },
           "type": {
+            "description": "Resource type name, such as skill: the scope_type of bindings on a resource of this type, and a scope kind of the permissions that take effect on resources",
             "type": "string"
           }
         },
@@ -12257,7 +12337,7 @@
             "type": "string"
           },
           "uri": {
-            "description": "URI of the skill, from the namespace and the name in SKILL.md; when the checks fail before the name is known, the directory name, or ? for a skill at the zip root, stands in for the name",
+            "description": "URI of the skill, from the namespace and the name in SKILL.md; when the checks fail, the directory name, or ? for a skill at the zip root, stands in for the name",
             "type": "string"
           },
           "version": {
@@ -12514,7 +12594,7 @@
             "type": "string"
           },
           "target": {
-            "description": "What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for all public skills or all skills shared by other tenants. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins",
+            "description": "What the rule covers: skill:<skill URI without skill://>, node:<namespace path> for every skill in that namespace and below it, or source:public or source:shared for the public skills of other tenants or the non-public skills of other tenants that the caller can see. The most specific matching target decides; at the same level group rules take precedence over tenant rules, and the widest tier among them wins",
             "examples": [
               "node:acme/billing"
             ],
@@ -12584,8 +12664,11 @@
       "SettingType": {
         "additionalProperties": false,
         "properties": {
-          "default": {},
+          "default": {
+            "description": "Default value as JSON, in effect when neither the node nor any node above it sets the setting"
+          },
           "name": {
+            "description": "Setting name, such as iam.keys.lifetime or skills.review",
             "type": "string"
           },
           "nodes": {
@@ -12686,7 +12769,7 @@
             "type": "string"
           },
           "visibility": {
-            "description": "public: visible to every caller; internal: visible to members of the owning tenant except guests; private: visible only to callers granted skills.skills.read on the skill or its namespace. New skills start as private, and personal skills are always private",
+            "description": "public: visible to every caller; internal: visible to members of the owning tenant except guests; private: visible only to callers granted skills.skills.read on the skill or its namespace. Deny rules hide public and internal skills from callers without such a grant. New skills start as private, and personal skills are always private",
             "enum": [
               "public",
               "internal",
@@ -12786,7 +12869,7 @@
             "type": "string"
           },
           "visibility": {
-            "description": "public: visible to every caller; internal: visible to members of the owning tenant except guests; private: visible only to callers granted skills.skills.read on the skill or its namespace. New skills start as private, and personal skills are always private",
+            "description": "public: visible to every caller; internal: visible to members of the owning tenant except guests; private: visible only to callers granted skills.skills.read on the skill or its namespace. Deny rules hide public and internal skills from callers without such a grant. New skills start as private, and personal skills are always private",
             "enum": [
               "public",
               "internal",
@@ -13230,14 +13313,17 @@
         "additionalProperties": false,
         "properties": {
           "accuracy": {
+            "description": "Observed hit rate: fraction of the candidates in the bin that are expected skills of their task; 0 for an empty bin",
             "format": "double",
             "type": "number"
           },
           "confidence": {
+            "description": "Mean probability of the candidates in the bin; 0 for an empty bin",
             "format": "double",
             "type": "number"
           },
           "count": {
+            "description": "Number of candidates, over all tasks, whose probability falls in the bin; candidates without a probability are left out",
             "format": "int64",
             "type": "integer"
           }
@@ -13253,16 +13339,16 @@
         "additionalProperties": false,
         "properties": {
           "count": {
-            "description": "Number of calls",
+            "description": "Number of calls with this outcome in the bucket",
             "format": "int64",
             "type": "integer"
           },
           "outcome": {
-            "description": "Outcome; empty for gap rows",
+            "description": "Outcome of the calls in the bucket: ok, not_found, forbidden or error; empty for gap rows",
             "type": "string"
           },
           "start": {
-            "description": "Start of the bucket: a minute, an hour or a day, depending on the time range",
+            "description": "Start of the bucket in UTC, RFC 3339; buckets are days when since is omitted or the range exceeds 7 days, hours when it exceeds 6 hours, and minutes otherwise",
             "format": "date-time",
             "type": "string"
           }
@@ -13278,10 +13364,12 @@
         "additionalProperties": false,
         "properties": {
           "a": {
+            "description": "Slope: weight of the rerank score in probability = 1 / (1 + exp(-(a * score + b)))",
             "format": "double",
             "type": "number"
           },
           "b": {
+            "description": "Intercept: offset added to a * score in probability = 1 / (1 + exp(-(a * score + b)))",
             "format": "double",
             "type": "number"
           }
@@ -13296,34 +13384,34 @@
         "additionalProperties": false,
         "properties": {
           "client": {
-            "description": "OAuth client from the token",
+            "description": "OAuth client ID of the token, such as skillroute-edge or skillroute-console; absent for API keys and gap rows",
             "type": "string"
           },
           "count": {
-            "description": "Number of calls merged into this row",
+            "description": "Number of identical calls of the same minute merged into this row; for gap rows, the number of calls dropped",
             "format": "int64",
             "type": "integer"
           },
           "created_at": {
-            "description": "Time of the call; for calls merged per minute, the first of them",
+            "description": "Time of the call, RFC 3339; for a row merging calls of the same minute, the time of the first of them",
             "format": "date-time",
             "type": "string"
           },
           "harness": {
-            "description": "Harness the host reports, from MCP clientInfo or the User-Agent; for reference only",
+            "description": "Harness name without version, from the first product of the User-Agent or from MCP clientInfo, such as claude-code; self-reported and for reference only; absent when unknown",
             "type": "string"
           },
           "id": {
-            "description": "Assigned in commit order",
+            "description": "Call record id, assigned in commit order; passed as after when paging",
             "format": "int64",
             "type": "integer"
           },
           "member_id": {
-            "description": "Member the call was made as; the impersonated member during impersonation",
+            "description": "Member ID (a UUID) the call was made as, the impersonated member during impersonation; absent for tenant and system API keys and for gap rows",
             "type": "string"
           },
           "method": {
-            "description": "gap: calls dropped because the queue was full, counted in count",
+            "description": "route: routing a task; list: listing skills; get: reading a manifest; read: reading a file; feedback: recording an outcome; gap: calls dropped because the queue was full, counted in count",
             "enum": [
               "route",
               "list",
@@ -13335,6 +13423,7 @@
             "type": "string"
           },
           "outcome": {
+            "description": "ok: succeeded; not_found: the skill, version, file or trace was absent or unusable for the caller, see reason; forbidden: the caller lacked the permission; error: internal or upstream failure; absent for gap rows",
             "enum": [
               "ok",
               "not_found",
@@ -13344,13 +13433,14 @@
             "type": "string"
           },
           "paths": {
-            "description": "Files read, deduplicated, at most 50",
+            "description": "Paths of the files read, relative to the skill directory, such as SKILL.md; deduplicated across merged calls and at most 50; empty when no file was read",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "principal_id": {
+            "description": "Id of the principal: the member ID of the caller, of the impersonating system admin during impersonation, or the numeric id of the API key; absent for system",
             "type": "string"
           },
           "principal_type": {
@@ -13363,7 +13453,7 @@
             "type": "string"
           },
           "reason": {
-            "description": "Why not_found: missing (absent or not visible), denied (deny rule) or off (availability); only for readers on the tenant",
+            "description": "Why the call failed: missing (absent or not visible, including invalid or expired traces), denied (a deny rule, or the permission refused for forbidden) or off (turned off by availability); only shown to readers granted skills.calls.read on the whole tenant of the call or on the platform",
             "enum": [
               "missing",
               "denied",
@@ -13372,6 +13462,7 @@
             "type": "string"
           },
           "skill_uri": {
+            "description": "URI of the skill the call was about, such as skill://acme/billing/refunds; absent for route, list and gap calls and for calls refused before a skill was named",
             "type": "string"
           },
           "source": {
@@ -13383,10 +13474,11 @@
             "type": "string"
           },
           "trace_id": {
-            "description": "Route record of the call",
+            "description": "Id of the route record (a UUID) that a route call wrote or that feedback referred to, not the signed handle returned by POST /traces; absent for other calls",
             "type": "string"
           },
           "version_id": {
+            "description": "Version ID served, the sha256: content digest of the version; absent when no version was resolved, as for route, list, feedback and gap calls",
             "type": "string"
           }
         },
@@ -13405,13 +13497,14 @@
         "additionalProperties": false,
         "properties": {
           "calls": {
+            "description": "Call records in the requested order",
             "items": {
               "$ref": "#/components/schemas/Call"
             },
             "type": "array"
           },
           "next": {
-            "description": "Cursor for the next page, passed as after; empty when there is no next page",
+            "description": "Id of the last call when the page is full, passed as after for the next page; absent when the page holds fewer than limit calls",
             "format": "int64",
             "type": "integer"
           }
@@ -13434,7 +13527,7 @@
             "type": "number"
           },
           "probability": {
-            "description": "Calibrated probability; null without reranking",
+            "description": "Probability from 0 to 1 that the skill fits the task: the calibrated rerank score plus the skill's adoption shift from production feedback, clamped to 0..1; null without reranking",
             "format": "double",
             "type": [
               "number",
@@ -13490,12 +13583,14 @@
             "type": "boolean"
           },
           "uri": {
+            "description": "Skill URI",
             "examples": [
               "skill://acme/billing/refunds"
             ],
             "type": "string"
           },
           "version": {
+            "description": "ID of the version on the stable channel that routing considered",
             "type": "string"
           }
         },
@@ -13528,6 +13623,7 @@
             "type": "string"
           },
           "count": {
+            "description": "Number of tasks with this labeled and actual decision",
             "format": "int64",
             "type": "integer"
           },
@@ -13552,6 +13648,7 @@
         "additionalProperties": false,
         "properties": {
           "baseline": {
+            "description": "Value of the metric in the baseline run; null for latency and when there is no baseline run",
             "format": "double",
             "type": [
               "number",
@@ -13559,13 +13656,16 @@
             ]
           },
           "current": {
+            "description": "Value of the metric in this run, as in scores: a fraction from 0 to 1, or milliseconds for latency",
             "format": "double",
             "type": "number"
           },
           "name": {
+            "description": "Metric checked: recall, which must not fall below the baseline; hit, which must not fall more than 0.01 below it; negative, which must not rise above it; or latency, which must stay within 800 ms",
             "type": "string"
           },
           "passed": {
+            "description": "Whether the metric meets its rule; without a baseline run only latency can fail",
             "type": "boolean"
           }
         },
@@ -13597,22 +13697,22 @@
         "additionalProperties": false,
         "properties": {
           "adopted": {
-            "description": "Times skills were loaded after a recommendation; adopted / recommended is the adoption rate",
+            "description": "Times skills were recommended and then reported used, by loading with the trace or by feedback; adopted / recommended is the adoption rate",
             "format": "int64",
             "type": "integer"
           },
           "candidates": {
-            "description": "Times skills entered reranking",
+            "description": "Times skills were candidates in a route record, by entering reranking or being matched explicitly",
             "format": "int64",
             "type": "integer"
           },
           "helpful": {
-            "description": "Times feedback said a skill helped",
+            "description": "Route records in which feedback said a skill helped",
             "format": "int64",
             "type": "integer"
           },
           "loaded": {
-            "description": "Times SKILL.md was read",
+            "description": "Successful reads of SKILL.md, served by the router or reported by Edge; each one loads a skill",
             "format": "int64",
             "type": "integer"
           },
@@ -13622,7 +13722,7 @@
             "type": "integer"
           },
           "read": {
-            "description": "Times other files of skills were read",
+            "description": "Successful reads of other files of skills, served by the router or reported by Edge",
             "format": "int64",
             "type": "integer"
           },
@@ -13632,7 +13732,7 @@
             "type": "integer"
           },
           "unhelpful": {
-            "description": "Times feedback said a skill did not help",
+            "description": "Route records in which feedback said a skill did not help",
             "format": "int64",
             "type": "integer"
           }
@@ -13653,7 +13753,7 @@
         "additionalProperties": false,
         "properties": {
           "baseline": {
-            "description": "Id of the evaluation the gate compared against; null when there is none",
+            "description": "Id of the last earlier passing run of the same dataset, which the gate compared against; null when there is none",
             "format": "int64",
             "type": [
               "integer",
@@ -13662,58 +13762,60 @@
           },
           "calibration": {
             "$ref": "#/components/schemas/Calibration",
-            "description": "Calibration fitted to this run's rerank scores, ready for the calibration setting; absent without rerank scores"
+            "description": "Logistic calibration fitted to this run's rerank scores, giving probability = 1 / (1 + exp(-(a * score + b))), ready for the calibration setting; absent without rerank scores of both relevant and irrelevant candidates"
           },
           "cases": {
-            "description": "Number of tasks",
+            "description": "Number of tasks run",
             "format": "int64",
             "type": "integer"
           },
           "catalog": {
-            "description": "Catalog version",
+            "description": "Catalog version the run used: the largest event id applied to the local index",
             "format": "int64",
             "type": "integer"
           },
           "checks": {
-            "description": "Gate checks: recall must not drop, hit must not drop by more than 1 percentage point, negative must not rise, latency must stay within 800 ms",
+            "description": "Gate checks named recall, hit, negative and latency, each with passed, current and baseline (the value of the baseline run; null for latency and when there is no baseline run): recall must not drop, hit must not drop by more than 1 percentage point, negative must not rise, and latency must stay within 800 ms",
             "items": {
               "$ref": "#/components/schemas/RouterCheck"
             },
             "type": "array"
           },
           "config": {
-            "description": "Routing configuration version",
+            "description": "Routing configuration version: the first 12 hex characters of the SHA-256 of the routing parameters",
             "type": "string"
           },
           "confusion": {
-            "description": "Confusion matrix of decisions",
+            "description": "Confusion matrix of decisions: one cell for each of the 9 pairs of labeled and actual decision",
             "items": {
               "$ref": "#/components/schemas/Cell"
             },
             "type": "array"
           },
           "created_at": {
+            "description": "Time the run was recorded, RFC 3339",
             "format": "date-time",
             "type": "string"
           },
           "dataset": {
-            "description": "Evaluation set name; the gate only compares against the last passing run of the same set",
+            "description": "Evaluation set name, by default the name of the directory holding tasks.jsonl; the gate only compares against the last passing run of the same set",
             "type": "string"
           },
           "id": {
+            "description": "Id of the evaluation run, increasing with each run",
             "format": "int64",
             "type": "integer"
           },
           "model": {
-            "description": "Rerank model; empty without reranking",
+            "description": "Rerank model name; empty when no rerank model is configured",
             "type": "string"
           },
           "passed": {
-            "description": "Whether the release gate passed",
+            "description": "Whether every gate check passed; without a baseline only the latency check can fail",
             "type": "boolean"
           },
           "reliability": {
-            "description": "Reliability curve: calibrated probabilities in 10 bins, each with its mean probability, observed hit rate and sample count",
+            "description": "Reliability curve: probabilities of the candidates (calibrated rerank score plus the skill's adoption shift) in 10 equal-width bins from 0 to 1, each with confidence (mean probability), accuracy (observed hit rate) and count (samples); empty bins hold zeros",
             "items": {
               "$ref": "#/components/schemas/Bin"
             },
@@ -13721,7 +13823,7 @@
           },
           "scores": {
             "$ref": "#/components/schemas/Scores",
-            "description": "Stage metrics: recall and full are Recall@50 and FullRecall@50; hit, ndcg and coverage are Hit@1, nDCG@3 and FullCoverage@3; ece is the calibration error; cost is the mean expected cost; negative is the false recommendation rate on negative cases; success and ask are the task success and ask rates; adoption is the production adoption rate over the last 30 days; latency is the P95 latency in milliseconds"
+            "description": "Stage metrics, rates as fractions from 0 to 1: recall and full are Recall@50 and FullRecall@50; hit, ndcg and coverage are Hit@1, nDCG@3 and FullCoverage@3; ece is the expected calibration error; cost is the mean cost each task's decision incurred under the routing cost settings; negative is the false recommendation rate on negative cases; success and ask are the task success and ask rates; adoption is the production adoption rate over the last 30 days; latency is the P95 latency per task in milliseconds"
           }
         },
         "required": [
@@ -13745,13 +13847,14 @@
         "additionalProperties": false,
         "properties": {
           "evals": {
+            "description": "Evaluation runs, newest first",
             "items": {
               "$ref": "#/components/schemas/Eval"
             },
             "type": "array"
           },
           "next": {
-            "description": "Cursor for the next page, passed as after; empty when there is no next page",
+            "description": "Id of the last run when the page is full, passed as after for the next page; absent when the page holds fewer than limit runs",
             "format": "int64",
             "type": "integer"
           }
@@ -13765,14 +13868,16 @@
         "additionalProperties": false,
         "properties": {
           "action": {
-            "description": "Change type, such as channel, yank, revoke, delete, move, visibility, status, derive or availability",
+            "description": "Change type: ingest, annotate, override, derive, update, status, request (public visibility requested or withdrawn), visibility, approve, reject, certify, channel, yank, revoke, move, delete or availability",
             "type": "string"
           },
           "created_at": {
+            "description": "When the change was recorded, RFC 3339",
             "format": "date-time",
             "type": "string"
           },
           "id": {
+            "description": "Event id, increasing in commit order; after and next are event ids",
             "format": "int64",
             "type": "integer"
           },
@@ -13785,6 +13890,7 @@
             "type": "string"
           },
           "version": {
+            "description": "ID of the version the change concerns, such as the version a channel moved to; absent for a removed channel, for changes to the whole skill and for availability",
             "type": "string"
           }
         },
@@ -13799,13 +13905,14 @@
         "additionalProperties": false,
         "properties": {
           "events": {
+            "description": "Events visible to the caller, by id ascending for order=asc and descending for order=desc",
             "items": {
               "$ref": "#/components/schemas/Event"
             },
             "type": "array"
           },
           "next": {
-            "description": "Cursor for the next page, passed as after; events the caller cannot see are skipped, so a page may hold fewer events; empty when there is no next page",
+            "description": "Cursor for the next page, passed as after; set whenever limit events were read, counting the ones the caller cannot see and skipped, so a page may hold fewer events and the next page may be empty; omitted when fewer were read",
             "format": "int64",
             "type": "integer"
           }
@@ -13819,11 +13926,12 @@
         "additionalProperties": false,
         "properties": {
           "count": {
-            "description": "Number of calls",
+            "description": "Number of calls with this value, counting each call merged into a row",
             "format": "int64",
             "type": "integer"
           },
           "field": {
+            "description": "Filter field counted, named as its query parameter",
             "enum": [
               "method",
               "outcome",
@@ -13851,14 +13959,14 @@
         "additionalProperties": false,
         "properties": {
           "facets": {
-            "description": "Number of calls per value of each filter field",
+            "description": "Number of calls per value of each filter field, under all the filters",
             "items": {
               "$ref": "#/components/schemas/RouterFacet"
             },
             "type": "array"
           },
           "histogram": {
-            "description": "Number of calls per time bucket and outcome",
+            "description": "Number of calls per time bucket and outcome, oldest bucket first",
             "items": {
               "$ref": "#/components/schemas/RouterBucket"
             },
@@ -13875,13 +13983,16 @@
         "additionalProperties": false,
         "properties": {
           "digest": {
+            "description": "sha256: and 64 hex digits of the file content; read-file returns it quoted as the ETag",
             "type": "string"
           },
           "size": {
+            "description": "Size in bytes",
             "format": "int64",
             "type": "integer"
           },
           "uri": {
+            "description": "File URI: the skill URI, a slash and the path relative to the skill directory",
             "examples": [
               "skill://acme/billing/refunds/SKILL.md"
             ],
@@ -13899,6 +14010,7 @@
         "additionalProperties": false,
         "properties": {
           "files": {
+            "description": "Every file of the version, sorted by path",
             "items": {
               "$ref": "#/components/schemas/RouterFile"
             },
@@ -13910,12 +14022,14 @@
             "type": "object"
           },
           "uri": {
+            "description": "Skill URI; the current one when the skill was requested by the old address of a moved namespace",
             "examples": [
               "skill://acme/billing/refunds"
             ],
             "type": "string"
           },
           "version": {
+            "description": "Version ID, sha256: and 64 hex digits: the requested version, otherwise the one on the stable channel",
             "type": "string"
           }
         },
@@ -13979,19 +14093,21 @@
             "type": "string"
           },
           "source": {
+            "description": "URI of the skill on the source side: the requiring skill, the deprecated skill, the reviewed skill of a duplicate pair, or the lexicographically smaller URI of a rival pair",
             "examples": [
               "skill://acme/billing/refunds"
             ],
             "type": "string"
           },
           "target": {
+            "description": "URI of the skill on the target side: the required skill, the successor, the near duplicate or the other rival",
             "examples": [
               "skill://acme/billing/orders"
             ],
             "type": "string"
           },
           "weight": {
-            "description": "Similarity for duplicate, times in the top 5 candidates together for rival, 1 otherwise",
+            "description": "Similarity score from the duplicate review for duplicate; for rival, the number of route records in the period with both in the top 5 candidates; 1 otherwise",
             "format": "double",
             "type": "number"
           }
@@ -14008,22 +14124,22 @@
         "additionalProperties": false,
         "properties": {
           "adopted": {
-            "description": "Times skills were loaded after a recommendation; adopted / recommended is the adoption rate",
+            "description": "Times skills were recommended and then reported used, by loading with the trace or by feedback; adopted / recommended is the adoption rate",
             "format": "int64",
             "type": "integer"
           },
           "candidates": {
-            "description": "Times skills entered reranking",
+            "description": "Times skills were candidates in a route record, by entering reranking or being matched explicitly",
             "format": "int64",
             "type": "integer"
           },
           "helpful": {
-            "description": "Times feedback said a skill helped",
+            "description": "Route records in which feedback said a skill helped",
             "format": "int64",
             "type": "integer"
           },
           "loaded": {
-            "description": "Times SKILL.md was read",
+            "description": "Successful reads of SKILL.md, served by the router or reported by Edge; each one loads a skill",
             "format": "int64",
             "type": "integer"
           },
@@ -14033,7 +14149,7 @@
             "type": "integer"
           },
           "read": {
-            "description": "Times other files of skills were read",
+            "description": "Successful reads of other files of skills, served by the router or reported by Edge",
             "format": "int64",
             "type": "integer"
           },
@@ -14043,12 +14159,12 @@
             "type": "integer"
           },
           "start": {
-            "description": "First UTC day of the point",
+            "description": "First UTC day of the point, as an RFC 3339 time at midnight UTC; a Monday for weekly points",
             "format": "date-time",
             "type": "string"
           },
           "unhelpful": {
-            "description": "Times feedback said a skill did not help",
+            "description": "Route records in which feedback said a skill did not help",
             "format": "int64",
             "type": "integer"
           }
@@ -14070,6 +14186,7 @@
         "additionalProperties": false,
         "properties": {
           "created_at": {
+            "description": "When Edge served the call, RFC 3339; a time in the future is recorded as the time the report arrives",
             "format": "date-time",
             "type": "string"
           },
@@ -14095,6 +14212,7 @@
             "type": "string"
           },
           "version_id": {
+            "description": "ID of the version served from the local cache, for get and read; omit for route",
             "type": "string"
           }
         },
@@ -14108,6 +14226,7 @@
         "additionalProperties": false,
         "properties": {
           "reports": {
+            "description": "Calls served from the local cache, each recorded as one call with source edge",
             "items": {
               "$ref": "#/components/schemas/Report"
             },
@@ -14125,17 +14244,17 @@
         "additionalProperties": false,
         "properties": {
           "adopted": {
-            "description": "Times skills were loaded after a recommendation; adopted / recommended is the adoption rate",
+            "description": "Times skills were recommended and then reported used, by loading with the trace or by feedback; adopted / recommended is the adoption rate",
             "format": "int64",
             "type": "integer"
           },
           "candidates": {
-            "description": "Times skills entered reranking",
+            "description": "Times skills were candidates in a route record, by entering reranking or being matched explicitly",
             "format": "int64",
             "type": "integer"
           },
           "helpful": {
-            "description": "Times feedback said a skill helped",
+            "description": "Route records in which feedback said a skill helped",
             "format": "int64",
             "type": "integer"
           },
@@ -14144,7 +14263,7 @@
             "type": "string"
           },
           "loaded": {
-            "description": "Times SKILL.md was read",
+            "description": "Successful reads of SKILL.md, served by the router or reported by Edge; each one loads a skill",
             "format": "int64",
             "type": "integer"
           },
@@ -14154,7 +14273,7 @@
             "type": "integer"
           },
           "read": {
-            "description": "Times other files of skills were read",
+            "description": "Successful reads of other files of skills, served by the router or reported by Edge",
             "format": "int64",
             "type": "integer"
           },
@@ -14164,7 +14283,7 @@
             "type": "integer"
           },
           "unhelpful": {
-            "description": "Times feedback said a skill did not help",
+            "description": "Route records in which feedback said a skill did not help",
             "format": "int64",
             "type": "integer"
           }
@@ -14186,50 +14305,62 @@
         "additionalProperties": false,
         "properties": {
           "adoption": {
+            "description": "Adoption rate in production rather than in the evaluation set: recommendations later reported used divided by all recommendations over the last 30 days including today, from the daily usage summary; 0 when nothing was recommended",
             "format": "double",
             "type": "number"
           },
           "ask": {
+            "description": "Ask rate: fraction of all tasks decided ambiguous",
             "format": "double",
             "type": "number"
           },
           "cost": {
+            "description": "Mean cost per task under the routing cost settings: ask for an ambiguous decision, wrong for route when the first candidate is not an expected skill, miss for no_route on a task with expected skills, and 0 otherwise",
             "format": "double",
             "type": "number"
           },
           "coverage": {
+            "description": "FullCoverage@3: fraction of the tasks with expected skills where all of them are among the first 3 candidates in rank order; 0 when no task has expected skills",
             "format": "double",
             "type": "number"
           },
           "ece": {
+            "description": "Expected calibration error: the gap between accuracy and confidence of each reliability bin, averaged with the bin counts as weights; 0 when no candidate has a probability",
             "format": "double",
             "type": "number"
           },
           "full": {
+            "description": "FullRecall@50: fraction of the tasks with expected skills where all of them are among the first 50 recalled skills; 0 when no task has expected skills",
             "format": "double",
             "type": "number"
           },
           "hit": {
+            "description": "Hit@1: fraction of the tasks with expected skills whose first candidate in rank order is one of them; 0 when no task has expected skills",
             "format": "double",
             "type": "number"
           },
           "latency": {
+            "description": "P95 latency per task in milliseconds: the 95th percentile, by nearest rank, of the wall-clock time to route each task during the run",
             "format": "double",
             "type": "number"
           },
           "ndcg": {
+            "description": "nDCG@3: normalized discounted cumulative gain of the first 3 candidates in rank order, graded by the labeled relevance (1 for an expected skill without a grade, 0 for other skills), averaged over the tasks with expected skills; 0 when there are none",
             "format": "double",
             "type": "number"
           },
           "negative": {
+            "description": "False recommendation rate: fraction of the tasks without expected skills that were routed; 0 when every task has expected skills",
             "format": "double",
             "type": "number"
           },
           "recall": {
+            "description": "Recall@50: fraction of the tasks with expected skills where at least one of them is among the first 50 recalled skills; 0 when no task has expected skills",
             "format": "double",
             "type": "number"
           },
           "success": {
+            "description": "Task success rate over all tasks: no_route on a task without expected skills, or route with an expected skill as the first candidate on a task with expected skills",
             "format": "double",
             "type": "number"
           }
@@ -14254,10 +14385,11 @@
         "additionalProperties": false,
         "properties": {
           "next": {
-            "description": "Cursor for the next page; empty when there is no next page",
+            "description": "Cursor for the next page, passed as after; set when the page is full and the index holds more skills after it, which may all be invisible to the caller, so the next page may be empty; omitted otherwise",
             "type": "string"
           },
           "skills": {
+            "description": "Manifests on this page, sorted by URI",
             "items": {
               "$ref": "#/components/schemas/Manifest"
             },
@@ -14273,19 +14405,19 @@
         "additionalProperties": false,
         "properties": {
           "days": {
-            "description": "Number of days counted, up to today",
+            "description": "Length of the counting period in days, ending today (UTC); always 30",
             "format": "int64",
             "type": "integer"
           },
           "pairs": {
-            "description": "Relations between skills that are both visible to the caller; rival pairs need skills.stats.read",
+            "description": "Relations between skills that are both visible to the caller; rival pairs need skills.stats.read, appear only when the two were top 5 candidates together at least 3 times in the period, and are capped at 500",
             "items": {
               "$ref": "#/components/schemas/Pair"
             },
             "type": "array"
           },
           "skills": {
-            "description": "Skills that were candidates in the period; counts need skills.stats.read and cover the skills of the namespaces it is granted on across all tenants, and other skills only as used by the caller's tenant when granted on the tenant",
+            "description": "Skills that were candidates in the period, sorted by URI; empty without skills.stats.read, and otherwise covering the skills of the namespaces it is granted on across all tenants, and other skills only as used by the caller's tenant when granted on the tenant",
             "items": {
               "$ref": "#/components/schemas/Tally"
             },
@@ -14303,17 +14435,17 @@
         "additionalProperties": false,
         "properties": {
           "adopted": {
-            "description": "Times it was loaded after a recommendation; adopted / recommended is the adoption rate",
+            "description": "Times it was recommended and then reported used, by loading it with the trace or by feedback; adopted / recommended is the adoption rate",
             "format": "int64",
             "type": "integer"
           },
           "candidates": {
-            "description": "Times it entered reranking",
+            "description": "Times it was a candidate in a route record, by entering reranking or being matched explicitly",
             "format": "int64",
             "type": "integer"
           },
           "helpful": {
-            "description": "Times feedback said it helped",
+            "description": "Route records in which feedback said it helped",
             "format": "int64",
             "type": "integer"
           },
@@ -14323,11 +14455,12 @@
             "type": "integer"
           },
           "unhelpful": {
-            "description": "Times feedback said it did not help",
+            "description": "Route records in which feedback said it did not help",
             "format": "int64",
             "type": "integer"
           },
           "uri": {
+            "description": "URI of the skill these counts are for",
             "examples": [
               "skill://acme/billing/refunds"
             ],
@@ -14465,23 +14598,23 @@
         "additionalProperties": false,
         "properties": {
           "as_of": {
-            "description": "When the daily summary was last computed; counts from routing and feedback include data up to this time; absent before the first summary",
+            "description": "When the daily summary, recomputed every hour, last ran, as an RFC 3339 time; totals, series and skill or harness rows include data up to this time, while member counts and group or member rows are live; absent before the first summary",
             "format": "date-time",
             "type": "string"
           },
           "previous": {
             "$ref": "#/components/schemas/Counts",
-            "description": "Totals of the period of the same length just before it"
+            "description": "Totals of the period of the same length just before it, for comparison"
           },
           "rows": {
-            "description": "Totals of the period per skill, harness, group or member",
+            "description": "Totals of the period per skill, harness, group or member, by the by parameter",
             "items": {
               "$ref": "#/components/schemas/Row"
             },
             "type": "array"
           },
           "series": {
-            "description": "Totals per day or week of the period",
+            "description": "Totals per point of the period, a day or a week by the bucket parameter",
             "items": {
               "$ref": "#/components/schemas/Period"
             },
@@ -14503,16 +14636,19 @@
       "EncoderHealth": {
         "properties": {
           "model": {
-            "type": "string"
+            "type": "string",
+            "description": "Default model, set by OPENAI_MODEL; used when a request omits model"
           },
           "models": {
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Configured models that have a vector collection, always including the default model; writes, updates and deletes apply to all of them"
           },
           "skills": {
             "type": "integer",
+            "description": "Number of skills stored for the default model, each counted once whatever its questions; 0 before the first write",
             "format": "int64"
           }
         },

@@ -44,6 +44,7 @@ export const getHealthUrl = () => {
 }
 
 /**
+ * For operators, and for the console through the gateway, which exposes only this endpoint of the encoder; no authentication. Reports the default model, the models that have vectors and the number of skills. 502 when Qdrant fails, 500 on any other error.
  * @summary Default model, models with vectors and skill count
  */
 export const health = async ( options?: Parameters<typeof send>[1]): Promise<Health> => {
@@ -90,7 +91,10 @@ export type HealthQueryResult = NonNullable<Awaited<ReturnType<typeof health>>>
 export type HealthQueryError = ErrorModel
 
 
-/** @summary Default model, models with vectors and skill count */
+/**
+ * For operators, and for the console through the gateway, which exposes only this endpoint of the encoder; no authentication. Reports the default model, the models that have vectors and the number of skills. 502 when Qdrant fails, 500 on any other error.
+ * @summary Default model, models with vectors and skill count
+ */
 export function useHealth<TData = Awaited<ReturnType<typeof health>>, TError = ErrorModel>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof health>>, TError, TData>>, request?: SecondParameter<typeof send>}
  , queryClient?: QueryClient
