@@ -25,8 +25,8 @@ function clear() {
 </script>
 
 <template>
-  <form class="min-w-0 flex-1" @submit.prevent="submit">
-    <InputGroup class="h-8 min-w-72">
+  <form class="min-w-[min(18rem,100%)] flex-1" @submit.prevent="submit">
+    <InputGroup class="h-8">
       <InputGroupAddon>
         <Search />
       </InputGroupAddon>

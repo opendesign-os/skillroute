@@ -27,7 +27,7 @@ type Versions struct {
 }
 
 type Review struct {
-	Kind      string          `json:"kind" enum:"duplicates,scan,decision,platform,visibility" doc:"duplicates: near-duplicate check by the encoder; scan: automatic content scan; decision: review decision on a version of a non-public skill; platform: platform review of a version of a public skill; visibility: decision on a request to make the skill public"`
+	Kind      string          `json:"kind" enum:"duplicates,scan,decision,platform" doc:"duplicates: near-duplicate check by the encoder; scan: automatic content scan; decision: review decision on a version of a non-public skill; platform: platform review of a version of a public skill"`
 	Verdict   string          `json:"verdict" enum:"pass,warn,fail,approved,rejected" doc:"pass, warn or fail for duplicates and scan: warn when near duplicates or only warnings were found, fail when the scan found errors; approved or rejected for decision, platform and visibility"`
 	Detail    json.RawMessage `json:"detail" doc:"JSON that depends on kind: the near-duplicate skills with their similarity for duplicates, the findings for scan, the comment for decision and platform, and the requested visibility, comment and covered versions for visibility"`
 	CreatedBy string          `json:"created_by" doc:"Who recorded the review: the reviewer's account ID, the principal of a key, or system for automatic checks and automatic approval"`

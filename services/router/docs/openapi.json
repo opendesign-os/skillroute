@@ -89,8 +89,17 @@
             "format": "date-time",
             "type": "string"
           },
+          "entrypoint": {
+            "description": "How the call came in: web when the token was issued to the console client skillroute-console; mcp when it came through /mcp, was reported by Edge, used a token of the Edge client skillroute-edge, or carried skillroute-edge in its User-Agent; api otherwise. web rests on the signed token, while mcp and api partly rest on the self-reported User-Agent; absent for gap rows",
+            "enum": [
+              "mcp",
+              "web",
+              "api"
+            ],
+            "type": "string"
+          },
           "harness": {
-            "description": "Harness name without version, from the first product of the User-Agent or from MCP clientInfo, such as claude-code; self-reported and for reference only; absent when unknown",
+            "description": "Harness name without version, from the first product of the User-Agent or from MCP clientInfo, such as claude-code; self-reported and for reference only; absent when unknown and for calls from the console",
             "type": "string"
           },
           "id": {
@@ -690,6 +699,7 @@
               "method",
               "outcome",
               "source",
+              "entrypoint",
               "harness",
               "client",
               "member_id",
@@ -1036,7 +1046,7 @@
             "type": "integer"
           },
           "key": {
-            "description": "Skill URI, harness name (empty when unknown), group ID or member ID, by the by parameter",
+            "description": "Skill URI, harness name (empty when unknown), entrypoint (mcp, web or api), group ID or member ID, by the by parameter",
             "type": "string"
           },
           "loaded": {
@@ -1375,7 +1385,7 @@
         "additionalProperties": false,
         "properties": {
           "as_of": {
-            "description": "When the daily summary, recomputed every hour, last ran, as an RFC 3339 time; totals, series and skill or harness rows include data up to this time, while member counts and group or member rows are live; absent before the first summary",
+            "description": "When the daily summary, recomputed every hour, last ran, as an RFC 3339 time; totals, series and skill, harness or entrypoint rows include data up to this time, while member counts and group or member rows are live; absent before the first summary",
             "format": "date-time",
             "type": "string"
           },
@@ -1384,14 +1394,14 @@
             "description": "Totals of the period of the same length just before it, for comparison"
           },
           "rows": {
-            "description": "Totals of the period per skill, harness, group or member, by the by parameter",
+            "description": "Totals of the period per skill, harness, entrypoint, group or member, by the by parameter",
             "items": {
               "$ref": "#/components/schemas/Row"
             },
             "type": "array"
           },
           "series": {
-            "description": "Totals per point of the period, a day or a week by the bucket parameter",
+            "description": "Totals per point of the period, a day or a week by the bucket parameter, oldest first; every point of the period is present, with zero counts when there was no usage",
             "items": {
               "$ref": "#/components/schemas/Period"
             },
@@ -1420,7 +1430,7 @@
     }
   },
   "info": {
-    "description": "API of the skillroute router: routing, skill and file reads, feedback, call records, usage and change events. The MCP adapter and Edge are both built on it.\n\n- {skill} in a path is the skill URI without skill://, URL-encoded as a whole, such as acme%2Fbilling%2Frefunds; {file} is the file URI without skill://, encoded the same way.\n- Every endpoint except /health needs a Bearer token issued by the login service or an API key; /.well-known/oauth-protected-resource (RFC 9728) names the authorization server.\n- The harness is the first product of the User-Agent; Edge puts the host before itself, such as claude-code/2.1 skillroute-edge/0.1.\n- Error messages follow Accept-Language: en-US (default) or zh-CN.\n- MCP (Streamable HTTP, stateless) is at /mcp.",
+    "description": "API of the skillroute router: routing, skill and file reads, feedback, call records, usage and change events. Edge and the MCP endpoint are built on it, and on the ingest API for publishing.\n\n- The router serves this API under the path of its URL, /api behind the gateway, and MCP at /mcp; the gateway forwards both unchanged.\n- {skill} in a path is the skill URI without skill://, URL-encoded as a whole, such as acme%2Fbilling%2Frefunds; {file} is the file URI without skill://, encoded the same way.\n- Every endpoint except /health needs a Bearer token issued by the login service or an API key; /.well-known/oauth-protected-resource followed by the path of the URL, such as /.well-known/oauth-protected-resource/api (RFC 9728), names the authorization server.\n- The harness is the first product of the User-Agent; Edge puts the host before itself, such as claude-code/2.1 skillroute-edge/0.1.\n- Each call is recorded with its entrypoint: web for tokens of the console client, mcp for /mcp, Edge reports, tokens of the Edge client and User-Agents carrying skillroute-edge, and api otherwise.\n- Error messages follow Accept-Language: en-US (default) or zh-CN.\n- MCP (Streamable HTTP, stateless) is at /mcp. It is the only MCP endpoint of skillroute and has every tool: route, load, read and feedback run in the router, and upload, revise and update call the ingest API with the caller's own Authorization header. Its protected resource is \u003corigin\u003e/mcp, described at \u003corigin\u003e/.well-known/oauth-protected-resource/mcp; each tool checks the caller's permissions itself.",
     "title": "skillroute router",
     "version": "0.1.0"
   },
@@ -1428,7 +1438,7 @@
   "paths": {
     "/calls": {
       "get": {
-        "description": "Called by the console for the call log, and by tools that pull new calls incrementally with order=asc and after. Needs skills.calls.read, which every member holds for their own calls and roles such as admin and analyst hold on the nodes they are granted; returns the call records it covers that match the filters, paged by after. 401 without a valid token or API key, 403 when the token, key or grants give no skills.calls.read, 422 when a filter or limit is invalid.",
+        "description": "Called by the console for the call log, and by tools that pull new calls incrementally with order=asc and after. Needs skills.calls.read, which every member holds for their own calls and roles such as admin and analyst hold on the nodes they are granted; returns the call records it covers that match the filters, paged by after. 401 without a valid token or API key, 403 when the token, key or grants give no skills.calls.read, 422 when a filter or limit is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-calls",
         "parameters": [
           {
@@ -1518,6 +1528,21 @@
               "enum": [
                 "router",
                 "edge"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only calls that came in this way: mcp (an MCP client, through /mcp or Edge), web (the console) or api (any other use of the API)",
+            "explode": false,
+            "in": "query",
+            "name": "entrypoint",
+            "schema": {
+              "description": "Only calls that came in this way: mcp (an MCP client, through /mcp or Edge), web (the console) or api (any other use of the API)",
+              "enum": [
+                "mcp",
+                "web",
+                "api"
               ],
               "type": "string"
             }
@@ -1648,7 +1673,7 @@
         ]
       },
       "post": {
-        "description": "Called by Edge to report calls it answered from its local cache: offline routing, manifests and file reads; each report is checked against what the caller can see and recorded with outcome not_found when the skill is unusable. Needs skills.skills.read; returns 202 once the reports are queued, and the calls are merged with identical calls of the same minute and written in batches, normally within about a minute; reports that do not fit the queue are dropped and counted in a gap row. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when a get or read report has no valid skill URI or the body breaks its limits of 1 to 1000 reports with at most 50 paths each.",
+        "description": "Called by Edge to report calls it answered from its local cache: offline routing, manifests and file reads; each report is checked against what the caller can see and recorded with outcome not_found when the skill is unusable. Needs skills.skills.read; returns 202 once the reports are queued, and the calls are merged with identical calls of the same minute and written in batches, normally within about a minute; reports that do not fit the queue are dropped and counted in a gap row. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when a get or read report has no valid skill URI or the body breaks its limits of 1 to 1000 reports with at most 50 paths each. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "create-calls",
         "requestBody": {
           "content": {
@@ -1728,7 +1753,7 @@
     },
     "/calls/export": {
       "get": {
-        "description": "Called by the console to download the call log. Needs skills.calls.read; exports up to 100000 matching calls it covers, newest first, as CSV or JSON, and writes the audit record skills.calls.export with the filters, count and format. 401 without a valid token or API key, 403 when the token, key or grants give no skills.calls.read, 422 when more than 100000 calls match, so the filters must be narrowed, or when a filter is invalid.",
+        "description": "Called by the console to download the call log. Needs skills.calls.read; exports up to 100000 matching calls it covers, newest first, as CSV or JSON, and writes the audit record skills.calls.export with the filters, count and format. 401 without a valid token or API key, 403 when the token, key or grants give no skills.calls.read, 422 when more than 100000 calls match, so the filters must be narrowed, or when a filter is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "export-calls",
         "parameters": [
           {
@@ -1818,6 +1843,21 @@
               "enum": [
                 "router",
                 "edge"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only calls that came in this way: mcp (an MCP client, through /mcp or Edge), web (the console) or api (any other use of the API)",
+            "explode": false,
+            "in": "query",
+            "name": "entrypoint",
+            "schema": {
+              "description": "Only calls that came in this way: mcp (an MCP client, through /mcp or Edge), web (the console) or api (any other use of the API)",
+              "enum": [
+                "mcp",
+                "web",
+                "api"
               ],
               "type": "string"
             }
@@ -1944,7 +1984,7 @@
     },
     "/calls/facets": {
       "get": {
-        "description": "Called by the console to show counts beside each filter and the histogram of the call log. Needs skills.calls.read and covers the same calls as list-calls under the same filters, without paging; histogram buckets are minutes, hours or days depending on the time range. 401 without a valid token or API key, 403 when the token, key or grants give no skills.calls.read, 422 when a filter is invalid.",
+        "description": "Called by the console to show counts beside each filter and the histogram of the call log. Needs skills.calls.read and covers the same calls as list-calls under the same filters, without paging; histogram buckets are minutes, hours or days depending on the time range. 401 without a valid token or API key, 403 when the token, key or grants give no skills.calls.read, 422 when a filter is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-call-facets",
         "parameters": [
           {
@@ -2039,6 +2079,21 @@
             }
           },
           {
+            "description": "Only calls that came in this way: mcp (an MCP client, through /mcp or Edge), web (the console) or api (any other use of the API)",
+            "explode": false,
+            "in": "query",
+            "name": "entrypoint",
+            "schema": {
+              "description": "Only calls that came in this way: mcp (an MCP client, through /mcp or Edge), web (the console) or api (any other use of the API)",
+              "enum": [
+                "mcp",
+                "web",
+                "api"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "description": "Start of the time range as an RFC 3339 time, inclusive; no lower bound when omitted",
             "explode": false,
             "in": "query",
@@ -2126,7 +2181,7 @@
     },
     "/commands": {
       "get": {
-        "description": "Called by Edge to probe which of these commands exist on the local machine, so that routing can leave out skills whose commands are missing. Needs skills.skills.read; returns the commands declared in scripts.yaml by every skill visible to the caller, whether on or off for them, deduplicated and sorted. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read.",
+        "description": "Called by Edge to probe which of these commands exist on the local machine, so that routing can leave out skills whose commands are missing. Needs skills.skills.read; returns the commands declared in scripts.yaml by every skill visible to the caller, whether on or off for them, deduplicated and sorted. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-commands",
         "responses": {
           "200": {
@@ -2183,7 +2238,7 @@
     },
     "/evals": {
       "get": {
-        "description": "Called by the console for its evaluation page; runs are written by the router eval command, not through the API. Needs skills.evals.read on the platform; lists runs newest first, paged by after. 401 without a valid token or API key, 403 without that permission on the platform, 422 when after or limit is invalid.",
+        "description": "Called by the console for its evaluation page; runs are written by the router eval command, not through the API. Needs skills.evals.read on the platform; lists runs newest first, paged by after. 401 without a valid token or API key, 403 without that permission on the platform, 422 when after or limit is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-evals",
         "parameters": [
           {
@@ -2277,7 +2332,7 @@
     },
     "/evals/{id}": {
       "get": {
-        "description": "Called by the console to show one evaluation run in detail. Needs skills.evals.read on the platform. 401 without a valid token or API key, 403 without that permission on the platform, 404 when no run has this id.",
+        "description": "Called by the console to show one evaluation run in detail. Needs skills.evals.read on the platform. 401 without a valid token or API key, 403 without that permission on the platform, 404 when no run has this id. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "get-eval",
         "parameters": [
           {
@@ -2367,7 +2422,7 @@
     },
     "/events": {
       "get": {
-        "description": "Called by Edge to keep its local cache current and by the console to show recent changes. Needs skills.skills.read; returns change events of skills visible to the caller, including deletes and moves with the previous URI, and availability changes of the caller's tenant, oldest first with order=asc or newest first with order=desc, paged by after; events the caller cannot see are skipped, so a page may hold fewer than limit. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when after, limit or order is invalid.",
+        "description": "Called by Edge to keep its local cache current and by the console to show recent changes. Needs skills.skills.read; returns change events of skills visible to the caller, including deletes and moves with the previous URI, and availability changes of the caller's tenant, oldest first with order=asc or newest first with order=desc, paged by after; events the caller cannot see are skipped, so a page may hold fewer than limit. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when after, limit or order is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-events",
         "parameters": [
           {
@@ -2476,7 +2531,7 @@
     },
     "/files/{file}": {
       "get": {
-        "description": "Called by Edge and the console to read a file such as SKILL.md, a reference or a script; the read tool at /mcp does the same. Needs skills.skills.read; serves the given version, or the one on the stable channel when version is omitted, with ETag and Cache-Control, and records a read call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill, version or file is absent or unusable for the caller, 502 when content storage fails.",
+        "description": "Called by Edge and the console to read a file such as SKILL.md, a reference or a script; the read tool at /mcp does the same. Needs skills.skills.read; serves the given version, or the one on the stable channel when version is omitted, with ETag and Cache-Control, and records a read call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill, version or file is absent or unusable for the caller, 502 when content storage fails. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "read-file",
         "parameters": [
           {
@@ -2602,7 +2657,7 @@
             "bearer": []
           }
         ],
-        "summary": "Read the raw bytes of a file by URI; only files of skills visible to the caller and on for them",
+        "summary": "Read the raw bytes of a file by URI; only files of skills visible to the caller and, unless the token belongs to the console client, on for them",
         "tags": [
           "Skills"
         ]
@@ -2610,7 +2665,7 @@
     },
     "/health": {
       "get": {
-        "description": "Public and without a token, for load balancers and monitoring. Reports the database as ok, with the catalog version and the number of skills in the local index of this instance; 503 when the database does not answer a ping.",
+        "description": "Public and without a token, for load balancers and monitoring. Reports the database as ok, with the catalog version and the number of skills in the local index of this instance; 503 when the database does not answer a ping. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "health",
         "responses": {
           "200": {
@@ -2652,7 +2707,7 @@
     },
     "/outcomes": {
       "post": {
-        "description": "Called by Edge for the MCP tools it serves, while the same tools at /mcp record outcomes in process: the feedback tool sends feedback, loading a skill with a trace sends load, and the user's pick after an ambiguous decision sends choice. Needs skills.skills.read; writes an outcome row, which feeds the adoption and helpfulness counts, and a call record, then returns 204. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the trace is invalid, signed for another caller, older than the retention (30 days by default) or, for choice, older than an hour, or when the skill is absent or unusable for the caller, 415 when the body is not JSON, 422 when uri is not a valid skill URI or a field is invalid.",
+        "description": "Called by Edge for the MCP tools it serves, while the same tools at /mcp record outcomes in process: the feedback tool sends feedback, loading a skill with a trace sends load, and the user's pick after an ambiguous decision sends choice. Needs skills.skills.read; writes an outcome row, which feeds the adoption and helpfulness counts, and a call record, then returns 204. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the trace is invalid, signed for another caller, older than the retention (30 days by default) or, for choice, older than an hour, or when the skill is absent or unusable for the caller, 415 when the body is not JSON, 422 when uri is not a valid skill URI or a field is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "create-outcome",
         "requestBody": {
           "content": {
@@ -2742,7 +2797,7 @@
     },
     "/skills": {
       "get": {
-        "description": "Called by Edge to fill its local cache. Needs skills.skills.read; returns the manifests of the stable versions of active skills that are listed, visible to the caller and on for them, ordered by URI and paged with after and limit, and records a list call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when limit is out of range, 502 when content storage fails while reading a SKILL.md.",
+        "description": "Called by Edge to fill its local cache. Needs skills.skills.read; returns the manifests of the stable versions of active skills that are listed, visible to the caller and on for them, ordered by URI and paged with after and limit, and records a list call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when limit is out of range, 502 when content storage fails while reading a SKILL.md. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-skills",
         "parameters": [
           {
@@ -2845,7 +2900,7 @@
     },
     "/skills/{skill}": {
       "get": {
-        "description": "Called by Edge when a host loads a skill; the load tool at /mcp does the same. Needs skills.skills.read; returns the files and frontmatter of the given version, or of the one on the stable channel when version is omitted, accepts the old address of a renamed or moved namespace, and records a get call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill or version is absent, revoked, unreleased without skills.versions.read, not visible, denied or off for the caller, 502 when content storage fails.",
+        "description": "Called by Edge when a host loads a skill; the load tool at /mcp does the same. Needs skills.skills.read; returns the files and frontmatter of the given version, or of the one on the stable channel when version is omitted, accepts the old address of a renamed or moved namespace, and records a get call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill or version is absent, revoked, unreleased without skills.versions.read, not visible, denied, or off for the caller unless the token belongs to the console client, 502 when content storage fails. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "get-skill",
         "parameters": [
           {
@@ -2957,7 +3012,7 @@
     },
     "/stats": {
       "get": {
-        "description": "Called by the console for its overview and skill pages. Needs skills.skills.read for the requires, successor and duplicate pairs of visible skills; the per-skill counts and rival pairs also need skills.stats.read, are empty without it, and come from the daily summary of the last 30 days including today. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read.",
+        "description": "Called by the console for its overview and skill pages. Needs skills.skills.read for the requires, successor and duplicate pairs of visible skills; the per-skill counts and rival pairs also need skills.stats.read, are empty without it, and come from the daily summary of the last 30 days including today. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "get-stats",
         "parameters": [
           {
@@ -3039,7 +3094,7 @@
     },
     "/traces": {
       "post": {
-        "description": "Called by Edge, and by the console with dry_run=true for debugging; MCP hosts reach the same routing through the route tool at /mcp. Needs skills.skills.read, which the skills:use scope allows, and considers only skills visible to the caller and on for them; unless dry_run, it writes the route record and a call record asynchronously and returns a trace handle signed for the caller, to pass on to load and feedback. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when request is empty or a field is invalid.",
+        "description": "Called by Edge, and by the console with dry_run=true for debugging; MCP hosts reach the same routing through the route tool at /mcp. Needs skills.skills.read, which the skills:use scope allows, and considers only skills visible to the caller and on for them; unless dry_run, it writes the route record and a call record asynchronously and returns a trace handle signed for the caller, to pass on to load and feedback. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when request is empty or a field is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "create-trace",
         "parameters": [
           {
@@ -3138,16 +3193,16 @@
     },
     "/usage": {
       "get": {
-        "description": "Called by the console for its usage and skill pages. Needs skills.stats.read and counts only the skills and tenants it covers; by=member also needs skills.calls.read and lists only the members that covers; totals, series and skill or harness rows come from the daily summary up to as_of, while member counts and group or member rows are live. 401 without a valid token or API key, 403 without skills.stats.read, or without skills.calls.read for by=member, 422 when a parameter is invalid.",
+        "description": "Called by the console for its usage and skill pages. Needs skills.stats.read and counts only the skills and tenants it covers; by=member also needs skills.calls.read and lists only the members that covers; totals, series and skill, harness or entrypoint rows come from the daily summary up to as_of, while member counts and group or member rows are live; entrypoint narrows every number to calls that came in through MCP, the console or the API. 401 without a valid token or API key, 403 without skills.stats.read, or without skills.calls.read for by=member, 422 when a parameter is invalid or the period spans more than 366 days. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "get-usage",
         "parameters": [
           {
-            "description": "Start of the period as an RFC 3339 time, rounded down to a UTC day; defaults to 30 days before until",
+            "description": "Start of the period as an RFC 3339 time, rounded down to a UTC day; defaults to 30 days before until; the period spans at most 366 days",
             "explode": false,
             "in": "query",
             "name": "since",
             "schema": {
-              "description": "Start of the period as an RFC 3339 time, rounded down to a UTC day; defaults to 30 days before until",
+              "description": "Start of the period as an RFC 3339 time, rounded down to a UTC day; defaults to 30 days before until; the period spans at most 366 days",
               "format": "date-time",
               "type": "string"
             }
@@ -3179,16 +3234,17 @@
             }
           },
           {
-            "description": "What rows break the period down by: skill, harness, group or member; group lists only groups with at least 5 active members; member needs skills.calls.read and lists only the members it covers",
+            "description": "What rows break the period down by: skill, harness, entrypoint, group or member; group lists only groups with at least 5 active members; member needs skills.calls.read and lists only the members it covers",
             "explode": false,
             "in": "query",
             "name": "by",
             "schema": {
               "default": "skill",
-              "description": "What rows break the period down by: skill, harness, group or member; group lists only groups with at least 5 active members; member needs skills.calls.read and lists only the members it covers",
+              "description": "What rows break the period down by: skill, harness, entrypoint, group or member; group lists only groups with at least 5 active members; member needs skills.calls.read and lists only the members it covers",
               "enum": [
                 "skill",
                 "harness",
+                "entrypoint",
                 "group",
                 "member"
               ],
@@ -3220,6 +3276,21 @@
                 "tenant",
                 "shared",
                 "personal"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only usage that came in this way: mcp (an MCP client, through /mcp or Edge), web (the console) or api (any other use of the API); all when omitted",
+            "explode": false,
+            "in": "query",
+            "name": "entrypoint",
+            "schema": {
+              "description": "Only usage that came in this way: mcp (an MCP client, through /mcp or Edge), web (the console) or api (any other use of the API); all when omitted",
+              "enum": [
+                "mcp",
+                "web",
+                "api"
               ],
               "type": "string"
             }

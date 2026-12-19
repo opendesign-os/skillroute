@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { Tile } from '@skillroute/components'
 import { CircleAlert, FolderTree, GitBranch, GitCommitHorizontal, Plus, RefreshCw } from '@lucide/vue'
-import { Board, columnHelper, DataTable, Donut, Enum, Notice, Page, Panel, Picker, Strip, useDataTable, useFacets } from '@skillroute/components'
-import { useLabel, useOptions, useTime } from '@skillroute/composables'
+import { Board, columnHelper, DataTable, Donut, Entity, Enum, Notice, Page, Panel, Picker, Strip, useDataTable, useFacets } from '@skillroute/components'
+import { day, hour, useLabel, useOptions, useTime } from '@skillroute/composables'
 import * as models from '@skillroute/models'
 import { ingest, violations } from '@skillroute/queries'
 import { Badge, Button, Field, FieldDescription, FieldError, FieldGroup, FieldLabel, Input, Item, ItemContent, ItemDescription, Skeleton, Spinner } from '@skillroute/shadcn'
@@ -10,7 +10,7 @@ import { useForm } from '@tanstack/vue-form'
 import { useMutation, useMutationState } from '@tanstack/vue-query'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Confirm, Entity, Modal, Problem, Snippet } from '../../components'
+import { Confirm, Modal, Problem, Snippet } from '../../components'
 import { useSearchParams } from '../../composables'
 import { affected, channels } from '../../utils'
 
@@ -145,9 +145,7 @@ const table = useDataTable({ columns, data: sources, columnFilters })
 const filters = computed(() => [{ value: 'all', label: t('skills.namespaces') }, ...facets(table.getColumn('namespace'))])
 const rows = computed(() => table.getFilteredRowModel().rows.map((row) => row.original))
 
-const slice = (label: string, value: number, color?: string) => ({ label, value, detail: n(value, 'integer'), color })
-const hour = 3_600_000
-const ages = [['hour', 0, hour], ['day', hour, 24 * hour], ['older', 24 * hour, Infinity]] as const
+const ages = [['hour', 0, hour], ['day', hour, day], ['older', day, Infinity]] as const
 const metrics = computed<Tile[]>(() => {
   const failed = rows.value.filter((source) => source.error).length
   const bound = new Set(sources.value.map((source) => source.namespace))
@@ -161,8 +159,8 @@ const metrics = computed<Tile[]>(() => {
       value: n(rows.value.length, 'integer'),
       detail: t('sources.metrics.totalNote'),
       parts: [
-        ...ages.map(([age, low, high]) => slice(t(`sources.metrics.ages.${age}`), elapsed.filter((value) => value >= low && value < high).length)),
-        slice(t('sources.never'), rows.value.length - elapsed.length, 'var(--chart-muted)'),
+        ...ages.map(([age, low, high]) => ({ label: t(`sources.metrics.ages.${age}`), value: elapsed.filter((value) => value >= low && value < high).length })),
+        { label: t('sources.never'), value: rows.value.length - elapsed.length, color: 'var(--chart-muted)' },
       ],
     },
     {
@@ -172,9 +170,9 @@ const metrics = computed<Tile[]>(() => {
       value: n(failed, 'integer'),
       detail: t('sources.metrics.failedNote'),
       parts: [
-        slice(t('sources.ok'), rows.value.filter((source) => source.synced_at && !source.error).length, 'var(--good)'),
-        slice(t('sources.failed'), failed, 'var(--bad)'),
-        slice(t('sources.waiting'), rows.value.filter((source) => !source.synced_at && !source.error).length, 'var(--chart-muted)'),
+        { label: t('sources.ok'), value: rows.value.filter((source) => source.synced_at && !source.error).length, color: 'var(--good)' },
+        { label: t('sources.failed'), value: failed, color: 'var(--bad)' },
+        { label: t('sources.waiting'), value: rows.value.filter((source) => !source.synced_at && !source.error).length, color: 'var(--chart-muted)' },
       ],
     },
     {
@@ -182,7 +180,7 @@ const metrics = computed<Tile[]>(() => {
       icon: FolderTree,
       value: n(covered, 'integer'),
       detail: t('sources.metrics.namespacesNote'),
-      parts: [slice(t('sources.metrics.bound'), covered), slice(t('sources.metrics.unbound'), spaces.length - covered)],
+      parts: [{ label: t('sources.metrics.bound'), value: covered }, { label: t('sources.metrics.unbound'), value: spaces.length - covered }],
     },
   ]
 })
@@ -190,7 +188,7 @@ const metrics = computed<Tile[]>(() => {
 const mix = computed(() => {
   const tally = new Map<string, number>()
   for (const source of rows.value) tally.set(source.channel ?? 'stable', (tally.get(source.channel ?? 'stable') ?? 0) + 1)
-  return [...tally].sort((first, second) => second[1] - first[1]).map(([channel, value]) => slice(display('channel', channel), value))
+  return [...tally].sort((first, second) => second[1] - first[1]).map(([channel, value]) => ({ label: display('channel', channel), value }))
 })
 
 const webhook = `${window.location.origin}/webhooks/git`

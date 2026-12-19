@@ -25,7 +25,7 @@ const { groups, members } = useDirectory()
 const { target: describe } = useRules()
 const skills = useSkills()
 const namespaces = useNamespaces()
-const tiers = useOptions('tier', ['required', 'enabled', 'optional', 'blocked'] as const)
+const tiers = useOptions('tier', [...models.Tier.options].reverse())
 
 const required = { error: () => t('ui.required') }
 const Draft = models.ingest.Rule.pick({ principal: true, target: true, tier: true }).extend({ principal: z.string().min(1, required), target: z.string().min(1, required) })

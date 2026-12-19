@@ -7,11 +7,11 @@ import (
 )
 
 const (
-	PlatformAdmin = "superadmin"
-	Access        = "iam.access"
-	Admin         = "iam:admin"
-	Lifetime      = "iam.keys.lifetime"
-	Clients       = "iam.clients"
+	Superadmin = "superadmin"
+	Access     = "iam.access"
+	Admin      = "iam:admin"
+	Lifetime   = "iam.keys.lifetime"
+	Clients    = "iam.clients"
 
 	NodesRead     = "iam.nodes.read"
 	NodesWrite    = "iam.nodes.write"
@@ -32,7 +32,7 @@ const (
 	Impersonate   = "iam.members.impersonate"
 )
 
-var platform = []string{PlatformWrite, Impersonate, "iam.events.read", "iam.registry.write"}
+var platform = []string{PlatformWrite, Impersonate}
 
 func Base() Registry {
 	nodes := []string{KindNode}
@@ -56,8 +56,6 @@ func Base() Registry {
 		{Name: AuditsRead, Scopes: []string{KindNode, KindSelf}},
 		{Name: PlatformWrite, Scopes: []string{KindPlatform}, Human: true},
 		{Name: Impersonate, Scopes: []string{KindPlatform}, Human: true},
-		{Name: "iam.events.read", Scopes: []string{KindPlatform}},
-		{Name: "iam.registry.write", Scopes: []string{KindPlatform}},
 	}
 	var admin, auditor []string
 	for _, permission := range permissions {
@@ -74,8 +72,7 @@ func Base() Registry {
 		Roles: []Role{
 			{Slug: "owner", Permissions: admin, Admin: true},
 			{Slug: "auditor", Permissions: auditor},
-			{Slug: PlatformAdmin},
-			{Slug: "connector", Permissions: []string{"iam.events.read", "iam.registry.write"}},
+			{Slug: Superadmin},
 		},
 		Settings: []Setting{
 			{Name: Lifetime, Default: json.RawMessage(`365`), Nodes: []string{KindPlatform, KindTenant}, Schema: json.RawMessage(`{"type":"integer","minimum":1,"maximum":365}`)},
@@ -101,7 +98,7 @@ func Build(products ...Registry) Registry {
 		}
 	}
 	for index, role := range registry.Roles {
-		if role.Slug == PlatformAdmin {
+		if role.Slug == Superadmin {
 			registry.Roles[index].Permissions = all
 		}
 	}

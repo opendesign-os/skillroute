@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CircleCheck, Mail } from '@lucide/vue'
-import { Field, FieldError, FieldLabel } from '@skillroute/shadcn'
+import { Button, Field, FieldError, FieldLabel } from '@skillroute/shadcn'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -62,9 +62,9 @@ async function finish() {
         </Action>
         <div class="flex flex-col items-center gap-2">
           <Resend :email="email" type="forget-password" @failure="failure = $event" />
-          <button type="button" class="text-xs font-medium underline-offset-4 hover:underline" @click="step = 'email'">
+          <Button type="button" variant="link" class="h-auto p-0 text-xs text-foreground" @click="step = 'email'">
             {{ t('auth.other') }}
-          </button>
+          </Button>
         </div>
       </div>
     </form>

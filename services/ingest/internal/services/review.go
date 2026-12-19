@@ -107,7 +107,7 @@ func (s *Review) Annotate(ctx context.Context, in domain.Annotate) error {
 		if len(similar.Duplicates) > 0 {
 			verdict = "warn"
 		}
-		automated := schemas.InsertReviewParams{SkillURI: uri, VersionID: zeronull.Text(id), CreatedBy: domain.System}
+		automated := schemas.InsertReviewParams{SkillURI: uri, VersionID: id, CreatedBy: domain.System}
 		automated.Kind, automated.Verdict = "duplicates", verdict
 		if err := record(ctx, tx, automated, similar); err != nil {
 			return err
@@ -168,7 +168,7 @@ func (s *Review) apply(ctx context.Context, tx *repositories.Tx, row schemas.Ski
 	if moved == 0 {
 		return problem.Conflict("Version %s is not awaiting review", version.ID)
 	}
-	decision := schemas.InsertReviewParams{SkillURI: row.URI, VersionID: zeronull.Text(version.ID), Kind: kind, Verdict: verdict, CreatedBy: judgment.author()}
+	decision := schemas.InsertReviewParams{SkillURI: row.URI, VersionID: version.ID, Kind: kind, Verdict: verdict, CreatedBy: judgment.author()}
 	detail := map[string]string{"comment": judgment.comment}
 	if err := record(ctx, tx, decision, detail); err != nil {
 		return err
@@ -215,7 +215,7 @@ func (s *Review) certify(ctx context.Context, tx *repositories.Tx, row schemas.S
 	if judgment.approve {
 		verdict = approved
 	}
-	platform := schemas.InsertReviewParams{SkillURI: row.URI, VersionID: zeronull.Text(version.ID), Kind: "platform", Verdict: verdict, CreatedBy: judgment.author()}
+	platform := schemas.InsertReviewParams{SkillURI: row.URI, VersionID: version.ID, Kind: "platform", Verdict: verdict, CreatedBy: judgment.author()}
 	detail := map[string]string{"comment": judgment.comment, "verdict": verdict}
 	if err := record(ctx, tx, platform, detail); err != nil {
 		return err
@@ -258,7 +258,7 @@ func (s *Review) publicize(ctx context.Context, tx *repositories.Tx, judgment ru
 		if reviewed {
 			continue
 		}
-		platform := schemas.InsertReviewParams{SkillURI: row.URI, VersionID: zeronull.Text(id), Kind: "platform", Verdict: approved, CreatedBy: judgment.author()}
+		platform := schemas.InsertReviewParams{SkillURI: row.URI, VersionID: id, Kind: "platform", Verdict: approved, CreatedBy: judgment.author()}
 		if err := record(ctx, tx, platform, map[string]string{"comment": "Reviewed with the public request"}); err != nil {
 			return nil, err
 		}
@@ -324,12 +324,16 @@ func (s *Review) Decide(ctx context.Context, caller iam.Caller, in models.Decide
 		if row.Visibility == skill.Public != public {
 			return problem.Conflict("Visibility of skill %s changed; review again", uri)
 		}
-		if !personal && version.CreatedBy == judgment.author() {
-			return problem.Forbidden("The uploader of version %s cannot approve it", version.ID)
-		}
+		uploader := !personal && version.CreatedBy == judgment.author()
 		decided = version
 		if version.State == skill.Published && public {
+			if uploader {
+				return problem.Forbidden("The uploader of version %s cannot give it platform review", version.ID)
+			}
 			return s.certify(ctx, tx, row, version, judgment)
+		}
+		if uploader && judgment.approve {
+			return problem.Forbidden("The uploader of version %s cannot approve it", version.ID)
 		}
 		decided.State = skill.Rejected
 		if judgment.approve {
@@ -408,10 +412,10 @@ func (s *Review) DecideVisibility(ctx context.Context, caller iam.Caller, in mod
 			return problem.Forbidden("Requesters do not decide their own requests")
 		}
 		detail := map[string]any{"visibility": string(row.Requested), "comment": clearance.Comment}
-		verdict, action := rejected, "reject"
+		action := "reject"
 		updated = row
 		if judgment.approve {
-			verdict, action = approved, "approve"
+			action = "approve"
 			versions, err := s.publicize(ctx, tx, judgment, row, clearance.Versions)
 			if err != nil {
 				return err
@@ -427,10 +431,7 @@ func (s *Review) DecideVisibility(ctx context.Context, caller iam.Caller, in mod
 				return err
 			}
 		}
-		if err := tx.Record(ctx, caller, "skills.visibility."+action, row.NodeID, reference(row, ""), detail); err != nil {
-			return err
-		}
-		return record(ctx, tx, schemas.InsertReviewParams{SkillURI: uri, Kind: "visibility", Verdict: verdict, CreatedBy: judgment.author()}, detail)
+		return tx.Record(ctx, caller, "skills.visibility."+action, row.NodeID, reference(row, ""), detail)
 	})
 	return s.skill(updated), err
 }

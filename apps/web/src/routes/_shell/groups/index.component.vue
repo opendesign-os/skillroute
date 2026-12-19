@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Tile } from '@skillroute/components'
 import { Ellipsis, Plus, ShieldCheck, ShieldOff, Trash2, UserPlus, Users, UsersRound } from '@lucide/vue'
-import { Board, columnHelper, DataTable, Donut, Enum, Menu, Notice, Page, Panel, Person, Picker, Strip, Titlebar, useDataTable } from '@skillroute/components'
+import { Board, columnHelper, DataTable, Donut, Entity, Enum, Menu, Notice, Page, Panel, Picker, rollup, Strip, Titlebar, useDataTable } from '@skillroute/components'
 import * as models from '@skillroute/models'
 import { ingest, violations } from '@skillroute/queries'
 import { Badge, Button, Field, FieldDescription, FieldError, FieldGroup, FieldLabel, Input, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle, Sheet, SheetContent, Skeleton } from '@skillroute/shadcn'
@@ -10,10 +10,11 @@ import { Link } from '@tanstack/vue-router'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
-import { Confirm, Entity, Meter, Modal, Problem } from '../../../components'
+import { Confirm, Meter, Modal, Problem } from '../../../components'
 import { useBindings, useBindingText, useDirectory, useMe, useSearchParams } from '../../../composables'
 
 type Group = models.ingest.Group
+type Row = Group & { grants: number }
 type Membership = models.ingest.Membership
 
 const { search, update } = useSearchParams('/_shell/groups/')
@@ -24,7 +25,6 @@ const bindings = useBindings(() => granted('iam.bindings.read'))
 const text = useBindingText()
 
 const writable = computed(() => covers('iam.groups.write', tenant.value?.address ?? ''))
-const rows = computed(() => groups.data.value?.groups ?? [])
 const active = computed(() => (members.data.value ?? []).filter((member) => member.status === 'active'))
 const owned = computed(() => (bindings.data.value ?? []).filter((binding) => binding.principal_type === 'group'))
 const grants = computed(() => {
@@ -32,16 +32,16 @@ const grants = computed(() => {
   for (const binding of owned.value) if (binding.effect === 'allow') found.set(binding.principal_id, (found.get(binding.principal_id) ?? 0) + 1)
   return found
 })
+const rows = computed<Row[]>(() => (groups.data.value?.groups ?? []).map((group) => ({ ...group, grants: grants.value.get(String(group.id)) ?? 0 })))
 const size = (group: Group) => group.size ?? 0
 const share = (group: Group) => (active.value.length ? Math.min(100, (size(group) / active.value.length) * 100) : 0)
 const occupied = computed(() => rows.value.reduce((sum, group) => sum + size(group), 0))
 
 const metrics = computed<Tile[]>(() => {
-  const empty = rows.value.filter((group) => !grants.value.get(String(group.id))).length
+  const empty = rows.value.filter((group) => !group.grants).length
   const denies = owned.value.filter((binding) => binding.effect === 'deny').length
   const allows = owned.value.length - denies
   const vacant = rows.value.filter((group) => !size(group)).length
-  const slice = (label: string, value: number, color?: string) => ({ label, value, detail: n(value, 'integer'), color })
   return [
     {
       label: t('groups.metrics.total'),
@@ -49,14 +49,14 @@ const metrics = computed<Tile[]>(() => {
       value: n(rows.value.length, 'integer'),
       detail: t('groups.metrics.totalNote'),
       mark: 'gauge',
-      parts: [slice(t('groups.metrics.filled'), rows.value.length - vacant), slice(t('groups.metrics.empty'), vacant, 'var(--chart-muted)')],
+      parts: [{ label: t('groups.metrics.filled'), value: rows.value.length - vacant }, { label: t('groups.metrics.empty'), value: vacant, color: 'var(--chart-muted)' }],
     },
     {
       label: t('groups.metrics.seats'),
       icon: Users,
       value: n(occupied.value, 'integer'),
       detail: t('groups.metrics.seatsNote', { n: active.value.length }, active.value.length),
-      parts: [...rows.value].sort((first, second) => size(second) - size(first)).slice(0, 6).map((group) => slice(group.name, size(group))),
+      parts: [...rows.value].sort((first, second) => size(second) - size(first)).slice(0, 6).map((group) => ({ label: group.name, value: size(group) })),
     },
     ...(granted('iam.bindings.read')
       ? [
@@ -65,14 +65,14 @@ const metrics = computed<Tile[]>(() => {
             icon: ShieldCheck,
             value: n(allows, 'integer'),
             detail: t('groups.metrics.grantsNote', { n: denies }, denies),
-            parts: [slice(t('effect.allow'), allows, 'var(--good)'), slice(t('effect.deny'), denies, 'var(--bad)')],
+            parts: [{ label: t('effect.allow'), value: allows, color: 'var(--good)' }, { label: t('effect.deny'), value: denies, color: 'var(--bad)' }],
           },
           {
             label: t('groups.metrics.idle'),
             icon: ShieldOff,
             value: n(empty, 'integer'),
             detail: t('groups.metrics.idleNote'),
-            parts: [slice(t('groups.metrics.granted'), rows.value.length - empty), slice(t('groups.metrics.ungranted'), empty, 'var(--chart-muted)')],
+            parts: [{ label: t('groups.metrics.granted'), value: rows.value.length - empty }, { label: t('groups.metrics.ungranted'), value: empty, color: 'var(--chart-muted)' }],
           },
         ]
       : []),
@@ -88,11 +88,7 @@ const roles = computed(() => {
   }
   return [...counts].map(([label, value]) => ({ label, value })).sort((first, second) => second.value - first.value)
 })
-const seats = computed(() => {
-  const ranked = rows.value.filter(size).map((group) => ({ label: group.name, value: size(group) })).sort((a, b) => b.value - a.value)
-  const rest = ranked.slice(5).reduce((sum, part) => sum + part.value, 0)
-  return rest ? [...ranked.slice(0, 5), { label: t('groups.sizes.other'), value: rest }] : ranked
-})
+const seats = computed(() => rollup(rows.value.map((group) => ({ label: group.name, value: size(group) })), t('ui.other')))
 
 const selected = computed(() => rows.value.find((group) => group.id === search.value.group))
 const roster = ingest.useListGroupMembers(() => search.value.group, { query: { enabled: () => search.value.group > 0 } })
@@ -178,7 +174,7 @@ function drop(item: Membership) {
   if (group) leave.mutate({ group: group.id, member: item.member_id }, { onSuccess: () => toast.success(t('groups.dropped', { member: item.name || item.email, group: group.name })) })
 }
 
-const column = columnHelper<Group>()
+const column = columnHelper<Row>()
 const columns = column.columns([
   column.accessor('name', {
     header: () => t('term.name'),
@@ -193,7 +189,7 @@ const columns = column.columns([
     cell: ({ row }) => h(Meter, { value: size(row.original), total: active.value.length, title: t('groups.share', { n: Math.round(share(row.original)) }) }),
     meta: { align: 'end' },
   }),
-  column.accessor((row) => grants.value.get(String(row.id)) ?? 0, { id: 'grants', header: () => t('groups.grants'), cell: ({ getValue }) => n(getValue(), 'integer'), meta: { align: 'end', from: '2xl' } }),
+  column.accessor('grants', { header: () => t('groups.grants'), cell: ({ getValue }) => n(getValue(), 'integer'), meta: { align: 'end', from: '2xl' } }),
   column.display({
     id: 'actions',
     cell: ({ row }) =>
@@ -283,7 +279,7 @@ const table = useDataTable({ name: 'groups', columns, data: rows })
             <ItemGroup v-else-if="people.length" class="gap-1">
               <Item v-for="item in people" :key="item.member_id" size="sm" class="px-0 py-2">
                 <ItemContent class="min-w-0">
-                  <Person :name="item.name || item.email" :detail="item.email" />
+                  <Entity :name="item.name || item.email" :detail="item.email" />
                 </ItemContent>
                 <ItemActions>
                   <Button v-if="writable" variant="ghost" size="icon-xs" class="text-bad hover:text-bad" :disabled="leave.isPending" :aria-label="t('groups.drop')" :title="t('groups.drop')" @click="drop(item)">
@@ -349,7 +345,7 @@ const table = useDataTable({ name: 'groups', columns, data: rows })
               @blur="field.handleBlur"
             />
             <FieldError v-if="field.state.meta.errors.length" :errors="field.state.meta.errors" />
-            <FieldDescription v-else>{{ t('groups.slugNote') }}</FieldDescription>
+            <FieldDescription v-else>{{ t('ui.slug') }}</FieldDescription>
           </Field>
         </draft.Field>
       </FieldGroup>

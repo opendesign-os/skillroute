@@ -5,6 +5,7 @@
   "Evaluation %d not found": "评测 %d 不存在",
   "Evaluations need %s on the platform": "评测需要平台上的 %s 权限",
   "At most %d calls can be exported at once; narrow the filters": "一次最多导出 %d 条调用记录，请缩小筛选范围",
+  "The period can span at most %d days; narrow since and until": "时间段最长 %d 天，请缩小 since 和 until 的范围",
   "Content storage unavailable: %v": "内容层不可用：%v",
   "Trace not found or expired: call route again": "trace 不存在或已过期：请重新调用 route"
 }

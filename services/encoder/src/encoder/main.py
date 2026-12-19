@@ -11,10 +11,11 @@ import uvicorn
 from dotenv import load_dotenv
 from openai import OpenAIError
 
-from encoder.app import CONFIG, DEFAULT, LOGGING, build, create, load
+from encoder.app import CONFIG, DEFAULT, LOGGING, Server, build, create, load
 from encoder.services import Encoder, Missing
 
 load_dotenv(".env")
+load_dotenv("../../.env")
 cli = typer.Typer(help="skillroute encoder", no_args_is_help=True)
 Config = Annotated[Path, typer.Option("--config", help="Configuration file")]
 
@@ -30,7 +31,7 @@ def run(command: Callable[[Encoder], Awaitable[object]], path: Path) -> object:
 @cli.command(help="Serve the HTTP API")
 def serve(config: Config = DEFAULT, workers: int = 1) -> None:
     try:
-        settings = load(config)
+        settings = load(config, Server)
     except (OSError, ValueError) as error:
         typer.echo(error, err=True)
         raise typer.Exit(1) from error

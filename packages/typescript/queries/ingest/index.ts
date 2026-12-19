@@ -7,7 +7,6 @@
  * - {skill} in a path is the skill URI without skill://, URL-encoded as a whole, such as acme%2Fbilling%2Frefunds.
  * - Every endpoint except /health and /webhooks/{kind} needs a Bearer token issued by the login service or an API key; /.well-known/oauth-protected-resource (RFC 9728) names the authorization server.
  * - Error messages follow Accept-Language: en-US (default) or zh-CN.
- * - MCP (Streamable HTTP, stateless) with the upload and update tools is at /mcp and needs skills.versions.write.
  * OpenAPI spec version: 0.1.0
  */
 import type {
@@ -163,7 +162,7 @@ export const getListAuditsUrl = (params?: ListAuditsParams,) => {
 }
 
 /**
- * The caller sees the records on nodes their iam.audits.read covers plus the records acted for themself, which the implicit member role gives every member except guests; missing permissions only shorten the list. Filters combine with AND, since defaults to the earliest record and until to one minute from now, and records are kept for two years. 401 without a valid token or API key.
+ * The caller sees the records on nodes their iam.audits.read covers plus the records acted for themself, which the implicit member role gives every member except guests; missing permissions only shorten the list. Filters combine with AND, since defaults to the earliest record and until to one minute from now, and records are kept for two years. 401 without a valid token or API key. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Audit records the caller can read, filtered by field; newest first, or in commit order with order=asc and after for incremental pulls (iam.audits.read)
  */
 export const listAudits = async (params?: ListAuditsParams, options?: Parameters<typeof send>[1]): Promise<Audits> => {
@@ -211,7 +210,7 @@ export type ListAuditsQueryError = ErrorModel
 
 
 /**
- * The caller sees the records on nodes their iam.audits.read covers plus the records acted for themself, which the implicit member role gives every member except guests; missing permissions only shorten the list. Filters combine with AND, since defaults to the earliest record and until to one minute from now, and records are kept for two years. 401 without a valid token or API key.
+ * The caller sees the records on nodes their iam.audits.read covers plus the records acted for themself, which the implicit member role gives every member except guests; missing permissions only shorten the list. Filters combine with AND, since defaults to the earliest record and until to one minute from now, and records are kept for two years. 401 without a valid token or API key. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Audit records the caller can read, filtered by field; newest first, or in commit order with order=asc and after for incremental pulls (iam.audits.read)
  */
 export function useListAudits<TData = Awaited<ReturnType<typeof listAudits>>, TError = ErrorModel>(
@@ -250,7 +249,7 @@ export const getExportAuditsUrl = (params?: ExportAuditsParams,) => {
 }
 
 /**
- * Uses the visibility, filters, order and after cursor of list-audits and returns up to limit records as a file download. Exports by people write an iam.audits.export audit record with the filter and the record count; exports with API keys are not recorded. 401 without a valid token or API key.
+ * Uses the visibility, filters, order and after cursor of list-audits and returns up to limit records as a file download. Exports by people write an iam.audits.export audit record with the filter and the record count; exports with API keys are not recorded. 401 without a valid token or API key. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Export audit records as CSV, JSON or OCSF 1.3 API Activity; exports by people are audited themselves (iam.audits.read)
  */
 export const exportAudits = async (params?: ExportAuditsParams, options?: Parameters<typeof send>[1]): Promise<ExportAudits200OneItem[] | string> => {
@@ -298,7 +297,7 @@ export type ExportAuditsQueryError = ErrorModel
 
 
 /**
- * Uses the visibility, filters, order and after cursor of list-audits and returns up to limit records as a file download. Exports by people write an iam.audits.export audit record with the filter and the record count; exports with API keys are not recorded. 401 without a valid token or API key.
+ * Uses the visibility, filters, order and after cursor of list-audits and returns up to limit records as a file download. Exports by people write an iam.audits.export audit record with the filter and the record count; exports with API keys are not recorded. 401 without a valid token or API key. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Export audit records as CSV, JSON or OCSF 1.3 API Activity; exports by people are audited themselves (iam.audits.read)
  */
 export function useExportAudits<TData = Awaited<ReturnType<typeof exportAudits>>, TError = ErrorModel>(
@@ -337,7 +336,7 @@ export const getGetAuditFacetsUrl = (params?: GetAuditFacetsParams,) => {
 }
 
 /**
- * Uses the visibility and filters of list-audits. facets counts the matching records per value of action, outcome, principal_type, member_id, client and object_type, and histogram counts them per UTC bucket of the chosen width, leaving out empty buckets. 401 without a valid token or API key.
+ * Uses the visibility and filters of list-audits. facets counts the matching records per value of action, outcome, principal_type, member_id, client and object_type, and histogram counts them per UTC bucket of the chosen width, leaving out empty buckets. 401 without a valid token or API key. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Counts by field value and a histogram over time for the same filters (iam.audits.read)
  */
 export const getAuditFacets = async (params?: GetAuditFacetsParams, options?: Parameters<typeof send>[1]): Promise<AuditFacets> => {
@@ -385,7 +384,7 @@ export type GetAuditFacetsQueryError = ErrorModel
 
 
 /**
- * Uses the visibility and filters of list-audits. facets counts the matching records per value of action, outcome, principal_type, member_id, client and object_type, and histogram counts them per UTC bucket of the chosen width, leaving out empty buckets. 401 without a valid token or API key.
+ * Uses the visibility and filters of list-audits. facets counts the matching records per value of action, outcome, principal_type, member_id, client and object_type, and histogram counts them per UTC bucket of the chosen width, leaving out empty buckets. 401 without a valid token or API key. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Counts by field value and a histogram over time for the same filters (iam.audits.read)
  */
 export function useGetAuditFacets<TData = Awaited<ReturnType<typeof getAuditFacets>>, TError = ErrorModel>(
@@ -417,7 +416,7 @@ export const getListAvailabilityUrl = () => {
 }
 
 /**
- * Needs only a valid token. Returns every tenant-wide and group rule of the caller's tenant, not only those that apply to the caller, plus the caller's own choices, in creation order; callers outside any tenant get an empty list. Not paginated; returns 401 without a valid token or API key.
+ * Needs only a valid token. Returns every tenant-wide and group rule of the caller's tenant, not only those that apply to the caller, plus the caller's own choices, in creation order; callers outside any tenant get an empty list. Not paginated; returns 401 without a valid token or API key. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Availability rules of the caller's tenant and the caller's own choices
  */
 export const listAvailability = async ( options?: Parameters<typeof send>[1]): Promise<Rules> => {
@@ -465,7 +464,7 @@ export type ListAvailabilityQueryError = ErrorModel
 
 
 /**
- * Needs only a valid token. Returns every tenant-wide and group rule of the caller's tenant, not only those that apply to the caller, plus the caller's own choices, in creation order; callers outside any tenant get an empty list. Not paginated; returns 401 without a valid token or API key.
+ * Needs only a valid token. Returns every tenant-wide and group rule of the caller's tenant, not only those that apply to the caller, plus the caller's own choices, in creation order; callers outside any tenant get an empty list. Not paginated; returns 401 without a valid token or API key. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Availability rules of the caller's tenant and the caller's own choices
  */
 export function useListAvailability<TData = Awaited<ReturnType<typeof listAvailability>>, TError = ErrorModel>(
@@ -497,7 +496,7 @@ export const getSetAvailabilityUrl = () => {
 }
 
 /**
- * Tenant and group rules need skills.availability.write on the caller's tenant; a member's own choice needs it for the caller themselves, targets a single skill and is enabled or blocked. A rule for the same principal and target is replaced, so only its tier changes, and the change is written to the audit log and the event stream that routers read. Returns 401 without a valid token or API key, 403 without the permission or for callers outside any tenant, 404 when a target skill does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid tier, a principal other than the caller's tenant, one of its groups or the caller, or a malformed target or unknown target namespace.
+ * Tenant and group rules need skills.availability.write on the caller's tenant; a member's own choice needs it for the caller themselves, targets a single skill and is enabled or blocked. A rule for the same principal and target is replaced, so only its tier changes, and the change is written to the audit log and the event stream that routers read. Returns 401 without a valid token or API key, 403 without the permission or for callers outside any tenant, 404 when a target skill does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid tier, a principal other than the caller's tenant, one of its groups or the caller, or a malformed target or unknown target namespace. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Create or change a rule for the tenant or a group, or the caller's own choice on a skill (skills.availability.write)
  */
 export const setAvailability = async (setAvailabilityBody: SetAvailabilityBody, options?: Parameters<typeof send>[1]): Promise<Rule> => {
@@ -550,7 +549,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SetAvailabilityMutationVariables = {data: SetAvailabilityBody}
 
     /**
- * Tenant and group rules need skills.availability.write on the caller's tenant; a member's own choice needs it for the caller themselves, targets a single skill and is enabled or blocked. A rule for the same principal and target is replaced, so only its tier changes, and the change is written to the audit log and the event stream that routers read. Returns 401 without a valid token or API key, 403 without the permission or for callers outside any tenant, 404 when a target skill does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid tier, a principal other than the caller's tenant, one of its groups or the caller, or a malformed target or unknown target namespace.
+ * Tenant and group rules need skills.availability.write on the caller's tenant; a member's own choice needs it for the caller themselves, targets a single skill and is enabled or blocked. A rule for the same principal and target is replaced, so only its tier changes, and the change is written to the audit log and the event stream that routers read. Returns 401 without a valid token or API key, 403 without the permission or for callers outside any tenant, 404 when a target skill does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid tier, a principal other than the caller's tenant, one of its groups or the caller, or a malformed target or unknown target namespace. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Create or change a rule for the tenant or a group, or the caller's own choice on a skill (skills.availability.write)
  */
 export const useSetAvailability = <TError = ErrorModel,
@@ -573,7 +572,7 @@ export const getDeleteAvailabilityUrl = (id: number,) => {
 }
 
 /**
- * Rules need skills.availability.write on the caller's tenant, and own choices need it for the caller themselves; the deletion is written to the audit log and the event stream that routers read. Returns 401 without a valid token or API key, 403 without the permission, 404 when the rule does not exist, belongs to another tenant or is another member's choice, and 422 when id is not an integer.
+ * Rules need skills.availability.write on the caller's tenant, and own choices need it for the caller themselves; the deletion is written to the audit log and the event stream that routers read. Returns 401 without a valid token or API key, 403 without the permission, 404 when the rule does not exist, belongs to another tenant or is another member's choice, and 422 when id is not an integer. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Delete a rule or the caller's own choice (skills.availability.write)
  */
 export const deleteAvailability = async (id: number, options?: Parameters<typeof send>[1]): Promise<void> => {
@@ -626,7 +625,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteAvailabilityMutationVariables = {id: number}
 
     /**
- * Rules need skills.availability.write on the caller's tenant, and own choices need it for the caller themselves; the deletion is written to the audit log and the event stream that routers read. Returns 401 without a valid token or API key, 403 without the permission, 404 when the rule does not exist, belongs to another tenant or is another member's choice, and 422 when id is not an integer.
+ * Rules need skills.availability.write on the caller's tenant, and own choices need it for the caller themselves; the deletion is written to the audit log and the event stream that routers read. Returns 401 without a valid token or API key, 403 without the permission, 404 when the rule does not exist, belongs to another tenant or is another member's choice, and 422 when id is not an integer. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Delete a rule or the caller's own choice (skills.availability.write)
  */
 export const useDeleteAvailability = <TError = ErrorModel,
@@ -656,7 +655,7 @@ export const getListBindingsUrl = (params?: ListBindingsParams,) => {
 }
 
 /**
- * Without inherited, lists the bindings on the nodes and resources the caller's iam.bindings.read covers, filtered by the query and paged in ID order with after and limit; missing permissions only shorten the list. With inherited and the scope_type and scope_id of a node or resource, returns every binding in effect there, marking those bound on ancestor nodes as inherited, and needs iam.bindings.read on that scope. 401 without a valid token or API key; 403 without iam.bindings.read on the inherited scope; 404 when a resource reference does not resolve; 422 for an unknown resource type, or inherited without an existing node or resource.
+ * Without inherited, lists the bindings on the nodes and resources the caller's iam.bindings.read covers, filtered by the query and paged in ID order with after and limit; missing permissions only shorten the list. With inherited and the scope_type and scope_id of a node or resource, returns every binding in effect there, marking those bound on ancestor nodes as inherited, and needs iam.bindings.read on that scope. 401 without a valid token or API key; 403 without iam.bindings.read on the inherited scope; 404 when a resource reference does not resolve; 422 for an unknown resource type, or inherited without an existing node or resource. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Bindings and deny rules the caller can read, or every binding in effect on one scope (iam.bindings.read)
  */
 export const listBindings = async (params?: ListBindingsParams, options?: Parameters<typeof send>[1]): Promise<Bindings> => {
@@ -704,7 +703,7 @@ export type ListBindingsQueryError = ErrorModel
 
 
 /**
- * Without inherited, lists the bindings on the nodes and resources the caller's iam.bindings.read covers, filtered by the query and paged in ID order with after and limit; missing permissions only shorten the list. With inherited and the scope_type and scope_id of a node or resource, returns every binding in effect there, marking those bound on ancestor nodes as inherited, and needs iam.bindings.read on that scope. 401 without a valid token or API key; 403 without iam.bindings.read on the inherited scope; 404 when a resource reference does not resolve; 422 for an unknown resource type, or inherited without an existing node or resource.
+ * Without inherited, lists the bindings on the nodes and resources the caller's iam.bindings.read covers, filtered by the query and paged in ID order with after and limit; missing permissions only shorten the list. With inherited and the scope_type and scope_id of a node or resource, returns every binding in effect there, marking those bound on ancestor nodes as inherited, and needs iam.bindings.read on that scope. 401 without a valid token or API key; 403 without iam.bindings.read on the inherited scope; 404 when a resource reference does not resolve; 422 for an unknown resource type, or inherited without an existing node or resource. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Bindings and deny rules the caller can read, or every binding in effect on one scope (iam.bindings.read)
  */
 export function useListBindings<TData = Awaited<ReturnType<typeof listBindings>>, TError = ErrorModel>(
@@ -736,7 +735,7 @@ export const getCreateBindingUrl = () => {
 }
 
 /**
- * Allow bindings need iam.bindings.write on the scope and every permission the role grants there, deny rules only iam.bindings.write, and the platform scope, node 1 as principal and scopes inside the system tenant also need iam.platform.write; refusals are audited as denied. Writes an iam.bindings.create audit record, or iam.bindings.update when it replaces a binding, and responds 201 in both cases. 401 without a valid token or API key; 403 without the permissions; 404 when a resource scope does not exist; 409 for personal spaces, a revoked key, platform bindings other than allow bindings for members and groups of the system tenant or system keys, deny rules for principals of another tenant, and grants to other tenants beyond shared resource permissions their sharing setting allows; 415 when the body is not JSON; 422 when the principal, role or scope does not exist or the role grants nothing that takes effect on the scope.
+ * Allow bindings need iam.bindings.write on the scope and every permission the role grants there, deny rules only iam.bindings.write, and the platform scope, node 1 as principal and scopes inside the system tenant also need iam.platform.write; refusals are audited as denied. Writes an iam.bindings.create audit record, or iam.bindings.update when it replaces a binding, and responds 201 in both cases. 401 without a valid token or API key; 403 without the permissions; 404 when a resource scope does not exist; 409 for personal spaces, a revoked key, platform bindings other than allow bindings for members and groups of the system tenant or system keys, deny rules for principals of another tenant, and grants to other tenants beyond shared resource permissions their sharing setting allows; 415 when the body is not JSON; 422 when the principal, role or scope does not exist or the role grants nothing that takes effect on the scope. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Grant a role on a scope, or add a deny rule; an existing binding with the same principal, role, scope and effect is replaced (iam.bindings.write on the scope, iam.platform.write for the platform and for everyone, plus every granted permission)
  */
 export const createBinding = async (bindingDraft: BindingDraft, options?: Parameters<typeof send>[1]): Promise<Binding> => {
@@ -789,7 +788,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateBindingMutationVariables = {data: BindingDraft}
 
     /**
- * Allow bindings need iam.bindings.write on the scope and every permission the role grants there, deny rules only iam.bindings.write, and the platform scope, node 1 as principal and scopes inside the system tenant also need iam.platform.write; refusals are audited as denied. Writes an iam.bindings.create audit record, or iam.bindings.update when it replaces a binding, and responds 201 in both cases. 401 without a valid token or API key; 403 without the permissions; 404 when a resource scope does not exist; 409 for personal spaces, a revoked key, platform bindings other than allow bindings for members and groups of the system tenant or system keys, deny rules for principals of another tenant, and grants to other tenants beyond shared resource permissions their sharing setting allows; 415 when the body is not JSON; 422 when the principal, role or scope does not exist or the role grants nothing that takes effect on the scope.
+ * Allow bindings need iam.bindings.write on the scope and every permission the role grants there, deny rules only iam.bindings.write, and the platform scope, node 1 as principal and scopes inside the system tenant also need iam.platform.write; refusals are audited as denied. Writes an iam.bindings.create audit record, or iam.bindings.update when it replaces a binding, and responds 201 in both cases. 401 without a valid token or API key; 403 without the permissions; 404 when a resource scope does not exist; 409 for personal spaces, a revoked key, platform bindings other than allow bindings for members and groups of the system tenant or system keys, deny rules for principals of another tenant, and grants to other tenants beyond shared resource permissions their sharing setting allows; 415 when the body is not JSON; 422 when the principal, role or scope does not exist or the role grants nothing that takes effect on the scope. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Grant a role on a scope, or add a deny rule; an existing binding with the same principal, role, scope and effect is replaced (iam.bindings.write on the scope, iam.platform.write for the platform and for everyone, plus every granted permission)
  */
 export const useCreateBinding = <TError = ErrorModel,
@@ -812,7 +811,7 @@ export const getDeleteBindingUrl = (binding: number,) => {
 }
 
 /**
- * Needs iam.bindings.write on the scope, plus iam.platform.write for the platform scope, for node 1 as principal and inside the system tenant, with refusals audited as denied; unlike creating, it does not need the permissions the binding grants. Writes an iam.bindings.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the binding does not exist or the caller can neither read nor write bindings on its scope.
+ * Needs iam.bindings.write on the scope, plus iam.platform.write for the platform scope, for node 1 as principal and inside the system tenant, with refusals audited as denied; unlike creating, it does not need the permissions the binding grants. Writes an iam.bindings.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the binding does not exist or the caller can neither read nor write bindings on its scope. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Remove a binding or deny rule (iam.bindings.write on the scope, iam.platform.write for the platform and for everyone)
  */
 export const deleteBinding = async (binding: number, options?: Parameters<typeof send>[1]): Promise<void> => {
@@ -865,7 +864,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteBindingMutationVariables = {binding: number}
 
     /**
- * Needs iam.bindings.write on the scope, plus iam.platform.write for the platform scope, for node 1 as principal and inside the system tenant, with refusals audited as denied; unlike creating, it does not need the permissions the binding grants. Writes an iam.bindings.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the binding does not exist or the caller can neither read nor write bindings on its scope.
+ * Needs iam.bindings.write on the scope, plus iam.platform.write for the platform scope, for node 1 as principal and inside the system tenant, with refusals audited as denied; unlike creating, it does not need the permissions the binding grants. Writes an iam.bindings.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the binding does not exist or the caller can neither read nor write bindings on its scope. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Remove a binding or deny rule (iam.bindings.write on the scope, iam.platform.write for the platform and for everyone)
  */
 export const useDeleteBinding = <TError = ErrorModel,
@@ -888,7 +887,7 @@ export const getCheckAccessUrl = () => {
 }
 
 /**
- * The caller needs iam.bindings.read on the object and must see the subject: iam.members.read on a member, or iam.keys.read on a key's tenant. scopes and client evaluate a member as if through an OAuth token; limit tells what cut off a permission the bindings give, and product carries the product's own explanation for its resources. 401 without a valid token or API key; 403 without iam.bindings.read on an object the caller can see; 404 when the subject or object does not exist or is not visible to the caller; 415 when the body is not JSON; 422 for an unknown permission or resource type.
+ * The caller needs iam.bindings.read on the object and must see the subject: iam.members.read on a member, or iam.keys.read on a key's tenant. scopes and client evaluate a member as if through an OAuth token; limit tells what cut off a permission the bindings give, and product carries the product's own explanation for its resources. 401 without a valid token or API key; 403 without iam.bindings.read on an object the caller can see; 404 when the subject or object does not exist or is not visible to the caller; 415 when the body is not JSON; 422 for an unknown permission or resource type. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Explain whether a member or key has a permission on an object: the bindings that allow it, the deny rules that block it and the caps that limit it (iam.bindings.read on the object)
  */
 export const checkAccess = async (check: Check, options?: Parameters<typeof send>[1]): Promise<Explanation> => {
@@ -941,7 +940,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CheckAccessMutationVariables = {data: Check}
 
     /**
- * The caller needs iam.bindings.read on the object and must see the subject: iam.members.read on a member, or iam.keys.read on a key's tenant. scopes and client evaluate a member as if through an OAuth token; limit tells what cut off a permission the bindings give, and product carries the product's own explanation for its resources. 401 without a valid token or API key; 403 without iam.bindings.read on an object the caller can see; 404 when the subject or object does not exist or is not visible to the caller; 415 when the body is not JSON; 422 for an unknown permission or resource type.
+ * The caller needs iam.bindings.read on the object and must see the subject: iam.members.read on a member, or iam.keys.read on a key's tenant. scopes and client evaluate a member as if through an OAuth token; limit tells what cut off a permission the bindings give, and product carries the product's own explanation for its resources. 401 without a valid token or API key; 403 without iam.bindings.read on an object the caller can see; 404 when the subject or object does not exist or is not visible to the caller; 415 when the body is not JSON; 422 for an unknown permission or resource type. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Explain whether a member or key has a permission on an object: the bindings that allow it, the deny rules that block it and the caps that limit it (iam.bindings.read on the object)
  */
 export const useCheckAccess = <TError = ErrorModel,
@@ -971,7 +970,7 @@ export const getListGroupsUrl = (params?: ListGroupsParams,) => {
 }
 
 /**
- * Needs iam.groups.read on the tenant given by node_id, by default the caller's tenant; groups are sorted by slug and include their member count, without pagination. 401 without a valid token or API key; 403 without the permission; 422 when node_id is neither a tenant nor the platform.
+ * Needs iam.groups.read on the tenant given by node_id, by default the caller's tenant; groups are sorted by slug and include their member count, without pagination. 401 without a valid token or API key; 403 without the permission; 422 when node_id is neither a tenant nor the platform. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Groups of a tenant (iam.groups.read)
  */
 export const listGroups = async (params?: ListGroupsParams, options?: Parameters<typeof send>[1]): Promise<Groups> => {
@@ -1019,7 +1018,7 @@ export type ListGroupsQueryError = ErrorModel
 
 
 /**
- * Needs iam.groups.read on the tenant given by node_id, by default the caller's tenant; groups are sorted by slug and include their member count, without pagination. 401 without a valid token or API key; 403 without the permission; 422 when node_id is neither a tenant nor the platform.
+ * Needs iam.groups.read on the tenant given by node_id, by default the caller's tenant; groups are sorted by slug and include their member count, without pagination. 401 without a valid token or API key; 403 without the permission; 422 when node_id is neither a tenant nor the platform. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Groups of a tenant (iam.groups.read)
  */
 export function useListGroups<TData = Awaited<ReturnType<typeof listGroups>>, TError = ErrorModel>(
@@ -1051,7 +1050,7 @@ export const getCreateGroupUrl = () => {
 }
 
 /**
- * Needs iam.groups.write on the tenant given by node_id, by default the caller's tenant, plus iam.platform.write in the system tenant; refusals are audited as denied. Writes an iam.groups.create audit record. 401 without a valid token or API key; 403 without the permissions; 409 when the slug is taken in the tenant; 415 when the body is not JSON; 422 when node_id is neither a tenant nor the platform.
+ * Needs iam.groups.write on the tenant given by node_id, by default the caller's tenant, plus iam.platform.write in the system tenant; refusals are audited as denied. Writes an iam.groups.create audit record. 401 without a valid token or API key; 403 without the permissions; 409 when the slug is taken in the tenant; 415 when the body is not JSON; 422 when node_id is neither a tenant nor the platform. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Create a group (iam.groups.write)
  */
 export const createGroup = async (groupDraft: GroupDraft, options?: Parameters<typeof send>[1]): Promise<Group> => {
@@ -1104,7 +1103,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateGroupMutationVariables = {data: GroupDraft}
 
     /**
- * Needs iam.groups.write on the tenant given by node_id, by default the caller's tenant, plus iam.platform.write in the system tenant; refusals are audited as denied. Writes an iam.groups.create audit record. 401 without a valid token or API key; 403 without the permissions; 409 when the slug is taken in the tenant; 415 when the body is not JSON; 422 when node_id is neither a tenant nor the platform.
+ * Needs iam.groups.write on the tenant given by node_id, by default the caller's tenant, plus iam.platform.write in the system tenant; refusals are audited as denied. Writes an iam.groups.create audit record. 401 without a valid token or API key; 403 without the permissions; 409 when the slug is taken in the tenant; 415 when the body is not JSON; 422 when node_id is neither a tenant nor the platform. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Create a group (iam.groups.write)
  */
 export const useCreateGroup = <TError = ErrorModel,
@@ -1127,7 +1126,7 @@ export const getDeleteGroupUrl = (group: number,) => {
 }
 
 /**
- * Besides iam.groups.write on the tenant, the caller must be able to grant every binding of the group as create-binding requires; refusals are audited as denied. The group's memberships and bindings go with it, with iam.groups.delete and iam.bindings.delete audit records. 401 without a valid token or API key; 403 without the permissions; 404 when the group does not exist or the caller can neither read nor write groups in its tenant.
+ * Besides iam.groups.write on the tenant, the caller must be able to grant every binding of the group as create-binding requires; refusals are audited as denied. The group's memberships and bindings go with it, with iam.groups.delete and iam.bindings.delete audit records. 401 without a valid token or API key; 403 without the permissions; 404 when the group does not exist or the caller can neither read nor write groups in its tenant. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Delete a group and its bindings (iam.groups.write, and the right to remove every binding of the group)
  */
 export const deleteGroup = async (group: number, options?: Parameters<typeof send>[1]): Promise<void> => {
@@ -1180,7 +1179,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteGroupMutationVariables = {group: number}
 
     /**
- * Besides iam.groups.write on the tenant, the caller must be able to grant every binding of the group as create-binding requires; refusals are audited as denied. The group's memberships and bindings go with it, with iam.groups.delete and iam.bindings.delete audit records. 401 without a valid token or API key; 403 without the permissions; 404 when the group does not exist or the caller can neither read nor write groups in its tenant.
+ * Besides iam.groups.write on the tenant, the caller must be able to grant every binding of the group as create-binding requires; refusals are audited as denied. The group's memberships and bindings go with it, with iam.groups.delete and iam.bindings.delete audit records. 401 without a valid token or API key; 403 without the permissions; 404 when the group does not exist or the caller can neither read nor write groups in its tenant. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Delete a group and its bindings (iam.groups.write, and the right to remove every binding of the group)
  */
 export const useDeleteGroup = <TError = ErrorModel,
@@ -1203,7 +1202,7 @@ export const getUpdateGroupUrl = (group: number,) => {
 }
 
 /**
- * Changes only the name; the slug stays. Needs iam.groups.write on the group's tenant, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.groups.update audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the group does not exist or the caller can neither read nor write groups in its tenant; 415 when the body is not JSON.
+ * Changes only the name; the slug stays. Needs iam.groups.write on the group's tenant, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.groups.update audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the group does not exist or the caller can neither read nor write groups in its tenant; 415 when the body is not JSON. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Rename a group (iam.groups.write)
  */
 export const updateGroup = async (group: number,
@@ -1257,7 +1256,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateGroupMutationVariables = {group: number;data: GroupChange}
 
     /**
- * Changes only the name; the slug stays. Needs iam.groups.write on the group's tenant, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.groups.update audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the group does not exist or the caller can neither read nor write groups in its tenant; 415 when the body is not JSON.
+ * Changes only the name; the slug stays. Needs iam.groups.write on the group's tenant, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.groups.update audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the group does not exist or the caller can neither read nor write groups in its tenant; 415 when the body is not JSON. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Rename a group (iam.groups.write)
  */
 export const useUpdateGroup = <TError = ErrorModel,
@@ -1280,7 +1279,7 @@ export const getListGroupMembersUrl = (group: number,) => {
 }
 
 /**
- * Needs iam.groups.read on the group's tenant; members are sorted by email, without pagination. 401 without a valid token or API key; 404 when the group does not exist or the caller lacks iam.groups.read in its tenant.
+ * Needs iam.groups.read on the group's tenant; members are sorted by email, without pagination. 401 without a valid token or API key; 404 when the group does not exist or the caller lacks iam.groups.read in its tenant. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Members of a group (iam.groups.read)
  */
 export const listGroupMembers = async (group: number, options?: Parameters<typeof send>[1]): Promise<Memberships> => {
@@ -1328,7 +1327,7 @@ export type ListGroupMembersQueryError = ErrorModel
 
 
 /**
- * Needs iam.groups.read on the group's tenant; members are sorted by email, without pagination. 401 without a valid token or API key; 404 when the group does not exist or the caller lacks iam.groups.read in its tenant.
+ * Needs iam.groups.read on the group's tenant; members are sorted by email, without pagination. 401 without a valid token or API key; 404 when the group does not exist or the caller lacks iam.groups.read in its tenant. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Members of a group (iam.groups.read)
  */
 export function useListGroupMembers<TData = Awaited<ReturnType<typeof listGroupMembers>>, TError = ErrorModel>(
@@ -1361,7 +1360,7 @@ export const getRemoveGroupMemberUrl = (group: number,
 }
 
 /**
- * Needs the same rights as add-group-member, with refusals audited as denied, and writes an iam.memberships.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the group or member does not exist, the group is not visible, or the member is not in the group.
+ * Needs the same rights as add-group-member, with refusals audited as denied, and writes an iam.memberships.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the group or member does not exist, the group is not visible, or the member is not in the group. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Remove a member from a group (iam.groups.write, and the right to grant every binding of the group)
  */
 export const removeGroupMember = async (group: number,
@@ -1415,7 +1414,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RemoveGroupMemberMutationVariables = {group: number;member: string}
 
     /**
- * Needs the same rights as add-group-member, with refusals audited as denied, and writes an iam.memberships.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the group or member does not exist, the group is not visible, or the member is not in the group.
+ * Needs the same rights as add-group-member, with refusals audited as denied, and writes an iam.memberships.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the group or member does not exist, the group is not visible, or the member is not in the group. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Remove a member from a group (iam.groups.write, and the right to grant every binding of the group)
  */
 export const useRemoveGroupMember = <TError = ErrorModel,
@@ -1439,7 +1438,7 @@ export const getAddGroupMemberUrl = (group: number,
 }
 
 /**
- * Joining a group gives its bindings, so besides iam.groups.write on the tenant the caller must be able to grant every binding of the group as create-binding requires; refusals are audited as denied. Adding a current member again changes nothing, and an iam.memberships.create audit record is written. 401 without a valid token or API key; 403 without the permissions; 404 when the group or member does not exist, the group is not visible, or the member belongs to another tenant.
+ * Joining a group gives its bindings, so besides iam.groups.write on the tenant the caller must be able to grant every binding of the group as create-binding requires; refusals are audited as denied. Adding a current member again changes nothing, and an iam.memberships.create audit record is written. 401 without a valid token or API key; 403 without the permissions; 404 when the group or member does not exist, the group is not visible, or the member belongs to another tenant. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Add a member of the tenant to a group (iam.groups.write, and the right to grant every binding of the group)
  */
 export const addGroupMember = async (group: number,
@@ -1493,7 +1492,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type AddGroupMemberMutationVariables = {group: number;member: string}
 
     /**
- * Joining a group gives its bindings, so besides iam.groups.write on the tenant the caller must be able to grant every binding of the group as create-binding requires; refusals are audited as denied. Adding a current member again changes nothing, and an iam.memberships.create audit record is written. 401 without a valid token or API key; 403 without the permissions; 404 when the group or member does not exist, the group is not visible, or the member belongs to another tenant.
+ * Joining a group gives its bindings, so besides iam.groups.write on the tenant the caller must be able to grant every binding of the group as create-binding requires; refusals are audited as denied. Adding a current member again changes nothing, and an iam.memberships.create audit record is written. 401 without a valid token or API key; 403 without the permissions; 404 when the group or member does not exist, the group is not visible, or the member belongs to another tenant. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Add a member of the tenant to a group (iam.groups.write, and the right to grant every binding of the group)
  */
 export const useAddGroupMember = <TError = ErrorModel,
@@ -1516,7 +1515,7 @@ export const getHealthUrl = () => {
 }
 
 /**
- * Needs no authentication. Pings the database and reports database ok when it answers; returns 503 when the database cannot be reached.
+ * Needs no authentication. Pings the database and reports database ok when it answers; returns 503 when the database cannot be reached. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Database status
  */
 export const health = async ( options?: Parameters<typeof send>[1]): Promise<Health> => {
@@ -1564,7 +1563,7 @@ export type HealthQueryError = ErrorModel
 
 
 /**
- * Needs no authentication. Pings the database and reports database ok when it answers; returns 503 when the database cannot be reached.
+ * Needs no authentication. Pings the database and reports database ok when it answers; returns 503 when the database cannot be reached. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Database status
  */
 export function useHealth<TData = Awaited<ReturnType<typeof health>>, TError = ErrorModel>(
@@ -1596,7 +1595,7 @@ export const getCreateImpersonationUrl = () => {
 }
 
 /**
- * Only a signed-in member holding iam.members.impersonate on the platform, never with a key or while impersonating; a missing permission is audited as denied. The single-use grant in url is valid for one minute and the impersonation lasts at most one hour; an iam.impersonations.create audit record is written, and records made during the impersonation name the system admin as principal and in details.act. 401 without a valid token or API key; 403 for keys, impersonation or a missing permission; 404 when the member does not exist; 409 when the member is not active, has not signed in, is the caller or has platform bindings; 415 when the body is not JSON.
+ * Only a signed-in member holding iam.members.impersonate on the platform, never with a key or while impersonating; a missing permission is audited as denied. The single-use grant in url is valid for one minute and the impersonation lasts at most one hour; an iam.impersonations.create audit record is written, and records made during the impersonation name the system admin as principal and in details.act. 401 without a valid token or API key; 403 for keys, impersonation or a missing permission; 404 when the member does not exist; 409 when the member is not active, has not signed in, is the caller or has platform bindings; 415 when the body is not JSON. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Start impersonating a member: a single-use grant valid for one minute; send the browser to the returned url (iam.members.impersonate on the platform)
  */
 export const createImpersonation = async (impersonationDraft: ImpersonationDraft, options?: Parameters<typeof send>[1]): Promise<Impersonation> => {
@@ -1649,7 +1648,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateImpersonationMutationVariables = {data: ImpersonationDraft}
 
     /**
- * Only a signed-in member holding iam.members.impersonate on the platform, never with a key or while impersonating; a missing permission is audited as denied. The single-use grant in url is valid for one minute and the impersonation lasts at most one hour; an iam.impersonations.create audit record is written, and records made during the impersonation name the system admin as principal and in details.act. 401 without a valid token or API key; 403 for keys, impersonation or a missing permission; 404 when the member does not exist; 409 when the member is not active, has not signed in, is the caller or has platform bindings; 415 when the body is not JSON.
+ * Only a signed-in member holding iam.members.impersonate on the platform, never with a key or while impersonating; a missing permission is audited as denied. The single-use grant in url is valid for one minute and the impersonation lasts at most one hour; an iam.impersonations.create audit record is written, and records made during the impersonation name the system admin as principal and in details.act. 401 without a valid token or API key; 403 for keys, impersonation or a missing permission; 404 when the member does not exist; 409 when the member is not active, has not signed in, is the caller or has platform bindings; 415 when the body is not JSON. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Start impersonating a member: a single-use grant valid for one minute; send the browser to the returned url (iam.members.impersonate on the platform)
  */
 export const useCreateImpersonation = <TError = ErrorModel,
@@ -1672,7 +1671,7 @@ export const getEndImpersonationUrl = (impersonation: string,) => {
 }
 
 /**
- * Only the system admin who started the impersonation ends it, from the impersonated session or their own. The impersonation is deleted, so the login service issues no more tokens for it, and an iam.impersonations.end audit record is written. 401 without a valid token or API key; 404 when the impersonation does not exist, has already ended or was started by someone else.
+ * Only the system admin who started the impersonation ends it, from the impersonated session or their own. The impersonation is deleted, so the login service issues no more tokens for it, and an iam.impersonations.end audit record is written. 401 without a valid token or API key; 404 when the impersonation does not exist, has already ended or was started by someone else. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Record the end of an impersonation before the console returns to the system admin's own session
  */
 export const endImpersonation = async (impersonation: string, options?: Parameters<typeof send>[1]): Promise<void> => {
@@ -1725,7 +1724,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type EndImpersonationMutationVariables = {impersonation: string}
 
     /**
- * Only the system admin who started the impersonation ends it, from the impersonated session or their own. The impersonation is deleted, so the login service issues no more tokens for it, and an iam.impersonations.end audit record is written. 401 without a valid token or API key; 404 when the impersonation does not exist, has already ended or was started by someone else.
+ * Only the system admin who started the impersonation ends it, from the impersonated session or their own. The impersonation is deleted, so the login service issues no more tokens for it, and an iam.impersonations.end audit record is written. 401 without a valid token or API key; 404 when the impersonation does not exist, has already ended or was started by someone else. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Record the end of an impersonation before the console returns to the system admin's own session
  */
 export const useEndImpersonation = <TError = ErrorModel,
@@ -1755,7 +1754,7 @@ export const getListKeysUrl = (params?: ListKeysParams,) => {
 }
 
 /**
- * node_id defaults to the caller's tenant, or the platform for callers without one; with iam.keys.read there, the keys of that node and every node below are listed newest first, including revoked and expired ones, optionally only those of member_id. Without it, a member of that tenant gets only their own user keys and member_id is ignored. 401 without a valid token or API key; 403 for anyone else; 422 when node_id is neither a tenant nor the platform.
+ * node_id defaults to the caller's tenant, or the platform for callers without one; with iam.keys.read there, the keys of that node and every node below are listed newest first, including revoked and expired ones, optionally only those of member_id. Without it, a member of that tenant gets only their own user keys and member_id is ignored. 401 without a valid token or API key; 403 for anyone else; 422 when node_id is neither a tenant nor the platform. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Keys of a tenant or the platform (iam.keys.read); without it, the caller's own user keys
  */
 export const listKeys = async (params?: ListKeysParams, options?: Parameters<typeof send>[1]): Promise<Keys> => {
@@ -1803,7 +1802,7 @@ export type ListKeysQueryError = ErrorModel
 
 
 /**
- * node_id defaults to the caller's tenant, or the platform for callers without one; with iam.keys.read there, the keys of that node and every node below are listed newest first, including revoked and expired ones, optionally only those of member_id. Without it, a member of that tenant gets only their own user keys and member_id is ignored. 401 without a valid token or API key; 403 for anyone else; 422 when node_id is neither a tenant nor the platform.
+ * node_id defaults to the caller's tenant, or the platform for callers without one; with iam.keys.read there, the keys of that node and every node below are listed newest first, including revoked and expired ones, optionally only those of member_id. Without it, a member of that tenant gets only their own user keys and member_id is ignored. 401 without a valid token or API key; 403 for anyone else; 422 when node_id is neither a tenant nor the platform. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Keys of a tenant or the platform (iam.keys.read); without it, the caller's own user keys
  */
 export function useListKeys<TData = Awaited<ReturnType<typeof listKeys>>, TError = ErrorModel>(
@@ -1835,7 +1834,7 @@ export const getCreateKeyUrl = () => {
 }
 
 /**
- * Not allowed while impersonating; tenant and user keys are created only by people and system keys, a person creating user keys only for themself and a system key, with iam.keys.write on their tenant, for any member who is active, has signed in and holds no platform bindings. Each grant becomes an allow binding of the key inside its tenant, or on the platform for system keys: for system and tenant keys the creator needs the right to grant it as create-binding requires, for user keys only every granted permission; expires_at defaults to the longest lifetime iam.keys.lifetime allows, and iam.keys.create and iam.bindings.create audit records are written. 401 without a valid token or API key; 403 without the permissions, for the wrong kind of caller or while impersonating; 404 when member_id names no member; 409 for an ineligible member or a grant outside the key's tenant; 415 when the body is not JSON; 422 for missing grants or member_id, an expiry out of range, or an invalid role or scope.
+ * Not allowed while impersonating; tenant and user keys are created only by people and system keys, a person creating user keys only for themself and a system key, with iam.keys.write on their tenant, for any member who is active, has signed in and holds no platform bindings. Each grant becomes an allow binding of the key inside its tenant, or on the platform for system keys: for system and tenant keys the creator needs the right to grant it as create-binding requires, for user keys only every granted permission; expires_at defaults to the longest lifetime iam.keys.lifetime allows, and iam.keys.create and iam.bindings.create audit records are written. 401 without a valid token or API key; 403 without the permissions, for the wrong kind of caller or while impersonating; 404 when member_id names no member; 409 for an ineligible member or a grant outside the key's tenant; 415 when the body is not JSON; 422 for missing grants or member_id, an expiry out of range, or an invalid role or scope. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Create a key; the full key is returned only now (system: iam.platform.write; tenant: iam.keys.write, people and system keys; user: the member signed in)
  */
 export const createKey = async (keyDraft: KeyDraft, options?: Parameters<typeof send>[1]): Promise<KeySecret> => {
@@ -1888,7 +1887,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateKeyMutationVariables = {data: KeyDraft}
 
     /**
- * Not allowed while impersonating; tenant and user keys are created only by people and system keys, a person creating user keys only for themself and a system key, with iam.keys.write on their tenant, for any member who is active, has signed in and holds no platform bindings. Each grant becomes an allow binding of the key inside its tenant, or on the platform for system keys: for system and tenant keys the creator needs the right to grant it as create-binding requires, for user keys only every granted permission; expires_at defaults to the longest lifetime iam.keys.lifetime allows, and iam.keys.create and iam.bindings.create audit records are written. 401 without a valid token or API key; 403 without the permissions, for the wrong kind of caller or while impersonating; 404 when member_id names no member; 409 for an ineligible member or a grant outside the key's tenant; 415 when the body is not JSON; 422 for missing grants or member_id, an expiry out of range, or an invalid role or scope.
+ * Not allowed while impersonating; tenant and user keys are created only by people and system keys, a person creating user keys only for themself and a system key, with iam.keys.write on their tenant, for any member who is active, has signed in and holds no platform bindings. Each grant becomes an allow binding of the key inside its tenant, or on the platform for system keys: for system and tenant keys the creator needs the right to grant it as create-binding requires, for user keys only every granted permission; expires_at defaults to the longest lifetime iam.keys.lifetime allows, and iam.keys.create and iam.bindings.create audit records are written. 401 without a valid token or API key; 403 without the permissions, for the wrong kind of caller or while impersonating; 404 when member_id names no member; 409 for an ineligible member or a grant outside the key's tenant; 415 when the body is not JSON; 422 for missing grants or member_id, an expiry out of range, or an invalid role or scope. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Create a key; the full key is returned only now (system: iam.platform.write; tenant: iam.keys.write, people and system keys; user: the member signed in)
  */
 export const useCreateKey = <TError = ErrorModel,
@@ -1911,7 +1910,7 @@ export const getRevokeKeyUrl = (key: number,) => {
 }
 
 /**
- * Members revoke their own user keys; otherwise the caller needs iam.keys.write on the key's tenant, or iam.platform.write for system keys and inside the system tenant, with refusals audited as denied. Keys issued by the revoked key stop working at once although their own revoked_at stays null, and an iam.keys.revoke audit record is written. 401 without a valid token or API key; 403 without the permission or while impersonating; 404 when the key does not exist or the caller neither owns it nor holds iam.keys.read or iam.keys.write on its tenant; 409 when it is already revoked.
+ * Members revoke their own user keys; otherwise the caller needs iam.keys.write on the key's tenant, or iam.platform.write for system keys and inside the system tenant, with refusals audited as denied. Keys issued by the revoked key stop working at once although their own revoked_at stays null, and an iam.keys.revoke audit record is written. 401 without a valid token or API key; 403 without the permission or while impersonating; 404 when the key does not exist or the caller neither owns it nor holds iam.keys.read or iam.keys.write on its tenant; 409 when it is already revoked. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Revoke a key and the keys it issued (iam.keys.write, iam.platform.write for system keys; owners revoke their user keys)
  */
 export const revokeKey = async (key: number, options?: Parameters<typeof send>[1]): Promise<Key> => {
@@ -1964,7 +1963,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RevokeKeyMutationVariables = {key: number}
 
     /**
- * Members revoke their own user keys; otherwise the caller needs iam.keys.write on the key's tenant, or iam.platform.write for system keys and inside the system tenant, with refusals audited as denied. Keys issued by the revoked key stop working at once although their own revoked_at stays null, and an iam.keys.revoke audit record is written. 401 without a valid token or API key; 403 without the permission or while impersonating; 404 when the key does not exist or the caller neither owns it nor holds iam.keys.read or iam.keys.write on its tenant; 409 when it is already revoked.
+ * Members revoke their own user keys; otherwise the caller needs iam.keys.write on the key's tenant, or iam.platform.write for system keys and inside the system tenant, with refusals audited as denied. Keys issued by the revoked key stop working at once although their own revoked_at stays null, and an iam.keys.revoke audit record is written. 401 without a valid token or API key; 403 without the permission or while impersonating; 404 when the key does not exist or the caller neither owns it nor holds iam.keys.read or iam.keys.write on its tenant; 409 when it is already revoked. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Revoke a key and the keys it issued (iam.keys.write, iam.platform.write for system keys; owners revoke their user keys)
  */
 export const useRevokeKey = <TError = ErrorModel,
@@ -1987,7 +1986,7 @@ export const getRotateKeyUrl = (key: number,) => {
 }
 
 /**
- * Needs the same rights as creating a key of its type, so a member rotates their own user keys and rotating a system key needs iam.platform.write; not allowed while impersonating, and missing permissions are audited as denied. The key gets a new secret and the full lifetime iam.keys.lifetime allows from now, and an iam.keys.rotate audit record is written. 401 without a valid token or API key; 403 without the rights or while impersonating; 404 when the key does not exist or the caller neither owns it nor holds iam.keys.read or iam.keys.write on its tenant; 409 when the key is revoked or, for a user key rotated by a system key, its member is no longer eligible.
+ * Needs the same rights as creating a key of its type, so a member rotates their own user keys and rotating a system key needs iam.platform.write; not allowed while impersonating, and missing permissions are audited as denied. The key gets a new secret and the full lifetime iam.keys.lifetime allows from now, and an iam.keys.rotate audit record is written. 401 without a valid token or API key; 403 without the rights or while impersonating; 404 when the key does not exist or the caller neither owns it nor holds iam.keys.read or iam.keys.write on its tenant; 409 when the key is revoked or, for a user key rotated by a system key, its member is no longer eligible. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Replace the value and expiry of a key, keeping its ID, grants and the keys it issued; the old value stops working at once
  */
 export const rotateKey = async (key: number, options?: Parameters<typeof send>[1]): Promise<KeySecret> => {
@@ -2040,7 +2039,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RotateKeyMutationVariables = {key: number}
 
     /**
- * Needs the same rights as creating a key of its type, so a member rotates their own user keys and rotating a system key needs iam.platform.write; not allowed while impersonating, and missing permissions are audited as denied. The key gets a new secret and the full lifetime iam.keys.lifetime allows from now, and an iam.keys.rotate audit record is written. 401 without a valid token or API key; 403 without the rights or while impersonating; 404 when the key does not exist or the caller neither owns it nor holds iam.keys.read or iam.keys.write on its tenant; 409 when the key is revoked or, for a user key rotated by a system key, its member is no longer eligible.
+ * Needs the same rights as creating a key of its type, so a member rotates their own user keys and rotating a system key needs iam.platform.write; not allowed while impersonating, and missing permissions are audited as denied. The key gets a new secret and the full lifetime iam.keys.lifetime allows from now, and an iam.keys.rotate audit record is written. 401 without a valid token or API key; 403 without the rights or while impersonating; 404 when the key does not exist or the caller neither owns it nor holds iam.keys.read or iam.keys.write on its tenant; 409 when the key is revoked or, for a user key rotated by a system key, its member is no longer eligible. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Replace the value and expiry of a key, keeping its ID, grants and the keys it issued; the old value stops working at once
  */
 export const useRotateKey = <TError = ErrorModel,
@@ -2063,7 +2062,7 @@ export const getGetMeUrl = () => {
 }
 
 /**
- * Open to every authenticated caller. permissions lists each permission in effect and where it applies, such as node:acme/billing, node:* for the whole platform, relative:self or skill:42, after deny rules and the caps of the token's OAuth scopes, the iam.clients setting and key grants; clients can use it to decide what to show, while every request is still checked on its own. 401 without a valid token or API key.
+ * Open to every authenticated caller. permissions lists each permission in effect and where it applies, such as node:acme/billing, node:* for the whole platform, relative:self or skill:42, after deny rules and the caps of the token's OAuth scopes, the iam.clients setting and key grants; clients can use it to decide what to show, while every request is still checked on its own. 401 without a valid token or API key. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Caller: account, tenant, member, groups, key, impersonation and the permissions in effect with their scopes
  */
 export const getMe = async ( options?: Parameters<typeof send>[1]): Promise<Me> => {
@@ -2111,7 +2110,7 @@ export type GetMeQueryError = ErrorModel
 
 
 /**
- * Open to every authenticated caller. permissions lists each permission in effect and where it applies, such as node:acme/billing, node:* for the whole platform, relative:self or skill:42, after deny rules and the caps of the token's OAuth scopes, the iam.clients setting and key grants; clients can use it to decide what to show, while every request is still checked on its own. 401 without a valid token or API key.
+ * Open to every authenticated caller. permissions lists each permission in effect and where it applies, such as node:acme/billing, node:* for the whole platform, relative:self or skill:42, after deny rules and the caps of the token's OAuth scopes, the iam.clients setting and key grants; clients can use it to decide what to show, while every request is still checked on its own. 401 without a valid token or API key. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Caller: account, tenant, member, groups, key, impersonation and the permissions in effect with their scopes
  */
 export function useGetMe<TData = Awaited<ReturnType<typeof getMe>>, TError = ErrorModel>(
@@ -2150,7 +2149,7 @@ export const getListMembersUrl = (params?: ListMembersParams,) => {
 }
 
 /**
- * Lists the members in node_id and below, by default the caller's tenant or every tenant for callers without one, that the caller's iam.members.read covers: by node, by reporting chain through relative:member, or the caller themself, which the implicit member role gives every member except guests. Filter by status, type and q; results are sorted by email and paged with after and limit, and missing permissions only shorten the list. 401 without a valid token or API key; 422 when node_id does not exist.
+ * Lists the members in node_id and below, by default the caller's tenant or every tenant for callers without one, that the caller's iam.members.read covers: by node, by reporting chain through relative:member, or the caller themself, which the implicit member role gives every member except guests. Filter by status, type and q; results are sorted by email and paged with after and limit, and missing permissions only shorten the list. 401 without a valid token or API key; 422 when node_id does not exist. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Search and filter the members the caller can read (iam.members.read)
  */
 export const listMembers = async (params?: ListMembersParams, options?: Parameters<typeof send>[1]): Promise<Members> => {
@@ -2198,7 +2197,7 @@ export type ListMembersQueryError = ErrorModel
 
 
 /**
- * Lists the members in node_id and below, by default the caller's tenant or every tenant for callers without one, that the caller's iam.members.read covers: by node, by reporting chain through relative:member, or the caller themself, which the implicit member role gives every member except guests. Filter by status, type and q; results are sorted by email and paged with after and limit, and missing permissions only shorten the list. 401 without a valid token or API key; 422 when node_id does not exist.
+ * Lists the members in node_id and below, by default the caller's tenant or every tenant for callers without one, that the caller's iam.members.read covers: by node, by reporting chain through relative:member, or the caller themself, which the implicit member role gives every member except guests. Filter by status, type and q; results are sorted by email and paged with after and limit, and missing permissions only shorten the list. 401 without a valid token or API key; 422 when node_id does not exist. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Search and filter the members the caller can read (iam.members.read)
  */
 export function useListMembers<TData = Awaited<ReturnType<typeof listMembers>>, TError = ErrorModel>(
@@ -2230,7 +2229,7 @@ export const getInviteMemberUrl = () => {
 }
 
 /**
- * Needs iam.members.write on the node, plus iam.platform.write in the system tenant, and for each group in group_ids the rights add-group-member needs; refusals are audited as denied. Creates an invited member with iam.members.invite and iam.memberships.create audit records; the login service emails a sign-up link, and maintenance deletes the invitation when it is not accepted within 7 days. 401 without a valid token or API key; 403 without the permissions; 409 when the tenant already has a member with this email, or the node is a personal space or archived; 415 when the body is not JSON; 422 when node_id is not a node inside a tenant or a group is not in the tenant.
+ * Needs iam.members.write on the node, plus iam.platform.write in the system tenant, and for each group in group_ids the rights add-group-member needs; refusals are audited as denied. Creates an invited member with iam.members.invite and iam.memberships.create audit records; the login service emails a sign-up link, and maintenance deletes the invitation when it is not accepted within 7 days. 401 without a valid token or API key; 403 without the permissions; 409 when the tenant already has a member with this email, or the node is a personal space or archived; 415 when the body is not JSON; 422 when node_id is not a node inside a tenant or a group is not in the tenant. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Invite a person by email; the login service emails the invitation, which expires after 7 days (iam.members.write)
  */
 export const inviteMember = async (invitation: Invitation, options?: Parameters<typeof send>[1]): Promise<Member> => {
@@ -2283,7 +2282,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type InviteMemberMutationVariables = {data: Invitation}
 
     /**
- * Needs iam.members.write on the node, plus iam.platform.write in the system tenant, and for each group in group_ids the rights add-group-member needs; refusals are audited as denied. Creates an invited member with iam.members.invite and iam.memberships.create audit records; the login service emails a sign-up link, and maintenance deletes the invitation when it is not accepted within 7 days. 401 without a valid token or API key; 403 without the permissions; 409 when the tenant already has a member with this email, or the node is a personal space or archived; 415 when the body is not JSON; 422 when node_id is not a node inside a tenant or a group is not in the tenant.
+ * Needs iam.members.write on the node, plus iam.platform.write in the system tenant, and for each group in group_ids the rights add-group-member needs; refusals are audited as denied. Creates an invited member with iam.members.invite and iam.memberships.create audit records; the login service emails a sign-up link, and maintenance deletes the invitation when it is not accepted within 7 days. 401 without a valid token or API key; 403 without the permissions; 409 when the tenant already has a member with this email, or the node is a personal space or archived; 415 when the body is not JSON; 422 when node_id is not a node inside a tenant or a group is not in the tenant. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Invite a person by email; the login service emails the invitation, which expires after 7 days (iam.members.write)
  */
 export const useInviteMember = <TError = ErrorModel,
@@ -2306,7 +2305,7 @@ export const getDeleteMemberUrl = (member: string,) => {
 }
 
 /**
- * Only invitations are deleted: needs iam.members.write on the member, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.members.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the member does not exist or the caller can neither read nor write them; 409 when the member is no longer invited, since members are deactivated with update-member instead.
+ * Only invitations are deleted: needs iam.members.write on the member, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.members.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the member does not exist or the caller can neither read nor write them; 409 when the member is no longer invited, since members are deactivated with update-member instead. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Withdraw an invitation; other members are deactivated instead (iam.members.write)
  */
 export const deleteMember = async (member: string, options?: Parameters<typeof send>[1]): Promise<void> => {
@@ -2359,7 +2358,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteMemberMutationVariables = {member: string}
 
     /**
- * Only invitations are deleted: needs iam.members.write on the member, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.members.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the member does not exist or the caller can neither read nor write them; 409 when the member is no longer invited, since members are deactivated with update-member instead.
+ * Only invitations are deleted: needs iam.members.write on the member, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.members.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the member does not exist or the caller can neither read nor write them; 409 when the member is no longer invited, since members are deactivated with update-member instead. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Withdraw an invitation; other members are deactivated instead (iam.members.write)
  */
 export const useDeleteMember = <TError = ErrorModel,
@@ -2382,7 +2381,7 @@ export const getGetMemberUrl = (member: string,) => {
 }
 
 /**
- * Needs iam.members.read on the member; members other than guests can always read themselves through the implicit member role. The response includes the linked account. 401 without a valid token or API key; 404 when the member does not exist or the caller's iam.members.read does not cover them.
+ * Needs iam.members.read on the member; members other than guests can always read themselves through the implicit member role. The response includes the linked account. 401 without a valid token or API key; 404 when the member does not exist or the caller's iam.members.read does not cover them. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Member detail (iam.members.read)
  */
 export const getMember = async (member: string, options?: Parameters<typeof send>[1]): Promise<Member> => {
@@ -2430,7 +2429,7 @@ export type GetMemberQueryError = ErrorModel
 
 
 /**
- * Needs iam.members.read on the member; members other than guests can always read themselves through the implicit member role. The response includes the linked account. 401 without a valid token or API key; 404 when the member does not exist or the caller's iam.members.read does not cover them.
+ * Needs iam.members.read on the member; members other than guests can always read themselves through the implicit member role. The response includes the linked account. 401 without a valid token or API key; 404 when the member does not exist or the caller's iam.members.read does not cover them. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Member detail (iam.members.read)
  */
 export function useGetMember<TData = Awaited<ReturnType<typeof getMember>>, TError = ErrorModel>(
@@ -2462,7 +2461,7 @@ export const getUpdateMemberUrl = (member: string,) => {
 }
 
 /**
- * Needs iam.members.write on the member and, when moving, on the new node; members of the system tenant also need iam.platform.write, and refusals are audited as denied. A new manager_id moves the member and their reports under that manager, deactivation revokes the member's user keys with iam.keys.revoke audit records, and an iam.members.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the member does not exist or the caller can neither read nor write them; 409 for a node in another tenant, a personal space or an archived node, or a manager who is the member or one of their reports; 415 when the body is not JSON; 422 for an unknown node or manager.
+ * Needs iam.members.write on the member and, when moving, on the new node; members of the system tenant also need iam.platform.write, and refusals are audited as denied. A new manager_id moves the member and their reports under that manager, deactivation revokes the member's user keys with iam.keys.revoke audit records, and an iam.members.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the member does not exist or the caller can neither read nor write them; 409 for a node in another tenant, a personal space or an archived node, or a manager who is the member or one of their reports; 415 when the body is not JSON; 422 for an unknown node or manager. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Change the type, status, node or manager of a member; deactivation revokes their user keys (iam.members.write)
  */
 export const updateMember = async (member: string,
@@ -2516,7 +2515,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateMemberMutationVariables = {member: string;data: MemberChange}
 
     /**
- * Needs iam.members.write on the member and, when moving, on the new node; members of the system tenant also need iam.platform.write, and refusals are audited as denied. A new manager_id moves the member and their reports under that manager, deactivation revokes the member's user keys with iam.keys.revoke audit records, and an iam.members.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the member does not exist or the caller can neither read nor write them; 409 for a node in another tenant, a personal space or an archived node, or a manager who is the member or one of their reports; 415 when the body is not JSON; 422 for an unknown node or manager.
+ * Needs iam.members.write on the member and, when moving, on the new node; members of the system tenant also need iam.platform.write, and refusals are audited as denied. A new manager_id moves the member and their reports under that manager, deactivation revokes the member's user keys with iam.keys.revoke audit records, and an iam.members.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the member does not exist or the caller can neither read nor write them; 409 for a node in another tenant, a personal space or an archived node, or a manager who is the member or one of their reports; 415 when the body is not JSON; 422 for an unknown node or manager. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Change the type, status, node or manager of a member; deactivation revokes their user keys (iam.members.write)
  */
 export const useUpdateMember = <TError = ErrorModel,
@@ -2539,7 +2538,7 @@ export const getListNamespacesUrl = () => {
 }
 
 /**
- * Needs only a valid token. Lists the active namespaces, tenants included, where the caller holds skills.versions.write, plus the caller's personal space once the first upload has created it, sorted by path; these are the namespaces the caller can upload to. Not paginated; returns 401 without a valid token or API key.
+ * Needs only a valid token. Lists the active namespaces, tenants included, where the caller holds skills.versions.write, plus the caller's personal space once the first upload has created it, sorted by path; these are the namespaces the caller can upload to. Not paginated; returns 401 without a valid token or API key. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Namespaces where the caller has skills.versions.write, with skill counts and the effective review setting
  */
 export const listNamespaces = async ( options?: Parameters<typeof send>[1]): Promise<Namespaces> => {
@@ -2587,7 +2586,7 @@ export type ListNamespacesQueryError = ErrorModel
 
 
 /**
- * Needs only a valid token. Lists the active namespaces, tenants included, where the caller holds skills.versions.write, plus the caller's personal space once the first upload has created it, sorted by path; these are the namespaces the caller can upload to. Not paginated; returns 401 without a valid token or API key.
+ * Needs only a valid token. Lists the active namespaces, tenants included, where the caller holds skills.versions.write, plus the caller's personal space once the first upload has created it, sorted by path; these are the namespaces the caller can upload to. Not paginated; returns 401 without a valid token or API key. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Namespaces where the caller has skills.versions.write, with skill counts and the effective review setting
  */
 export function useListNamespaces<TData = Awaited<ReturnType<typeof listNamespaces>>, TError = ErrorModel>(
@@ -2626,7 +2625,7 @@ export const getListNodesUrl = (params?: ListNodesParams,) => {
 }
 
 /**
- * Returns every node the caller's iam.nodes.read covers, which includes everything below a bound node, optionally only active or archived ones; personal spaces appear only to their owner. There is no pagination, and a caller without the permission gets an empty list rather than 403. 401 without a valid token or API key.
+ * Returns every node the caller's iam.nodes.read covers, which includes everything below a bound node, optionally only active or archived ones; personal spaces appear only to their owner. There is no pagination, and a caller without the permission gets an empty list rather than 403. 401 without a valid token or API key. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Nodes the caller can read, sorted by slug path (iam.nodes.read)
  */
 export const listNodes = async (params?: ListNodesParams, options?: Parameters<typeof send>[1]): Promise<Nodes> => {
@@ -2674,7 +2673,7 @@ export type ListNodesQueryError = ErrorModel
 
 
 /**
- * Returns every node the caller's iam.nodes.read covers, which includes everything below a bound node, optionally only active or archived ones; personal spaces appear only to their owner. There is no pagination, and a caller without the permission gets an empty list rather than 403. 401 without a valid token or API key.
+ * Returns every node the caller's iam.nodes.read covers, which includes everything below a bound node, optionally only active or archived ones; personal spaces appear only to their owner. There is no pagination, and a caller without the permission gets an empty list rather than 403. 401 without a valid token or API key. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Nodes the caller can read, sorted by slug path (iam.nodes.read)
  */
 export function useListNodes<TData = Awaited<ReturnType<typeof listNodes>>, TError = ErrorModel>(
@@ -2706,7 +2705,7 @@ export const getCreateNodeUrl = () => {
 }
 
 /**
- * Needs iam.nodes.write on the parent, so a tenant (parent 1) needs it on the platform, and nodes inside the system tenant also need iam.platform.write; refusals are audited as denied. A tenant created here has no members or bindings, unlike create-tenant; an old alias with the new slug path is dropped so the path names the new node, and an iam.nodes.create audit record is written. 401 without a valid token or API key; 403 without the permissions; 409 when the parent is a personal space or archived, or the slug is taken among its children; 415 when the body is not JSON; 422 for an unknown parent or the reserved types personal and platform.
+ * Needs iam.nodes.write on the parent, so a tenant (parent 1) needs it on the platform, and nodes inside the system tenant also need iam.platform.write; refusals are audited as denied. A tenant created here has no members or bindings, unlike create-tenant; an old alias with the new slug path is dropped so the path names the new node, and an iam.nodes.create audit record is written. 401 without a valid token or API key; 403 without the permissions; 409 when the parent is a personal space or archived, or the slug is taken among its children; 415 when the body is not JSON; 422 for an unknown parent or the reserved types personal and platform. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Create a node below a parent; below the platform it is a tenant (iam.nodes.write on the parent)
  */
 export const createNode = async (nodeDraft: NodeDraft, options?: Parameters<typeof send>[1]): Promise<Node> => {
@@ -2759,7 +2758,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateNodeMutationVariables = {data: NodeDraft}
 
     /**
- * Needs iam.nodes.write on the parent, so a tenant (parent 1) needs it on the platform, and nodes inside the system tenant also need iam.platform.write; refusals are audited as denied. A tenant created here has no members or bindings, unlike create-tenant; an old alias with the new slug path is dropped so the path names the new node, and an iam.nodes.create audit record is written. 401 without a valid token or API key; 403 without the permissions; 409 when the parent is a personal space or archived, or the slug is taken among its children; 415 when the body is not JSON; 422 for an unknown parent or the reserved types personal and platform.
+ * Needs iam.nodes.write on the parent, so a tenant (parent 1) needs it on the platform, and nodes inside the system tenant also need iam.platform.write; refusals are audited as denied. A tenant created here has no members or bindings, unlike create-tenant; an old alias with the new slug path is dropped so the path names the new node, and an iam.nodes.create audit record is written. 401 without a valid token or API key; 403 without the permissions; 409 when the parent is a personal space or archived, or the slug is taken among its children; 415 when the body is not JSON; 422 for an unknown parent or the reserved types personal and platform. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Create a node below a parent; below the platform it is a tenant (iam.nodes.write on the parent)
  */
 export const useCreateNode = <TError = ErrorModel,
@@ -2782,7 +2781,7 @@ export const getDeleteNodeUrl = (node: string,) => {
 }
 
 /**
- * Needs iam.nodes.write on the node, plus iam.platform.write inside the system tenant; refusals are audited as denied. Bindings that name the node as principal are removed with iam.bindings.delete audit records, bindings, settings and requests on the node are deleted with it, and an iam.nodes.delete audit record is written. 401 without a valid token or API key; 403 without the permissions; 404 when the node does not exist or the caller can neither read nor write it; 409 for the platform and the system tenant, and while the node still has child nodes, members, groups, custom roles, active keys or product contents.
+ * Needs iam.nodes.write on the node, plus iam.platform.write inside the system tenant; refusals are audited as denied. Bindings that name the node as principal are removed with iam.bindings.delete audit records, bindings, settings and requests on the node are deleted with it, and an iam.nodes.delete audit record is written. 401 without a valid token or API key; 403 without the permissions; 404 when the node does not exist or the caller can neither read nor write it; 409 for the platform and the system tenant, and while the node still has child nodes, members, groups, custom roles, active keys or product contents. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Delete a node without child nodes, members, groups, custom roles, active keys or product contents (iam.nodes.write)
  */
 export const deleteNode = async (node: string, options?: Parameters<typeof send>[1]): Promise<void> => {
@@ -2835,7 +2834,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteNodeMutationVariables = {node: string}
 
     /**
- * Needs iam.nodes.write on the node, plus iam.platform.write inside the system tenant; refusals are audited as denied. Bindings that name the node as principal are removed with iam.bindings.delete audit records, bindings, settings and requests on the node are deleted with it, and an iam.nodes.delete audit record is written. 401 without a valid token or API key; 403 without the permissions; 404 when the node does not exist or the caller can neither read nor write it; 409 for the platform and the system tenant, and while the node still has child nodes, members, groups, custom roles, active keys or product contents.
+ * Needs iam.nodes.write on the node, plus iam.platform.write inside the system tenant; refusals are audited as denied. Bindings that name the node as principal are removed with iam.bindings.delete audit records, bindings, settings and requests on the node are deleted with it, and an iam.nodes.delete audit record is written. 401 without a valid token or API key; 403 without the permissions; 404 when the node does not exist or the caller can neither read nor write it; 409 for the platform and the system tenant, and while the node still has child nodes, members, groups, custom roles, active keys or product contents. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Delete a node without child nodes, members, groups, custom roles, active keys or product contents (iam.nodes.write)
  */
 export const useDeleteNode = <TError = ErrorModel,
@@ -2858,7 +2857,7 @@ export const getUpdateNodeUrl = (node: string,) => {
 }
 
 /**
- * Needs iam.nodes.write on the node and, when moving, on the new parent; nodes in the system tenant also need iam.platform.write, and refusals are audited as denied. Renaming or moving keeps the old slug paths of the node and its descendants as aliases and passes the old and new paths to the products; an iam.nodes.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the node does not exist or the caller can neither read nor write it; 409 for the platform node, renaming or moving a tenant or personal space, moving into another tenant, a personal space or below itself, archiving the system tenant, or a slug taken among the new siblings; 415 when the body is not JSON; 422 for an unknown parent or a reserved type.
+ * Needs iam.nodes.write on the node and, when moving, on the new parent; nodes in the system tenant also need iam.platform.write, and refusals are audited as denied. Renaming or moving keeps the old slug paths of the node and its descendants as aliases and passes the old and new paths to the products; an iam.nodes.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the node does not exist or the caller can neither read nor write it; 409 for the platform node, renaming or moving a tenant or personal space, moving into another tenant, a personal space or below itself, archiving the system tenant, or a slug taken among the new siblings; 415 when the body is not JSON; 422 for an unknown parent or a reserved type. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Rename, move inside the tenant, retype or archive a node; old slug paths stay as aliases (iam.nodes.write on the node and the new parent)
  */
 export const updateNode = async (node: string,
@@ -2912,7 +2911,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateNodeMutationVariables = {node: string;data: NodeChange}
 
     /**
- * Needs iam.nodes.write on the node and, when moving, on the new parent; nodes in the system tenant also need iam.platform.write, and refusals are audited as denied. Renaming or moving keeps the old slug paths of the node and its descendants as aliases and passes the old and new paths to the products; an iam.nodes.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the node does not exist or the caller can neither read nor write it; 409 for the platform node, renaming or moving a tenant or personal space, moving into another tenant, a personal space or below itself, archiving the system tenant, or a slug taken among the new siblings; 415 when the body is not JSON; 422 for an unknown parent or a reserved type.
+ * Needs iam.nodes.write on the node and, when moving, on the new parent; nodes in the system tenant also need iam.platform.write, and refusals are audited as denied. Renaming or moving keeps the old slug paths of the node and its descendants as aliases and passes the old and new paths to the products; an iam.nodes.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the node does not exist or the caller can neither read nor write it; 409 for the platform node, renaming or moving a tenant or personal space, moving into another tenant, a personal space or below itself, archiving the system tenant, or a slug taken among the new siblings; 415 when the body is not JSON; 422 for an unknown parent or a reserved type. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Rename, move inside the tenant, retype or archive a node; old slug paths stay as aliases (iam.nodes.write on the node and the new parent)
  */
 export const useUpdateNode = <TError = ErrorModel,
@@ -2935,7 +2934,7 @@ export const getListSettingsUrl = (node: string,) => {
 }
 
 /**
- * Needs iam.settings.read on the node. Every setting of the registry comes with its effective value: in personal spaces the setting's personal value when it has one, otherwise the value set on the node or its nearest ancestor, named by node_id, otherwise the default with node_id null. 401 without a valid token or API key; 403 when the caller can see the node but lacks iam.settings.read; 404 when the node does not exist or the caller holds neither iam.settings.read nor iam.nodes.read there.
+ * Needs iam.settings.read on the node. Every setting of the registry comes with its effective value: in personal spaces the setting's personal value when it has one, otherwise the value set on the node or its nearest ancestor, named by node_id, otherwise the default with node_id null. 401 without a valid token or API key; 403 when the caller can see the node but lacks iam.settings.read; 404 when the node does not exist or the caller holds neither iam.settings.read nor iam.nodes.read there. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Effective value of every setting on a node and the node it is set on (iam.settings.read)
  */
 export const listSettings = async (node: string, options?: Parameters<typeof send>[1]): Promise<Settings> => {
@@ -2983,7 +2982,7 @@ export type ListSettingsQueryError = ErrorModel
 
 
 /**
- * Needs iam.settings.read on the node. Every setting of the registry comes with its effective value: in personal spaces the setting's personal value when it has one, otherwise the value set on the node or its nearest ancestor, named by node_id, otherwise the default with node_id null. 401 without a valid token or API key; 403 when the caller can see the node but lacks iam.settings.read; 404 when the node does not exist or the caller holds neither iam.settings.read nor iam.nodes.read there.
+ * Needs iam.settings.read on the node. Every setting of the registry comes with its effective value: in personal spaces the setting's personal value when it has one, otherwise the value set on the node or its nearest ancestor, named by node_id, otherwise the default with node_id null. 401 without a valid token or API key; 403 when the caller can see the node but lacks iam.settings.read; 404 when the node does not exist or the caller holds neither iam.settings.read nor iam.nodes.read there. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Effective value of every setting on a node and the node it is set on (iam.settings.read)
  */
 export function useListSettings<TData = Awaited<ReturnType<typeof listSettings>>, TError = ErrorModel>(
@@ -3016,7 +3015,7 @@ export const getDeleteSettingUrl = (node: string,
 }
 
 /**
- * Needs the same permissions as put-setting, with refusals audited as denied. The node then inherits from its nearest ancestor or the default, products may react to the new value, and an iam.settings.delete audit record keeps the old and new effective values. 401 without a valid token or API key; 403 without the permissions; 404 when the node or setting does not exist, the node is not visible, or the setting is not set on this node; 409 when the setting cannot be set on this kind of node.
+ * Needs the same permissions as put-setting, with refusals audited as denied. The node then inherits from its nearest ancestor or the default, products may react to the new value, and an iam.settings.delete audit record keeps the old and new effective values. 401 without a valid token or API key; 403 without the permissions; 404 when the node or setting does not exist, the node is not visible, or the setting is not set on this node; 409 when the setting cannot be set on this kind of node. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Remove a setting from a node so that it inherits again (iam.settings.write; iam.platform.write on the platform)
  */
 export const deleteSetting = async (node: string,
@@ -3070,7 +3069,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteSettingMutationVariables = {node: string;name: string}
 
     /**
- * Needs the same permissions as put-setting, with refusals audited as denied. The node then inherits from its nearest ancestor or the default, products may react to the new value, and an iam.settings.delete audit record keeps the old and new effective values. 401 without a valid token or API key; 403 without the permissions; 404 when the node or setting does not exist, the node is not visible, or the setting is not set on this node; 409 when the setting cannot be set on this kind of node.
+ * Needs the same permissions as put-setting, with refusals audited as denied. The node then inherits from its nearest ancestor or the default, products may react to the new value, and an iam.settings.delete audit record keeps the old and new effective values. 401 without a valid token or API key; 403 without the permissions; 404 when the node or setting does not exist, the node is not visible, or the setting is not set on this node; 409 when the setting cannot be set on this kind of node. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Remove a setting from a node so that it inherits again (iam.settings.write; iam.platform.write on the platform)
  */
 export const useDeleteSetting = <TError = ErrorModel,
@@ -3094,7 +3093,7 @@ export const getPutSettingUrl = (node: string,
 }
 
 /**
- * Needs iam.settings.write on the node, plus iam.platform.write on the platform and inside the system tenant; refusals are audited as denied. Products may react to the change, and an iam.settings.update audit record keeps the old and new effective values. 401 without a valid token or API key; 403 without the permissions; 404 when the node or setting does not exist or the node is not visible to the caller; 409 when the setting cannot be set on this kind of node; 415 when the body is not JSON; 422 when the value does not match the setting's JSON Schema.
+ * Needs iam.settings.write on the node, plus iam.platform.write on the platform and inside the system tenant; refusals are audited as denied. Products may react to the change, and an iam.settings.update audit record keeps the old and new effective values. 401 without a valid token or API key; 403 without the permissions; 404 when the node or setting does not exist or the node is not visible to the caller; 409 when the setting cannot be set on this kind of node; 415 when the body is not JSON; 422 when the value does not match the setting's JSON Schema. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Set a setting on a node (iam.settings.write; iam.platform.write on the platform)
  */
 export const putSetting = async (node: string,
@@ -3149,7 +3148,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PutSettingMutationVariables = {node: string;name: string;data: SettingValue}
 
     /**
- * Needs iam.settings.write on the node, plus iam.platform.write on the platform and inside the system tenant; refusals are audited as denied. Products may react to the change, and an iam.settings.update audit record keeps the old and new effective values. 401 without a valid token or API key; 403 without the permissions; 404 when the node or setting does not exist or the node is not visible to the caller; 409 when the setting cannot be set on this kind of node; 415 when the body is not JSON; 422 when the value does not match the setting's JSON Schema.
+ * Needs iam.settings.write on the node, plus iam.platform.write on the platform and inside the system tenant; refusals are audited as denied. Products may react to the change, and an iam.settings.update audit record keeps the old and new effective values. 401 without a valid token or API key; 403 without the permissions; 404 when the node or setting does not exist or the node is not visible to the caller; 409 when the setting cannot be set on this kind of node; 415 when the body is not JSON; 422 when the value does not match the setting's JSON Schema. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Set a setting on a node (iam.settings.write; iam.platform.write on the platform)
  */
 export const usePutSetting = <TError = ErrorModel,
@@ -3172,7 +3171,7 @@ export const getRebuildUrl = () => {
 }
 
 /**
- * Needs skills.derived.rebuild on the platform. Queues a background job for every skill and returns 202 with their number at once; each job rewrites the skill's derived entry from its stable version and sets, updates or removes its vectors in the encoder, which repairs lost derived data or vectors. The request is written to the audit log; returns 401 without a valid token or API key and 403 without the permission.
+ * Needs skills.derived.rebuild on the platform. Queues a background job for every skill and returns 202 with their number at once; each job rewrites the skill's derived entry from its stable version and sets, updates or removes its vectors in the encoder, which repairs lost derived data or vectors. The request is written to the audit log; returns 401 without a valid token or API key and 403 without the permission. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Rebuild all derived data and vectors from metadata and content (skills.derived.rebuild)
  */
 export const rebuild = async ( options?: Parameters<typeof send>[1]): Promise<Rebuild> => {
@@ -3225,7 +3224,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
     /**
- * Needs skills.derived.rebuild on the platform. Queues a background job for every skill and returns 202 with their number at once; each job rewrites the skill's derived entry from its stable version and sets, updates or removes its vectors in the encoder, which repairs lost derived data or vectors. The request is written to the audit log; returns 401 without a valid token or API key and 403 without the permission.
+ * Needs skills.derived.rebuild on the platform. Queues a background job for every skill and returns 202 with their number at once; each job rewrites the skill's derived entry from its stable version and sets, updates or removes its vectors in the encoder, which repairs lost derived data or vectors. The request is written to the audit log; returns 401 without a valid token or API key and 403 without the permission. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Rebuild all derived data and vectors from metadata and content (skills.derived.rebuild)
  */
 export const useRebuild = <TError = ErrorModel,
@@ -3248,7 +3247,7 @@ export const getGetRegistryUrl = () => {
 }
 
 /**
- * Open to every authenticated caller, with the same content for everyone: permissions with the scope kinds they take effect on, preset roles, OAuth scopes with their permissions, settings with defaults and JSON Schemas, request types, product resource types, first-party clients and the permissions of the implicit member role. 401 without a valid token or API key.
+ * Open to every authenticated caller, with the same content for everyone: permissions with the scope kinds they take effect on, preset roles, OAuth scopes with their permissions, settings with defaults and JSON Schemas, request types, product resource types, first-party clients and the permissions of the implicit member role. 401 without a valid token or API key. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Registry of permissions, preset roles, OAuth scopes, settings, request types, resource types and clients
  */
 export const getRegistry = async ( options?: Parameters<typeof send>[1]): Promise<Registry> => {
@@ -3296,7 +3295,7 @@ export type GetRegistryQueryError = ErrorModel
 
 
 /**
- * Open to every authenticated caller, with the same content for everyone: permissions with the scope kinds they take effect on, preset roles, OAuth scopes with their permissions, settings with defaults and JSON Schemas, request types, product resource types, first-party clients and the permissions of the implicit member role. 401 without a valid token or API key.
+ * Open to every authenticated caller, with the same content for everyone: permissions with the scope kinds they take effect on, preset roles, OAuth scopes with their permissions, settings with defaults and JSON Schemas, request types, product resource types, first-party clients and the permissions of the implicit member role. 401 without a valid token or API key. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Registry of permissions, preset roles, OAuth scopes, settings, request types, resource types and clients
  */
 export function useGetRegistry<TData = Awaited<ReturnType<typeof getRegistry>>, TError = ErrorModel>(
@@ -3335,7 +3334,7 @@ export const getListRequestsUrl = (params?: ListRequestsParams,) => {
 }
 
 /**
- * Lists the requests in the caller's tenant, or in every tenant for callers without one, that the caller made or whose request type permission they hold on the object, so approvers see what they may decide. Filter by member_id, status and type; pages go newest first with after and limit. 401 without a valid token or API key.
+ * Lists the requests in the caller's tenant, or in every tenant for callers without one, that the caller made or whose request type permission they hold on the object, so approvers see what they may decide. Filter by member_id, status and type; pages go newest first with after and limit. 401 without a valid token or API key. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Requests the caller made or can decide, newest first
  */
 export const listRequests = async (params?: ListRequestsParams, options?: Parameters<typeof send>[1]): Promise<Requests> => {
@@ -3383,7 +3382,7 @@ export type ListRequestsQueryError = ErrorModel
 
 
 /**
- * Lists the requests in the caller's tenant, or in every tenant for callers without one, that the caller made or whose request type permission they hold on the object, so approvers see what they may decide. Filter by member_id, status and type; pages go newest first with after and limit. 401 without a valid token or API key.
+ * Lists the requests in the caller's tenant, or in every tenant for callers without one, that the caller made or whose request type permission they hold on the object, so approvers see what they may decide. Filter by member_id, status and type; pages go newest first with after and limit. 401 without a valid token or API key. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Requests the caller made or can decide, newest first
  */
 export function useListRequests<TData = Awaited<ReturnType<typeof listRequests>>, TError = ErrorModel>(
@@ -3415,7 +3414,7 @@ export const getCreateRequestUrl = () => {
 }
 
 /**
- * Only members make requests, not tenant or system keys; for iam.access, details name a role and days (1 to 90, default 30) on a node or resource of the caller's own tenant and the role must take effect there, while other request types come from products. Writes an iam.requests.create audit record. 401 without a valid token or API key; 403 for keys without a member; 404 when the object does not exist, is a personal space, or is a node of another tenant or requested by a guest; 409 when the same request is already pending or iam.access names an object of another tenant; 415 when the body is not JSON; 422 for an unknown type, or a wrong object type, details or role.
+ * Only members make requests, not tenant or system keys; for iam.access, details name a role and days (1 to 90, default 30) on a node or resource of the caller's own tenant and the role must take effect there, while other request types come from products. Writes an iam.requests.create audit record. 401 without a valid token or API key; 403 for keys without a member; 404 when the object does not exist, is a personal space, or is a node of another tenant or requested by a guest; 409 when the same request is already pending or iam.access names an object of another tenant; 415 when the body is not JSON; 422 for an unknown type, or a wrong object type, details or role. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Request a change the caller cannot make, such as access to a role for a while; it expires after 7 days
  */
 export const createRequest = async (requestDraft: RequestDraft, options?: Parameters<typeof send>[1]): Promise<Request> => {
@@ -3468,7 +3467,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateRequestMutationVariables = {data: RequestDraft}
 
     /**
- * Only members make requests, not tenant or system keys; for iam.access, details name a role and days (1 to 90, default 30) on a node or resource of the caller's own tenant and the role must take effect there, while other request types come from products. Writes an iam.requests.create audit record. 401 without a valid token or API key; 403 for keys without a member; 404 when the object does not exist, is a personal space, or is a node of another tenant or requested by a guest; 409 when the same request is already pending or iam.access names an object of another tenant; 415 when the body is not JSON; 422 for an unknown type, or a wrong object type, details or role.
+ * Only members make requests, not tenant or system keys; for iam.access, details name a role and days (1 to 90, default 30) on a node or resource of the caller's own tenant and the role must take effect there, while other request types come from products. Writes an iam.requests.create audit record. 401 without a valid token or API key; 403 for keys without a member; 404 when the object does not exist, is a personal space, or is a node of another tenant or requested by a guest; 409 when the same request is already pending or iam.access names an object of another tenant; 415 when the body is not JSON; 422 for an unknown type, or a wrong object type, details or role. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Request a change the caller cannot make, such as access to a role for a while; it expires after 7 days
  */
 export const useCreateRequest = <TError = ErrorModel,
@@ -3491,7 +3490,7 @@ export const getApproveRequestUrl = (request: number,) => {
 }
 
 /**
- * Only a signed-in member other than the requester decides, never with a key or while impersonating. For iam.access the approver may only shorten days and needs the right to grant the role on the object as create-binding requires, and an allow binding expiring days after approval is created with its own audit record; other types need the request type's permission on the object and are carried out by their product. An iam.requests.approve audit record is written and the login service emails the requester. 401 without a valid token or API key; 403 for keys, impersonation, the requester or missing permissions, which are audited as denied; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired, or no product handles its type; 415 when a body is sent that is not JSON; 422 when details are not an object or change more than a shorter days.
+ * Only a signed-in member other than the requester decides, never with a key or while impersonating. For iam.access the approver may only shorten days and needs the right to grant the role on the object as create-binding requires, and an allow binding expiring days after approval is created with its own audit record; other types need the request type's permission on the object and are carried out by their product. An iam.requests.approve audit record is written and the login service emails the requester. 401 without a valid token or API key; 403 for keys, impersonation, the requester or missing permissions, which are audited as denied; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired, or no product handles its type; 415 when a body is sent that is not JSON; 422 when details are not an object or change more than a shorter days. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Approve and carry out a request; approvers decide with their own account, never while impersonating, and grant only what they can grant (the permission of the request type)
  */
 export const approveRequest = async (request: number,
@@ -3545,7 +3544,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ApproveRequestMutationVariables = {request: number;data?: Resolution}
 
     /**
- * Only a signed-in member other than the requester decides, never with a key or while impersonating. For iam.access the approver may only shorten days and needs the right to grant the role on the object as create-binding requires, and an allow binding expiring days after approval is created with its own audit record; other types need the request type's permission on the object and are carried out by their product. An iam.requests.approve audit record is written and the login service emails the requester. 401 without a valid token or API key; 403 for keys, impersonation, the requester or missing permissions, which are audited as denied; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired, or no product handles its type; 415 when a body is sent that is not JSON; 422 when details are not an object or change more than a shorter days.
+ * Only a signed-in member other than the requester decides, never with a key or while impersonating. For iam.access the approver may only shorten days and needs the right to grant the role on the object as create-binding requires, and an allow binding expiring days after approval is created with its own audit record; other types need the request type's permission on the object and are carried out by their product. An iam.requests.approve audit record is written and the login service emails the requester. 401 without a valid token or API key; 403 for keys, impersonation, the requester or missing permissions, which are audited as denied; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired, or no product handles its type; 415 when a body is sent that is not JSON; 422 when details are not an object or change more than a shorter days. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Approve and carry out a request; approvers decide with their own account, never while impersonating, and grant only what they can grant (the permission of the request type)
  */
 export const useApproveRequest = <TError = ErrorModel,
@@ -3568,7 +3567,7 @@ export const getCancelRequestUrl = (request: number,) => {
 }
 
 /**
- * Only the requester cancels; the comment is kept with the request and an iam.requests.cancel audit record is written. 401 without a valid token or API key; 403 when the caller is an approver rather than the requester; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired; 415 when a body is sent that is not JSON.
+ * Only the requester cancels; the comment is kept with the request and an iam.requests.cancel audit record is written. 401 without a valid token or API key; 403 when the caller is an approver rather than the requester; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired; 415 when a body is sent that is not JSON. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Withdraw the caller's own pending request
  */
 export const cancelRequest = async (request: number,
@@ -3622,7 +3621,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CancelRequestMutationVariables = {request: number;data?: Resolution}
 
     /**
- * Only the requester cancels; the comment is kept with the request and an iam.requests.cancel audit record is written. 401 without a valid token or API key; 403 when the caller is an approver rather than the requester; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired; 415 when a body is sent that is not JSON.
+ * Only the requester cancels; the comment is kept with the request and an iam.requests.cancel audit record is written. 401 without a valid token or API key; 403 when the caller is an approver rather than the requester; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired; 415 when a body is sent that is not JSON. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Withdraw the caller's own pending request
  */
 export const useCancelRequest = <TError = ErrorModel,
@@ -3645,7 +3644,7 @@ export const getRejectRequestUrl = (request: number,) => {
 }
 
 /**
- * Only a signed-in member other than the requester decides, never with a key or while impersonating, and needs the request type's permission on the object. Writes an iam.requests.reject audit record with the comment, and the login service emails the requester. 401 without a valid token or API key; 403 for keys, impersonation, the requester or a missing permission, which is audited as denied; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired; 415 when a body is sent that is not JSON.
+ * Only a signed-in member other than the requester decides, never with a key or while impersonating, and needs the request type's permission on the object. Writes an iam.requests.reject audit record with the comment, and the login service emails the requester. 401 without a valid token or API key; 403 for keys, impersonation, the requester or a missing permission, which is audited as denied; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired; 415 when a body is sent that is not JSON. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Reject a request (the permission of the request type)
  */
 export const rejectRequest = async (request: number,
@@ -3699,7 +3698,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RejectRequestMutationVariables = {request: number;data?: Resolution}
 
     /**
- * Only a signed-in member other than the requester decides, never with a key or while impersonating, and needs the request type's permission on the object. Writes an iam.requests.reject audit record with the comment, and the login service emails the requester. 401 without a valid token or API key; 403 for keys, impersonation, the requester or a missing permission, which is audited as denied; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired; 415 when a body is sent that is not JSON.
+ * Only a signed-in member other than the requester decides, never with a key or while impersonating, and needs the request type's permission on the object. Writes an iam.requests.reject audit record with the comment, and the login service emails the requester. 401 without a valid token or API key; 403 for keys, impersonation, the requester or a missing permission, which is audited as denied; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired; 415 when a body is sent that is not JSON. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Reject a request (the permission of the request type)
  */
 export const useRejectRequest = <TError = ErrorModel,
@@ -3722,7 +3721,7 @@ export const getListReviewsUrl = () => {
 }
 
 /**
- * Needs only a valid token; the content depends on the caller's permissions. Lists versions in review, oldest first and at most 500: those of non-public skills where the caller holds skills.versions.review, and with skills.public.review on the platform also those of public skills, followed by the pending requests to make skills public. Not paginated; returns 401 without a valid token or API key.
+ * Needs only a valid token; the content depends on the caller's permissions. Lists versions in review, oldest first and at most 500: those of non-public skills where the caller holds skills.versions.review, and with skills.public.review on the platform also those of public skills, followed by the pending requests to make skills public. Not paginated; returns 401 without a valid token or API key. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Versions and public requests awaiting the caller's decision
  */
 export const listReviews = async ( options?: Parameters<typeof send>[1]): Promise<Approvals> => {
@@ -3770,7 +3769,7 @@ export type ListReviewsQueryError = ErrorModel
 
 
 /**
- * Needs only a valid token; the content depends on the caller's permissions. Lists versions in review, oldest first and at most 500: those of non-public skills where the caller holds skills.versions.review, and with skills.public.review on the platform also those of public skills, followed by the pending requests to make skills public. Not paginated; returns 401 without a valid token or API key.
+ * Needs only a valid token; the content depends on the caller's permissions. Lists versions in review, oldest first and at most 500: those of non-public skills where the caller holds skills.versions.review, and with skills.public.review on the platform also those of public skills, followed by the pending requests to make skills public. Not paginated; returns 401 without a valid token or API key. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Versions and public requests awaiting the caller's decision
  */
 export function useListReviews<TData = Awaited<ReturnType<typeof listReviews>>, TError = ErrorModel>(
@@ -3809,7 +3808,7 @@ export const getListRolesUrl = (params?: ListRolesParams,) => {
 }
 
 /**
- * Needs iam.roles.read on the tenant given by node_id, by default the caller's tenant; roles are sorted by slug, without pagination. 401 without a valid token or API key; 403 without the permission; 422 when node_id is neither a tenant nor the platform.
+ * Needs iam.roles.read on the tenant given by node_id, by default the caller's tenant; roles are sorted by slug, without pagination. 401 without a valid token or API key; 403 without the permission; 422 when node_id is neither a tenant nor the platform. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Custom roles of a tenant; preset roles are in the registry (iam.roles.read)
  */
 export const listRoles = async (params?: ListRolesParams, options?: Parameters<typeof send>[1]): Promise<Roles> => {
@@ -3857,7 +3856,7 @@ export type ListRolesQueryError = ErrorModel
 
 
 /**
- * Needs iam.roles.read on the tenant given by node_id, by default the caller's tenant; roles are sorted by slug, without pagination. 401 without a valid token or API key; 403 without the permission; 422 when node_id is neither a tenant nor the platform.
+ * Needs iam.roles.read on the tenant given by node_id, by default the caller's tenant; roles are sorted by slug, without pagination. 401 without a valid token or API key; 403 without the permission; 422 when node_id is neither a tenant nor the platform. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Custom roles of a tenant; preset roles are in the registry (iam.roles.read)
  */
 export function useListRoles<TData = Awaited<ReturnType<typeof listRoles>>, TError = ErrorModel>(
@@ -3889,7 +3888,7 @@ export const getCreateRoleUrl = () => {
 }
 
 /**
- * Needs iam.roles.write on the tenant given by node_id, by default the caller's tenant, plus iam.platform.write in the system tenant, and every listed permission on that tenant; refusals are audited as denied. Writes an iam.roles.create audit record. 401 without a valid token or API key; 403 without the permissions; 409 when the slug is taken in the tenant; 415 when the body is not JSON; 422 for an unknown permission or a node_id that is neither a tenant nor the platform.
+ * Needs iam.roles.write on the tenant given by node_id, by default the caller's tenant, plus iam.platform.write in the system tenant, and every listed permission on that tenant; refusals are audited as denied. Writes an iam.roles.create audit record. 401 without a valid token or API key; 403 without the permissions; 409 when the slug is taken in the tenant; 415 when the body is not JSON; 422 for an unknown permission or a node_id that is neither a tenant nor the platform. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Create a custom role from permissions the caller holds on the tenant (iam.roles.write)
  */
 export const createRole = async (roleDraft: RoleDraft, options?: Parameters<typeof send>[1]): Promise<Role> => {
@@ -3942,7 +3941,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateRoleMutationVariables = {data: RoleDraft}
 
     /**
- * Needs iam.roles.write on the tenant given by node_id, by default the caller's tenant, plus iam.platform.write in the system tenant, and every listed permission on that tenant; refusals are audited as denied. Writes an iam.roles.create audit record. 401 without a valid token or API key; 403 without the permissions; 409 when the slug is taken in the tenant; 415 when the body is not JSON; 422 for an unknown permission or a node_id that is neither a tenant nor the platform.
+ * Needs iam.roles.write on the tenant given by node_id, by default the caller's tenant, plus iam.platform.write in the system tenant, and every listed permission on that tenant; refusals are audited as denied. Writes an iam.roles.create audit record. 401 without a valid token or API key; 403 without the permissions; 409 when the slug is taken in the tenant; 415 when the body is not JSON; 422 for an unknown permission or a node_id that is neither a tenant nor the platform. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Create a custom role from permissions the caller holds on the tenant (iam.roles.write)
  */
 export const useCreateRole = <TError = ErrorModel,
@@ -3965,7 +3964,7 @@ export const getDeleteRoleUrl = (role: number,) => {
 }
 
 /**
- * Needs iam.roles.write on the role's tenant, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.roles.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the role does not exist or the caller can neither read nor write roles in its tenant; 409 while any binding uses the role.
+ * Needs iam.roles.write on the role's tenant, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.roles.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the role does not exist or the caller can neither read nor write roles in its tenant; 409 while any binding uses the role. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Delete a custom role no binding uses (iam.roles.write)
  */
 export const deleteRole = async (role: number, options?: Parameters<typeof send>[1]): Promise<void> => {
@@ -4018,7 +4017,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteRoleMutationVariables = {role: number}
 
     /**
- * Needs iam.roles.write on the role's tenant, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.roles.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the role does not exist or the caller can neither read nor write roles in its tenant; 409 while any binding uses the role.
+ * Needs iam.roles.write on the role's tenant, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.roles.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the role does not exist or the caller can neither read nor write roles in its tenant; 409 while any binding uses the role. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Delete a custom role no binding uses (iam.roles.write)
  */
 export const useDeleteRole = <TError = ErrorModel,
@@ -4041,7 +4040,7 @@ export const getUpdateRoleUrl = (role: number,) => {
 }
 
 /**
- * Needs iam.roles.write on the role's tenant, plus iam.platform.write in the system tenant, and every permission being added; refusals are audited as denied. The new permissions take effect at once for every binding of the role, and an iam.roles.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the role does not exist or the caller can neither read nor write roles in its tenant; 415 when the body is not JSON; 422 for an unknown permission.
+ * Needs iam.roles.write on the role's tenant, plus iam.platform.write in the system tenant, and every permission being added; refusals are audited as denied. The new permissions take effect at once for every binding of the role, and an iam.roles.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the role does not exist or the caller can neither read nor write roles in its tenant; 415 when the body is not JSON; 422 for an unknown permission. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Rename a custom role or replace its permissions, which changes every binding of it (iam.roles.write)
  */
 export const updateRole = async (role: number,
@@ -4095,7 +4094,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateRoleMutationVariables = {role: number;data: RoleChange}
 
     /**
- * Needs iam.roles.write on the role's tenant, plus iam.platform.write in the system tenant, and every permission being added; refusals are audited as denied. The new permissions take effect at once for every binding of the role, and an iam.roles.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the role does not exist or the caller can neither read nor write roles in its tenant; 415 when the body is not JSON; 422 for an unknown permission.
+ * Needs iam.roles.write on the role's tenant, plus iam.platform.write in the system tenant, and every permission being added; refusals are audited as denied. The new permissions take effect at once for every binding of the role, and an iam.roles.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the role does not exist or the caller can neither read nor write roles in its tenant; 415 when the body is not JSON; 422 for an unknown permission. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Rename a custom role or replace its permissions, which changes every binding of it (iam.roles.write)
  */
 export const useUpdateRole = <TError = ErrorModel,
@@ -4125,7 +4124,7 @@ export const getListSkillsUrl = (params?: ListSkillsParams,) => {
 }
 
 /**
- * Needs only a valid token. Lists the skills the caller can see: public skills, internal skills of the caller's tenant (not for guests), skills where the caller holds skills.skills.read on the skill or a namespace containing it, minus denied ones, and the caller's own personal skills. namespace, q, domain and tag narrow the list together; results are sorted by URI and paginated with after and limit, and description, domain, tags and trigger come from the derived data of the stable version. Returns 401 without a valid token or API key and 422 when limit is outside 1 to 100.
+ * Needs only a valid token. Lists the skills the caller can see: public skills, internal skills of the caller's tenant (not for guests), skills where the caller holds skills.skills.read on the skill or a namespace containing it, minus denied ones, and the caller's own personal skills. namespace, q, domain and tag narrow the list together; results are sorted by URI and paginated with after and limit, and description, domain, tags and trigger come from the derived data of the stable version. Returns 401 without a valid token or API key and 422 when limit is outside 1 to 100. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Browse skills visible to the caller, with whether each is on for the caller's agents
  */
 export const listSkills = async (params?: ListSkillsParams, options?: Parameters<typeof send>[1]): Promise<Skills> => {
@@ -4173,7 +4172,7 @@ export type ListSkillsQueryError = ErrorModel
 
 
 /**
- * Needs only a valid token. Lists the skills the caller can see: public skills, internal skills of the caller's tenant (not for guests), skills where the caller holds skills.skills.read on the skill or a namespace containing it, minus denied ones, and the caller's own personal skills. namespace, q, domain and tag narrow the list together; results are sorted by URI and paginated with after and limit, and description, domain, tags and trigger come from the derived data of the stable version. Returns 401 without a valid token or API key and 422 when limit is outside 1 to 100.
+ * Needs only a valid token. Lists the skills the caller can see: public skills, internal skills of the caller's tenant (not for guests), skills where the caller holds skills.skills.read on the skill or a namespace containing it, minus denied ones, and the caller's own personal skills. namespace, q, domain and tag narrow the list together; results are sorted by URI and paginated with after and limit, and description, domain, tags and trigger come from the derived data of the stable version. Returns 401 without a valid token or API key and 422 when limit is outside 1 to 100. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Browse skills visible to the caller, with whether each is on for the caller's agents
  */
 export function useListSkills<TData = Awaited<ReturnType<typeof listSkills>>, TError = ErrorModel>(
@@ -4205,7 +4204,7 @@ export const getDeleteSkillUrl = (skill: string,) => {
 }
 
 /**
- * Needs skills.skills.manage on the skill and cannot be undone. Removes the skill with its versions, channels, reviews and overrides, the grants on it and the availability rules that target it, writes an audit record and a delete event, and removes its derived data and vectors; stored content is collected later by garbage collection, after the grace period, once nothing of the owner references it. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible.
+ * Needs skills.skills.manage on the skill and cannot be undone. Removes the skill with its versions, channels, reviews and overrides, the grants on it and the availability rules that target it, writes an audit record and a delete event, and removes its derived data and vectors. Then deletes from content storage the file contents and manifests that no other skill or version of the owner references; shared content stays, and the manifests of revoked versions stay so that those versions remain barred from being ingested again under the owner. If content storage fails, garbage collection deletes the leftovers later and the deletion still succeeds. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Delete a skill with all its versions, grants and availability rules (skills.skills.manage)
  */
 export const deleteSkill = async (skill: string, options?: Parameters<typeof send>[1]): Promise<void> => {
@@ -4258,7 +4257,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteSkillMutationVariables = {skill: string}
 
     /**
- * Needs skills.skills.manage on the skill and cannot be undone. Removes the skill with its versions, channels, reviews and overrides, the grants on it and the availability rules that target it, writes an audit record and a delete event, and removes its derived data and vectors; stored content is collected later by garbage collection, after the grace period, once nothing of the owner references it. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible.
+ * Needs skills.skills.manage on the skill and cannot be undone. Removes the skill with its versions, channels, reviews and overrides, the grants on it and the availability rules that target it, writes an audit record and a delete event, and removes its derived data and vectors. Then deletes from content storage the file contents and manifests that no other skill or version of the owner references; shared content stays, and the manifests of revoked versions stay so that those versions remain barred from being ingested again under the owner. If content storage fails, garbage collection deletes the leftovers later and the deletion still succeeds. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Delete a skill with all its versions, grants and availability rules (skills.skills.manage)
  */
 export const useDeleteSkill = <TError = ErrorModel,
@@ -4281,7 +4280,7 @@ export const getGetSkillUrl = (skill: string,) => {
 }
 
 /**
- * Needs only visibility: any caller who can see the skill gets its detail, and platform reviewers also see skills with a pending request to become public. permissions lists what the caller may do on this skill and availability whether it is on for the caller's agents. Returns 401 without a valid token or API key and 404 when the skill does not exist or is not visible.
+ * Needs only visibility: any caller who can see the skill gets its detail, and platform reviewers also see skills with a pending request to become public. permissions lists what the caller may do on this skill and availability whether it is on for the caller's agents. Returns 401 without a valid token or API key and 404 when the skill does not exist or is not visible. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Skill detail: channels, overrides, the caller's permissions and availability
  */
 export const getSkill = async (skill: string, options?: Parameters<typeof send>[1]): Promise<SkillDetail> => {
@@ -4329,7 +4328,7 @@ export type GetSkillQueryError = ErrorModel
 
 
 /**
- * Needs only visibility: any caller who can see the skill gets its detail, and platform reviewers also see skills with a pending request to become public. permissions lists what the caller may do on this skill and availability whether it is on for the caller's agents. Returns 401 without a valid token or API key and 404 when the skill does not exist or is not visible.
+ * Needs only visibility: any caller who can see the skill gets its detail, and platform reviewers also see skills with a pending request to become public. permissions lists what the caller may do on this skill and availability whether it is on for the caller's agents. Returns 401 without a valid token or API key and 404 when the skill does not exist or is not visible. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Skill detail: channels, overrides, the caller's permissions and availability
  */
 export function useGetSkill<TData = Awaited<ReturnType<typeof getSkill>>, TError = ErrorModel>(
@@ -4361,7 +4360,7 @@ export const getUpdateSkillUrl = (skill: string,) => {
 }
 
 /**
- * Needs skills.skills.manage on the skill. Fields left out stay unchanged and a request that changes nothing records nothing; setting a successor deprecates the skill unless status is also given, deprecating removes its vectors so it drops out of automatic recommendations, and every change is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or the successor does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid body or a successor that points to the skill itself.
+ * Needs skills.skills.manage on the skill. Fields left out stay unchanged and a request that changes nothing records nothing; setting a successor deprecates the skill unless status is also given, deprecating removes its vectors so it drops out of automatic recommendations, and every change is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or the successor does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid body or a successor that points to the skill itself. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Deprecate, list or set a successor (skills.skills.manage)
  */
 export const updateSkill = async (skill: string,
@@ -4415,7 +4414,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateSkillMutationVariables = {skill: string;data: SkillChange}
 
     /**
- * Needs skills.skills.manage on the skill. Fields left out stay unchanged and a request that changes nothing records nothing; setting a successor deprecates the skill unless status is also given, deprecating removes its vectors so it drops out of automatic recommendations, and every change is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or the successor does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid body or a successor that points to the skill itself.
+ * Needs skills.skills.manage on the skill. Fields left out stay unchanged and a request that changes nothing records nothing; setting a successor deprecates the skill unless status is also given, deprecating removes its vectors so it drops out of automatic recommendations, and every change is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or the successor does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid body or a successor that points to the skill itself. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Deprecate, list or set a successor (skills.skills.manage)
  */
 export const useUpdateSkill = <TError = ErrorModel,
@@ -4446,7 +4445,7 @@ export const getListSkillAuditsUrl = (skill: string,
 }
 
 /**
- * Needs skills.versions.write on the skill. Lists the audit records whose object is the skill or one of its versions, newest first, paginated with after (the ID of the last record on the previous page) and limit. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, and 422 for an invalid after or limit.
+ * Needs skills.versions.write on the skill. Lists the audit records whose object is the skill or one of its versions, newest first, paginated with after (the ID of the last record on the previous page) and limit. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, and 422 for an invalid after or limit. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Audit records of a skill and its versions, newest first (skills.versions.write)
  */
 export const listSkillAudits = async (skill: string,
@@ -4497,7 +4496,7 @@ export type ListSkillAuditsQueryError = ErrorModel
 
 
 /**
- * Needs skills.versions.write on the skill. Lists the audit records whose object is the skill or one of its versions, newest first, paginated with after (the ID of the last record on the previous page) and limit. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, and 422 for an invalid after or limit.
+ * Needs skills.versions.write on the skill. Lists the audit records whose object is the skill or one of its versions, newest first, paginated with after (the ID of the last record on the previous page) and limit. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, and 422 for an invalid after or limit. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Audit records of a skill and its versions, newest first (skills.versions.write)
  */
 export function useListSkillAudits<TData = Awaited<ReturnType<typeof listSkillAudits>>, TError = ErrorModel>(
@@ -4531,7 +4530,7 @@ export const getRemoveChannelUrl = (skill: string,
 }
 
 /**
- * Needs skills.versions.write on the skill. Only the pointer is removed and the versions stay; removing stable deletes the skill's derived data and vectors, so routers stop recommending it until stable points to a version again. The removal is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible or has no such channel.
+ * Needs skills.versions.write on the skill. Only the pointer is removed and the versions stay; removing stable deletes the skill's derived data and vectors, so routers stop recommending it until stable points to a version again. The removal is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible or has no such channel. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Delete a channel (skills.versions.write)
  */
 export const removeChannel = async (skill: string,
@@ -4585,7 +4584,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RemoveChannelMutationVariables = {skill: string;channel: string}
 
     /**
- * Needs skills.versions.write on the skill. Only the pointer is removed and the versions stay; removing stable deletes the skill's derived data and vectors, so routers stop recommending it until stable points to a version again. The removal is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible or has no such channel.
+ * Needs skills.versions.write on the skill. Only the pointer is removed and the versions stay; removing stable deletes the skill's derived data and vectors, so routers stop recommending it until stable points to a version again. The removal is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible or has no such channel. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Delete a channel (skills.versions.write)
  */
 export const useRemoveChannel = <TError = ErrorModel,
@@ -4609,7 +4608,7 @@ export const getMoveChannelUrl = (skill: string,
 }
 
 /**
- * Needs skills.versions.write on the skill. Creates the channel if needed; pointing it to the version it already has changes nothing, and a real move is written to the audit log and the event stream, where moving stable rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible or has no such version, 409 when the version is not published or, for a public skill, lacks platform review, 415 when the body is not JSON, and 422 for an invalid channel name.
+ * Needs skills.versions.write on the skill. Creates the channel if needed; pointing it to the version it already has changes nothing, and a real move is written to the audit log and the event stream, where moving stable rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible or has no such version, 409 when the version is not published or, for a public skill, lacks platform review, 415 when the body is not JSON, and 422 for an invalid channel name. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Point a channel to a published version to release or roll back (skills.versions.write)
  */
 export const moveChannel = async (skill: string,
@@ -4664,7 +4663,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type MoveChannelMutationVariables = {skill: string;channel: string;data: Target}
 
     /**
- * Needs skills.versions.write on the skill. Creates the channel if needed; pointing it to the version it already has changes nothing, and a real move is written to the audit log and the event stream, where moving stable rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible or has no such version, 409 when the version is not published or, for a public skill, lacks platform review, 415 when the body is not JSON, and 422 for an invalid channel name.
+ * Needs skills.versions.write on the skill. Creates the channel if needed; pointing it to the version it already has changes nothing, and a real move is written to the audit log and the event stream, where moving stable rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible or has no such version, 409 when the version is not published or, for a public skill, lacks platform review, 415 when the body is not JSON, and 422 for an invalid channel name. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Point a channel to a published version to release or roll back (skills.versions.write)
  */
 export const useMoveChannel = <TError = ErrorModel,
@@ -4688,7 +4687,7 @@ export const getRemoveOverrideUrl = (skill: string,
 }
 
 /**
- * Needs skills.versions.write on the skill. The field falls back to the merged value of each version; the change is written to the audit log, and an override event rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible, or the field has no override.
+ * Needs skills.versions.write on the skill. The field falls back to the merged value of each version; the change is written to the audit log, and an override event rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible, or the field has no override. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Remove an override and fall back to the generated value (skills.versions.write)
  */
 export const removeOverride = async (skill: string,
@@ -4742,7 +4741,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RemoveOverrideMutationVariables = {skill: string;field: 'domain' | 'tags' | 'requires' | 'questions'}
 
     /**
- * Needs skills.versions.write on the skill. The field falls back to the merged value of each version; the change is written to the audit log, and an override event rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible, or the field has no override.
+ * Needs skills.versions.write on the skill. The field falls back to the merged value of each version; the change is written to the audit log, and an override event rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible, or the field has no override. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Remove an override and fall back to the generated value (skills.versions.write)
  */
 export const useRemoveOverride = <TError = ErrorModel,
@@ -4766,7 +4765,7 @@ export const getSetOverrideUrl = (skill: string,
 }
 
 /**
- * Needs skills.versions.write on the skill. The value is validated and normalized for the field, stored on the skill so it applies to every version until removed, and returned; the change is written to the audit log, and an override event rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, 415 when the body is not JSON, and 422 when the value does not fit the field, such as a domain outside the domain list or requires naming a missing skill, the skill itself, or a skill outside its tenant that is not public.
+ * Needs skills.versions.write on the skill. The value is validated and normalized for the field, stored on the skill so it applies to every version until removed, and returned; the change is written to the audit log, and an override event rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, 415 when the body is not JSON, and 422 when the value does not fit the field, such as a domain outside the domain list or requires naming a missing skill, the skill itself, or a skill outside its tenant that is not public. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Override the domain, tags, requires or expanded questions; overrides stay in effect across versions (skills.versions.write)
  */
 export const setOverride = async (skill: string,
@@ -4821,7 +4820,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SetOverrideMutationVariables = {skill: string;field: 'domain' | 'tags' | 'requires' | 'questions';data: SetOverrideBody}
 
     /**
- * Needs skills.versions.write on the skill. The value is validated and normalized for the field, stored on the skill so it applies to every version until removed, and returned; the change is written to the audit log, and an override event rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, 415 when the body is not JSON, and 422 when the value does not fit the field, such as a domain outside the domain list or requires naming a missing skill, the skill itself, or a skill outside its tenant that is not public.
+ * Needs skills.versions.write on the skill. The value is validated and normalized for the field, stored on the skill so it applies to every version until removed, and returned; the change is written to the audit log, and an override event rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, 415 when the body is not JSON, and 422 when the value does not fit the field, such as a domain outside the domain list or requires naming a missing skill, the skill itself, or a skill outside its tenant that is not public. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Override the domain, tags, requires or expanded questions; overrides stay in effect across versions (skills.versions.write)
  */
 export const useSetOverride = <TError = ErrorModel,
@@ -4844,7 +4843,7 @@ export const getReviewVisibilityUrl = (skill: string,) => {
 }
 
 /**
- * Needs skills.public.review on the platform. Approving makes the skill public and records platform approval for each listed version, which must all be published and must include the version of every channel; rejecting clears the request and keeps the current visibility. The decision is stored as a review and written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission or when the caller made the request or uploaded a listed version, 404 when the skill does not exist or is not visible, 409 when there is no pending request, a channel points to a version that is not listed, or a listed version is not published, 415 when the body is not JSON, and 422 for an invalid body or a listed version that does not exist.
+ * Needs skills.public.review on the platform. Approving makes the skill public and records platform approval for each listed version, which must all be published and must include the version of every channel; rejecting clears the request and keeps the current visibility. The decision is stored as a review and written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission or when the caller made the request or uploaded a listed version, 404 when the skill does not exist or is not visible, 409 when there is no pending request, a channel points to a version that is not listed, or a listed version is not published, 415 when the body is not JSON, and 422 for an invalid body or a listed version that does not exist. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Decide on a request to make a skill public, listing the reviewed versions when approving (skills.public.review)
  */
 export const reviewVisibility = async (skill: string,
@@ -4898,7 +4897,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ReviewVisibilityMutationVariables = {skill: string;data: Clearance}
 
     /**
- * Needs skills.public.review on the platform. Approving makes the skill public and records platform approval for each listed version, which must all be published and must include the version of every channel; rejecting clears the request and keeps the current visibility. The decision is stored as a review and written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission or when the caller made the request or uploaded a listed version, 404 when the skill does not exist or is not visible, 409 when there is no pending request, a channel points to a version that is not listed, or a listed version is not published, 415 when the body is not JSON, and 422 for an invalid body or a listed version that does not exist.
+ * Needs skills.public.review on the platform. Approving makes the skill public and records platform approval for each listed version, which must all be published and must include the version of every channel; rejecting clears the request and keeps the current visibility. The decision is stored as a review and written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission or when the caller made the request or uploaded a listed version, 404 when the skill does not exist or is not visible, 409 when there is no pending request, a channel points to a version that is not listed, or a listed version is not published, 415 when the body is not JSON, and 422 for an invalid body or a listed version that does not exist. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Decide on a request to make a skill public, listing the reviewed versions when approving (skills.public.review)
  */
 export const useReviewVisibility = <TError = ErrorModel,
@@ -4921,7 +4920,7 @@ export const getListVersionsUrl = (skill: string,) => {
 }
 
 /**
- * Needs only visibility of the skill. Lists all versions newest first without pagination: published and yanked versions for everyone who can see the skill, and draft, review, rejected and revoked versions only with skills.versions.read on the skill, or skills.public.review on the platform when the skill is public or has a pending public request. Returns 401 without a valid token or API key and 404 when the skill does not exist or is not visible.
+ * Needs only visibility of the skill. Lists all versions newest first without pagination: published and yanked versions for everyone who can see the skill, and draft, review, rejected and revoked versions only with skills.versions.read on the skill, or skills.public.review on the platform when the skill is public or has a pending public request. Returns 401 without a valid token or API key and 404 when the skill does not exist or is not visible. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Versions; unreviewed, rejected and revoked versions need skills.versions.read
  */
 export const listVersions = async (skill: string, options?: Parameters<typeof send>[1]): Promise<Versions> => {
@@ -4969,7 +4968,7 @@ export type ListVersionsQueryError = ErrorModel
 
 
 /**
- * Needs only visibility of the skill. Lists all versions newest first without pagination: published and yanked versions for everyone who can see the skill, and draft, review, rejected and revoked versions only with skills.versions.read on the skill, or skills.public.review on the platform when the skill is public or has a pending public request. Returns 401 without a valid token or API key and 404 when the skill does not exist or is not visible.
+ * Needs only visibility of the skill. Lists all versions newest first without pagination: published and yanked versions for everyone who can see the skill, and draft, review, rejected and revoked versions only with skills.versions.read on the skill, or skills.public.review on the platform when the skill is public or has a pending public request. Returns 401 without a valid token or API key and 404 when the skill does not exist or is not visible. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Versions; unreviewed, rejected and revoked versions need skills.versions.read
  */
 export function useListVersions<TData = Awaited<ReturnType<typeof listVersions>>, TError = ErrorModel>(
@@ -5001,7 +5000,7 @@ export const getCreateVersionUrl = (skill: string,) => {
 }
 
 /**
- * Needs skills.versions.write on the namespace of the skill, and skills.versions.read on the skill when the version to change is not published. Takes every file of that version, adds or replaces the files in files and deletes the paths in remove, then ingests the result like an upload: the same checks and scans run, and a new draft version goes on to metadata generation and review, after which the channel moves to it. The same content returns the existing version with created false; failed checks, and content that was revoked or erased under the owner, come back in error and findings of the result. Returns 401 without a valid token, 403 without the permission or when the token scope lacks it, 404 when the skill or the version to change is not visible or does not exist, or when there is no version on the stable channel, 409 when the namespace of the skill is archived, 413 when the body exceeds 24 MiB, 415 when the body is not JSON, and 422 when the body is invalid, a path to remove is SKILL.md or not in the version, or the name in SKILL.md changes.
+ * Needs skills.versions.write on the namespace of the skill, and skills.versions.read on the skill when the version to change is not published. Takes every file of that version, adds or replaces the files in files and deletes the paths in remove, then ingests the result like an upload: the same checks and scans run, and a new draft version goes on to metadata generation and review, after which the channel moves to it. The same content returns the existing version with created false; failed checks, and content that was revoked or erased under the owner, come back in error and findings of the result. Returns 401 without a valid token, 403 without the permission or when the token scope lacks it, 404 when the skill or the version to change is not visible or does not exist, or when there is no version on the stable channel, 409 when the namespace of the skill is archived, 413 when the body exceeds 24 MiB, 415 when the body is not JSON, and 422 when the body is invalid, a path to remove is SKILL.md or not in the version, or the name in SKILL.md changes. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Create a version by changing files of an existing version (skills.versions.write)
  */
 export const createVersion = async (skill: string,
@@ -5055,7 +5054,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateVersionMutationVariables = {skill: string;data: Revision}
 
     /**
- * Needs skills.versions.write on the namespace of the skill, and skills.versions.read on the skill when the version to change is not published. Takes every file of that version, adds or replaces the files in files and deletes the paths in remove, then ingests the result like an upload: the same checks and scans run, and a new draft version goes on to metadata generation and review, after which the channel moves to it. The same content returns the existing version with created false; failed checks, and content that was revoked or erased under the owner, come back in error and findings of the result. Returns 401 without a valid token, 403 without the permission or when the token scope lacks it, 404 when the skill or the version to change is not visible or does not exist, or when there is no version on the stable channel, 409 when the namespace of the skill is archived, 413 when the body exceeds 24 MiB, 415 when the body is not JSON, and 422 when the body is invalid, a path to remove is SKILL.md or not in the version, or the name in SKILL.md changes.
+ * Needs skills.versions.write on the namespace of the skill, and skills.versions.read on the skill when the version to change is not published. Takes every file of that version, adds or replaces the files in files and deletes the paths in remove, then ingests the result like an upload: the same checks and scans run, and a new draft version goes on to metadata generation and review, after which the channel moves to it. The same content returns the existing version with created false; failed checks, and content that was revoked or erased under the owner, come back in error and findings of the result. Returns 401 without a valid token, 403 without the permission or when the token scope lacks it, 404 when the skill or the version to change is not visible or does not exist, or when there is no version on the stable channel, 409 when the namespace of the skill is archived, 413 when the body exceeds 24 MiB, 415 when the body is not JSON, and 422 when the body is invalid, a path to remove is SKILL.md or not in the version, or the name in SKILL.md changes. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Create a version by changing files of an existing version (skills.versions.write)
  */
 export const useCreateVersion = <TError = ErrorModel,
@@ -5079,7 +5078,7 @@ export const getDeleteVersionUrl = (skill: string,
 }
 
 /**
- * Needs skills.versions.write on the skill and applies only to draft and rejected versions; published versions can be yanked or revoked instead. Removes the version with its files and reviews and writes an audit record and an event; its content is collected later by garbage collection when nothing else references it, and the same content can be ingested again. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or version does not exist or is not visible, and 409 when the version is in any other state.
+ * Needs skills.versions.write on the skill and applies only to draft and rejected versions; published versions can be yanked or revoked instead. Removes the version with its files and reviews, writes an audit record and an event, then deletes from content storage the file contents and the manifest that no other version or skill of the owner references; shared content stays. If content storage fails, garbage collection deletes the leftovers later and the deletion still succeeds. The same content can be ingested again. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or version does not exist or is not visible, and 409 when the version is in any other state. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Delete a draft or rejected version (skills.versions.write)
  */
 export const deleteVersion = async (skill: string,
@@ -5133,7 +5132,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteVersionMutationVariables = {skill: string;version: string}
 
     /**
- * Needs skills.versions.write on the skill and applies only to draft and rejected versions; published versions can be yanked or revoked instead. Removes the version with its files and reviews and writes an audit record and an event; its content is collected later by garbage collection when nothing else references it, and the same content can be ingested again. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or version does not exist or is not visible, and 409 when the version is in any other state.
+ * Needs skills.versions.write on the skill and applies only to draft and rejected versions; published versions can be yanked or revoked instead. Removes the version with its files and reviews, writes an audit record and an event, then deletes from content storage the file contents and the manifest that no other version or skill of the owner references; shared content stays. If content storage fails, garbage collection deletes the leftovers later and the deletion still succeeds. The same content can be ingested again. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or version does not exist or is not visible, and 409 when the version is in any other state. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Delete a draft or rejected version (skills.versions.write)
  */
 export const useDeleteVersion = <TError = ErrorModel,
@@ -5157,7 +5156,7 @@ export const getGetVersionUrl = (skill: string,
 }
 
 /**
- * Published and yanked versions need only visibility of the skill; other states need skills.versions.read on the skill, or skills.public.review on the platform when the skill is public or has a pending public request. The frontmatter is read from SKILL.md in content storage, and a revoked version returns only its record and reviews. Returns 401 without a valid token or API key, 404 when the skill or version does not exist or is not visible to the caller, and 502 when content storage cannot be read.
+ * Published and yanked versions need only visibility of the skill; other states need skills.versions.read on the skill, or skills.public.review on the platform when the skill is public or has a pending public request. The frontmatter is read from SKILL.md in content storage, and a revoked version returns only its record and reviews. Returns 401 without a valid token or API key, 404 when the skill or version does not exist or is not visible to the caller, and 502 when content storage cannot be read. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Version detail: frontmatter, file manifest, metadata, effective values and reviews
  */
 export const getVersion = async (skill: string,
@@ -5208,7 +5207,7 @@ export type GetVersionQueryError = ErrorModel
 
 
 /**
- * Published and yanked versions need only visibility of the skill; other states need skills.versions.read on the skill, or skills.public.review on the platform when the skill is public or has a pending public request. The frontmatter is read from SKILL.md in content storage, and a revoked version returns only its record and reviews. Returns 401 without a valid token or API key, 404 when the skill or version does not exist or is not visible to the caller, and 502 when content storage cannot be read.
+ * Published and yanked versions need only visibility of the skill; other states need skills.versions.read on the skill, or skills.public.review on the platform when the skill is public or has a pending public request. The frontmatter is read from SKILL.md in content storage, and a revoked version returns only its record and reviews. Returns 401 without a valid token or API key, 404 when the skill or version does not exist or is not visible to the caller, and 502 when content storage cannot be read. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Version detail: frontmatter, file manifest, metadata, effective values and reviews
  */
 export function useGetVersion<TData = Awaited<ReturnType<typeof getVersion>>, TError = ErrorModel>(
@@ -5242,7 +5241,7 @@ export const getWithdrawVersionUrl = (skill: string,
 }
 
 /**
- * yanked needs skills.versions.write and applies to published versions; revoked needs skills.skills.manage, applies to published or yanked versions, and bars the same content from being ingested again under the owner. Both remove the version from every channel that points to it and are written to the audit log and the event stream, which updates derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or version does not exist or is not visible, 409 when the version's state does not allow the change, 415 when the body is not JSON, and 422 for an invalid state.
+ * yanked needs skills.versions.write and applies to published versions; revoked needs skills.skills.manage, applies to published or yanked versions, and bars the same content from being ingested again under the owner. Both remove the version from every channel that points to it and are written to the audit log and the event stream, which updates derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or version does not exist or is not visible, 409 when the version's state does not allow the change, 415 when the body is not JSON, and 422 for an invalid state. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Yank (skills.versions.write) or revoke (skills.skills.manage) a version
  */
 export const withdrawVersion = async (skill: string,
@@ -5297,7 +5296,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type WithdrawVersionMutationVariables = {skill: string;version: string;data: Withdrawal}
 
     /**
- * yanked needs skills.versions.write and applies to published versions; revoked needs skills.skills.manage, applies to published or yanked versions, and bars the same content from being ingested again under the owner. Both remove the version from every channel that points to it and are written to the audit log and the event stream, which updates derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or version does not exist or is not visible, 409 when the version's state does not allow the change, 415 when the body is not JSON, and 422 for an invalid state.
+ * yanked needs skills.versions.write and applies to published versions; revoked needs skills.skills.manage, applies to published or yanked versions, and bars the same content from being ingested again under the owner. Both remove the version from every channel that points to it and are written to the audit log and the event stream, which updates derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or version does not exist or is not visible, 409 when the version's state does not allow the change, 415 when the body is not JSON, and 422 for an invalid state. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Yank (skills.versions.write) or revoke (skills.skills.manage) a version
  */
 export const useWithdrawVersion = <TError = ErrorModel,
@@ -5321,7 +5320,7 @@ export const getReviewVersionUrl = (skill: string,
 }
 
 /**
- * Needs skills.public.review on the platform when the skill is public, otherwise skills.versions.review on the skill. For a version in review, approving publishes it and moves the channel it was ingested for, unless that channel already points to a newer version, and rejecting marks it rejected; for a published version of a public skill the decision only records platform review. Each decision is stored as a review and written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission or when the caller uploaded the version (allowed in personal spaces), 404 when the skill or version does not exist or is not visible, 409 when the version is not awaiting review, already has platform approval, or the skill's visibility changed meanwhile, 415 when the body is not JSON, and 422 for an invalid decision or a comment over 2000 characters.
+ * Needs skills.public.review on the platform when the skill is public, otherwise skills.versions.review on the skill. For a version in review, approving publishes it and moves the channel it was ingested for, unless that channel already points to a newer version, and rejecting marks it rejected; outside personal spaces the uploader of the version cannot approve it but can reject it, which takes it back from review. For a published version of a public skill the decision only records platform review, which its uploader cannot give. Each decision is stored as a review and written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission or when the uploader approves the version or gives it platform review, 404 when the skill or version does not exist or is not visible, 409 when the version is not awaiting review, already has platform approval, or the skill's visibility changed meanwhile, 415 when the body is not JSON, and 422 for an invalid decision or a comment over 2000 characters. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Decide on a version awaiting review, or give platform review to a published version of a public skill that lacks it; skills.public.review decides for public skills, skills.versions.review for the rest
  */
 export const reviewVersion = async (skill: string,
@@ -5376,7 +5375,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ReviewVersionMutationVariables = {skill: string;version: string;data: Decision}
 
     /**
- * Needs skills.public.review on the platform when the skill is public, otherwise skills.versions.review on the skill. For a version in review, approving publishes it and moves the channel it was ingested for, unless that channel already points to a newer version, and rejecting marks it rejected; for a published version of a public skill the decision only records platform review. Each decision is stored as a review and written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission or when the caller uploaded the version (allowed in personal spaces), 404 when the skill or version does not exist or is not visible, 409 when the version is not awaiting review, already has platform approval, or the skill's visibility changed meanwhile, 415 when the body is not JSON, and 422 for an invalid decision or a comment over 2000 characters.
+ * Needs skills.public.review on the platform when the skill is public, otherwise skills.versions.review on the skill. For a version in review, approving publishes it and moves the channel it was ingested for, unless that channel already points to a newer version, and rejecting marks it rejected; outside personal spaces the uploader of the version cannot approve it but can reject it, which takes it back from review. For a published version of a public skill the decision only records platform review, which its uploader cannot give. Each decision is stored as a review and written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission or when the uploader approves the version or gives it platform review, 404 when the skill or version does not exist or is not visible, 409 when the version is not awaiting review, already has platform approval, or the skill's visibility changed meanwhile, 415 when the body is not JSON, and 422 for an invalid decision or a comment over 2000 characters. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Decide on a version awaiting review, or give platform review to a published version of a public skill that lacks it; skills.public.review decides for public skills, skills.versions.review for the rest
  */
 export const useReviewVersion = <TError = ErrorModel,
@@ -5399,7 +5398,7 @@ export const getSetVisibilityUrl = (skill: string,) => {
 }
 
 /**
- * Needs skills.skills.manage on the skill. internal and private take effect at once and drop a pending request; public only records a request, shown in requested until a platform reviewer decides it with review-visibility, and submitting the current visibility withdraws a pending request. Every change is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid visibility or a personal skill that is not private.
+ * Needs skills.skills.manage on the skill. internal and private take effect at once and drop a pending request; public only records a request, shown in requested until a platform reviewer decides it with review-visibility, and submitting the current visibility withdraws a pending request. Every change is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid visibility or a personal skill that is not private. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Change visibility; making a skill public is a request decided by a platform reviewer (skills.skills.manage)
  */
 export const setVisibility = async (skill: string,
@@ -5453,7 +5452,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SetVisibilityMutationVariables = {skill: string;data: Visibility}
 
     /**
- * Needs skills.skills.manage on the skill. internal and private take effect at once and drop a pending request; public only records a request, shown in requested until a platform reviewer decides it with review-visibility, and submitting the current visibility withdraws a pending request. Every change is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid visibility or a personal skill that is not private.
+ * Needs skills.skills.manage on the skill. internal and private take effect at once and drop a pending request; public only records a request, shown in requested until a platform reviewer decides it with review-visibility, and submitting the current visibility withdraws a pending request. Every change is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid visibility or a personal skill that is not private. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Change visibility; making a skill public is a request decided by a platform reviewer (skills.skills.manage)
  */
 export const useSetVisibility = <TError = ErrorModel,
@@ -5483,7 +5482,7 @@ export const getListSourcesUrl = (params?: ListSourcesParams,) => {
 }
 
 /**
- * Needs only a valid token. Lists the bindings on namespaces where the caller holds skills.sources.write, including the caller's personal space, each with the revision, error and time of its last sync; namespace narrows the list to that namespace and those below it. Not paginated; returns 401 without a valid token or API key.
+ * Needs only a valid token. Lists the bindings on namespaces where the caller holds skills.sources.write, including the caller's personal space, each with the revision, error and time of its last sync; namespace narrows the list to that namespace and those below it. Not paginated; returns 401 without a valid token or API key. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Source bindings on namespaces where the caller has skills.sources.write
  */
 export const listSources = async (params?: ListSourcesParams, options?: Parameters<typeof send>[1]): Promise<Sources> => {
@@ -5531,7 +5530,7 @@ export type ListSourcesQueryError = ErrorModel
 
 
 /**
- * Needs only a valid token. Lists the bindings on namespaces where the caller holds skills.sources.write, including the caller's personal space, each with the revision, error and time of its last sync; namespace narrows the list to that namespace and those below it. Not paginated; returns 401 without a valid token or API key.
+ * Needs only a valid token. Lists the bindings on namespaces where the caller holds skills.sources.write, including the caller's personal space, each with the revision, error and time of its last sync; namespace narrows the list to that namespace and those below it. Not paginated; returns 401 without a valid token or API key. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Source bindings on namespaces where the caller has skills.sources.write
  */
 export function useListSources<TData = Awaited<ReturnType<typeof listSources>>, TError = ErrorModel>(
@@ -5563,7 +5562,7 @@ export const getBindSourceUrl = () => {
 }
 
 /**
- * Needs skills.sources.write on the namespace, and the repository must be allowed for that namespace by the platform's git.repos configuration. Nothing is fetched yet: the first sync runs at the next periodic poll, on a push webhook or with sync-source, and each sync ingests the skills in the directory and moves the bound channel once their new versions are published; the binding is written to the audit log. Returns 401 without a valid token or API key, 403 without the permission or when the repository is not allowed, 404 when the namespace does not exist, 409 when the namespace is archived or the same location is already bound, 415 when the body is not JSON, and 422 for an unsupported kind or an invalid location, channel or namespace.
+ * Needs skills.sources.write on the namespace, and the repository must be allowed for that namespace by the platform's git.repos configuration. Nothing is fetched yet: the first sync runs at the next periodic poll, on a push webhook or with sync-source, and each sync ingests the skills in the directory and moves the bound channel once their new versions are published; the binding is written to the audit log. Returns 401 without a valid token or API key, 403 without the permission or when the repository is not allowed, 404 when the namespace does not exist, 409 when the namespace is archived or the same location is already bound, 415 when the body is not JSON, and 422 for an unsupported kind or an invalid location, channel or namespace. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Bind a branch and directory of a git repository to a namespace (skills.sources.write)
  */
 export const bindSource = async (bindSourceBody: BindSourceBody, options?: Parameters<typeof send>[1]): Promise<Source> => {
@@ -5616,7 +5615,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type BindSourceMutationVariables = {data: BindSourceBody}
 
     /**
- * Needs skills.sources.write on the namespace, and the repository must be allowed for that namespace by the platform's git.repos configuration. Nothing is fetched yet: the first sync runs at the next periodic poll, on a push webhook or with sync-source, and each sync ingests the skills in the directory and moves the bound channel once their new versions are published; the binding is written to the audit log. Returns 401 without a valid token or API key, 403 without the permission or when the repository is not allowed, 404 when the namespace does not exist, 409 when the namespace is archived or the same location is already bound, 415 when the body is not JSON, and 422 for an unsupported kind or an invalid location, channel or namespace.
+ * Needs skills.sources.write on the namespace, and the repository must be allowed for that namespace by the platform's git.repos configuration. Nothing is fetched yet: the first sync runs at the next periodic poll, on a push webhook or with sync-source, and each sync ingests the skills in the directory and moves the bound channel once their new versions are published; the binding is written to the audit log. Returns 401 without a valid token or API key, 403 without the permission or when the repository is not allowed, 404 when the namespace does not exist, 409 when the namespace is archived or the same location is already bound, 415 when the body is not JSON, and 422 for an unsupported kind or an invalid location, channel or namespace. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Bind a branch and directory of a git repository to a namespace (skills.sources.write)
  */
 export const useBindSource = <TError = ErrorModel,
@@ -5639,7 +5638,7 @@ export const getUnbindSourceUrl = (id: number,) => {
 }
 
 /**
- * Needs skills.sources.write on the source's namespace. Ingested versions and channels stay as they are, and the channels the source wrote become free for other sources and uploads; the unbinding is written to the audit log. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the source does not exist.
+ * Needs skills.sources.write on the source's namespace. Ingested versions and channels stay as they are, and the channels the source wrote become free for other sources and uploads; the unbinding is written to the audit log. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the source does not exist. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Unbind a source; ingested versions stay (skills.sources.write)
  */
 export const unbindSource = async (id: number, options?: Parameters<typeof send>[1]): Promise<void> => {
@@ -5692,7 +5691,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UnbindSourceMutationVariables = {id: number}
 
     /**
- * Needs skills.sources.write on the source's namespace. Ingested versions and channels stay as they are, and the channels the source wrote become free for other sources and uploads; the unbinding is written to the audit log. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the source does not exist.
+ * Needs skills.sources.write on the source's namespace. Ingested versions and channels stay as they are, and the channels the source wrote become free for other sources and uploads; the unbinding is written to the audit log. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the source does not exist. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Unbind a source; ingested versions stay (skills.sources.write)
  */
 export const useUnbindSource = <TError = ErrorModel,
@@ -5715,7 +5714,7 @@ export const getSyncSourceUrl = (id: number,) => {
 }
 
 /**
- * Needs skills.sources.write on the source's namespace. Runs while the request waits and always reads the full directory, even when the branch has not moved, so it also retries a failed sync; it returns one result per skill as upload does, records the revision, error and time on the source, and writes the request to the audit log. Returns 401 without a valid token or API key, 403 without the permission or when the repository is no longer allowed for the namespace, 404 when the source does not exist, 409 while another sync of the source is running, and 502 when the fetch from git fails.
+ * Needs skills.sources.write on the source's namespace. Runs while the request waits and always reads the full directory, even when the branch has not moved, so it also retries a failed sync; it returns one result per skill as upload does, records the revision, error and time on the source, and writes the request to the audit log. Returns 401 without a valid token or API key, 403 without the permission or when the repository is no longer allowed for the namespace, 404 when the source does not exist, 409 while another sync of the source is running, and 502 when the fetch from git fails. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Fetch the latest content of a source and ingest it now; 409 while the source is syncing (skills.sources.write)
  */
 export const syncSource = async (id: number, options?: Parameters<typeof send>[1]): Promise<Results> => {
@@ -5768,7 +5767,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SyncSourceMutationVariables = {id: number}
 
     /**
- * Needs skills.sources.write on the source's namespace. Runs while the request waits and always reads the full directory, even when the branch has not moved, so it also retries a failed sync; it returns one result per skill as upload does, records the revision, error and time on the source, and writes the request to the audit log. Returns 401 without a valid token or API key, 403 without the permission or when the repository is no longer allowed for the namespace, 404 when the source does not exist, 409 while another sync of the source is running, and 502 when the fetch from git fails.
+ * Needs skills.sources.write on the source's namespace. Runs while the request waits and always reads the full directory, even when the branch has not moved, so it also retries a failed sync; it returns one result per skill as upload does, records the revision, error and time on the source, and writes the request to the audit log. Returns 401 without a valid token or API key, 403 without the permission or when the repository is no longer allowed for the namespace, 404 when the source does not exist, 409 while another sync of the source is running, and 502 when the fetch from git fails. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Fetch the latest content of a source and ingest it now; 409 while the source is syncing (skills.sources.write)
  */
 export const useSyncSource = <TError = ErrorModel,
@@ -5791,7 +5790,7 @@ export const getListTenantsUrl = () => {
 }
 
 /**
- * Uses the login service's session cookie instead of a bearer token and needs a verified email. Lists the active tenants where the account is an active member, has a pending invitation or has a member created for its email, sorted by slug; installed tells whether the first tenant exists yet. 401 without a valid session; 403 when the email is not verified or the request comes from another origin.
+ * Uses the login service's session cookie instead of a bearer token and needs a verified email. Lists the active tenants where the account is an active member, has a pending invitation or has a member created for its email, sorted by slug; installed tells whether the first tenant exists yet. 401 without a valid session; 403 when the email is not verified or the request comes from another origin. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Tenants the signed-in account can enter, with pending invitations, before a tenant is chosen
  */
 export const listTenants = async ( options?: Parameters<typeof send>[1]): Promise<Tenants> => {
@@ -5839,7 +5838,7 @@ export type ListTenantsQueryError = ErrorModel
 
 
 /**
- * Uses the login service's session cookie instead of a bearer token and needs a verified email. Lists the active tenants where the account is an active member, has a pending invitation or has a member created for its email, sorted by slug; installed tells whether the first tenant exists yet. 401 without a valid session; 403 when the email is not verified or the request comes from another origin.
+ * Uses the login service's session cookie instead of a bearer token and needs a verified email. Lists the active tenants where the account is an active member, has a pending invitation or has a member created for its email, sorted by slug; installed tells whether the first tenant exists yet. 401 without a valid session; 403 when the email is not verified or the request comes from another origin. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Tenants the signed-in account can enter, with pending invitations, before a tenant is chosen
  */
 export function useListTenants<TData = Awaited<ReturnType<typeof listTenants>>, TError = ErrorModel>(
@@ -5871,7 +5870,7 @@ export const getCreateTenantUrl = () => {
 }
 
 /**
- * Any signed-in account with a verified email may call it from the service's own origin; the account becomes an active member holding the admin preset roles, such as owner, on the new tenant. The first tenant ever created becomes the system tenant and its creator gets the superadmin role on the platform; iam.nodes.create, iam.members.create and iam.bindings.create audit records are written. 401 without a valid session; 403 when the email is not verified or the request does not come from the service's own origin; 409 when the slug is taken; 415 when the body is not JSON.
+ * Any signed-in account with a verified email may call it from the service's own origin; the account becomes an active member holding the admin preset roles, such as owner, on the new tenant. The first tenant ever created becomes the system tenant and its creator gets the superadmin role on the platform; iam.nodes.create, iam.members.create and iam.bindings.create audit records are written. 401 without a valid session; 403 when the email is not verified or the request does not come from the service's own origin; 409 when the slug is taken; 415 when the body is not JSON. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Create a tenant and become its admin; the first tenant becomes the system tenant and its creator the system administrator
  */
 export const createTenant = async (tenantDraft: TenantDraft, options?: Parameters<typeof send>[1]): Promise<Tenant> => {
@@ -5924,7 +5923,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateTenantMutationVariables = {data: TenantDraft}
 
     /**
- * Any signed-in account with a verified email may call it from the service's own origin; the account becomes an active member holding the admin preset roles, such as owner, on the new tenant. The first tenant ever created becomes the system tenant and its creator gets the superadmin role on the platform; iam.nodes.create, iam.members.create and iam.bindings.create audit records are written. 401 without a valid session; 403 when the email is not verified or the request does not come from the service's own origin; 409 when the slug is taken; 415 when the body is not JSON.
+ * Any signed-in account with a verified email may call it from the service's own origin; the account becomes an active member holding the admin preset roles, such as owner, on the new tenant. The first tenant ever created becomes the system tenant and its creator gets the superadmin role on the platform; iam.nodes.create, iam.members.create and iam.bindings.create audit records are written. 401 without a valid session; 403 when the email is not verified or the request does not come from the service's own origin; 409 when the slug is taken; 415 when the body is not JSON. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Create a tenant and become its admin; the first tenant becomes the system tenant and its creator the system administrator
  */
 export const useCreateTenant = <TError = ErrorModel,
@@ -5947,7 +5946,7 @@ export const getSelectTenantUrl = (tenant: number,) => {
 }
 
 /**
- * Needs a verified email and the service's own origin. Returns the tenant and the account's member ID when the account is already an active member; otherwise it links the account to a pending invitation or a member created for its email, which makes the member active and writes an iam.members.join audit record. 401 without a valid session; 403 when the membership is inactive, the email is not verified or the request comes from another origin; 404 when the tenant does not exist or is archived, or has no member this account can take.
+ * Needs a verified email and the service's own origin. Returns the tenant and the account's member ID when the account is already an active member; otherwise it links the account to a pending invitation or a member created for its email, which makes the member active and writes an iam.members.join audit record. 401 without a valid session; 403 when the membership is inactive, the email is not verified or the request comes from another origin; 404 when the tenant does not exist or is archived, or has no member this account can take. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Choose a tenant for the session: accepts a pending invitation or links a member created ahead for this email
  */
 export const selectTenant = async (tenant: number, options?: Parameters<typeof send>[1]): Promise<Tenant> => {
@@ -6000,7 +5999,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SelectTenantMutationVariables = {tenant: number}
 
     /**
- * Needs a verified email and the service's own origin. Returns the tenant and the account's member ID when the account is already an active member; otherwise it links the account to a pending invitation or a member created for its email, which makes the member active and writes an iam.members.join audit record. 401 without a valid session; 403 when the membership is inactive, the email is not verified or the request comes from another origin; 404 when the tenant does not exist or is archived, or has no member this account can take.
+ * Needs a verified email and the service's own origin. Returns the tenant and the account's member ID when the account is already an active member; otherwise it links the account to a pending invitation or a member created for its email, which makes the member active and writes an iam.members.join audit record. 401 without a valid session; 403 when the membership is inactive, the email is not verified or the request comes from another origin; 404 when the tenant does not exist or is archived, or has no member this account can take. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Choose a tenant for the session: accepts a pending invitation or links a member created ahead for this email
  */
 export const useSelectTenant = <TError = ErrorModel,
@@ -6030,7 +6029,7 @@ export const getUploadUrl = (params?: UploadParams,) => {
 }
 
 /**
- * Needs skills.versions.write on the target namespace; the caller's personal space is created by the first upload to it. The body is a zip of at most 64 MiB, and at most 4096 files and 64 MiB unpacked, with a skill at the root or one skill in each top-level directory; each skill is checked and stored as a draft version, then a background job generates metadata, checks for duplicates and scans it, and the version awaits review unless the review setting is auto, the skill is not public and the scan found no errors, in which case the job publishes it and moves its channel. Problems of a single skill, such as failed checks or conflicts, appear in its result while the response stays 200, and content that already exists returns the existing version, moving the channel to it when it is published (for a public skill only with platform review). Returns 401 without a valid token or API key, 403 without the permission or when personal skills are turned off in the tenant, 404 when the namespace does not exist, 409 when the namespace is archived, 413 for a body over 64 MiB, 415 when the body is not application/zip, and 422 for an invalid namespace or channel, an unreadable zip, or a zip without SKILL.md.
+ * Needs skills.versions.write on the target namespace; the caller's personal space is created by the first upload to it. The body is a zip of at most 64 MiB, and at most 4096 files and 64 MiB unpacked, with a skill at the root or one skill in each top-level directory; each skill is checked and stored as a draft version, then a background job generates metadata, checks for duplicates and scans it, and the version awaits review unless the review setting is auto, the skill is not public and the scan found no errors, in which case the job publishes it and moves its channel. Problems of a single skill, such as failed checks or conflicts, appear in its result while the response stays 200, and content that already exists returns the existing version, moving the channel to it when it is published (for a public skill only with platform review). Returns 401 without a valid token or API key, 403 without the permission or when personal skills are turned off in the tenant, 404 when the namespace does not exist, 409 when the namespace is archived, 413 for a body over 64 MiB, 415 when the body is not application/zip, and 422 for an invalid namespace or channel, an unreadable zip, or a zip without SKILL.md. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Upload a zip to ingest, which needs skills.versions.write on the namespace; the same content returns the existing version
  */
 export const upload = async (uploadBody: Blob,
@@ -6084,7 +6083,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UploadMutationVariables = {data: Blob;params?: UploadParams}
 
     /**
- * Needs skills.versions.write on the target namespace; the caller's personal space is created by the first upload to it. The body is a zip of at most 64 MiB, and at most 4096 files and 64 MiB unpacked, with a skill at the root or one skill in each top-level directory; each skill is checked and stored as a draft version, then a background job generates metadata, checks for duplicates and scans it, and the version awaits review unless the review setting is auto, the skill is not public and the scan found no errors, in which case the job publishes it and moves its channel. Problems of a single skill, such as failed checks or conflicts, appear in its result while the response stays 200, and content that already exists returns the existing version, moving the channel to it when it is published (for a public skill only with platform review). Returns 401 without a valid token or API key, 403 without the permission or when personal skills are turned off in the tenant, 404 when the namespace does not exist, 409 when the namespace is archived, 413 for a body over 64 MiB, 415 when the body is not application/zip, and 422 for an invalid namespace or channel, an unreadable zip, or a zip without SKILL.md.
+ * Needs skills.versions.write on the target namespace; the caller's personal space is created by the first upload to it. The body is a zip of at most 64 MiB, and at most 4096 files and 64 MiB unpacked, with a skill at the root or one skill in each top-level directory; each skill is checked and stored as a draft version, then a background job generates metadata, checks for duplicates and scans it, and the version awaits review unless the review setting is auto, the skill is not public and the scan found no errors, in which case the job publishes it and moves its channel. Problems of a single skill, such as failed checks or conflicts, appear in its result while the response stays 200, and content that already exists returns the existing version, moving the channel to it when it is published (for a public skill only with platform review). Returns 401 without a valid token or API key, 403 without the permission or when personal skills are turned off in the tenant, 404 when the namespace does not exist, 409 when the namespace is archived, 413 for a body over 64 MiB, 415 when the body is not application/zip, and 422 for an invalid namespace or channel, an unreadable zip, or a zip without SKILL.md. Returns 500 on an unexpected internal error, whose details are only in the service logs.
  * @summary Upload a zip to ingest, which needs skills.versions.write on the namespace; the same content returns the existing version
  */
 export const useUpload = <TError = ErrorModel,

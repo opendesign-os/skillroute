@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Archive, ArchiveRestore, Pencil, Plus, ShieldOff, Trash2, UserRoundCheck } from '@lucide/vue'
-import { columnHelper, DataTable, Enum, Notice, Page, Panel, Person, Picker, useDataTable } from '@skillroute/components'
+import { columnHelper, DataTable, Entity, Enum, Notice, Page, Panel, Picker, useDataTable } from '@skillroute/components'
 import { useLabel } from '@skillroute/composables'
 import * as models from '@skillroute/models'
 import { ingest, violations } from '@skillroute/queries'
@@ -11,7 +11,7 @@ import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { z } from 'zod'
-import { Confirm, Entity, Expiry, Modal, Problem } from '../../../components'
+import { Confirm, Expiry, Modal, Problem } from '../../../components'
 import { useBindingText, useDirectory, useMe } from '../../../composables'
 
 type Binding = models.ingest.Binding
@@ -22,10 +22,7 @@ type Grant = z.input<typeof Grant>
 const { t, d } = useI18n()
 
 const required = { error: () => t('ui.required') }
-const Naming = models.ingest.UpdateNodeBody.pick({ name: true, slug: true }).extend({
-  name: z.string().trim().min(models.ingest.updateNodeBodyNameMin, required).max(models.ingest.updateNodeBodyNameMax),
-  slug: z.string().trim().min(models.ingest.updateNodeBodySlugMin, { ...required, abort: true }).max(models.ingest.updateNodeBodySlugMax).regex(models.ingest.updateNodeBodySlugRegExp, { error: () => t('namespaces.slugNote') }),
-})
+const Naming = models.ingest.UpdateNodeBody.pick({ name: true, slug: true }).required()
 const Grant = models.ingest.CreateBindingBody.pick({ effect: true, principal_type: true }).extend({
   principal_id: z.string().min(models.ingest.createBindingBodyPrincipalIdMin, required),
   role: z.string().min(models.ingest.createBindingBodyRoleIdMin, required),
@@ -199,7 +196,7 @@ const columns = column.columns([
     header: () => t('namespaces.principal'),
     cell: ({ row }) =>
       row.original.principal_type === 'member'
-        ? h(Person, { name: principal(row.original), detail: person(row.original.principal_id)?.email, class: 'max-w-64' })
+        ? h(Entity, { name: principal(row.original), detail: person(row.original.principal_id)?.email, class: 'max-w-64' })
         : h(Entity, { name: principal(row.original), detail: display('principal', row.original.principal_type), class: 'max-w-64' }),
     enableSorting: false,
   }),

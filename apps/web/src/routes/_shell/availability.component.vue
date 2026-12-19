@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import type { Tile } from '@skillroute/components'
-import type * as models from '@skillroute/models'
+import * as models from '@skillroute/models'
 import { Globe, ListChecks, Plus, Trash2, UsersRound } from '@lucide/vue'
-import { Board, columnHelper, DataTable, Donut, Enum, Notice, Page, Panel, Picker, Strip, useDataTable } from '@skillroute/components'
+import { Board, columnHelper, DataTable, Donut, Entity, Enum, Notice, Page, Panel, Picker, Strip, useDataTable } from '@skillroute/components'
 import { useOptions } from '@skillroute/composables'
 import { ingest } from '@skillroute/queries'
 import { Badge, Button, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@skillroute/shadcn'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
-import { Confirm, Entity, Problem } from '../../components'
+import { Confirm, Problem } from '../../components'
 import { chosen, ordered, useMe, useRules } from '../../composables'
 import { affected } from '../../utils'
 import { Rule } from './-components'
@@ -19,7 +19,7 @@ type Tier = models.ingest.Rule['tier']
 const { t, n } = useI18n()
 const { principal, target } = useRules()
 const { tenant, granted } = useMe()
-const tiers = useOptions('tier', ['required', 'enabled', 'optional', 'blocked'] as const)
+const tiers = useOptions('tier', [...models.Tier.options].reverse())
 
 const list = ingest.useListAvailability()
 const rules = computed(() => ordered((list.data.value?.rules ?? []).filter((rule) => !chosen(rule))))
@@ -35,7 +35,7 @@ const sources = computed(() =>
 const split = (list: models.ingest.Rule[]) =>
   tiers.value.map((tier) => {
     const count = list.filter((rule) => rule.tier === tier.value).length
-    return { label: tier.label, value: count, detail: n(count, 'integer') }
+    return { label: tier.label, value: count }
   })
 const kinds = [['skill', 'term.skill'], ['node', 'term.namespace']] as const
 const metrics = computed<Tile[]>(() => {
@@ -49,7 +49,7 @@ const metrics = computed<Tile[]>(() => {
       detail: t('availability.metrics.rulesNote'),
       parts: kinds.map(([kind, label]) => {
         const count = scoped.value.filter((rule) => rule.target.startsWith(`${kind}:`)).length
-        return { label: t(label), value: count, detail: n(count, 'integer') }
+        return { label: t(label), value: count }
       }),
     },
     { label: t('availability.metrics.groups'), icon: UsersRound, value: n(grouped.length, 'integer'), detail: t('availability.metrics.groupsNote'), parts: split(grouped) },
@@ -58,7 +58,7 @@ const metrics = computed<Tile[]>(() => {
       icon: Globe,
       value: n(origins.reduce((sum, item) => sum + item.count, 0), 'integer'),
       detail: t('availability.metrics.whitelist', { state: t(sources.value[0]?.tenant?.tier === 'blocked' ? 'availability.metrics.on' : 'availability.metrics.off') }),
-      parts: origins.map((item) => ({ label: t(`source.${item.source}`), value: item.count, detail: n(item.count, 'integer') })),
+      parts: origins.map((item) => ({ label: t(`source.${item.source}`), value: item.count })),
     },
   ]
 })

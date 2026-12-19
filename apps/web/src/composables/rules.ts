@@ -1,16 +1,11 @@
 import type * as models from '@skillroute/models'
 import { useI18n } from 'vue-i18n'
-import { contains, short } from '../utils'
+import { contains, cut, short } from '../utils'
 import { useDirectory } from './directory'
-
-const cut = (value: string) => {
-  const [kind = '', ...rest] = value.split(':')
-  return [kind, rest.join(':')] as const
-}
 
 export const chosen = (rule: models.ingest.Rule) => cut(rule.principal)[0] === 'member'
 
-export const specificity = (rule: models.ingest.Rule) => {
+const specificity = (rule: models.ingest.Rule) => {
   const [kind, value] = cut(rule.target)
   if (kind === 'skill') return Number.MAX_SAFE_INTEGER
   if (kind === 'node') return value.split('/').length

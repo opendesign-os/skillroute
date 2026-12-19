@@ -7,16 +7,17 @@ import { useI18n } from 'vue-i18n'
 import Columns from './Columns.vue'
 import Delta from './Delta.vue'
 import Gauge from './Gauge.vue'
-import { anchor, palette } from './series'
+import { anchor, palette, useParts } from './series'
 import Split from './Split.vue'
 import Tally from './Tally.vue'
 
 const props = withDefaults(defineProps<Tile & { visual?: boolean }>(), { visual: true })
 
-const { t, n } = useI18n()
+const { t } = useI18n()
 const Link = inject(anchor, null)
 
 const parts = computed(() => props.parts?.map((part, index) => ({ ...part, color: part.color ?? palette[index % palette.length]! })) ?? [])
+const { amount } = useParts(parts)
 const drawn = computed(() => props.visual && props.value !== undefined && parts.value.length > 0)
 const summary = computed(() =>
   props.visual
@@ -25,7 +26,7 @@ const summary = computed(() =>
         .filter((part) => part.value)
         .sort((first, second) => (second.value ?? 0) - (first.value ?? 0))
         .slice(0, 3)
-        .map((part) => `${part.label} ${part.detail ?? n(part.value ?? 0, 'integer')}`)
+        .map((part) => `${part.label} ${amount(part)}`)
         .join(' · '),
 )
 const note = computed(() => [props.detail, summary.value].filter(Boolean).join(' · '))

@@ -7,8 +7,7 @@ CREATE TABLE nodes (
   slug       text NOT NULL,
   name       text NOT NULL,
   path       ltree NOT NULL UNIQUE,
-  status     text NOT NULL DEFAULT 'active',
-  created_at timestamptz NOT NULL DEFAULT now()
+  status     text NOT NULL DEFAULT 'active'
 );
 CREATE UNIQUE INDEX nodes_slug ON nodes (subltree(path, 0, nlevel(path) - 1), slug);
 CREATE INDEX nodes_tree ON nodes USING gist (path);
@@ -94,7 +93,6 @@ CREATE TABLE bindings (
   created_at     timestamptz NOT NULL DEFAULT now(),
   UNIQUE (principal_type, principal_id, role_type, role_id, scope_type, scope_id, effect)
 );
-CREATE INDEX bindings_principal ON bindings (principal_type, principal_id);
 CREATE INDEX bindings_scope ON bindings (scope_type, scope_id);
 CREATE INDEX bindings_node ON bindings (node_id);
 CREATE INDEX bindings_expiry ON bindings (expires_at) WHERE expires_at IS NOT NULL;
@@ -144,17 +142,6 @@ CREATE TABLE registry (
   id       boolean PRIMARY KEY DEFAULT true CHECK (id),
   document jsonb NOT NULL
 );
-
-CREATE TABLE outbox (
-  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  created_at  timestamptz NOT NULL DEFAULT now(),
-  action      text NOT NULL,
-  node_id     bigint,
-  object_type text NOT NULL,
-  object_id   text NOT NULL,
-  details     jsonb NOT NULL DEFAULT '{}'
-);
-CREATE INDEX outbox_created ON outbox (created_at);
 
 CREATE TABLE audits (
   id             bigint GENERATED ALWAYS AS IDENTITY,

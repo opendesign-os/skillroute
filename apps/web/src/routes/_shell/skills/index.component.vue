@@ -14,6 +14,7 @@ import { useDomains, useMe, useSearchParams, useSkills } from '../../../composab
 import { contains, label, short } from '../../../utils'
 
 type Scope = { tier: models.Tier | 'all'; tab: models.Power }
+type Row = models.ingest.Listing & { loads: number }
 
 const { search, update } = useSearchParams('/_shell/skills/')
 const { t, n, d, locale } = useI18n()
@@ -26,6 +27,7 @@ const skills = computed(() => catalog.data.value ?? [])
 const measured = computed(() => held('skills.stats.read'))
 const usage = router.useGetUsage({ by: 'skill' }, { query: { staleTime: 5 * 60_000, enabled: measured } })
 const loads = computed(() => new Map((usage.data.value?.rows ?? []).map((row) => [short(row.key), row.loaded])))
+const rows = computed<Row[]>(() => skills.value.map((skill) => ({ ...skill, loads: loads.value.get(short(skill.uri)) ?? 0 })))
 
 const prefixes = (uri: string) => {
   const parts = short(uri).split('/').slice(0, -1)
@@ -41,7 +43,7 @@ const preferred = (tags: string[]) => {
 const matches = (skill: models.ingest.Listing, { tier, tab }: Scope) =>
   (tier === 'all' || skill.availability?.tier === tier) && (tab === 'all' || skill.availability?.on === (tab === 'on'))
 
-const column = columnHelper<models.ingest.Listing>()
+const column = columnHelper<Row>()
 const columns = computed(() => column.columns([
   column.accessor((row) => short(row.uri), {
     id: 'uri',
@@ -97,7 +99,7 @@ const columns = computed(() => column.columns([
     meta: { from: '2xl' },
   }),
   ...(held('skills.stats.read')
-    ? [column.accessor((row) => loads.value.get(short(row.uri)) ?? 0, { id: 'loads', header: () => t('skills.loads'), cell: ({ getValue }) => h(Meter, { value: getValue(), total: usage.data.value?.total.loaded ?? 0 }), enableGlobalFilter: false, meta: { align: 'end', from: '3xl' } })]
+    ? [column.accessor('loads', { header: () => t('skills.loads'), cell: ({ getValue }) => h(Meter, { value: getValue(), total: usage.data.value?.total.loaded ?? 0 }), enableGlobalFilter: false, meta: { align: 'end', from: '3xl' } })]
     : []),
   column.accessor((row) => row.availability?.tier ?? '', {
     id: 'availability',
@@ -133,14 +135,14 @@ const columnFilters = computed<Array<{ id: string; value: unknown }>>({
   },
 })
 
-const table = useDataTable({ name: 'skills', columns, data: skills, globalFilter, columnFilters })
+const table = useDataTable({ name: 'skills', columns, data: rows, pin: 'availability', globalFilter, columnFilters })
 const count = computed(() => table.getFilteredRowModel().rows.length)
 
 const options = (id: string, all: string, label?: (value: string) => string) => [{ value: 'all', label: all }, ...facets(table.getColumn(id), label)]
 const namespaces = computed(() => options('uri', t('skills.namespaces')))
 const fields = computed(() => options('domain', t('skills.domains'), (value) => display('domain', value)))
 const tags = computed(() => options('tags', t('skills.tags')))
-const tiers = useOptions('tier', ['required', 'enabled', 'optional', 'blocked'] as const)
+const tiers = useOptions('tier', [...models.Tier.options].reverse())
 const levels = computed(() => [{ value: 'all' as const, label: t('skills.tiers') }, ...tiers.value])
 
 const tiles = computed<Tile[]>(() => {
@@ -148,14 +150,14 @@ const tiles = computed<Tile[]>(() => {
   const tally = <T extends string>(values: readonly T[], pick: (skill: models.ingest.Listing) => T | undefined, scope: string) =>
     values.map((value) => {
       const total = all.filter((skill) => pick(skill) === value).length
-      return { label: t(`${scope}.${value}`), value: total, detail: n(total, 'integer') }
+      return { label: t(`${scope}.${value}`), value: total }
     })
   const on = all.filter((skill) => skill.availability?.on).length
   const deprecated = all.filter((skill) => skill.status === 'deprecated').length
   const visibility = tally(models.ingest.Listing.shape.visibility.options, (skill) => skill.visibility, 'visibility')
   const found = usage.data.value
   return [
-    { label: t('skills.metrics.total'), icon: Boxes, value: n(all.length, 'integer'), detail: t('skills.metrics.totalNote', { public: visibility[0]!.detail, internal: visibility[1]!.detail }), parts: visibility },
+    { label: t('skills.metrics.total'), icon: Boxes, value: n(all.length, 'integer'), detail: t('skills.metrics.totalNote', { public: n(visibility[0]!.value, 'integer'), internal: n(visibility[1]!.value, 'integer') }), parts: visibility },
     { label: t('skills.metrics.on'), icon: Power, value: n(on, 'integer'), detail: t('skills.metrics.onNote', { off: n(all.length - on, 'integer') }), parts: tally(models.Tier.options, (skill) => skill.availability?.tier, 'tier') },
     { label: t('skills.metrics.deprecated'), icon: Archive, value: n(deprecated, 'integer'), detail: t('skills.metrics.deprecatedNote', { active: n(all.length - deprecated, 'integer') }), parts: tally(models.ingest.Listing.shape.status.options, (skill) => skill.status, 'status') },
     ...(found
@@ -165,8 +167,8 @@ const tiles = computed<Tile[]>(() => {
           value: n(found.total.loaded, 'integer'),
           detail: t('skills.metrics.loadsNote', { recommended: n(found.total.recommended, 'integer') }),
           parts: [
-            { label: t('skills.metrics.adopted'), value: found.total.adopted, detail: n(found.total.adopted, 'integer') },
-            { label: t('skills.metrics.direct'), value: Math.max(0, found.total.loaded - found.total.adopted), detail: n(Math.max(0, found.total.loaded - found.total.adopted), 'integer') },
+            { label: t('skills.metrics.adopted'), value: found.total.adopted },
+            { label: t('skills.metrics.direct'), value: Math.max(0, found.total.loaded - found.total.adopted) },
           ],
         }]
       : []),

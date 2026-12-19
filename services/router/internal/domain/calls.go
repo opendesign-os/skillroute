@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"context"
 	"slices"
 	"time"
 
@@ -21,6 +22,10 @@ const (
 	Router = "router"
 	Edge   = "edge"
 
+	MCP = "mcp"
+	Web = "web"
+	API = "api"
+
 	pathLimit = 50
 )
 
@@ -33,6 +38,7 @@ type Call struct {
 	Client        string
 	Harness       string
 	Source        string
+	Entrypoint    string
 	Method        string
 	Skill         string
 	Version       string
@@ -52,6 +58,7 @@ type key struct {
 	client        string
 	harness       string
 	source        string
+	entrypoint    string
 	method        string
 	skill         string
 	version       string
@@ -64,9 +71,29 @@ type key struct {
 func (c Call) key() key {
 	return key{
 		minute: c.CreatedAt.UTC().Truncate(time.Minute), node: c.Node, member: c.Member, principalType: c.PrincipalType, principalID: c.PrincipalID,
-		client: c.Client, harness: c.Harness, source: c.Source, method: c.Method, skill: c.Skill, version: c.Version, outcome: c.Outcome,
-		reason: c.Reason, trace: c.Trace, load: slices.Equal(c.Paths, []string{skill.Filename}),
+		client: c.Client, harness: c.Harness, source: c.Source, entrypoint: c.Entrypoint, method: c.Method, skill: c.Skill, version: c.Version,
+		outcome: c.Outcome, reason: c.Reason, trace: c.Trace, load: slices.Equal(c.Paths, []string{skill.Filename}),
 	}
+}
+
+type entrypointKey struct{}
+
+func NewContext(ctx context.Context, entrypoint string) context.Context {
+	return context.WithValue(ctx, entrypointKey{}, entrypoint)
+}
+
+func Entrypoint(ctx context.Context) string {
+	if entrypoint, ok := ctx.Value(entrypointKey{}).(string); ok {
+		return entrypoint
+	}
+	return API
+}
+
+func Refusal(reason, entrypoint string) string {
+	if reason == Off && entrypoint == Web {
+		return ""
+	}
+	return reason
 }
 
 type Batch map[key]*Call

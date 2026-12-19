@@ -341,16 +341,15 @@ func (q *Queries) SummarizeRivals(ctx context.Context, arg SummarizeRivalsParams
 }
 
 const summarizeUsage = `-- name: SummarizeUsage :exec
-INSERT INTO usage (day, node_id, skill_uri, harness, candidates, recommended, adopted, loaded, read, helpful, unhelpful, members)
+INSERT INTO usage (day, node_id, skill_uri, harness, entrypoint, candidates, recommended, adopted, loaded, read, helpful, unhelpful)
 SELECT $1::date,
   CASE WHEN nlevel(n.path) > 1 THEN subpath(n.path, 1, 1)::text::bigint ELSE n.id END,
-  f.skill_uri, f.harness,
-  sum(f.candidates), sum(f.recommended), sum(f.adopted), sum(f.loaded), sum(f.read), sum(f.helpful), sum(f.unhelpful),
-  count(DISTINCT f.member_id) FILTER (WHERE f.loaded > 0 OR f.read > 0)
+  f.skill_uri, f.harness, f.entrypoint,
+  sum(f.candidates), sum(f.recommended), sum(f.adopted), sum(f.loaded), sum(f.read), sum(f.helpful), sum(f.unhelpful)
 FROM facts f
 JOIN nodes n ON n.id = f.node_id
 WHERE f.created_at >= $2::timestamptz AND f.created_at < $3::timestamptz
-GROUP BY 2, f.skill_uri, f.harness
+GROUP BY 2, f.skill_uri, f.harness, f.entrypoint
 `
 
 type SummarizeUsageParams struct {
@@ -421,9 +420,9 @@ func (q *Queries) Totals(ctx context.Context, since time.Time) ([]TotalsRow, err
 
 const usageCounts = `-- name: UsageCounts :many
 SELECT (u.day >= $1::date)::boolean AS current,
-  GROUPING(date_trunc($2::text, u.day::timestamp)::date, CASE WHEN $3::text = 'harness' THEN coalesce(u.harness, '') ELSE u.skill_uri END)::int AS level,
+  GROUPING(date_trunc($2::text, u.day::timestamp)::date, CASE WHEN $3::text = 'harness' THEN coalesce(u.harness, '') WHEN $3::text = 'entrypoint' THEN u.entrypoint ELSE u.skill_uri END)::int AS level,
   coalesce(date_trunc($2::text, u.day::timestamp)::date, 'epoch'::date)::date AS start,
-  coalesce(CASE WHEN $3::text = 'harness' THEN coalesce(u.harness, '') ELSE u.skill_uri END, '')::text AS key,
+  coalesce(CASE WHEN $3::text = 'harness' THEN coalesce(u.harness, '') WHEN $3::text = 'entrypoint' THEN u.entrypoint ELSE u.skill_uri END, '')::text AS key,
   sum(u.candidates)::bigint AS candidates,
   sum(u.recommended)::bigint AS recommended,
   sum(u.adopted)::bigint AS adopted,
@@ -440,10 +439,11 @@ WHERE u.day >= $4::date AND u.day < $5::date
     AND NOT coalesce(sn.path <@ ANY ($8::text[]::ltree[]) OR tn.path <@ ANY ($8::text[]::ltree[]), false))
   AND ($9::text = '' OR u.skill_uri LIKE $9::text)
   AND ($10::text = '' OR CASE WHEN sn.type = 'personal' THEN 'personal' WHEN subpath(sn.path, 0, least(nlevel(sn.path), 2))::text = $11::text THEN 'tenant' WHEN s.visibility = 'public' THEN 'public' ELSE 'shared' END = $10::text)
+  AND ($12::text = '' OR u.entrypoint = $12::text)
 GROUP BY GROUPING SETS (
   ((u.day >= $1::date)),
   ((u.day >= $1::date), date_trunc($2::text, u.day::timestamp)::date),
-  ((u.day >= $1::date), CASE WHEN $3::text = 'harness' THEN coalesce(u.harness, '') ELSE u.skill_uri END)
+  ((u.day >= $1::date), CASE WHEN $3::text = 'harness' THEN coalesce(u.harness, '') WHEN $3::text = 'entrypoint' THEN u.entrypoint ELSE u.skill_uri END)
 )
 `
 
@@ -459,6 +459,7 @@ type UsageCountsParams struct {
 	Skill      string    `db:"skill"`
 	Source     string    `db:"source"`
 	Tenant     string    `db:"tenant"`
+	Entrypoint string    `db:"entrypoint"`
 }
 
 type UsageCountsRow struct {
@@ -488,6 +489,7 @@ func (q *Queries) UsageCounts(ctx context.Context, arg UsageCountsParams) ([]Usa
 		arg.Skill,
 		arg.Source,
 		arg.Tenant,
+		arg.Entrypoint,
 	)
 	if err != nil {
 		return nil, err
@@ -539,8 +541,9 @@ WHERE f.created_at >= $1::timestamptz AND f.created_at < $2::timestamptz
     AND NOT coalesce(sn.path <@ ANY ($5::text[]::ltree[]) OR subpath(n.path, 0, least(nlevel(n.path), 2)) <@ ANY ($5::text[]::ltree[]), false))
   AND ($6::text = '' OR f.skill_uri LIKE $6::text)
   AND ($7::text = '' OR CASE WHEN sn.type = 'personal' THEN 'personal' WHEN subpath(sn.path, 0, least(nlevel(sn.path), 2))::text = $8::text THEN 'tenant' WHEN s.visibility = 'public' THEN 'public' ELSE 'shared' END = $7::text)
+  AND ($9::text = '' OR f.entrypoint = $9::text)
 GROUP BY ms.group_id
-HAVING count(DISTINCT f.member_id) >= $9::bigint
+HAVING count(DISTINCT f.member_id) >= $10::bigint
 ORDER BY 1
 `
 
@@ -553,6 +556,7 @@ type UsageGroupsParams struct {
 	Skill      string    `db:"skill"`
 	Source     string    `db:"source"`
 	Tenant     string    `db:"tenant"`
+	Entrypoint string    `db:"entrypoint"`
 	Least      int64     `db:"least"`
 }
 
@@ -578,6 +582,7 @@ func (q *Queries) UsageGroups(ctx context.Context, arg UsageGroupsParams) ([]Usa
 		arg.Skill,
 		arg.Source,
 		arg.Tenant,
+		arg.Entrypoint,
 		arg.Least,
 	)
 	if err != nil {
@@ -610,9 +615,9 @@ func (q *Queries) UsageGroups(ctx context.Context, arg UsageGroupsParams) ([]Usa
 
 const usageMembers = `-- name: UsageMembers :many
 SELECT (c.created_at >= $1::timestamptz)::boolean AS current,
-  GROUPING(date_trunc($2::text, c.created_at AT TIME ZONE 'UTC')::date, CASE WHEN $3::text = 'harness' THEN coalesce(c.harness, '') ELSE c.skill_uri END)::int AS level,
+  GROUPING(date_trunc($2::text, c.created_at AT TIME ZONE 'UTC')::date, CASE WHEN $3::text = 'harness' THEN coalesce(c.harness, '') WHEN $3::text = 'entrypoint' THEN c.entrypoint ELSE c.skill_uri END)::int AS level,
   coalesce(date_trunc($2::text, c.created_at AT TIME ZONE 'UTC')::date, 'epoch'::date)::date AS start,
-  coalesce(CASE WHEN $3::text = 'harness' THEN coalesce(c.harness, '') ELSE c.skill_uri END, '')::text AS key,
+  coalesce(CASE WHEN $3::text = 'harness' THEN coalesce(c.harness, '') WHEN $3::text = 'entrypoint' THEN c.entrypoint ELSE c.skill_uri END, '')::text AS key,
   count(DISTINCT c.member_id)::bigint AS members
 FROM calls c
 JOIN nodes n ON n.id = c.node_id
@@ -624,10 +629,11 @@ WHERE c.method = 'read' AND c.outcome = 'ok'
     AND NOT coalesce(sn.path <@ ANY ($8::text[]::ltree[]) OR subpath(n.path, 0, least(nlevel(n.path), 2)) <@ ANY ($8::text[]::ltree[]), false))
   AND ($9::text = '' OR c.skill_uri LIKE $9::text)
   AND ($10::text = '' OR CASE WHEN sn.type = 'personal' THEN 'personal' WHEN subpath(sn.path, 0, least(nlevel(sn.path), 2))::text = $11::text THEN 'tenant' WHEN s.visibility = 'public' THEN 'public' ELSE 'shared' END = $10::text)
+  AND ($12::text = '' OR c.entrypoint = $12::text)
 GROUP BY GROUPING SETS (
   ((c.created_at >= $1::timestamptz)),
   ((c.created_at >= $1::timestamptz), date_trunc($2::text, c.created_at AT TIME ZONE 'UTC')::date),
-  ((c.created_at >= $1::timestamptz), CASE WHEN $3::text = 'harness' THEN coalesce(c.harness, '') ELSE c.skill_uri END)
+  ((c.created_at >= $1::timestamptz), CASE WHEN $3::text = 'harness' THEN coalesce(c.harness, '') WHEN $3::text = 'entrypoint' THEN c.entrypoint ELSE c.skill_uri END)
 )
 `
 
@@ -643,6 +649,7 @@ type UsageMembersParams struct {
 	Skill      string    `db:"skill"`
 	Source     string    `db:"source"`
 	Tenant     string    `db:"tenant"`
+	Entrypoint string    `db:"entrypoint"`
 }
 
 type UsageMembersRow struct {
@@ -666,6 +673,7 @@ func (q *Queries) UsageMembers(ctx context.Context, arg UsageMembersParams) ([]U
 		arg.Skill,
 		arg.Source,
 		arg.Tenant,
+		arg.Entrypoint,
 	)
 	if err != nil {
 		return nil, err
@@ -718,6 +726,7 @@ WHERE f.created_at >= $1::timestamptz AND f.created_at < $2::timestamptz
       OR f.member_id::text = ANY ($9::text[]), false))
   AND ($10::text = '' OR f.skill_uri LIKE $10::text)
   AND ($11::text = '' OR CASE WHEN sn.type = 'personal' THEN 'personal' WHEN subpath(sn.path, 0, least(nlevel(sn.path), 2))::text = $12::text THEN 'tenant' WHEN s.visibility = 'public' THEN 'public' ELSE 'shared' END = $11::text)
+  AND ($13::text = '' OR f.entrypoint = $13::text)
 GROUP BY f.member_id
 ORDER BY 1
 `
@@ -735,6 +744,7 @@ type UsagePeopleParams struct {
 	Skill      string    `db:"skill"`
 	Source     string    `db:"source"`
 	Tenant     string    `db:"tenant"`
+	Entrypoint string    `db:"entrypoint"`
 }
 
 type UsagePeopleRow struct {
@@ -763,6 +773,7 @@ func (q *Queries) UsagePeople(ctx context.Context, arg UsagePeopleParams) ([]Usa
 		arg.Skill,
 		arg.Source,
 		arg.Tenant,
+		arg.Entrypoint,
 	)
 	if err != nil {
 		return nil, err

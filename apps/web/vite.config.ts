@@ -15,7 +15,7 @@ export default defineConfig(({ command, mode }) => {
       ROUTER_URL: z.url(),
       ENCODER_URL: z.url(),
     },
-    runtimeEnv: loadEnv(mode, process.cwd(), ''),
+    runtimeEnv: { ...loadEnv(mode, '../..', ''), ...loadEnv(mode, process.cwd(), '') },
     emptyStringAsUndefined: true,
     skipValidation: command === 'build',
   })
@@ -31,14 +31,10 @@ export default defineConfig(({ command, mode }) => {
           target: env.LOGIN_URL,
           rewrite: (path) => path.replace(/^\/\.well-known\/([^/]+)\/auth/, '/auth/.well-known/$1'),
         },
-        '^/\\.well-known/oauth-protected-resource(/mcp)?$': env.INGEST_URL,
-        '^/\\.well-known/oauth-protected-resource/router': {
-          target: env.ROUTER_URL,
-          rewrite: (path) => path.replace('/oauth-protected-resource/router', '/oauth-protected-resource'),
-        },
-        '/router': { target: env.ROUTER_URL, rewrite: (path) => path.replace(/^\/router/, '') },
+        '^/\\.well-known/oauth-protected-resource$': env.INGEST_URL,
+        '^/(\\.well-known/oauth-protected-resource/)?(api|mcp)(/|\\?|$)': env.ROUTER_URL,
         '/encoder': { target: env.ENCODER_URL, rewrite: (path) => path.replace(/^\/encoder/, '') },
-        '^/(skills|reviews|sources|uploads|mcp|namespaces|availability|blobs|health|rebuild|me|registry|nodes|members|groups|keys|roles|bindings|requests|audits|checks|impersonations|tenants)(/|\\?|$)': {
+        '^/(skills|reviews|sources|uploads|namespaces|availability|blobs|health|rebuild|me|registry|nodes|members|groups|keys|roles|bindings|requests|audits|checks|impersonations|tenants|webhooks)(/|\\?|$)': {
           target: env.INGEST_URL,
           bypass: (request) => (request.headers.accept?.includes('text/html') ? '/index.html' : undefined),
         },

@@ -128,9 +128,9 @@
   <text x="1400" y="296" text-anchor="middle" class="s">按服务器 / 技能 / 版本 / 路径存放，按需取</text>
   <text x="1400" y="318" text-anchor="middle" class="s">只读 · 原子写入 · 读取和交出路径前重算 sha256</text>
   <rect x="1240" y="356" width="320" height="92" rx="8" class="box"/>
-  <text x="1400" y="382" text-anchor="middle" class="t">宿主执行脚本</text>
+  <text x="1400" y="382" text-anchor="middle" class="t">智能体工具执行脚本</text>
   <text x="1400" y="404" text-anchor="middle" class="s">经 Edge 缓存拿到脚本的本地路径</text>
-  <text x="1400" y="426" text-anchor="middle" class="s">批准与沙箱由宿主负责</text>
+  <text x="1400" y="426" text-anchor="middle" class="s">批准与沙箱由智能体工具负责</text>
   <rect x="1240" y="464" width="320" height="92" rx="8" class="box"/>
   <text x="1400" y="490" text-anchor="middle" class="t">路由服务检索</text>
   <text x="1400" y="512" text-anchor="middle" class="s">读派生数据，本机建关键词索引</text>

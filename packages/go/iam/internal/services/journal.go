@@ -62,12 +62,7 @@ func Write(ctx context.Context, queries *schemas.Queries, caller domain.Caller, 
 		}); err != nil {
 			return err
 		}
-		if record.Event {
-			notify = true
-			if _, err := queries.InsertOutbox(ctx, schemas.InsertOutboxParams{Action: record.Action, NodeID: zeronull.Int8(record.Node), ObjectType: record.Object.Type, ObjectID: record.Object.ID, Details: payload}); err != nil {
-				return err
-			}
-		}
+		notify = notify || record.Event
 	}
 	if notify {
 		return queries.Notify(ctx, schemas.NotifyParams{Channel: repositories.Channel})

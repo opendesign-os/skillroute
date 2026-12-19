@@ -59,8 +59,10 @@ func (c *Calls) record(ctx context.Context, found *scope, call domain.Call, node
 	principal := found.caller.Principal()
 	call.Node = found.attribute(node, call.Outcome)
 	call.Member, call.PrincipalType, call.PrincipalID, call.Client = found.caller.MemberID(), principal.Type, principal.ID, found.caller.Client
-	call.Harness = protocol.Name(protocol.Harness(ctx))
-	call.Source = cmp.Or(call.Source, domain.Router)
+	call.Source, call.Entrypoint = cmp.Or(call.Source, domain.Router), cmp.Or(call.Entrypoint, domain.Entrypoint(ctx))
+	if call.Entrypoint != domain.Web {
+		call.Harness = protocol.Name(protocol.Harness(ctx))
+	}
 	if call.CreatedAt.IsZero() {
 		call.CreatedAt = time.Now()
 	}
@@ -126,7 +128,7 @@ func (c *Calls) write(ctx context.Context, calls []domain.Call) {
 	for i, call := range calls {
 		rows[i] = schemas.InsertCallsParams{
 			CreatedAt: call.CreatedAt, NodeID: call.Node, MemberID: nullable(call.Member), PrincipalType: call.PrincipalType, PrincipalID: optional(call.PrincipalID),
-			Client: optional(call.Client), Harness: optional(call.Harness), Source: call.Source, Method: call.Method, SkillURI: optional(call.Skill),
+			Client: optional(call.Client), Harness: optional(call.Harness), Source: call.Source, Entrypoint: optional(call.Entrypoint), Method: call.Method, SkillURI: optional(call.Skill),
 			VersionID: optional(call.Version), Paths: call.Paths, Outcome: optional(call.Outcome), Reason: optional(call.Reason), TraceID: optional(call.Trace), Count: call.Count,
 		}
 		if rows[i].Paths == nil {
@@ -183,7 +185,7 @@ func (c *Calls) Report(ctx context.Context, caller iam.Caller, reports protocol.
 	}
 	now := time.Now()
 	for _, report := range reports.Reports {
-		call := domain.Call{CreatedAt: report.CreatedAt, Source: domain.Edge, Method: report.Method, Version: report.VersionID, Paths: report.Paths, Outcome: domain.OK}
+		call := domain.Call{CreatedAt: report.CreatedAt, Source: domain.Edge, Entrypoint: domain.MCP, Method: report.Method, Version: report.VersionID, Paths: report.Paths, Outcome: domain.OK}
 		if call.CreatedAt.After(now) {
 			call.CreatedAt = now
 		}
@@ -288,15 +290,15 @@ func (c *Calls) list(ctx context.Context, caller iam.Caller, query models.CallQu
 	return c.store.ListCalls(ctx, schemas.ListCallsParams{
 		Everything: found.everything, Tenants: found.tenants, Nodes: found.nodes, Chains: found.chains, Members: found.members, Denied: found.denied, Barred: found.barred, Excluded: found.excluded,
 		MemberID: query.MemberID, Skill: pattern(query.SkillURI), Harness: query.Harness, Client: query.Client, Method: query.Method, Outcome: query.Outcome, Source: query.Source,
-		Since: since, Until: until, After: query.After, Ascending: query.Order == "asc", Count: count,
+		Entrypoint: query.Entrypoint, Since: since, Until: until, After: query.After, Ascending: query.Order == "asc", Count: count,
 	})
 }
 
 func call(row schemas.ListCallsRow) models.Call {
 	return models.Call{
 		ID: row.ID, CreatedAt: row.CreatedAt, MemberID: row.MemberID, PrincipalType: row.PrincipalType, PrincipalID: deref(row.PrincipalID), Client: deref(row.Client),
-		Harness: deref(row.Harness), Source: row.Source, Method: row.Method, SkillURI: deref(row.SkillURI), VersionID: deref(row.VersionID), Paths: row.Paths,
-		Outcome: deref(row.Outcome), Reason: row.Reason, TraceID: deref(row.TraceID), Count: int64(row.Count),
+		Harness: deref(row.Harness), Source: row.Source, Entrypoint: deref(row.Entrypoint), Method: row.Method, SkillURI: deref(row.SkillURI), VersionID: deref(row.VersionID),
+		Paths: row.Paths, Outcome: deref(row.Outcome), Reason: row.Reason, TraceID: deref(row.TraceID), Count: int64(row.Count),
 	}
 }
 
@@ -316,7 +318,7 @@ func (c *Calls) Facets(ctx context.Context, caller iam.Caller, query models.Call
 	rows, err := c.store.FacetCalls(ctx, schemas.FacetCallsParams{
 		Everything: found.everything, Nodes: found.nodes, Chains: found.chains, Members: found.members, Denied: found.denied, Barred: found.barred, Excluded: found.excluded,
 		MemberID: query.MemberID, Skill: pattern(query.SkillURI), Harness: query.Harness, Client: query.Client, Method: query.Method, Outcome: query.Outcome, Source: query.Source,
-		Since: since, Until: until, Bucket: bucket(since, until),
+		Entrypoint: query.Entrypoint, Since: since, Until: until, Bucket: bucket(since, until),
 	})
 	if err != nil {
 		return models.Facets{}, err
@@ -384,13 +386,13 @@ func (c *Calls) Export(ctx context.Context, caller iam.Caller, query models.Call
 
 func table(body *bytes.Buffer, calls []models.Call) error {
 	writer := csv.NewWriter(body)
-	if err := writer.Write([]string{"id", "created_at", "member_id", "principal_type", "principal_id", "client", "harness", "source", "method", "skill_uri", "version_id", "paths", "outcome", "reason", "trace_id", "count"}); err != nil {
+	if err := writer.Write([]string{"id", "created_at", "member_id", "principal_type", "principal_id", "client", "harness", "source", "entrypoint", "method", "skill_uri", "version_id", "paths", "outcome", "reason", "trace_id", "count"}); err != nil {
 		return err
 	}
 	for _, item := range calls {
 		paths, _ := json.Marshal(item.Paths)
 		record := []string{strconv.FormatInt(item.ID, 10), item.CreatedAt.UTC().Format(time.RFC3339), item.MemberID, item.PrincipalType, item.PrincipalID, item.Client, item.Harness,
-			item.Source, item.Method, item.SkillURI, item.VersionID, string(paths), item.Outcome, item.Reason, item.TraceID, strconv.FormatInt(item.Count, 10)}
+			item.Source, item.Entrypoint, item.Method, item.SkillURI, item.VersionID, string(paths), item.Outcome, item.Reason, item.TraceID, strconv.FormatInt(item.Count, 10)}
 		if err := writer.Write(record); err != nil {
 			return err
 		}

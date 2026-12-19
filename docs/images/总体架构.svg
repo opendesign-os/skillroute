@@ -23,7 +23,7 @@
   <text x="456" y="676" class="rt" fill="#ea580c">数据层<tspan class="rn" dx="10">共享存储</tspan></text>
   <rect x="60" y="110" width="300" height="62" rx="8" class="box"/>
   <path d="M60,138 V118 a8,8 0 0 1 8,-8 H352 a8,8 0 0 1 8,8 V138 Z" fill="#64748b"/>
-  <text x="72" y="129" class="ct" fill="#ffffff">宿主（开发机）</text>
+  <text x="72" y="129" class="ct" fill="#ffffff">智能体工具（开发机）</text>
   <text x="72" y="160" class="cb">Claude Code、Codex、Cursor…</text>
   <rect x="440" y="110" width="240" height="62" rx="8" class="box"/>
   <path d="M440,138 V118 a8,8 0 0 1 8,-8 H672 a8,8 0 0 1 8,8 V138 Z" fill="#64748b"/>
@@ -38,7 +38,7 @@
   <text x="1192" y="129" class="ct" fill="#ffffff">Google、GitHub</text>
   <text x="1192" y="160" class="cb">第三方账号登录，配了凭据才启用</text>
   <rect x="820" y="190" width="220" height="34" rx="17" class="box"/>
-  <text x="930" y="212" class="cb" text-anchor="middle">网关：同源挂 /router、/encoder</text>
+  <text x="930" y="212" class="cb" text-anchor="middle">网关：同源挂 /api、/mcp、/encoder</text>
   <rect x="60" y="270" width="300" height="82" rx="8" class="box"/>
   <path d="M60,298 V278 a8,8 0 0 1 8,-8 H352 a8,8 0 0 1 8,8 V298 Z" fill="#64748b"/>
   <text x="72" y="289" class="ct" fill="#ffffff">Edge（每台开发机一个）</text>
@@ -67,7 +67,7 @@
   <text x="822" y="309" class="ct" fill="#ffffff">入库服务 ×N</text>
   <text x="822" y="340" class="cb">入库、审核、管理接口</text>
   <text x="822" y="360" class="cb">托管管理控制台</text>
-  <text x="822" y="380" class="cb">独立部署时内嵌组织与权限</text>
+  <text x="822" y="380" class="cb">内嵌组织与权限模块</text>
   <rect x="540" y="470" width="330" height="62" rx="8" class="box"/>
   <path d="M540,498 V478 a8,8 0 0 1 8,-8 H862 a8,8 0 0 1 8,8 V498 Z" fill="#2563eb"/>
   <text x="552" y="489" class="ct" fill="#ffffff">编码服务 ×N + Qdrant</text>
@@ -89,11 +89,6 @@
   <path d="M1180,368 V348 a8,8 0 0 1 8,-8 H1532 a8,8 0 0 1 8,8 V368 Z" fill="#6b7280"/>
   <text x="1192" y="359" class="ct" fill="#ffffff">LLM API</text>
   <text x="1192" y="390" class="cb">生成领域、标签、依赖和扩展问法</text>
-  <rect x="1180" y="650" width="360" height="82" rx="8" class="box" stroke-dasharray="6 4"/>
-  <path d="M1180,678 V658 a8,8 0 0 1 8,-8 H1532 a8,8 0 0 1 8,8 V678 Z" fill="#7c3aed" fill-opacity=".15"/>
-  <text x="1192" y="669" class="ct" fill="#7c3aed">统一登录服务（可选）</text>
-  <text x="1192" y="700" class="cb">接入时代替内嵌模块：签发令牌、维护目录</text>
-  <text x="1192" y="720" class="cb">入库服务从它拉取目录事件</text>
   <path d="M210,172 V270" class="ln" marker-end="url(#arrow)"/>
   <text x="222" y="226" class="lb" text-anchor="start">stdio MCP、hook</text>
   <path d="M360,311 H440" class="ln" marker-end="url(#arrow)"/>
@@ -104,7 +99,7 @@
   <path d="M950,224 V290" class="ln" marker-end="url(#arrow)"/>
   <text x="962" y="262" class="lb" text-anchor="start">控制台、管理接口</text>
   <path d="M820,207 H700 V290" class="ln" marker-end="url(#arrow)"/>
-  <text x="760" y="200" class="lb" text-anchor="middle">路由调试、统计、评测</text>
+  <text x="760" y="200" class="lb" text-anchor="middle">推荐调试、统计、评测</text>
   <path d="M820,218 H780 V470" class="ln" marker-end="url(#arrow)"/>
   <text x="774" y="448" class="lb" text-anchor="end">健康检查</text>
   <path d="M1080,290 V212 H1220 V172" class="ln" marker-end="url(#arrow)"/>
@@ -123,8 +118,6 @@
   <text x="1140" y="318" class="lb" text-anchor="middle">定期拉取</text>
   <path d="M1100,371 H1180" class="ln" marker-end="url(#arrow)"/>
   <text x="1140" y="363" class="lb" text-anchor="middle">生成元数据</text>
-  <path d="M1100,384 H1110 V681 H1180" class="ln" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
-  <text x="1145" y="673" class="lb" text-anchor="middle">目录事件</text>
   <path d="M440,350 H400 V461 H360" class="ln" marker-end="url(#arrow)"/>
   <text x="394" y="420" class="lb" text-anchor="end">重排</text>
   <path d="M540,520 H510 V561 H360" class="ln" marker-end="url(#arrow)"/>
@@ -144,5 +137,5 @@
   <path d="M591,853 H627" class="ln" marker-end="url(#arrow)"/>
   <text x="635" y="858" class="nt">调用</text>
   <path d="M683,853 H719" class="ln" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
-  <text x="727" y="858" class="nt">可选：目录同步、遥测导出</text>
+  <text x="727" y="858" class="nt">可选：遥测导出</text>
 </svg>

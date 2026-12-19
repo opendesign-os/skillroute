@@ -1,10 +1,9 @@
 <script setup lang="ts">
+import { day } from '@skillroute/composables'
 import { Progress } from '@skillroute/shadcn'
 import { computed } from 'vue'
 
 const props = defineProps<{ start: string; end: string; label: string }>()
-
-const day = 86_400_000
 
 const left = computed(() => Date.parse(props.end) - Date.now())
 const share = computed(() => {

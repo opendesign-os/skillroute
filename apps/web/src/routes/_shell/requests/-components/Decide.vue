@@ -28,7 +28,7 @@ const time = useTime()
 const { name, groups } = useDirectory()
 const { tenant } = useMe()
 const { object, content } = useRequestText()
-const tiers = useOptions('tier', ['optional', 'enabled', 'required'] as const)
+const tiers = useOptions('tier', models.Tier.exclude(['blocked']).options)
 
 const principals = computed(() => [
   { value: `node:${tenant.value?.id ?? ''}`, label: t('availability.tenant') },

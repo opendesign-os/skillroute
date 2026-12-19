@@ -27,6 +27,7 @@ import (
 	"github.com/opendesign-os/skillroute/clients/edge/internal/services"
 	"github.com/opendesign-os/skillroute/packages/go/adapter"
 	"github.com/opendesign-os/skillroute/packages/go/config"
+	"github.com/opendesign-os/skillroute/packages/go/ingest"
 	"github.com/opendesign-os/skillroute/packages/go/protocol"
 	"github.com/opendesign-os/skillroute/packages/go/telemetry"
 )
@@ -63,22 +64,38 @@ func Load(path string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	loaded := Config{Client: service, Scopes: []string{"openid", "offline_access", "skills:use"}, Cache: filepath.Join(cache, folder), Timeout: 2 * time.Second, Credentials: "keychain", Interactive: true}
-	if err := config.Load(path, &loaded); err != nil {
-		return loaded, err
-	}
+	loaded := Config{Client: service, Scopes: []string{"openid", "offline_access", "skills:write"}, Cache: filepath.Join(cache, folder), Timeout: 2 * time.Second, Credentials: "keychain", Interactive: true}
+	err = config.Load(path, &loaded)
 	loaded.Server = strings.TrimSuffix(loaded.Server, "/")
-	switch {
-	case loaded.Server == "":
-		return loaded, errors.New("server is required: the router URL")
-	case loaded.Client == "":
-		return loaded, errors.New("client must not be empty")
-	case loaded.Timeout <= 0:
-		return loaded, errors.New("timeout must be greater than 0")
-	case loaded.Credentials != "keychain" && loaded.Credentials != "file":
-		return loaded, fmt.Errorf("credentials must be keychain or file, got %q", loaded.Credentials)
+	err = errors.Join(err, loaded.check())
+	return loaded, err
+}
+
+func (c Config) check() error {
+	var errs []error
+	if address, err := config.URL("server", c.Server); err != nil {
+		errs = append(errs, err)
+	} else if c.Server != address.Scheme+"://"+address.Host {
+		errs = append(errs, fmt.Errorf("server must be the skillroute origin without a path, such as https://skills.example.com: %q", c.Server))
 	}
-	return loaded, nil
+	if c.Client == "" {
+		errs = append(errs, errors.New("client must not be empty"))
+	}
+	if c.Timeout <= 0 {
+		errs = append(errs, errors.New("timeout must be greater than 0"))
+	}
+	if c.Credentials != "keychain" && c.Credentials != "file" {
+		errs = append(errs, fmt.Errorf("credentials must be keychain or file, got %q", c.Credentials))
+	}
+	return errors.Join(errs...)
+}
+
+func (c Config) Router() string {
+	return c.Server + "/api"
+}
+
+func (c Config) Resource() string {
+	return c.Server + adapter.Endpoint
 }
 
 func Run(ctx context.Context, config Config, host string) error {
@@ -135,7 +152,11 @@ func Open(ctx context.Context, config Config, directory, host string, log *slog.
 	if err != nil {
 		return nil, err
 	}
-	remote, err := router.New(config.Server, source, agent(host))
+	remote, err := router.New(config.Router(), source, agent(host))
+	if err != nil {
+		return nil, err
+	}
+	publisher, err := ingest.New(config.Server, source)
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +172,7 @@ func Open(ctx context.Context, config Config, directory, host string, log *slog.
 	if err != nil {
 		return nil, err
 	}
-	return services.NewEdge(services.EdgeOptions{Remote: remote, Cache: cache, Rules: rules, Platform: clients.Platform(), Interactive: config.Interactive, Log: log}), nil
+	return services.NewEdge(services.EdgeOptions{Remote: remote, Publisher: publisher, Cache: cache, Rules: rules, Platform: clients.Platform(), Interactive: config.Interactive, Log: log}), nil
 }
 
 type LoginOptions struct {
@@ -222,7 +243,7 @@ func account(config Config) (*services.Credentials, error) {
 		return nil, err
 	}
 	store := repositories.NewCredentials(repositories.CredentialOptions{Directory: filepath.Join(directory, folder), Store: config.Credentials, Server: config.Server})
-	identity := clients.IdentityOptions{Server: config.Server, Client: config.Client, Scopes: config.Scopes}
+	identity := clients.IdentityOptions{Server: config.Server, Resource: config.Resource(), Client: config.Client, Scopes: config.Scopes}
 	return services.NewCredentials(services.CredentialOptions{Identity: identity, Store: store}), nil
 }
 
@@ -307,13 +328,13 @@ func Doctor(ctx context.Context, config Config, path string, out io.Writer) erro
 	report("config "+path, nil)
 	source, err := tokens(ctx, config)
 	report("credentials ("+config.Credentials+")", err)
-	anonymous, err := router.New(config.Server, nil, agent(""))
+	anonymous, err := router.New(config.Router(), nil, agent(""))
 	if err == nil {
 		_, err = anonymous.Health(ctx)
 	}
-	report("router "+config.Server, err)
+	report("router "+config.Router(), err)
 	if source != nil {
-		authorized, err := router.New(config.Server, source, agent(""))
+		authorized, err := router.New(config.Router(), source, agent(""))
 		if err == nil {
 			_, err = authorized.Commands(ctx)
 		}

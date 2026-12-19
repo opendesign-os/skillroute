@@ -26,6 +26,8 @@ export const tones = {
   level: { system: 'red', tenant: 'blue', user: 'gray' },
   principal: { member: 'gray', group: 'blue', key: 'orange', node: 'gray', system: 'gray' },
   source: { public: 'blue', shared: 'orange', tenant: 'gray', personal: 'gray', router: 'gray', edge: 'orange' },
+  entrypoint: { mcp: 'blue', web: 'gray', api: 'orange' },
+  method: { route: 'blue', list: 'gray', get: 'gray', read: 'green', feedback: 'orange', gap: 'red' },
   choice: { route: 'green', ambiguous: 'orange', no_route: 'gray' },
   basis: { author: 'blue', rule: 'gray', model: 'orange' },
   mode: { manual: 'orange', auto: 'green' },

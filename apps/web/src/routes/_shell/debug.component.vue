@@ -62,7 +62,6 @@ const outcome = computed<Tile[]>(() => {
   if (!found) return []
   const selected = found.candidates.filter((item) => item.selected).length
   const substitutes = found.candidates.filter((item) => !item.selected && item.substitute).length
-  const slice = (label: string, value: number) => ({ label, value, detail: n(value, 'integer') })
   return [
     {
       label: t('debug.decision'),
@@ -70,7 +69,7 @@ const outcome = computed<Tile[]>(() => {
       value: t(`choice.${found.decision}`),
       detail: `${t('debug.fallback')} ${found.fallback ? t(`fallback.${found.fallback}`) : t('ui.none')}`,
       mark: 'tally',
-      parts: [slice(t('debug.chosen'), selected), slice(t('debug.alternative'), substitutes), slice(t('debug.rest'), found.candidates.length - selected - substitutes)],
+      parts: [{ label: t('debug.chosen'), value: selected }, { label: t('debug.alternative'), value: substitutes }, { label: t('debug.rest'), value: found.candidates.length - selected - substitutes }],
     },
     {
       label: t('debug.timings'),

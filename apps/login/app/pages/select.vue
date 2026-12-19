@@ -1,39 +1,25 @@
 <script setup lang="ts">
-import { Building2, MailOpen, ShieldCheck } from '@lucide/vue'
+import type { ApiError } from '@skillroute/queries'
+import { Building2, CircleAlert, MailOpen, RotateCw, ShieldCheck } from '@lucide/vue'
+import * as models from '@skillroute/models'
+import { ingest } from '@skillroute/queries'
 import { Alert, AlertDescription, Button, Field, FieldDescription, FieldError, FieldLabel, Input, Skeleton } from '@skillroute/shadcn'
-
-interface Tenant {
-  id: number
-  name: string
-  slug: string
-  status: 'invited' | 'active'
-}
 
 const { t, locale } = useI18n()
 const route = useRoute()
 const reason = useReason()
 const { data: session } = await auth.useSession(useFetch)
-const tenants = ref<Tenant[]>()
+const tenants = ref<models.ingest.Tenants['tenants']>()
 const installed = ref(true)
 const pending = ref(false)
 const failure = ref('')
-const draft = reactive({ name: '', slug: '' })
+const draft = reactive<models.ingest.TenantDraft>({ name: '', slug: '' })
 
 if (!session.value) await navigateTo({ path: '/signin', query: route.query })
 
 const active = computed(() => tenants.value?.filter((tenant) => tenant.status === 'active') ?? [])
 const invited = computed(() => tenants.value?.filter((tenant) => tenant.status === 'invited') ?? [])
-
-async function call<T>(path: string, method = 'GET', body?: object): Promise<T> {
-  const response = await fetch(path, {
-    method,
-    headers: { 'Accept-Language': locale.value, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  })
-  const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : t('ui.failed'))
-  return data as T
-}
+const options = () => ({ headers: { 'Accept-Language': locale.value } })
 
 async function attempt(action: () => Promise<void>) {
   failure.value = ''
@@ -42,13 +28,13 @@ async function attempt(action: () => Promise<void>) {
     await action()
   }
   catch (error) {
-    failure.value = error instanceof Error ? error.message : t('ui.failed')
+    failure.value = (error as ApiError).info?.detail || (error as Error).message || t('ui.failed')
   }
   pending.value = false
 }
 
 async function choose(tenant: number) {
-  await call(`/tenants/${tenant}/select`, 'POST')
+  await ingest.selectTenant(tenant, options())
   const { error } = await auth.$fetch('/tenant', { method: 'POST', body: { tenant: String(tenant) } })
   if (error) throw new Error(reason(error))
   const { data } = await auth.oauth2.continue({ postLogin: true })
@@ -57,16 +43,18 @@ async function choose(tenant: number) {
 }
 
 const create = () => attempt(async () => {
-  const tenant = await call<Tenant>('/tenants', 'POST', { ...draft })
+  const tenant = await ingest.createTenant({ name: draft.name.trim(), slug: draft.slug.trim() }, options())
   await choose(tenant.id)
 })
 
-onMounted(() => attempt(async () => {
-  const found = await call<{ installed: boolean, tenants: Tenant[] }>('/tenants')
+const load = () => attempt(async () => {
+  const found = await ingest.listTenants(options())
   installed.value = found.installed
   tenants.value = found.tenants
   if (active.value.length === 1 && invited.value.length === 0) await choose(active.value[0]!.id)
-}))
+})
+
+onMounted(load)
 </script>
 
 <template>
@@ -74,7 +62,17 @@ onMounted(() => attempt(async () => {
     <template #action>
       <span class="text-xs text-muted-foreground">{{ session?.user.email }}</span>
     </template>
-    <Skeleton v-if="!tenants" class="h-28 w-full" />
+    <template v-if="!tenants">
+      <Alert v-if="failure && !pending" variant="destructive">
+        <CircleAlert />
+        <AlertDescription>{{ failure }}</AlertDescription>
+        <Button variant="outline" size="sm" class="col-start-2 mt-2 justify-self-start" @click="load">
+          <RotateCw />
+          {{ t('ui.retry') }}
+        </Button>
+      </Alert>
+      <Skeleton v-else class="h-28 w-full" />
+    </template>
     <div v-else class="flex flex-col gap-4">
       <div v-if="active.length" class="flex flex-col gap-2">
         <Button v-for="tenant in active" :key="tenant.id" variant="outline" class="h-11 w-full justify-between rounded-xl" :disabled="pending" @click="attempt(() => choose(tenant.id))">
@@ -96,12 +94,12 @@ onMounted(() => attempt(async () => {
         <span class="text-sm font-medium">{{ t('auth.select.create.title') }}</span>
         <Field>
           <FieldLabel for="name">{{ t('auth.select.create.name') }}</FieldLabel>
-          <Input id="name" v-model="draft.name" required maxlength="200" />
+          <Input id="name" v-model="draft.name" required :maxlength="models.ingest.tenantDraftNameMax" />
         </Field>
         <Field>
           <FieldLabel for="slug">{{ t('auth.select.create.slug') }}</FieldLabel>
-          <Input id="slug" v-model="draft.slug" required maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*" />
-          <FieldDescription>{{ t('auth.select.create.hint') }}</FieldDescription>
+          <Input id="slug" v-model="draft.slug" required :maxlength="models.ingest.tenantDraftSlugMax" :pattern="models.ingest.tenantDraftSlugRegExp.source" />
+          <FieldDescription>{{ t('ui.slug') }}</FieldDescription>
         </Field>
         <Alert v-if="!installed" variant="info">
           <ShieldCheck />

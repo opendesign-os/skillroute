@@ -1,38 +1,34 @@
 <script setup lang="ts">
 import { ExternalLink, KeyRound, Plus, RotateCw, Trash2 } from '@lucide/vue'
 import { columnHelper, DataTable, Notice, Page, Panel, Picker, useDataTable } from '@skillroute/components'
-import { useLabel } from '@skillroute/composables'
 import * as models from '@skillroute/models'
 import { ingest, violations } from '@skillroute/queries'
 import { Badge, Button, Field, FieldDescription, FieldError, FieldGroup, FieldLabel, Input, Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@skillroute/shadcn'
 import { useForm } from '@tanstack/vue-form'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { toast } from 'vue-sonner'
-import { Confirm, Modal, Problem, Snippet } from '../../../components'
-import { useMe } from '../../../composables'
+import { Confirm, Modal, Problem, Secret } from '../../../components'
+import { useMe, useRoles } from '../../../composables'
+import { cut } from '../../../utils'
 
 type Key = models.ingest.Key
 
 const { t, d } = useI18n()
-const display = useLabel()
-const { me, tenant, member } = useMe()
+const { me, tenant, member, impersonating } = useMe()
+const { options: roles } = useRoles(tenant)
 
-const impersonating = computed(() => Boolean(me.value?.impersonation))
 const account = computed(() => me.value?.account)
-const registry = ingest.useGetRegistry()
 const keys = ingest.useListKeys(computed(() => ({ member_id: member.value?.id ?? '' })), { query: { enabled: computed(() => Boolean(member.value)) } })
 const mine = computed(() => (keys.data.value?.keys ?? []).filter((key) => key.type === 'user'))
-const roles = computed(() => (registry.data.value?.roles ?? []).filter((role) => !role.admin).map((role) => ({ value: role.slug, label: display('role', role.slug) })))
 
 const drafting = ref(false)
 const secret = ref<models.ingest.KeySecret | null>(null)
-const doomed = ref<Key | null>(null)
+const pending = ref<{ key: Key; action: 'rotate' | 'revoke' } | null>(null)
 
-const refresh = () => keys.refetch()
-const create = reactive(ingest.useCreateKey())
-const rotate = reactive(ingest.useRotateKey())
-const revoke = reactive(ingest.useRevokeKey())
+const invalidates = [['keys'], ['bindings']]
+const create = reactive(ingest.useCreateKey({ mutation: { meta: { invalidates, success: (created: models.ingest.KeySecret) => ({ key: 'account.created', params: { name: created.name } }) } } }))
+const rotate = reactive(ingest.useRotateKey({ mutation: { meta: { invalidates, success: (rotated: models.ingest.KeySecret) => ({ key: 'account.rotated', params: { name: rotated.name } }) } } }))
+const revoke = reactive(ingest.useRevokeKey({ mutation: { meta: { invalidates, success: (revoked: Key) => ({ key: 'account.removed', params: { name: revoked.name } }) } } }))
 
 const blank = (): models.ingest.CreateKeyBody => ({
   type: 'user',
@@ -49,13 +45,12 @@ const form = useForm({
       onSuccess: (created) => {
         drafting.value = false
         secret.value = created
-        toast.success(t('account.created', { name: created.name }))
-        refresh()
       },
       onError: (error) => form.setErrorMap({ onSubmit: { fields: violations(error) } }),
     }),
 })
 const ready = form.useSelector((state) => state.canSubmit)
+const grant = form.useSelector((state) => state.values.grants?.[0])
 
 function open() {
   form.reset(blank())
@@ -63,26 +58,25 @@ function open() {
   drafting.value = true
 }
 
-function renew(key: Key) {
-  rotate.mutate({ key: key.id }, {
-    onSuccess: (rotated) => {
-      secret.value = rotated
-      toast.success(t('account.rotated', { name: key.name }))
-      refresh()
-    },
-  })
+function choose(value: string, change: (id: string) => void) {
+  const [type, id] = cut(value)
+  form.setFieldValue('grants[0].role_type', type === 'role' ? 'role' : 'preset')
+  change(id)
 }
 
-function remove() {
-  const key = doomed.value
-  if (!key) return
-  revoke.mutate({ key: key.id }, {
-    onSuccess: () => {
-      doomed.value = null
-      toast.success(t('account.removed', { name: key.name }))
-      refresh()
-    },
-  })
+function confirm() {
+  const found = pending.value
+  if (!found) return
+  if (found.action === 'rotate') {
+    rotate.mutate({ key: found.key.id }, {
+      onSuccess: (rotated) => {
+        pending.value = null
+        secret.value = rotated
+      },
+    })
+    return
+  }
+  revoke.mutate({ key: found.key.id }, { onSuccess: () => (pending.value = null) })
 }
 
 const column = columnHelper<Key>()
@@ -97,14 +91,12 @@ const columns = column.columns([
       row.original.revoked_at
         ? h('span', { class: 'flex justify-end' }, [h(Badge, { variant: 'secondary' }, () => t('account.revoked'))])
         : h('span', { class: 'flex justify-end gap-1' }, [
-            h(Button, { variant: 'ghost', size: 'icon-xs', disabled: impersonating.value || rotate.isPending, 'aria-label': t('account.rotate'), title: t('account.rotate'), onClick: () => renew(row.original) }, () => h(RotateCw)),
-            h(Button, { variant: 'ghost', size: 'icon-xs', class: 'text-bad hover:text-bad', disabled: impersonating.value, 'aria-label': t('account.revoke'), title: t('account.revoke'), onClick: () => (doomed.value = row.original) }, () => h(Trash2)),
+            h(Button, { variant: 'ghost', size: 'icon-xs', disabled: impersonating.value, 'aria-label': t('account.rotate'), title: t('account.rotate'), onClick: () => (pending.value = { key: row.original, action: 'rotate' }) }, () => h(RotateCw)),
+            h(Button, { variant: 'ghost', size: 'icon-xs', class: 'text-bad hover:text-bad', disabled: impersonating.value, 'aria-label': t('account.revoke'), title: t('account.revoke'), onClick: () => (pending.value = { key: row.original, action: 'revoke' }) }, () => h(Trash2)),
           ]),
   }),
 ])
 const table = useDataTable({ columns, data: mine })
-
-const header = computed(() => (secret.value ? `Authorization: Bearer ${secret.value.secret}` : ''))
 </script>
 
 <template>
@@ -141,7 +133,7 @@ const header = computed(() => (secret.value ? `Authorization: Bearer ${secret.va
       </template>
       <DataTable :table="table" :loading="keys.isPending.value">
         <template #empty>
-          <Problem v-if="keys.isError.value" :error="keys.error.value" @retry="refresh()" />
+          <Problem v-if="keys.isError.value" :error="keys.error.value" @retry="keys.refetch()" />
           <Notice v-else :icon="KeyRound" :title="t('account.empty')" :description="t('account.emptyNote')" />
         </template>
       </DataTable>
@@ -165,7 +157,14 @@ const header = computed(() => (secret.value ? `Authorization: Bearer ${secret.va
         <form.Field v-slot="{ field }" name="grants[0].role_id" :validators="{ onSubmit: required }">
           <Field :data-invalid="field.state.meta.errors.length > 0 || undefined">
             <FieldLabel :for="field.name">{{ t('account.role') }}</FieldLabel>
-            <Picker :id="field.name" :model-value="field.state.value ?? ''" :options="roles" :label="t('account.role')" class="w-full" @update:model-value="field.handleChange" />
+            <Picker
+              :id="field.name"
+              :model-value="field.state.value ? `${grant?.role_type}:${field.state.value}` : ''"
+              :options="roles"
+              :label="t('account.role')"
+              class="w-full"
+              @update:model-value="(value) => choose(value, field.handleChange)"
+            />
             <FieldError v-if="field.state.meta.errors.length" :errors="field.state.meta.errors" />
             <FieldDescription v-else>{{ t('account.roleNote') }}</FieldDescription>
           </Field>
@@ -173,22 +172,16 @@ const header = computed(() => (secret.value ? `Authorization: Bearer ${secret.va
       </FieldGroup>
     </Modal>
 
-    <Modal :open="secret !== null" :title="t('account.secret')" :description="t('account.secretNote')" @update:open="(value) => !value && (secret = null)">
-      <FieldGroup v-if="secret" class="gap-4">
-        <Snippet :label="t('account.full')" :value="secret.secret" />
-        <Snippet :label="t('account.connect')" :value="header" />
-        <Snippet :label="t('account.edge')" value="edge login --key" />
-      </FieldGroup>
-    </Modal>
+    <Secret v-model="secret" />
 
     <Confirm
-      :open="doomed !== null"
-      :title="doomed ? t('account.revokeConfirm', { name: doomed.name }) : ''"
-      :description="t('account.revokeNote')"
-      :action="t('account.revoke')"
-      :busy="revoke.isPending"
-      @update:open="doomed = null"
-      @confirm="remove"
+      :open="pending !== null"
+      :title="pending ? t(`account.confirm.${pending.action}`, { name: pending.key.name }) : ''"
+      :description="pending ? t(`account.confirm.${pending.action}Note`) : ''"
+      :action="pending?.action === 'rotate' ? t('account.rotate') : t('account.revoke')"
+      :busy="rotate.isPending || revoke.isPending"
+      @update:open="pending = null"
+      @confirm="confirm"
     />
   </Page>
 </template>

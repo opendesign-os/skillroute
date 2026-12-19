@@ -2,8 +2,8 @@
 import type { Series, Tile } from '@skillroute/components'
 import type { ApiError } from '@skillroute/queries'
 import { ClipboardCheck, FileClock, Globe, Hourglass, RefreshCw, ScanSearch } from '@lucide/vue'
-import { Board, Chart, columnHelper, DataTable, Donut, Enum, Notice, Page, Panel, Person, Segments, Strip, Titlebar, useDataTable } from '@skillroute/components'
-import { useOptions, useTime } from '@skillroute/composables'
+import { Board, Chart, columnHelper, DataTable, Donut, Entity, Enum, Notice, Page, Panel, Segments, Strip, Titlebar, useDataTable } from '@skillroute/components'
+import { day, useOptions, useTime } from '@skillroute/composables'
 import * as models from '@skillroute/models'
 import { ingest, violations } from '@skillroute/queries'
 import {
@@ -64,16 +64,15 @@ const mine = (item: Approval) => item.created_by === subject() && !personal(item
 
 const waited = computed(() => {
   const times = approvals.value.map((item) => new Date(item.created_at).getTime())
-  return times.length ? Math.max(0, Math.floor((Date.now() - Math.min(...times)) / 86_400_000)) : 0
+  return times.length ? Math.max(0, Math.floor((Date.now() - Math.min(...times)) / day)) : 0
 })
 
 const counts = computed<Record<models.ReviewTab, number>>(() => ({ versions: pending.value.length, visibility: proposals.value.length }))
 const segments = computed(() => tabs.value.map((tab) => ({ ...tab, count: counts.value[tab.value] })))
 
-const slice = (title: string, value: number, color?: string) => ({ label: title, value, detail: n(value, 'integer'), color })
 const bands = [['day', 0, 1], ['week', 1, 7], ['older', 7, Infinity]] as const
 const metrics = computed<Tile[]>(() => {
-  const days = approvals.value.map((item) => (Date.now() - new Date(item.created_at).getTime()) / 86_400_000)
+  const days = approvals.value.map((item) => (Date.now() - new Date(item.created_at).getTime()) / day)
   const own = proposals.value.filter(mine).length
   return [
     {
@@ -81,14 +80,14 @@ const metrics = computed<Tile[]>(() => {
       icon: FileClock,
       value: n(pending.value.length, 'integer'),
       detail: t('reviews.metrics.versionsNote'),
-      parts: models.ingest.Approval.shape.visibility.options.map((visibility) => slice(t(`visibility.${visibility}`), pending.value.filter((item) => item.visibility === visibility).length)),
+      parts: models.ingest.Approval.shape.visibility.options.map((visibility) => ({ label: t(`visibility.${visibility}`), value: pending.value.filter((item) => item.visibility === visibility).length })),
     },
     {
       label: t('reviews.metrics.visibility'),
       icon: Globe,
       value: n(proposals.value.length, 'integer'),
       detail: t('reviews.metrics.visibilityNote'),
-      parts: [slice(t('reviews.metrics.open'), proposals.value.length - own), slice(t('reviews.metrics.own'), own)],
+      parts: [{ label: t('reviews.metrics.open'), value: proposals.value.length - own }, { label: t('reviews.metrics.own'), value: own }],
     },
     {
       label: t('reviews.metrics.oldest'),
@@ -96,7 +95,7 @@ const metrics = computed<Tile[]>(() => {
       value: t('reviews.days', { n: waited.value }),
       detail: t('reviews.metrics.oldestNote'),
       mark: 'columns',
-      parts: bands.map(([age, low, high]) => slice(t(`reviews.metrics.ages.${age}`), days.filter((value) => value >= low && value < high).length)),
+      parts: bands.map(([age, low, high]) => ({ label: t(`reviews.metrics.ages.${age}`), value: days.filter((value) => value >= low && value < high).length })),
     },
   ]
 })
@@ -114,8 +113,8 @@ const tones: Record<Scan, string> = { pass: 'var(--good)', warn: 'var(--chart-3)
 const scans = computed(() => {
   const unscanned = pending.value.filter((item) => !item.scan).length
   return [
-    ...(Object.keys(tones) as Scan[]).map((scan) => slice(t(`verdict.${scan}`), pending.value.filter((item) => item.scan === scan).length, tones[scan])),
-    ...(unscanned ? [slice(t('reviews.unscanned'), unscanned, 'var(--chart-muted)')] : []),
+    ...(Object.keys(tones) as Scan[]).map((scan) => ({ label: t(`verdict.${scan}`), value: pending.value.filter((item) => item.scan === scan).length, color: tones[scan] })),
+    ...(unscanned ? [{ label: t('reviews.unscanned'), value: unscanned, color: 'var(--chart-muted)' }] : []),
   ]
 })
 
@@ -123,6 +122,7 @@ const selected = ref<Approval | null>(null)
 const file = ref('')
 const key = computed(() => (selected.value ? param(selected.value.uri) : ''))
 const asking = computed(() => Boolean(selected.value && !selected.value.version))
+const authored = computed(() => Boolean(selected.value && mine(selected.value)))
 const version = ingest.useGetVersion(key, () => selected.value?.version ?? '', { query: { enabled: () => Boolean(selected.value?.version) } })
 const skill = ingest.useGetSkill(key, { query: { enabled: asking } })
 const versions = ingest.useListVersions(key, { query: { enabled: asking } })
@@ -195,7 +195,7 @@ const action = (item: Approval) =>
     h(Button, { variant: 'outline', size: 'xs', onClick: () => inspect(item) }, () => t('reviews.review')),
   ])
 
-const author = (id: string) => (id.includes(':') ? h('span', { class: 'text-muted-foreground' }, id) : h(Person, { name: name(id), class: 'max-w-48' }))
+const author = (id: string) => (id.includes(':') ? h('span', { class: 'text-muted-foreground' }, id) : h(Entity, { name: name(id), size: 'sm', class: 'max-w-48' }))
 
 const column = columnHelper<Approval>()
 const versionColumns = column.columns([
@@ -259,11 +259,11 @@ watch(() => search.value.tab, () => table.resetSorting(true))
 
     <Sheet :open="selected !== null" @update:open="(open) => !open && !busy && (selected = null)">
       <SheetContent class="w-full gap-0 sm:max-w-xl" :show-close-button="false">
-        <Titlebar :title="selected ? t('reviews.sheet', { uri: short(selected.uri), version: title(selected) }) : ''" :description="selected ? t('reviews.sheetNote', { author: selected.created_by, time: time(selected.created_at) }) : ''" />
+        <Titlebar :title="selected ? t('reviews.sheet', { uri: short(selected.uri), version: title(selected) }) : ''" :description="selected ? t('reviews.sheetNote', { author: name(selected.created_by), time: time(selected.created_at) }) : ''" />
         <div v-if="selected" class="flex-1 space-y-6 overflow-y-auto p-4">
-          <Alert v-if="mine(selected)">
+          <Alert v-if="authored">
             <AlertTitle>{{ t('reviews.others') }}</AlertTitle>
-            <AlertDescription>{{ t('reviews.othersNote') }}</AlertDescription>
+            <AlertDescription>{{ asking ? t('reviews.requestNote') : t('reviews.othersNote') }}</AlertDescription>
           </Alert>
           <template v-if="selected.version">
             <Problem v-if="version.isError.value" :error="version.error.value" @retry="version.refetch()" />
@@ -355,10 +355,10 @@ watch(() => search.value.tab, () => table.resetSorting(true))
           </form.Field>
         </div>
         <SheetFooter class="flex-row justify-end border-t">
-          <Button variant="outline" :disabled="busy" @click="decide('rejected')">
+          <Button v-if="!(authored && asking)" variant="outline" :disabled="busy" @click="decide('rejected')">
             {{ t('reviews.reject') }}
           </Button>
-          <Button v-if="selected && !mine(selected)" :disabled="busy || (asking && !published.length)" @click="decide('approved')">
+          <Button v-if="selected && !authored" :disabled="busy || (asking && !published.length)" @click="decide('approved')">
             <Spinner v-if="busy" />
             {{ t('reviews.approve') }}
           </Button>

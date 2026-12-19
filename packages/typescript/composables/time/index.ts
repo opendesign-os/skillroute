@@ -2,12 +2,15 @@ import type { TimeAgoUnit } from '@vueuse/core'
 import { createSharedComposable, formatTimeAgoIntl, useIntervalFn, useNow } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 
-const day = 86_400_000
+const second = 1_000
+export const minute = 60 * second
+export const hour = 60 * minute
+export const day = 24 * hour
 
 const units: TimeAgoUnit[] = [
-  { name: 'hour', ms: 3_600_000 },
-  { name: 'minute', ms: 60_000 },
-  { name: 'second', ms: 1_000 },
+  { name: 'hour', ms: hour },
+  { name: 'minute', ms: minute },
+  { name: 'second', ms: second },
 ]
 
 const useClock = createSharedComposable(() => useNow({ scheduler: (callback) => useIntervalFn(callback, 30_000) }))

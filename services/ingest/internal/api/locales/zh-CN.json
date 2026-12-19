@@ -51,7 +51,7 @@
   "Submodules are not supported: %s": "不支持子模块：%s",
   "Symbolic links are not supported: %s": "不支持软链接：%s",
   "The branch has no directory %q": "分支里没有目录 %q",
-  "The uploader of version %s cannot approve it": "版本 %s 的上传者不能审批它",
+  "The uploader of version %s cannot approve it": "版本 %s 的上传者不能批准它",
   "The uploader of version %s cannot give it platform review": "版本 %s 的上传者不能对它做平台审核",
   "The zip expands to more than %d MiB": "zip 解压后超过 %d MiB",
   "The zip has more than %d files": "zip 超过 %d 个文件",

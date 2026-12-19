@@ -159,23 +159,12 @@ type Membership struct {
 }
 
 type Node struct {
-	ID        int64     `db:"id"`
-	Type      string    `db:"type"`
-	Slug      string    `db:"slug"`
-	Name      string    `db:"name"`
-	Path      string    `db:"path"`
-	Status    string    `db:"status"`
-	CreatedAt time.Time `db:"created_at"`
-}
-
-type Outbox struct {
-	ID         int64           `db:"id"`
-	CreatedAt  time.Time       `db:"created_at"`
-	Action     string          `db:"action"`
-	NodeID     zeronull.Int8   `db:"node_id"`
-	ObjectType string          `db:"object_type"`
-	ObjectID   string          `db:"object_id"`
-	Details    json.RawMessage `db:"details"`
+	ID     int64  `db:"id"`
+	Type   string `db:"type"`
+	Slug   string `db:"slug"`
+	Name   string `db:"name"`
+	Path   string `db:"path"`
+	Status string `db:"status"`
 }
 
 type Registry struct {
@@ -203,7 +192,7 @@ type Request struct {
 type Review struct {
 	ID        int64           `db:"id"`
 	SkillURI  string          `db:"skill_uri"`
-	VersionID zeronull.Text   `db:"version_id"`
+	VersionID string          `db:"version_id"`
 	Kind      string          `db:"kind"`
 	Verdict   string          `db:"verdict"`
 	Detail    json.RawMessage `db:"detail"`

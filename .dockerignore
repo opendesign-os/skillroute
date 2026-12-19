@@ -13,6 +13,7 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !tsconfig.base.json
+!docs/openapi.json
 !apps/login
 !apps/web
 !packages/typescript

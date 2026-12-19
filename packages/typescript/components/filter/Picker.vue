@@ -35,7 +35,7 @@ const text = (option: Option<T>) => option.label
   <Combobox :model-value="selected" by="value" :disabled="disabled" @update:model-value="(option) => option && (model = (option as Option<T>).value)" @update:open="(open) => open || (term = '')">
     <ComboboxAnchor as-child>
       <ComboboxTrigger as-child>
-        <Button variant="outline" size="sm" class="justify-between font-normal" :disabled="disabled" v-bind="$attrs">
+        <Button variant="outline" size="sm" class="justify-between font-normal" :disabled="disabled" :aria-label="selected ? t('ui.selected', { label, value: selected.label }) : label" v-bind="$attrs">
           <component :is="icon" v-if="icon" class="text-muted-foreground" />
           <span class="truncate" :class="{ 'text-muted-foreground': !selected }">{{ selected?.label ?? label }}</span>
           <ChevronsUpDown class="ml-auto text-muted-foreground" />

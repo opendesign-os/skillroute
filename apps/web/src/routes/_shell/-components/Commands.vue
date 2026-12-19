@@ -29,22 +29,17 @@ function open(skill: string) {
   void navigate({ to: '/skills/$skill', params: { skill } })
 }
 
-function jump(event: KeyboardEvent) {
-  if (!target.value) return
-  event.preventDefault()
-  open(target.value)
-}
 </script>
 
 <template>
-  <CommandInput :placeholder="t('shell.palette')" @keydown.enter="jump" />
+  <CommandInput :placeholder="t('shell.palette')" />
   <CommandList>
     <div v-if="target" class="p-1">
-      <button type="button" class="flex w-full items-center gap-2 rounded-sm bg-accent px-2 py-1.5 text-left text-sm text-accent-foreground outline-none" @click="open(target)">
-        <ArrowRight class="size-4 text-muted-foreground" />
+      <CommandItem :key="filterState.search" :value="target" @select="open(target)">
+        <ArrowRight />
         {{ t('shell.open', { uri: target }) }}
         <Kbd class="ml-auto">↵</Kbd>
-      </button>
+      </CommandItem>
     </div>
     <CommandEmpty v-else-if="!skills.length">
       {{ t('shell.nothing') }}

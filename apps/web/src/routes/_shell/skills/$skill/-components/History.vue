@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type * as models from '@skillroute/models'
-import { columnHelper, DataTable, Enum, Notice, Panel, Person, useDataTable } from '@skillroute/components'
+import { columnHelper, DataTable, Entity, Enum, Notice, Panel, useDataTable } from '@skillroute/components'
 import { useLabel, useTime } from '@skillroute/composables'
 import { ingest } from '@skillroute/queries'
 import { Badge } from '@skillroute/shadcn'
@@ -40,7 +40,7 @@ const columns = column.columns([
   column.accessor('created_at', { header: () => t('term.time'), cell: ({ getValue }) => h('span', { class: 'whitespace-nowrap', title: d(new Date(getValue()), 'time') }, time(getValue())), meta: { muted: true } }),
   column.accessor('member_id', {
     header: () => t('skill.history.member'),
-    cell: ({ getValue }) => (getValue() ? h(Person, { name: name(getValue()), detail: person(getValue())?.email, class: 'max-w-56' }) : h('span', { class: 'text-muted-foreground' }, '—')),
+    cell: ({ getValue }) => (getValue() ? h(Entity, { name: name(getValue()), detail: person(getValue())?.email, class: 'max-w-56' }) : h('span', { class: 'text-muted-foreground' }, '—')),
   }),
   column.display({ id: 'principal', header: () => t('skill.history.principal'), cell: ({ row }) => principal(row.original), meta: { muted: true, from: '4xl' } }),
   column.accessor('action', {

@@ -68,7 +68,6 @@ const sharing = computed(() => String(current.value.get('skills.sharing')?.value
 
 const count = (origin: Row['origin']) => rows.value.filter((row) => row.origin === origin).length
 const tiles = computed<Tile[]>(() => {
-  const slice = (label: string, value: number) => ({ label, value, detail: n(value, 'integer') })
   const altered = rows.value.filter((row) => JSON.stringify(row.value) !== JSON.stringify(row.fallback))
   const expiring = foreign.value.filter((item) => item.expires_at).length
   return [
@@ -77,21 +76,21 @@ const tiles = computed<Tile[]>(() => {
       icon: SlidersHorizontal,
       value: n(rows.value.length, 'integer'),
       detail: t('settings.metrics.totalNote'),
-      parts: (['own', 'inherited', 'default'] as const).map((origin) => slice(t(`settings.metrics.${origin}`), count(origin))),
+      parts: (['own', 'inherited', 'default'] as const).map((origin) => ({ label: t(`settings.metrics.${origin}`), value: count(origin) })),
     },
     {
       label: t('settings.metrics.altered'),
       icon: PencilLine,
       value: n(altered.length, 'integer'),
       detail: t('settings.metrics.alteredNote'),
-      parts: (['own', 'inherited'] as const).map((origin) => slice(t(`settings.metrics.${origin}`), altered.filter((row) => row.origin === origin).length)),
+      parts: (['own', 'inherited'] as const).map((origin) => ({ label: t(`settings.metrics.${origin}`), value: altered.filter((row) => row.origin === origin).length })),
     },
     {
       label: t('settings.metrics.shares'),
       icon: Share2,
       value: `${n(foreign.value.length, 'integer')}${shares.data.value?.next ? '+' : ''}`,
       detail: display('settings.options', sharing.value),
-      parts: [slice(t('share.forever'), foreign.value.length - expiring), slice(t('settings.metrics.expiring'), expiring)],
+      parts: [{ label: t('share.forever'), value: foreign.value.length - expiring }, { label: t('settings.metrics.expiring'), value: expiring }],
     },
   ]
 })

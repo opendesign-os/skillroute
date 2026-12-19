@@ -7,7 +7,8 @@ package schemas
 
 import (
 	"context"
-	"time"
+
+	"github.com/jackc/pgx/v5/pgtype/zeronull"
 )
 
 const barred = `-- name: Barred :many
@@ -60,6 +61,38 @@ func (q *Queries) DeleteBlob(ctx context.Context, arg DeleteBlobParams) error {
 	return err
 }
 
+const digests = `-- name: Digests :many
+SELECT digest FROM files WHERE skill_uri = $1::text AND ($2::text = '' OR version_id = $2::text)
+UNION
+SELECT id FROM versions WHERE skill_uri = $1::text AND ($2::text = '' OR id = $2::text)
+ORDER BY digest
+`
+
+type DigestsParams struct {
+	SkillURI  string `db:"skill_uri"`
+	VersionID string `db:"version_id"`
+}
+
+func (q *Queries) Digests(ctx context.Context, arg DigestsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, digests, arg.SkillURI, arg.VersionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var digest string
+		if err := rows.Scan(&digest); err != nil {
+			return nil, err
+		}
+		items = append(items, digest)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const eraseBlob = `-- name: EraseBlob :exec
 INSERT INTO blobs (owner, digest, deleted_at) VALUES ($1, $2, now())
 ON CONFLICT (owner, digest) DO UPDATE SET deleted_at = now()
@@ -104,9 +137,33 @@ func (q *Queries) KnownBlobs(ctx context.Context, arg KnownBlobsParams) ([]strin
 	return items, nil
 }
 
+const lockBlob = `-- name: LockBlob :one
+SELECT owner, digest, used_at, revoked_at, deleted_at FROM blobs WHERE owner = $1 AND digest = $2 FOR UPDATE
+`
+
+type LockBlobParams struct {
+	Owner  string `db:"owner"`
+	Digest string `db:"digest"`
+}
+
+func (q *Queries) LockBlob(ctx context.Context, arg LockBlobParams) (Blob, error) {
+	row := q.db.QueryRow(ctx, lockBlob, arg.Owner, arg.Digest)
+	var i Blob
+	err := row.Scan(
+		&i.Owner,
+		&i.Digest,
+		&i.UsedAt,
+		&i.RevokedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
 const orphan = `-- name: Orphan :one
 SELECT b.owner, b.digest, b.used_at, b.revoked_at, b.deleted_at FROM blobs b
-WHERE b.used_at < $1
+WHERE ($1::text = '' OR b.owner = $1::text)
+  AND ($2::text = '' OR b.digest = $2::text)
+  AND ($3::timestamptz IS NULL OR b.used_at < $3::timestamptz)
   AND b.revoked_at IS NULL
   AND b.deleted_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM files f JOIN skills s ON s.uri = f.skill_uri WHERE s.owner = b.owner AND f.digest = b.digest)
@@ -116,8 +173,14 @@ LIMIT 1
 FOR UPDATE OF b SKIP LOCKED
 `
 
-func (q *Queries) Orphan(ctx context.Context, usedAt time.Time) (Blob, error) {
-	row := q.db.QueryRow(ctx, orphan, usedAt)
+type OrphanParams struct {
+	Owner  string               `db:"owner"`
+	Digest string               `db:"digest"`
+	Before zeronull.Timestamptz `db:"before"`
+}
+
+func (q *Queries) Orphan(ctx context.Context, arg OrphanParams) (Blob, error) {
+	row := q.db.QueryRow(ctx, orphan, arg.Owner, arg.Digest, arg.Before)
 	var i Blob
 	err := row.Scan(
 		&i.Owner,

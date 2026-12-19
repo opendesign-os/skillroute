@@ -13,8 +13,8 @@ class Settings(BaseSettings):
         extra="forbid", env_ignore_empty=True, env_nested_delimiter="_", env_nested_max_split=1
     )
 
-    host: str
-    port: int
+    host: str | None = None
+    port: int | None = None
     model: str = Field(validation_alias="openai_model")
     models: list[Model] = []
     qdrant: dict[str, Any] = {}
@@ -38,6 +38,11 @@ class Settings(BaseSettings):
         return env_settings, init_settings
 
 
-def load(path: Path) -> Settings:
+class Server(Settings):
+    host: str
+    port: int
+
+
+def load[T: Settings](path: Path, kind: type[T]) -> T:
     values = yaml.safe_load(path.read_text(encoding="utf-8")) if path.is_file() else None
-    return Settings(**(values or {}))
+    return kind(**(values or {}))

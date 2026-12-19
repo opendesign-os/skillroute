@@ -15,6 +15,8 @@ import (
 	"github.com/opendesign-os/skillroute/clients/edge/internal/clients/router"
 	"github.com/opendesign-os/skillroute/clients/edge/internal/domain"
 	"github.com/opendesign-os/skillroute/clients/edge/internal/repositories"
+	"github.com/opendesign-os/skillroute/packages/go/adapter"
+	"github.com/opendesign-os/skillroute/packages/go/ingest"
 	"github.com/opendesign-os/skillroute/packages/go/lexicon"
 	"github.com/opendesign-os/skillroute/packages/go/problem"
 	"github.com/opendesign-os/skillroute/packages/go/protocol"
@@ -29,6 +31,7 @@ const (
 
 type EdgeOptions struct {
 	Remote      *router.Router
+	Publisher   *ingest.Publisher
 	Cache       *repositories.Cache
 	Rules       domain.Rules
 	Platform    string
@@ -38,6 +41,7 @@ type EdgeOptions struct {
 
 type Edge struct {
 	remote      *router.Router
+	publisher   *ingest.Publisher
 	cache       *repositories.Cache
 	rules       domain.Rules
 	platform    string
@@ -59,7 +63,7 @@ type pending struct {
 }
 
 func NewEdge(options EdgeOptions) *Edge {
-	return &Edge{remote: options.Remote, cache: options.Cache, rules: options.Rules, platform: options.Platform, interactive: options.Interactive, log: options.Log, roots: map[string]bool{}}
+	return &Edge{remote: options.Remote, publisher: options.Publisher, cache: options.Cache, rules: options.Rules, platform: options.Platform, interactive: options.Interactive, log: options.Log, roots: map[string]bool{}}
 }
 
 func (e *Edge) Route(ctx context.Context, task protocol.Task) (protocol.Trace, error) {
@@ -143,6 +147,18 @@ func (e *Edge) Read(ctx context.Context, in protocol.FilePath) (skill.Content, e
 
 func (e *Edge) Feedback(ctx context.Context, outcome protocol.Outcome) error {
 	return e.remote.Feedback(ctx, outcome)
+}
+
+func (e *Edge) Upload(ctx context.Context, in adapter.UploadParams) (adapter.Submission, error) {
+	return e.publisher.Upload(ctx, in)
+}
+
+func (e *Edge) Revise(ctx context.Context, in adapter.ReviseParams) (adapter.Submission, error) {
+	return e.publisher.Revise(ctx, in)
+}
+
+func (e *Edge) Update(ctx context.Context, in adapter.UpdateParams) (adapter.Skill, error) {
+	return e.publisher.Update(ctx, in)
 }
 
 func (e *Edge) Watch(ctx context.Context, interval time.Duration) {

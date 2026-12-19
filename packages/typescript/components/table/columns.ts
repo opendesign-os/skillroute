@@ -2,6 +2,7 @@ import type { RowData } from '@tanstack/vue-table'
 import {
   columnFacetingFeature,
   columnFilteringFeature,
+  columnPinningFeature,
   columnVisibilityFeature,
   createColumnHelper,
   createFacetedRowModel,
@@ -37,6 +38,7 @@ export const features = tableFeatures({
   facetedRowModel: createFacetedRowModel(),
   facetedUniqueValues: createFacetedUniqueValues(),
   columnVisibilityFeature,
+  columnPinningFeature,
   rowPaginationFeature,
   paginatedRowModel: createPaginatedRowModel(),
   columnMeta: metaHelper<{ align?: 'start' | 'end'; muted?: boolean; class?: string; from?: Width }>(),

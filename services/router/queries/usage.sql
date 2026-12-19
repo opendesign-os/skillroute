@@ -18,16 +18,15 @@ DELETE FROM usage WHERE day = @day::date;
 DELETE FROM rivals WHERE day = @day::date;
 
 -- name: SummarizeUsage :exec
-INSERT INTO usage (day, node_id, skill_uri, harness, candidates, recommended, adopted, loaded, read, helpful, unhelpful, members)
+INSERT INTO usage (day, node_id, skill_uri, harness, entrypoint, candidates, recommended, adopted, loaded, read, helpful, unhelpful)
 SELECT @day::date,
   CASE WHEN nlevel(n.path) > 1 THEN subpath(n.path, 1, 1)::text::bigint ELSE n.id END,
-  f.skill_uri, f.harness,
-  sum(f.candidates), sum(f.recommended), sum(f.adopted), sum(f.loaded), sum(f.read), sum(f.helpful), sum(f.unhelpful),
-  count(DISTINCT f.member_id) FILTER (WHERE f.loaded > 0 OR f.read > 0)
+  f.skill_uri, f.harness, f.entrypoint,
+  sum(f.candidates), sum(f.recommended), sum(f.adopted), sum(f.loaded), sum(f.read), sum(f.helpful), sum(f.unhelpful)
 FROM facts f
 JOIN nodes n ON n.id = f.node_id
 WHERE f.created_at >= @since::timestamptz AND f.created_at < @until::timestamptz
-GROUP BY 2, f.skill_uri, f.harness;
+GROUP BY 2, f.skill_uri, f.harness, f.entrypoint;
 
 -- name: SummarizeRivals :exec
 INSERT INTO rivals (day, first, second, together)
@@ -99,9 +98,9 @@ ORDER BY 3, 1, 2;
 
 -- name: UsageCounts :many
 SELECT (u.day >= @since::date)::boolean AS current,
-  GROUPING(date_trunc(@bucket::text, u.day::timestamp)::date, CASE WHEN @by::text = 'harness' THEN coalesce(u.harness, '') ELSE u.skill_uri END)::int AS level,
+  GROUPING(date_trunc(@bucket::text, u.day::timestamp)::date, CASE WHEN @by::text = 'harness' THEN coalesce(u.harness, '') WHEN @by::text = 'entrypoint' THEN u.entrypoint ELSE u.skill_uri END)::int AS level,
   coalesce(date_trunc(@bucket::text, u.day::timestamp)::date, 'epoch'::date)::date AS start,
-  coalesce(CASE WHEN @by::text = 'harness' THEN coalesce(u.harness, '') ELSE u.skill_uri END, '')::text AS key,
+  coalesce(CASE WHEN @by::text = 'harness' THEN coalesce(u.harness, '') WHEN @by::text = 'entrypoint' THEN u.entrypoint ELSE u.skill_uri END, '')::text AS key,
   sum(u.candidates)::bigint AS candidates,
   sum(u.recommended)::bigint AS recommended,
   sum(u.adopted)::bigint AS adopted,
@@ -118,17 +117,18 @@ WHERE u.day >= @previous::date AND u.day < @until::date
     AND NOT coalesce(sn.path <@ ANY (sqlc.arg(denied)::text[]::ltree[]) OR tn.path <@ ANY (sqlc.arg(denied)::text[]::ltree[]), false))
   AND (@skill::text = '' OR u.skill_uri LIKE @skill::text)
   AND (@source::text = '' OR CASE WHEN sn.type = 'personal' THEN 'personal' WHEN subpath(sn.path, 0, least(nlevel(sn.path), 2))::text = @tenant::text THEN 'tenant' WHEN s.visibility = 'public' THEN 'public' ELSE 'shared' END = @source::text)
+  AND (@entrypoint::text = '' OR u.entrypoint = @entrypoint::text)
 GROUP BY GROUPING SETS (
   ((u.day >= @since::date)),
   ((u.day >= @since::date), date_trunc(@bucket::text, u.day::timestamp)::date),
-  ((u.day >= @since::date), CASE WHEN @by::text = 'harness' THEN coalesce(u.harness, '') ELSE u.skill_uri END)
+  ((u.day >= @since::date), CASE WHEN @by::text = 'harness' THEN coalesce(u.harness, '') WHEN @by::text = 'entrypoint' THEN u.entrypoint ELSE u.skill_uri END)
 );
 
 -- name: UsageMembers :many
 SELECT (c.created_at >= @since::timestamptz)::boolean AS current,
-  GROUPING(date_trunc(@bucket::text, c.created_at AT TIME ZONE 'UTC')::date, CASE WHEN @by::text = 'harness' THEN coalesce(c.harness, '') ELSE c.skill_uri END)::int AS level,
+  GROUPING(date_trunc(@bucket::text, c.created_at AT TIME ZONE 'UTC')::date, CASE WHEN @by::text = 'harness' THEN coalesce(c.harness, '') WHEN @by::text = 'entrypoint' THEN c.entrypoint ELSE c.skill_uri END)::int AS level,
   coalesce(date_trunc(@bucket::text, c.created_at AT TIME ZONE 'UTC')::date, 'epoch'::date)::date AS start,
-  coalesce(CASE WHEN @by::text = 'harness' THEN coalesce(c.harness, '') ELSE c.skill_uri END, '')::text AS key,
+  coalesce(CASE WHEN @by::text = 'harness' THEN coalesce(c.harness, '') WHEN @by::text = 'entrypoint' THEN c.entrypoint ELSE c.skill_uri END, '')::text AS key,
   count(DISTINCT c.member_id)::bigint AS members
 FROM calls c
 JOIN nodes n ON n.id = c.node_id
@@ -140,10 +140,11 @@ WHERE c.method = 'read' AND c.outcome = 'ok'
     AND NOT coalesce(sn.path <@ ANY (sqlc.arg(denied)::text[]::ltree[]) OR subpath(n.path, 0, least(nlevel(n.path), 2)) <@ ANY (sqlc.arg(denied)::text[]::ltree[]), false))
   AND (@skill::text = '' OR c.skill_uri LIKE @skill::text)
   AND (@source::text = '' OR CASE WHEN sn.type = 'personal' THEN 'personal' WHEN subpath(sn.path, 0, least(nlevel(sn.path), 2))::text = @tenant::text THEN 'tenant' WHEN s.visibility = 'public' THEN 'public' ELSE 'shared' END = @source::text)
+  AND (@entrypoint::text = '' OR c.entrypoint = @entrypoint::text)
 GROUP BY GROUPING SETS (
   ((c.created_at >= @since::timestamptz)),
   ((c.created_at >= @since::timestamptz), date_trunc(@bucket::text, c.created_at AT TIME ZONE 'UTC')::date),
-  ((c.created_at >= @since::timestamptz), CASE WHEN @by::text = 'harness' THEN coalesce(c.harness, '') ELSE c.skill_uri END)
+  ((c.created_at >= @since::timestamptz), CASE WHEN @by::text = 'harness' THEN coalesce(c.harness, '') WHEN @by::text = 'entrypoint' THEN c.entrypoint ELSE c.skill_uri END)
 );
 
 -- name: UsageGroups :many
@@ -166,6 +167,7 @@ WHERE f.created_at >= @since::timestamptz AND f.created_at < @until::timestamptz
     AND NOT coalesce(sn.path <@ ANY (sqlc.arg(denied)::text[]::ltree[]) OR subpath(n.path, 0, least(nlevel(n.path), 2)) <@ ANY (sqlc.arg(denied)::text[]::ltree[]), false))
   AND (@skill::text = '' OR f.skill_uri LIKE @skill::text)
   AND (@source::text = '' OR CASE WHEN sn.type = 'personal' THEN 'personal' WHEN subpath(sn.path, 0, least(nlevel(sn.path), 2))::text = @tenant::text THEN 'tenant' WHEN s.visibility = 'public' THEN 'public' ELSE 'shared' END = @source::text)
+  AND (@entrypoint::text = '' OR f.entrypoint = @entrypoint::text)
 GROUP BY ms.group_id
 HAVING count(DISTINCT f.member_id) >= @least::bigint
 ORDER BY 1;
@@ -197,6 +199,7 @@ WHERE f.created_at >= @since::timestamptz AND f.created_at < @until::timestamptz
       OR f.member_id::text = ANY (@excluded::text[]), false))
   AND (@skill::text = '' OR f.skill_uri LIKE @skill::text)
   AND (@source::text = '' OR CASE WHEN sn.type = 'personal' THEN 'personal' WHEN subpath(sn.path, 0, least(nlevel(sn.path), 2))::text = @tenant::text THEN 'tenant' WHEN s.visibility = 'public' THEN 'public' ELSE 'shared' END = @source::text)
+  AND (@entrypoint::text = '' OR f.entrypoint = @entrypoint::text)
 GROUP BY f.member_id
 ORDER BY 1;
 

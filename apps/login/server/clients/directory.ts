@@ -1,4 +1,4 @@
-import { and, asc, eq, gt } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, max } from 'drizzle-orm'
 import { alias, bigint, boolean, customType, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { database } from '../repositories'
 
@@ -30,10 +30,12 @@ const registry = pgTable('registry', {
   document: jsonb('document').notNull(),
 })
 
-const outbox = pgTable('outbox', {
-  id: bigint('id', { mode: 'number' }).primaryKey(),
+const audits = pgTable('audits', {
+  id: bigint('id', { mode: 'number' }).notNull(),
+  nodeId: bigint('node_id', { mode: 'number' }).notNull(),
+  memberId: uuid('member_id'),
   action: text('action').notNull(),
-  nodeId: bigint('node_id', { mode: 'number' }),
+  outcome: text('outcome').notNull(),
   details: jsonb('details').notNull(),
 })
 
@@ -77,8 +79,18 @@ export async function impersonating(account: string, tenant: number, actor: stri
   return Boolean(row)
 }
 
-export async function events(after: number, limit: number) {
-  return database.select().from(outbox).where(gt(outbox.id, after)).orderBy(asc(outbox.id)).limit(limit)
+export async function events(after: number, actions: string[], limit: number) {
+  return database
+    .select({ id: audits.id, nodeId: audits.nodeId, memberId: audits.memberId, action: audits.action, details: audits.details })
+    .from(audits)
+    .where(and(gt(audits.id, after), inArray(audits.action, actions), eq(audits.outcome, 'success')))
+    .orderBy(asc(audits.id))
+    .limit(limit)
+}
+
+export async function latest() {
+  const [row] = await database.select({ id: max(audits.id) }).from(audits)
+  return row?.id ?? 0
 }
 
 export async function tenant(id: number) {
@@ -86,7 +98,7 @@ export async function tenant(id: number) {
   return row?.name ?? ''
 }
 
-export async function email(member: string) {
-  const [row] = await database.select({ email: members.email }).from(members).where(eq(members.id, member)).limit(1)
-  return row?.email
+export async function member(id: string) {
+  const [row] = await database.select({ email: members.email, account: members.accountId }).from(members).where(eq(members.id, id)).limit(1)
+  return row
 }

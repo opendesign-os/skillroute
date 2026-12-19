@@ -99,12 +99,12 @@ const metrics = computed<Tile[]>(() =>
     link: linkOptions({ to: '/health', search: { tab: symptom } }),
     parts: traits[symptom].map((value) => {
       const total = diagnoses.value.filter((item) => item.symptom === symptom && trait(item) === value).length
-      return { label: t(`health.metrics.parts.${value}`), value: total, detail: n(total, 'integer') }
+      return { label: t(`health.metrics.parts.${value}`), value: total }
     }),
   })),
 )
 
-const mix = computed(() => models.Symptom.options.map((symptom) => ({ label: t(`health.tabs.${symptom}`), value: count(symptom), detail: n(count(symptom), 'integer') })))
+const mix = computed(() => models.Symptom.options.map((symptom) => ({ label: t(`health.tabs.${symptom}`), value: count(symptom) })))
 const found = computed(() => mix.value.some((part) => part.value))
 
 const worst = computed(() => {

@@ -35,12 +35,12 @@ docs/openapi.json     接口契约，从代码生成
 
 ## 配置
 
-配置的读法和 Go 服务一致（[决策 50](../../README.md#关键决策)），用 pydantic-settings：地址、密钥和默认模型是环境变量（不分大小写），启动时由 python-dotenv 读当前目录的 `.env`（不入库，照 `.env.example` 建，里面是本机开发的示例值），没有默认值的变量缺了时一次列出全部，进程退出；额外的召回模型这类不随环境变的结构写在配置文件里（默认当前目录的 `config.yaml`，`--config` 指定其他文件），没有这个文件时只用环境变量和默认值；优先级是环境变量、配置文件、代码里的默认值，写错的字段名会报错，环境变量设成空值等于没设。
+配置的读法和 Go 服务一致（[决策 50](../../README.md#关键决策)），用 pydantic-settings：地址、密钥和默认模型是环境变量（不分大小写），启动时由 python-dotenv 读当前目录和仓库根目录（上两级）的 `.env`（不入库，照两处的 `.env.example` 建，里面是本机开发的示例值），进程里已有的环境变量优先，其次是当前目录的，最后是根目录的；没有默认值的变量缺了时一次列出全部，进程退出；额外的召回模型这类不随环境变的结构写在配置文件里（默认当前目录的 `config.yaml`，`--config` 指定其他文件），没有这个文件时只用环境变量和默认值；优先级是环境变量、配置文件、代码里的默认值，写错的字段名会报错，环境变量设成空值等于没设。
 
 | 字段 | 环境变量 | 默认值 | 说明 |
 |---|---|---|---|
-| `host`、`port` | `HOST`、`PORT` | 无，必填 | 监听地址，本机开发是 `127.0.0.1`、`8100`，compose 里是 `0.0.0.0`、`8100` |
-| — | `OPENAI_MODEL` | 无，必填 | 默认模型，接口地址和 API key 由 openai SDK 读 `OPENAI_BASE_URL`、`OPENAI_API_KEY`；它也是接口里的 `model` 和 Qdrant 集合名 |
+| `host`、`port` | `HOST`、`PORT` | 无，`serve` 必填 | 监听地址，本机开发是 `127.0.0.1`、`8100` |
+| — | `OPENAI_MODEL` | 无，`serve`、`reencode`、`drop` 必填 | 默认模型，接口地址和 API key 由 openai SDK 读 `OPENAI_BASE_URL`、`OPENAI_API_KEY`；它也是接口里的 `model` 和 Qdrant 集合名 |
 | `models` | — | 空 | 默认模型之外的召回模型，字段见下表；和默认模型同名的项盖过默认模型的参数 |
 | `qdrant` | `QDRANT_URL`、`QDRANT_API_KEY` | `{}`，即本机的 `localhost:6333` | 传给 `AsyncQdrantClient` 的参数，如 `url`、`host`、`port`、`prefer_grpc`、`api_key`；地址和密钥用环境变量，其余写在配置文件里 |
 | `collection` | — | 见[部署与并发](#部署与并发) | 新建集合的参数，字段同 Qdrant 的 `create_collection`，启动时校验；设置后整体替换默认值 |
@@ -61,6 +61,7 @@ docs/openapi.json     接口契约，从代码生成
 | `batch` | `10` | 单次请求的文本数，不能超过服务商的上限 |
 | `concurrency` | `4` | 同时发往服务商的请求数上限，超出的批次排队 |
 
+- `serve`、`reencode`、`drop` 读同一份设置，各自只要求用到的值（见上表的默认值）；`openapi` 不读配置。
 - 模型列表里的项没法用环境变量逐个覆盖：`url`、`key` 不写时由 openai SDK 读 `OPENAI_BASE_URL`、`OPENAI_API_KEY`，所以同一个服务商的模型共用 `.env` 里的一份 key；不同服务商的模型在部署自己的配置文件里写 `url` 和 `key`。
 - `query` 怎么填见[拼接规则](../../docs/layers/检索与模型层.md#拼接规则)。
 - httpx 会读取系统代理和 `HTTP(S)_PROXY`。召回模型和 Qdrant 不该走代理时，把它们的地址加进 `NO_PROXY`。
@@ -68,7 +69,7 @@ docs/openapi.json     接口契约，从代码生成
 
 ## 运行
 
-在仓库根目录安装依赖，照 `.env.example` 在本目录建 `.env` 填 `OPENAI_API_KEY`，再在本目录运行；和其他服务一起启动用根目录的 `pnpm dev`（[决策 52](../../README.md#关键决策)）。Qdrant 用镜像，只绑 127.0.0.1，数据在 `qdrant` 卷里：
+在仓库根目录安装依赖，照根目录和本目录的 `.env.example` 建 `.env`，在根目录的填 `OPENAI_API_KEY`，再在本目录运行；和其他服务一起启动用根目录的 `pnpm dev`（[决策 52](../../README.md#关键决策)）。Qdrant 用镜像，只绑 127.0.0.1，数据在 `qdrant` 卷里：
 
 ```bash
 docker run -d --name qdrant -p 127.0.0.1:6333:6333 -v qdrant:/qdrant/storage qdrant/qdrant:v1.20.3
@@ -80,8 +81,7 @@ uv run encoder serve --workers 4
 ## 部署与并发
 
 - 编码服务无状态（见[多实例与并发](../../docs/layers/检索与模型层.md#多实例与并发)），可以开多个实例放在负载均衡后面，连同一个 Qdrant 服务；单机用 `--workers` 开多个进程，通常等于 CPU 核数。
-- 连 Qdrant 用 gRPC（`prefer_grpc: true`）：高并发下比 REST 快，也更稳定。REST 默认最多 100 个连接，用 REST 时要调大 `pool_size`。
-- Windows 开发机用 REST：2026-11 在 Windows 上压测时，gRPC 异步客户端在高并发写入下出现过卡住。
+- 连 Qdrant 默认走 REST；gRPC 端口通时在配置文件里写 `qdrant: {prefer_grpc: true}` 改走 gRPC，高并发下更快也更稳定。REST 默认最多 100 个连接，并发高时调大 `pool_size`。Windows 开发机用 REST：gRPC 的异步客户端在高并发写入下会卡住（2026-11 压测）。
 - `collection` 的默认值针对读多写少的检索负载，在新建集合时生效：
 
 ```yaml
@@ -94,7 +94,7 @@ collection:
 - Qdrant 集群在这里加分片数和副本数，如 `shard_number: 2`、`replication_factor: 2`，副本分摊读请求。设置时要带上上面的默认项，否则会被整体替换掉。
 - 吞吐上限通常在召回模型服务商的限流和 Qdrant。
 - 编码服务没有鉴权，只在内网给入库服务和路由服务调用；网关只放行控制台读的 `GET /health`。
-- 镜像：在仓库根目录 `docker build -f services/encoder/Dockerfile .`，按 uv 的多阶段做法把虚拟环境装好再拷进 python slim，以 nobody 运行，工作目录是 `/etc/skillroute`，有配置文件时挂到这里的 `config.yaml`。用 [docker/compose.yaml](../../docker/compose.yaml) 部署时本目录的 `.env` 是 `env_file`，compose 覆盖 `HOST`、`PORT`，用 `QDRANT_URL` 把 Qdrant 换成容器里的地址，用 compose 内联的配置文件让它走 gRPC（`qdrant.prefer_grpc`），见[组件与部署](../../README.md#组件与部署)。
+- 运行：在仓库根目录 `uv sync --locked --no-dev --package skillroute-encoder`，只装本服务运行要的依赖；再在本目录执行 `uv run --no-sync encoder serve --workers <CPU 核数>`，读本目录的 `config.yaml`、本目录和仓库根目录的 `.env`，也可以直接用进程的环境变量。`QDRANT_URL` 指向部署方的 Qdrant，见[组件与部署](../../README.md#组件与部署)。
 
 ## 换模型
 
@@ -105,8 +105,6 @@ collection:
 3. 检索请求带 `"model": "<新模型>"`，按[评测与门禁](../../docs/layers/路由层.md#评测与门禁)跑评测并回放历史请求。
 4. 通过后把 `.env` 的 `OPENAI_MODEL` 改为新模型，重启各实例；新模型在 `models` 里写的参数照样生效。
 5. `uv run encoder drop <旧模型>` 删除旧向量。
-
-本地模式下执行 `reencode`、`drop` 前先停掉服务，见[部署与并发](#部署与并发)。
 
 ## 开发
 

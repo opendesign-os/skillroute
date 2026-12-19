@@ -1,7 +1,7 @@
 import { encoder, ingest } from '@skillroute/queries'
 import { computed } from 'vue'
 
-export type State = 'ok' | 'down' | 'pending'
+type State = 'ok' | 'down' | 'pending'
 
 export function useServices(enabled: () => boolean = () => true) {
   const store = ingest.useHealth({ query: { staleTime: 10_000, retry: false, enabled } })

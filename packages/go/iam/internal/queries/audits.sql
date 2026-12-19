@@ -53,3 +53,9 @@ UNION ALL SELECT 'time', to_char(date_trunc(@bucket::text, created_at AT TIME ZO
 
 -- name: MaintainAudits :exec
 SELECT audits_maintain();
+
+-- name: Lock :exec
+SELECT pg_advisory_xact_lock(@key::bigint);
+
+-- name: Notify :exec
+SELECT pg_notify(@channel::text, @payload::text);

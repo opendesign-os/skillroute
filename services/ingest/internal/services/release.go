@@ -154,7 +154,9 @@ func (s *Release) Delete(ctx context.Context, caller iam.Caller, in models.Versi
 	if _, err := s.permit(ctx, caller, uri, policy.Write, action); err != nil {
 		return err
 	}
-	return s.change(ctx, uri, func(tx *repositories.Tx, row schemas.Skill) error {
+	var owner string
+	var digests []string
+	err := s.change(ctx, uri, func(tx *repositories.Tx, row schemas.Skill) error {
 		version, err := s.lookup(ctx, tx.Queries, schemas.VersionParams{SkillURI: uri, ID: in.Version})
 		if err != nil {
 			return err
@@ -162,6 +164,11 @@ func (s *Release) Delete(ctx context.Context, caller iam.Caller, in models.Versi
 		if !slices.Contains([]string{skill.Draft, skill.Rejected}, version.State) {
 			return problem.Conflict("Only draft and rejected versions can be deleted; version %s is %s, so yank or revoke it instead", version.ID, version.State)
 		}
+		used, err := tx.Digests(ctx, schemas.DigestsParams{SkillURI: uri, VersionID: version.ID})
+		if err != nil {
+			return err
+		}
+		owner, digests = row.Owner, used
 		if err := tx.DeleteVersion(ctx, schemas.DeleteVersionParams{SkillURI: uri, ID: version.ID}); err != nil {
 			return err
 		}
@@ -170,6 +177,11 @@ func (s *Release) Delete(ctx context.Context, caller iam.Caller, in models.Versi
 		}
 		return tx.Emit(ctx, domain.Event{Action: "delete", URI: uri, Version: version.ID, Node: row.NodeID})
 	})
+	if err != nil {
+		return err
+	}
+	s.purge(ctx, owner, digests)
+	return nil
 }
 
 func (s *Release) Erase(ctx context.Context, caller iam.Caller, in models.BlobPath) (models.Erasure, error) {
@@ -182,6 +194,9 @@ func (s *Release) Erase(ctx context.Context, caller iam.Caller, in models.BlobPa
 	object := iam.Reference{Type: "blob", ID: in.Owner + "@" + in.Digest}
 	root := s.root()
 	if err := s.authorize(ctx, caller, policy.Manage, s.iam.Node(root), action, tenant.ID, object); err != nil {
+		return models.Erasure{}, err
+	}
+	if err := s.store.EraseBlob(ctx, schemas.EraseBlobParams{Owner: in.Owner, Digest: in.Digest}); err != nil {
 		return models.Erasure{}, err
 	}
 	rows, err := s.store.Referencing(ctx, schemas.ReferencingParams{Owner: in.Owner, Digest: in.Digest})
@@ -230,9 +245,6 @@ func (s *Release) Erase(ctx context.Context, caller iam.Caller, in models.BlobPa
 		return models.Erasure{}, problem.BadGateway("Failed to delete from content storage: %v", err)
 	}
 	return erasure, s.store.Tx(ctx, func(tx *repositories.Tx) error {
-		if err := tx.EraseBlob(ctx, schemas.EraseBlobParams{Owner: in.Owner, Digest: in.Digest}); err != nil {
-			return err
-		}
 		return tx.Record(ctx, caller, action, tenant.ID, object, erasure)
 	})
 }

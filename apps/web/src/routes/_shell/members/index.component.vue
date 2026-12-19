@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { Series, Tile } from '@skillroute/components'
 import { CircleDashed, Ellipsis, FileUp, MailPlus, Search, UserPlus, UserRound, Users } from '@lucide/vue'
-import { Badges, Board, Chart, columnHelper, DataTable, days, Donut, Enum, Menu, Notice, Page, Panel, Person, Picker, Segments, Strip, useDataTable } from '@skillroute/components'
-import { useLabel, useOptions } from '@skillroute/composables'
+import { Badges, Board, Chart, columnHelper, DataTable, days, Donut, Entity, Enum, Menu, Notice, Page, Panel, Picker, Segments, Strip, useDataTable } from '@skillroute/components'
+import { day, useLabel, useOptions } from '@skillroute/composables'
 import * as models from '@skillroute/models'
 import { ingest, violations } from '@skillroute/queries'
 import { Badge, Button, Checkbox, Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet, InputGroup, InputGroupAddon, InputGroupInput, Skeleton, Textarea } from '@skillroute/shadcn'
@@ -16,11 +16,11 @@ import { Confirm, Modal, Problem } from '../../../components'
 import { useDirectory, useMe, useSearchParams } from '../../../composables'
 
 type Member = models.ingest.Member
+type Row = Member & { node: string; manager: string; groups: string[] }
 type Status = 'all' | Member['status']
 type Invitation = Pick<models.ingest.InviteMemberBody, 'type' | 'group_ids'> & { emails: string }
 type Placement = Pick<models.ingest.UpdateMemberBody, 'node_id' | 'manager_id'>
 
-const day = 86_400_000
 const statuses = ['all', 'invited', 'active', 'inactive'] as const satisfies readonly Status[]
 const shades: Record<Member['status'], string> = { active: 'var(--good)', invited: 'var(--chart-3)', inactive: 'var(--chart-muted)' }
 
@@ -51,10 +51,10 @@ const teams = computed(() => {
 const label = (member: Member) => member.account?.name || member.email
 const manager = (member: Member) => member.path.split('.').at(-2)
 const place = (member: Member) => (member.node_id === tenant.value?.id ? t('members.unassigned') : (addresses.value.get(member.node_id) ?? '—'))
+const rows = computed<Row[]>(() => all.value.map((member) => ({ ...member, node: place(member), manager: name(manager(member)), groups: teams.value.get(member.id) ?? [] })))
 
 const count = (status: Member['status'], list = all.value) => list.filter((member) => member.status === status).length
 const metrics = computed<Tile[]>(() => {
-  const slice = (label: string, value: number, color?: string) => ({ label, value, detail: n(value, 'integer'), color })
   const guests = all.value.filter((member) => member.type === 'guest')
   const unassigned = all.value.filter((member) => member.status !== 'inactive' && member.node_id === tenant.value?.id)
   return [
@@ -63,28 +63,28 @@ const metrics = computed<Tile[]>(() => {
       icon: Users,
       value: n(all.value.length, 'integer'),
       detail: t('members.metrics.totalNote', { n: count('active') }, count('active')),
-      parts: (['active', 'invited', 'inactive'] as const).map((status) => slice(display('status', status), count(status), shades[status])),
+      parts: (['active', 'invited', 'inactive'] as const).map((status) => ({ label: display('status', status), value: count(status), color: shades[status] })),
     },
     {
       label: t('members.metrics.invited'),
       icon: MailPlus,
       value: n(count('invited'), 'integer'),
       detail: t('members.metrics.invitedNote'),
-      parts: (['member', 'guest'] as const).map((type) => slice(t(`membership.${type}`), all.value.filter((member) => member.status === 'invited' && member.type === type).length)),
+      parts: (['member', 'guest'] as const).map((type) => ({ label: t(`membership.${type}`), value: all.value.filter((member) => member.status === 'invited' && member.type === type).length })),
     },
     {
       label: t('members.metrics.guests'),
       icon: UserRound,
       value: n(guests.length, 'integer'),
       detail: t('members.metrics.guestsNote'),
-      parts: (['active', 'invited', 'inactive'] as const).map((status) => slice(t(`status.${status}`), count(status, guests), shades[status])),
+      parts: (['active', 'invited', 'inactive'] as const).map((status) => ({ label: t(`status.${status}`), value: count(status, guests), color: shades[status] })),
     },
     {
       label: t('members.metrics.unassigned'),
       icon: CircleDashed,
       value: n(unassigned.length, 'integer'),
       detail: t('members.metrics.unassignedNote'),
-      parts: (['active', 'invited'] as const).map((status) => slice(t(`status.${status}`), count(status, unassigned), shades[status])),
+      parts: (['active', 'invited'] as const).map((status) => ({ label: t(`status.${status}`), value: count(status, unassigned), color: shades[status] })),
     },
   ]
 })
@@ -217,19 +217,18 @@ const actions = (member: Member) => {
   ]
 }
 
-const column = columnHelper<Member>()
+const column = columnHelper<Row>()
 const columns = column.columns([
   column.accessor((row) => `${row.account?.name ?? ''} ${row.email}`, {
     id: 'member',
     header: () => t('members.member'),
-    cell: ({ row }) => h(Person, { name: label(row.original), detail: row.original.email }),
+    cell: ({ row }) => h(Entity, { name: label(row.original), detail: row.original.email }),
   }),
-  column.accessor((row) => place(row), { id: 'node', header: () => t('members.node'), meta: { muted: true, from: '3xl' } }),
-  column.accessor((row) => name(manager(row)), { id: 'manager', header: () => t('members.manager'), cell: ({ getValue }) => getValue() || '—', meta: { muted: true, from: '4xl' } }),
+  column.accessor('node', { header: () => t('members.node'), meta: { muted: true, from: '3xl' } }),
+  column.accessor('manager', { header: () => t('members.manager'), cell: ({ getValue }) => getValue() || '—', meta: { muted: true, from: '4xl' } }),
   column.accessor('type', { header: () => t('term.type'), cell: ({ getValue }) => display('membership', getValue()), enableGlobalFilter: false, meta: { muted: true, from: '2xl' } }),
   column.accessor('status', { header: () => t('term.status'), cell: ({ getValue }) => h(Enum, { kind: 'status', value: getValue(), dot: true }), filterFn: 'equals', enableGlobalFilter: false }),
-  column.accessor((row) => teams.value.get(row.id) ?? [], {
-    id: 'groups',
+  column.accessor('groups', {
     header: () => t('members.groups'),
     cell: ({ getValue }) => h(Badges, { items: getValue().map((item) => ({ key: item, label: item })) }),
     enableGlobalFilter: false,
@@ -254,7 +253,7 @@ const columnFilters = computed<Array<{ id: string; value: unknown }>>({
   },
 })
 
-const table = useDataTable({ name: 'members', columns, data: all, globalFilter, columnFilters })
+const table = useDataTable({ name: 'members', columns, data: rows, globalFilter, columnFilters })
 const filtered = computed(() => table.getFilteredRowModel().rows.length)
 
 const tally = (id: string) => table.getColumn(id)?.getFacetedUniqueValues() ?? new Map<unknown, number>()

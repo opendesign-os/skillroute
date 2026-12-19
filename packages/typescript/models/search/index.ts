@@ -1,10 +1,10 @@
 import { z } from 'zod'
 import { Rule } from '../ingest'
+import { Breakdown, UsageSearch } from './usage'
 
 export * from './audits'
 export * from './calls'
 export * from './members'
-export * from './namespace'
 export * from './overview'
 export * from './requests'
 export * from './roles'
@@ -30,6 +30,9 @@ export type SkillTab = z.infer<typeof SkillTab>
 
 export const SkillSearch = z.object({
   tab: SkillTab.default('overview').catch('overview'),
+  span: UsageSearch.shape.span,
+  entrypoint: UsageSearch.shape.entrypoint,
+  by: Breakdown.default('harness').catch('harness'),
 })
 
 export const VersionSearch = z.object({

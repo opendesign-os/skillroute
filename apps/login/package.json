@@ -3,12 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "nuxt dev",
+    "dev": "nuxt dev --dotenv ../../.env --dotenv .env",
     "build": "nuxt build && pnpm run build:migrate && esbuild server/telemetry.mjs --outfile=.output/server/telemetry.mjs",
     "build:migrate": "esbuild server/migrate.ts --bundle --platform=node --external:pg-native --outfile=.output/migrate.cjs",
-    "start": "node --env-file-if-exists=.env --import ./.output/server/telemetry.mjs .output/server/index.mjs",
-    "migrate": "pnpm run build:migrate && node --env-file-if-exists=.env .output/migrate.cjs",
-    "generate": "auth generate --config server/services/schema.ts --adapter drizzle --dialect postgresql --output server/schemas/index.ts --yes && drizzle-kit generate",
+    "start": "node --env-file-if-exists=../../.env --env-file-if-exists=.env --import ./.output/server/telemetry.mjs .output/server/index.mjs",
+    "migrate": "pnpm run build:migrate && node --env-file-if-exists=../../.env --env-file-if-exists=.env .output/migrate.cjs",
+    "generate": "node --env-file-if-exists=../../.env --env-file-if-exists=.env node_modules/auth/dist/index.mjs generate --config server/services/schema.ts --adapter drizzle --dialect postgresql --output server/schemas/index.ts --yes && drizzle-kit generate",
     "typecheck": "nuxt typecheck"
   },
   "dependencies": {
@@ -21,6 +21,8 @@
     "@opentelemetry/sdk-node": "0.302.0",
     "@skillroute/components": "workspace:*",
     "@skillroute/i18n": "workspace:*",
+    "@skillroute/models": "workspace:*",
+    "@skillroute/queries": "workspace:*",
     "@skillroute/shadcn": "workspace:*",
     "@t3-oss/env-core": "0.13.11",
     "@vueuse/core": "15.1.0",

@@ -248,11 +248,34 @@ func (q *Queries) ListAudits(ctx context.Context, arg ListAuditsParams) ([]ListA
 	return items, nil
 }
 
+const lock = `-- name: Lock :exec
+SELECT pg_advisory_xact_lock($1::bigint)
+`
+
+func (q *Queries) Lock(ctx context.Context, key int64) error {
+	_, err := q.db.Exec(ctx, lock, key)
+	return err
+}
+
 const maintainAudits = `-- name: MaintainAudits :exec
 SELECT audits_maintain()
 `
 
 func (q *Queries) MaintainAudits(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, maintainAudits)
+	return err
+}
+
+const notify = `-- name: Notify :exec
+SELECT pg_notify($1::text, $2::text)
+`
+
+type NotifyParams struct {
+	Channel string `db:"channel"`
+	Payload string `db:"payload"`
+}
+
+func (q *Queries) Notify(ctx context.Context, arg NotifyParams) error {
+	_, err := q.db.Exec(ctx, notify, arg.Channel, arg.Payload)
 	return err
 }

@@ -74,7 +74,7 @@ func (s *Services) CreateTenant(ctx context.Context, account models.Account, add
 		switch {
 		case err == nil:
 			first = true
-			owner.NodeID, owner.RoleID, owner.ScopeID = root, domain.PlatformAdmin, domain.Root
+			owner.NodeID, owner.RoleID, owner.ScopeID = root, domain.Superadmin, domain.Root
 			grants = append(grants, grant{row: owner})
 		case !errors.Is(err, pgx.ErrNoRows):
 			return err

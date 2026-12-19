@@ -75,7 +75,7 @@ CREATE INDEX sources_node ON sources (node_id);
 CREATE TABLE reviews (
   id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   skill_uri  text NOT NULL REFERENCES skills (uri) ON UPDATE CASCADE ON DELETE CASCADE,
-  version_id text,
+  version_id text NOT NULL,
   kind       text NOT NULL,
   verdict    text NOT NULL,
   detail     jsonb NOT NULL,

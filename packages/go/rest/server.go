@@ -27,6 +27,7 @@ type Options struct {
 	Title       string
 	Version     string
 	Description string
+	Prefix      string
 	Locales     fs.FS
 	Log         *slog.Logger
 }
@@ -51,7 +52,7 @@ func NewServer(options Options) *Server {
 	config.Transformers = append(config.Transformers, conceal(options.Log), translate)
 	multiplexer := http.NewServeMux()
 	handler := otelhttp.NewHandler(localized(catalog(shared, options.Locales), typed(unmatched(multiplexer))), "", otelhttp.WithRouteTracking())
-	return &Server{API: humago.New(multiplexer, config), multiplexer: multiplexer, handler: handler}
+	return &Server{API: huma.NewAPI(config, humago.NewAdapter(multiplexer, options.Prefix)), multiplexer: multiplexer, handler: handler}
 }
 
 func (s *Server) Handle(pattern string, handler http.Handler) {

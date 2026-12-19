@@ -218,7 +218,9 @@ func (s *Catalog) Delete(ctx context.Context, caller iam.Caller, in models.Skill
 	if _, err := s.permit(ctx, caller, uri, policy.Manage, action); err != nil {
 		return err
 	}
-	return s.change(ctx, uri, func(tx *repositories.Tx, current schemas.Skill) error {
+	var owner string
+	var digests []string
+	err := s.change(ctx, uri, func(tx *repositories.Tx, current schemas.Skill) error {
 		id := strconv.FormatInt(current.ID, 10)
 		if err := tx.DeleteTargetRules(ctx, schemas.DeleteTargetRulesParams{TargetType: policy.Skill, TargetID: id}); err != nil {
 			return err
@@ -226,6 +228,11 @@ func (s *Catalog) Delete(ctx context.Context, caller iam.Caller, in models.Skill
 		if err := s.iam.Unbind(ctx, tx, caller, iam.Reference{Type: policy.Skill, ID: id}); err != nil {
 			return err
 		}
+		used, err := tx.Digests(ctx, schemas.DigestsParams{SkillURI: uri})
+		if err != nil {
+			return err
+		}
+		owner, digests = current.Owner, used
 		if err := tx.DeleteSkill(ctx, uri); err != nil {
 			return err
 		}
@@ -234,6 +241,11 @@ func (s *Catalog) Delete(ctx context.Context, caller iam.Caller, in models.Skill
 		}
 		return tx.Emit(ctx, domain.Event{Action: "delete", URI: uri, Node: current.NodeID, Detail: map[string]any{"id": current.ID, "visibility": current.Visibility}})
 	})
+	if err != nil {
+		return err
+	}
+	s.purge(ctx, owner, digests)
+	return nil
 }
 
 func (s *Catalog) Versions(ctx context.Context, caller iam.Caller, in models.SkillPath) (models.Versions, error) {
@@ -286,7 +298,7 @@ func (s *Catalog) Version(ctx context.Context, caller iam.Caller, in models.Vers
 			return models.VersionDetail{}, problem.NotFound("Skill %s has no version %s", uri, in.Version)
 		}
 	}
-	reviews, err := s.store.Reviews(ctx, schemas.ReviewsParams{SkillURI: uri, VersionID: zeronull.Text(version.ID)})
+	reviews, err := s.store.Reviews(ctx, schemas.ReviewsParams{SkillURI: uri, VersionID: version.ID})
 	if err != nil {
 		return models.VersionDetail{}, err
 	}

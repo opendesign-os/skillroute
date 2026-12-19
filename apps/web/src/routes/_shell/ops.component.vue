@@ -17,7 +17,6 @@ const catalog = useSkills()
 const status = (query: typeof store | typeof index, value: () => string) => (query.isError.value ? t('ops.down') : value())
 
 const metrics = computed<Tile[]>(() => {
-  const slice = (label: string, value: number, color?: string) => ({ label, value, detail: n(value, 'integer'), color })
   const up = states.value.filter((state) => state === 'ok').length
   const down = states.value.filter((state) => state === 'down').length
   const skills = catalog.data.value ?? []
@@ -28,14 +27,14 @@ const metrics = computed<Tile[]>(() => {
       value: states.value.includes('pending') ? undefined : `${n(up, 'integer')}/${n(states.value.length, 'integer')}`,
       detail: `${t('ops.database')} ${status(store, () => (store.data.value?.database === 'ok' ? t('ops.ok') : (store.data.value?.database ?? '')))} · ${t('ops.model')} ${status(index, () => index.data.value?.model ?? '')}`,
       mark: 'gauge',
-      parts: [slice(t('ops.ok'), up, 'var(--good)'), slice(t('ops.down'), down, 'var(--bad)')],
+      parts: [{ label: t('ops.ok'), value: up, color: 'var(--good)' }, { label: t('ops.down'), value: down, color: 'var(--bad)' }],
     },
     {
       label: t('ops.metrics.skills'),
       icon: Boxes,
       value: catalog.isPending.value || index.isPending.value ? undefined : n(skills.length, 'integer'),
       detail: `${t('ops.models')} ${index.data.value?.models.join(', ') || '—'} · ${t('ops.skills')} ${n(index.data.value?.skills ?? 0, 'integer')}/${n(skills.length, 'integer')}`,
-      parts: models.ingest.Listing.shape.status.options.map((value) => slice(t(`status.${value}`), skills.filter((skill) => skill.status === value).length)),
+      parts: models.ingest.Listing.shape.status.options.map((value) => ({ label: t(`status.${value}`), value: skills.filter((skill) => skill.status === value).length })),
     },
   ]
 })

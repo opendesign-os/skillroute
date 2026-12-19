@@ -5,18 +5,14 @@ import { ChartContainer, ChartLegendContent, ChartTooltip, ChartTooltipContent, 
 import { Orientation, StackedBar } from '@unovis/ts'
 import { VisStackedBar, VisXYContainer } from '@unovis/vue'
 import { computed } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { useParts } from './series'
 
 const props = withDefaults(defineProps<{ parts: Array<Bar & { color: string }>; bar?: boolean }>(), { bar: true })
-
-const { n } = useI18n()
 
 const labeled = computed(() => props.parts.length <= 3)
 const filled = computed(() => props.parts.filter((part) => part.value))
 const listed = computed(() => (labeled.value || !filled.value.length ? props.parts : filled.value))
-const total = computed(() => listed.value.reduce((sum, part) => sum + (part.value ?? 0), 0))
-const amount = (part: Bar) => part.detail ?? n(part.value ?? 0, 'integer')
-const share = (part: Bar) => (total.value ? n((part.value ?? 0) / total.value, 'percent') : '—')
+const { total, amount, share } = useParts(listed)
 const config = computed(() => Object.fromEntries(listed.value.map((part, index) => [index, { label: labeled.value ? part.label : `${part.label} ${amount(part)}`, color: part.color }])) satisfies ChartConfig)
 const rows = computed(() => [listed.value.map((part) => part.value ?? 0)])
 
@@ -25,7 +21,7 @@ const lanes = computed(() => listed.value.map((_part, index) => (row: number[]) 
 const color = (_row: number[], index: number) => `var(--color-${index})`
 const triggers = () => {
   const template = componentToString(config.value, ChartTooltipContent, { hideLabel: true })
-  return { [StackedBar.selectors.bar]: (bar: { stackIndex: number }) => template?.({ [bar.stackIndex]: share(listed.value[bar.stackIndex]!) }, 0) }
+  return { [StackedBar.selectors.bar]: (bar: { stackIndex: number }) => template?.({ [bar.stackIndex]: share(listed.value[bar.stackIndex]) }, 0) }
 }
 </script>
 

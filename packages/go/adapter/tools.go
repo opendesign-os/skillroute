@@ -61,6 +61,66 @@ type FeedbackParams struct {
 	Helpful *bool  `json:"helpful,omitempty" jsonschema:"Whether it helped; omit when unknown"`
 }
 
+type File struct {
+	Path string `json:"path" jsonschema:"Path relative to the skill directory, such as SKILL.md or references/policy.md"`
+	Text string `json:"text,omitempty" jsonschema:"Content of a text file"`
+	Data string `json:"data,omitempty" jsonschema:"Content of a binary file, base64-encoded; leave text empty"`
+}
+
+type UploadParams struct {
+	Files     []File `json:"files" jsonschema:"Every file of one skill, with paths relative to the skill directory; SKILL.md must be at the root"`
+	Namespace string `json:"namespace,omitempty" jsonschema:"Namespace to upload to, such as acme/billing; defaults to your personal space"`
+	Channel   string `json:"channel,omitempty" jsonschema:"Channel moved to the version once it is approved; defaults to stable"`
+}
+
+type Edit struct {
+	Path string `json:"path" jsonschema:"Path relative to the skill directory, such as SKILL.md or references/policy.md; a path that is not in the version adds the file"`
+	Text string `json:"text" jsonschema:"Whole new content of the text file; an empty string makes the file empty"`
+}
+
+type ReviseParams struct {
+	URI     string   `json:"uri" jsonschema:"URI of the skill's SKILL.md, such as skill://acme/billing/refunds/SKILL.md"`
+	Version string   `json:"version,omitempty" jsonschema:"Version to change; defaults to the version on the stable channel"`
+	Files   []Edit   `json:"files,omitempty" jsonschema:"Text files to add or replace"`
+	Remove  []string `json:"remove,omitempty" jsonschema:"Paths of files to delete, relative to the skill directory; SKILL.md cannot be deleted"`
+	Channel string   `json:"channel,omitempty" jsonschema:"Channel moved to the version once it is approved; defaults to stable"`
+}
+
+type Finding struct {
+	Severity string `json:"severity" jsonschema:"error blocks the upload; warning is advisory"`
+	Field    string `json:"field" jsonschema:"Field or file with the problem"`
+	Message  string `json:"message"`
+}
+
+type Submission struct {
+	URI      string    `json:"uri" jsonschema:"URI of the skill's SKILL.md"`
+	Version  string    `json:"version" jsonschema:"Version made from the files"`
+	Label    string    `json:"label,omitempty" jsonschema:"metadata.version from the frontmatter"`
+	State    string    `json:"state" jsonschema:"draft: generating metadata before review; review: awaiting review; published: approved; rejected: turned down in review"`
+	Created  bool      `json:"created" jsonschema:"false when the same content was uploaded before, so the existing version is returned"`
+	Findings []Finding `json:"findings" jsonschema:"Warnings from the checks"`
+}
+
+type UpdateParams struct {
+	URI       string   `json:"uri" jsonschema:"URI of the skill's SKILL.md, such as skill://acme/billing/refunds/SKILL.md"`
+	Status    string   `json:"status,omitempty" jsonschema:"active, or deprecated: still readable but left out of automatic recommendations; omit to keep the current status"`
+	Listed    *bool    `json:"listed,omitempty" jsonschema:"Whether the skill appears in skills/list and as a slash command; omit to keep the current value"`
+	Successor *string  `json:"successor,omitempty" jsonschema:"SKILL.md URI of the skill that replaces this one after a rename, such as skill://acme/billing/refunds-v2/SKILL.md; setting it also deprecates this skill unless status is given, and an empty string clears it"`
+	Domain    string   `json:"domain,omitempty" jsonschema:"Domain for every version instead of the generated one, from the platform's domain list, such as finance"`
+	Tags      []string `json:"tags,omitempty" jsonschema:"Tags for every version instead of the generated ones: up to 16, stored in lowercase; an empty list means no tags"`
+	Requires  []string `json:"requires,omitempty" jsonschema:"SKILL.md URIs of the skills this one depends on, for every version instead of the generated list: up to 20; an empty list means none"`
+	Questions []string `json:"questions,omitempty" jsonschema:"Requests the skill answers, phrased as a user would, used to recall it, for every version instead of the generated ones: up to 20 of at most 500 characters; an empty list means none"`
+	Reset     []string `json:"reset,omitempty" jsonschema:"Fields whose override to remove so that every version uses its generated value again: domain, tags, requires or questions"`
+}
+
+type Skill struct {
+	URI       string         `json:"uri" jsonschema:"URI of the skill's SKILL.md"`
+	Status    string         `json:"status" jsonschema:"active, or deprecated: still readable but left out of automatic recommendations"`
+	Listed    bool           `json:"listed" jsonschema:"Whether the skill appears in skills/list and as a slash command"`
+	Successor string         `json:"successor,omitempty" jsonschema:"SKILL.md URI of the skill that replaces this one; absent when not set"`
+	Overrides map[string]any `json:"overrides" jsonschema:"Overrides in effect, keyed by field: domain, tags, requires (SKILL.md URIs) and questions; a field without one uses the value generated for each version"`
+}
+
 type SkillEntry struct {
 	URI         string          `json:"uri"`
 	Frontmatter map[string]any  `json:"frontmatter"`

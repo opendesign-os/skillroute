@@ -1,6 +1,8 @@
 package rest
 
 import (
+	"strings"
+
 	"github.com/danielgtaylor/huma/v2"
 )
 
@@ -24,5 +26,15 @@ var descriptions = map[string]string{
 func describe(_ *huma.OpenAPI, operation *huma.Operation) {
 	for code, response := range operation.Responses {
 		response.Description = descriptions[code]
+	}
+	var causes []string
+	if operation.Responses["422"] != nil && !strings.Contains(operation.Description, "422") {
+		causes = append(causes, "422 when the request does not match this contract")
+	}
+	if operation.Responses["500"] != nil {
+		causes = append(causes, "500 on an unexpected internal error, whose details are only in the service logs")
+	}
+	if len(causes) > 0 {
+		operation.Description += " Returns " + strings.Join(causes, " and ") + "."
 	}
 }

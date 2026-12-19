@@ -227,6 +227,12 @@ importers:
       '@skillroute/i18n':
         specifier: workspace:*
         version: link:../../packages/typescript/i18n
+      '@skillroute/models':
+        specifier: workspace:*
+        version: link:../../packages/typescript/models
+      '@skillroute/queries':
+        specifier: workspace:*
+        version: link:../../packages/typescript/queries
       '@skillroute/shadcn':
         specifier: workspace:*
         version: link:../../packages/typescript/shadcn
@@ -360,6 +366,9 @@ importers:
       vue-sonner:
         specifier: 2.0.9
         version: 2.0.9(5cb6f0bc98094916b35528376eea818e)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@t3-oss/env-core':
         specifier: 0.13.11
@@ -397,9 +406,6 @@ importers:
       vue-tsc:
         specifier: 3.3.14
         version: 3.3.14(typescript@6.0.3)
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
 
   packages/typescript/components:
     dependencies:

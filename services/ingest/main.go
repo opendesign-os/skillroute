@@ -15,9 +15,9 @@ import (
 	"syscall"
 	"time"
 
-	_ "github.com/joho/godotenv/autoload"
 	"github.com/spf13/cobra"
 
+	"github.com/opendesign-os/skillroute/packages/go/dotenv"
 	"github.com/opendesign-os/skillroute/packages/go/problem"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/app"
 	"github.com/opendesign-os/skillroute/services/ingest/internal/clients"
@@ -27,6 +27,10 @@ import (
 const tokenVariable = "SKILLROUTE_TOKEN"
 
 func main() {
+	if err := dotenv.Load(); err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	root := &cobra.Command{Use: "ingest", Short: "skillroute ingest service", SilenceUsage: true}
 	root.AddCommand(serve(), migrate(), admin(), upload(), watch(), contract())
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -52,7 +56,7 @@ func serve() *cobra.Command {
 			service.Log.Info("ingest service started", "address", config.Address())
 			return service.Serve(command.Context(), config.Address())
 		}}
-	command.Flags().StringVar(&path, "config", "config.yaml", "Configuration file")
+	command.Flags().StringVar(&path, "config", "config.yaml", "configuration file")
 	return command
 }
 
@@ -60,17 +64,17 @@ func migrate() *cobra.Command {
 	var path string
 	command := &cobra.Command{Use: "migrate", Short: "Apply database migrations, including the job queue tables", Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
-			config, err := app.Load(path)
+			database, err := app.Database(path)
 			if err != nil {
 				return err
 			}
-			if err := app.Migrate(command.Context(), config); err != nil {
+			if err := app.Migrate(command.Context(), database); err != nil {
 				return err
 			}
 			_, err = fmt.Fprintln(command.OutOrStdout(), "Database is up to date")
 			return err
 		}}
-	command.Flags().StringVar(&path, "config", "config.yaml", "Configuration file")
+	command.Flags().StringVar(&path, "config", "config.yaml", "configuration file")
 	return command
 }
 
@@ -78,17 +82,17 @@ func admin() *cobra.Command {
 	var path string
 	command := &cobra.Command{Use: "admin <email>", Short: "Grant the system admin role to the account with this email, joining it to the system tenant first if needed", Args: cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
-			config, err := app.Load(path)
+			database, err := app.Database(path)
 			if err != nil {
 				return err
 			}
-			if err := app.Recover(command.Context(), config, args[0]); err != nil {
+			if err := app.Recover(command.Context(), database, args[0]); err != nil {
 				return err
 			}
 			_, err = fmt.Fprintln(command.OutOrStdout(), args[0], "is a system admin")
 			return err
 		}}
-	command.Flags().StringVar(&path, "config", "config.yaml", "Configuration file")
+	command.Flags().StringVar(&path, "config", "config.yaml", "configuration file")
 	return command
 }
 
@@ -141,9 +145,9 @@ type target struct {
 
 func uploader(command *cobra.Command) *target {
 	destination := &target{client: &http.Client{Timeout: 5 * time.Minute}, out: command.OutOrStdout()}
-	command.Flags().StringVar(&destination.server, "server", "http://127.0.0.1:8200", "Address of the ingest service")
-	command.Flags().StringVar(&destination.namespace, "namespace", "", "Target namespace; defaults to the caller's personal space")
-	command.Flags().StringVar(&destination.channel, "channel", "stable", "Channel moved after approval")
+	command.Flags().StringVar(&destination.server, "server", "http://127.0.0.1:8200", "address of the ingest service")
+	command.Flags().StringVar(&destination.namespace, "namespace", "", "target namespace; defaults to the caller's personal space")
+	command.Flags().StringVar(&destination.channel, "channel", "stable", "channel moved after approval")
 	return destination
 }
 

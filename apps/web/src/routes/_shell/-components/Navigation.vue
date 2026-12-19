@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { ArrowRight, ChevronRight, Power } from '@lucide/vue'
-import { accent, wash } from '@skillroute/components'
-import { router } from '@skillroute/queries'
-import { Avatar, AvatarFallback, Card, Progress, Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, SidebarRail, Tooltip, TooltipContent, TooltipTrigger, useSidebar } from '@skillroute/shadcn'
+import { Monogram } from '@skillroute/components'
+import { Card, Progress, Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, SidebarRail, Tooltip, TooltipContent, TooltipTrigger, useSidebar } from '@skillroute/shadcn'
 import { Link, useParams, useRouterState } from '@tanstack/vue-router'
 import { useStorage } from '@vueuse/core'
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useCatalog, useDirectory, useMe, useServices } from '../../../composables'
-import { short } from '../../../utils'
+import { absolute, basename, dirname } from '../../../utils'
 import { gates, useMenu, usePage, useQueue } from './menu'
 import Switcher from './Switcher.vue'
 
@@ -19,9 +18,8 @@ const menu = useMenu()
 const queue = useQueue()
 const page = usePage()
 const params = useParams({ strict: false })
-const { skills, diagnoses } = useCatalog()
+const { skills, diagnoses, usage } = useCatalog()
 const { members } = useDirectory()
-const stats = router.useGetStats(undefined, { query: { staleTime: 5 * 60_000 } })
 const { states } = useServices(() => gates.ops!(access))
 const path = useRouterState({ select: (current) => current.location.pathname })
 const recent = useStorage<string[]>('skillroute.recent', [])
@@ -51,20 +49,7 @@ const badges = computed<Partial<Record<string, Badge>>>(() => {
   }
 })
 
-const tallies = computed(() => new Map((stats.data.value?.skills ?? []).map((item) => [short(item.uri), item])))
-const recents = computed(() =>
-  recent.value.map((skill) => {
-    const found = tallies.value.get(skill)
-    const segments = skill.split('/')
-    return {
-      skill,
-      name: segments.at(-1) ?? skill,
-      place: segments.slice(0, -1).join('/'),
-      recommended: found?.recommended ?? 0,
-      adoption: found?.recommended ? found.adopted / found.recommended : undefined,
-    }
-  }),
-)
+const recents = computed(() => recent.value.map((skill) => ({ skill, name: basename(skill), place: dirname(skill), ...usage(absolute(skill)) })))
 const meter = computed(() => {
   const all = skills.data.value ?? []
   const on = all.filter((skill) => skill.availability?.on).length
@@ -151,18 +136,14 @@ const heading = 'h-7 text-[11px] tracking-wider uppercase'
           <SidebarMenuItem v-for="item in recents" :key="item.skill">
             <SidebarMenuButton as-child class="h-10 text-[13px]">
               <Link to="/skills/$skill" :params="{ skill: item.skill }">
-                <Avatar class="size-6" aria-hidden="true">
-                  <AvatarFallback class="text-[11px] font-semibold uppercase" :style="{ background: wash(accent(item.name)), color: accent(item.name) }">
-                    {{ [...item.name][0] }}
-                  </AvatarFallback>
-                </Avatar>
+                <Monogram :name="item.name" class="size-6 text-[11px]" />
                 <span class="grid min-w-0 flex-1 leading-tight">
                   <span class="truncate">{{ item.name }}</span>
                   <span class="truncate text-[11px] text-muted-foreground">{{ item.place }}</span>
                 </span>
                 <span class="grid shrink-0 text-right leading-tight tabular-nums">
                   <span class="text-[12px] font-medium">{{ n(item.recommended, 'integer') }}</span>
-                  <span class="text-[11px]" :class="item.adoption === undefined ? 'text-muted-foreground' : item.adoption >= 0.5 ? 'text-good' : 'text-tone-orange-foreground'">{{ item.adoption === undefined ? '—' : n(item.adoption, 'percent') }}</span>
+                  <span class="text-[11px]" :class="!item.recommended ? 'text-muted-foreground' : item.adoption >= 0.5 ? 'text-good' : 'text-tone-orange-foreground'">{{ item.recommended ? n(item.adoption, 'percent') : '—' }}</span>
                 </span>
               </Link>
             </SidebarMenuButton>

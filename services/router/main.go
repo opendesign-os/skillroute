@@ -3,19 +3,24 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"syscall"
 
-	_ "github.com/joho/godotenv/autoload"
 	"github.com/spf13/cobra"
 
+	"github.com/opendesign-os/skillroute/packages/go/dotenv"
 	"github.com/opendesign-os/skillroute/services/router/internal/app"
 )
 
 func main() {
+	if err := dotenv.Load(); err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	root := &cobra.Command{Use: "router", Short: "skillroute router: routing, skill reads, usage feedback and change events", SilenceUsage: true}
 	root.AddCommand(serve(), migrate(), contract(), evaluate(), labels())
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -30,7 +35,7 @@ func serve() *cobra.Command {
 	command := &cobra.Command{Use: "serve", Short: "Build the local index and serve the API", Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			config, err := app.Load(path)
-			if err != nil {
+			if err = errors.Join(err, config.Serving()); err != nil {
 				return err
 			}
 			service, err := app.Open(command.Context(), config)
@@ -47,13 +52,13 @@ func serve() *cobra.Command {
 
 func migrate() *cobra.Command {
 	var path string
-	command := &cobra.Command{Use: "migrate", Short: "Apply the router's database migrations; run after the ingest service's migrate", Args: cobra.NoArgs,
+	command := &cobra.Command{Use: "migrate", Short: "Apply the router's database migrations", Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
-			config, err := app.Load(path)
+			database, err := app.Database(path)
 			if err != nil {
 				return err
 			}
-			if err := app.Migrate(command.Context(), config); err != nil {
+			if err := app.Migrate(command.Context(), database); err != nil {
 				return err
 			}
 			_, err = fmt.Fprintln(command.OutOrStdout(), "Database is up to date")
@@ -113,11 +118,11 @@ func labels() *cobra.Command {
 	var days int
 	command := &cobra.Command{Use: "labels", Short: "Export production labels in evaluation set format: used skills are positives, recommended but unused ones are weak negatives; review them before adding to an evaluation set", Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
-			config, err := app.Load(path)
+			database, err := app.Database(path)
 			if err != nil {
 				return err
 			}
-			count, err := app.Labels(command.Context(), config, days, out)
+			count, err := app.Labels(command.Context(), database, days, out)
 			if err != nil {
 				return err
 			}

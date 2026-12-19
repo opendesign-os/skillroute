@@ -11,7 +11,7 @@ import { eq, like, or } from 'drizzle-orm'
 import { impersonating, membership, send } from '../clients'
 import { env } from '../config'
 import { logger } from '../logger'
-import { database } from '../repositories'
+import { database, prefer } from '../repositories'
 import * as schema from '../schemas'
 import { hour, tenancy } from './tenancy'
 
@@ -36,7 +36,7 @@ const origin = env.BETTER_AUTH_URL
 
 const issuer = `${origin}/auth`
 
-const resources = [origin, `${origin}/router`, `${origin}/router/mcp`]
+const resources = [origin, `${origin}/api`, `${origin}/mcp`]
 
 const usernames = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
@@ -56,10 +56,9 @@ const methods: Record<string, string> = {
 
 const failure = (returned: unknown) => (isAPIError(returned) && returned.statusCode >= 400 ? (returned.body?.code ?? String(returned.statusCode)) : '_OTHER')
 
-const language = (headers: Headers | undefined): Language => {
-  const chosen = headers?.get('cookie')?.match(/(?:^|;\s*)language=([^;]+)/)?.[1] ?? headers?.get('accept-language') ?? ''
-  return chosen.toLowerCase().startsWith('en') ? 'en-US' : 'zh-CN'
-}
+export const locale = (tag: string | null | undefined): Language => (tag?.toLowerCase().startsWith('en') ? 'en-US' : 'zh-CN')
+
+const tag = (headers: Headers | undefined) => headers?.get('cookie')?.match(/(?:^|;\s*)language=([^;]+)/)?.[1] ?? headers?.get('accept-language') ?? undefined
 
 const fill = (text: string, values: Record<string, string>) => text.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? '')
 
@@ -95,12 +94,21 @@ export const configure = (scopes: string[]) => betterAuth({
     },
   },
   socialProviders,
+  user: { additionalFields: { language: { type: 'string', required: false, input: false } } },
   databaseHooks: {
     user: {
       create: {
         before: async (user) => {
           const handle = typeof user.username === 'string' ? user.username : await suggest(user.email)
           return { data: { ...user, username: handle, name: user.name || handle } }
+        },
+      },
+    },
+    session: {
+      create: {
+        after: async (session, ctx) => {
+          const chosen = tag(ctx?.headers ?? ctx?.request?.headers)
+          if (chosen && !session.actor) await prefer(session.userId, locale(chosen))
         },
       },
     },
@@ -125,7 +133,7 @@ export const configure = (scopes: string[]) => betterAuth({
     minPasswordLength: 12,
     revokeSessionsOnPasswordReset: true,
     onExistingUserSignUp: async ({ user }, request) => {
-      const mail = messages[language(request?.headers)].auth.mail.existing
+      const mail = messages[locale(tag(request?.headers))].auth.mail.existing
       await send(user.email, mail.subject, fill(mail.body, { link: `${issuer}/reset` }))
     },
   },
@@ -152,7 +160,7 @@ export const configure = (scopes: string[]) => betterAuth({
       overrideDefaultEmailVerification: true,
       changeEmail: { enabled: true },
       sendVerificationOTP: async ({ email, otp, type }, ctx) => {
-        const mail = messages[language(ctx?.headers ?? ctx?.request?.headers)].auth.mail
+        const mail = messages[locale(tag(ctx?.headers ?? ctx?.request?.headers))].auth.mail
         const kind = type === 'forget-password' ? mail.reset : type === 'change-email' ? mail.change : mail.verify
         await send(email, kind.subject, fill(kind.body, { code: otp, minutes: '10' }))
       },

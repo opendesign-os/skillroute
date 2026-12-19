@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Copy } from '@lucide/vue'
 import { Picker, Titlebar } from '@skillroute/components'
-import { useCopy, useOptions } from '@skillroute/composables'
+import { day, useCopy, useOptions } from '@skillroute/composables'
 import * as models from '@skillroute/models'
 import { ingest, violations } from '@skillroute/queries'
 import { Button, Dialog, DialogContent, DialogFooter, FieldError, Separator, Spinner } from '@skillroute/shadcn'
@@ -30,7 +30,7 @@ const { tenant, held } = useMe()
 const { members, groups } = useDirectory()
 const { path, can } = useSkill(() => props.skill)
 
-const settings = ingest.useListSettings(() => String(tenant.value?.id ?? ''), { query: { enabled: () => open.value && Boolean(tenant.value) } })
+const settings = ingest.useListSettings(() => encodeURIComponent(tenant.value?.address ?? ''), { query: { enabled: () => open.value && Boolean(tenant.value) } })
 const nodes = ingest.useListNodes(undefined, { query: { enabled: open } })
 const registry = ingest.useGetRegistry({ query: { staleTime: Infinity, enabled: open } })
 const external = computed(() => settings.data.value?.settings.find((item) => item.name === 'skills.sharing')?.value === 'external')
@@ -56,7 +56,7 @@ const form = useForm({
   validators: { onSubmit: Grant },
   onSubmit: ({ value }) => {
     const [type = '', id = ''] = value.principal.split(':')
-    const expires = value.term === 'never' ? undefined : new Date(Date.now() + Number(value.term) * 86_400_000).toISOString()
+    const expires = value.term === 'never' ? undefined : new Date(Date.now() + Number(value.term) * day).toISOString()
     create.mutate({ data: { principal_type: type as 'member' | 'group' | 'node', principal_id: id, role_type: 'preset', role_id: value.role_id, scope_type: 'skill', scope_id: path.value, expires_at: expires } }, {
       onSuccess: (binding) => {
         form.setFieldValue('principal', '')

@@ -80,7 +80,3 @@ func (m *Module) Metadata() http.Handler {
 func (m *Module) Secure(api huma.API) huma.API {
 	return m.guard.Secure(api)
 }
-
-func (m *Module) Require(next http.Handler) http.Handler {
-	return m.guard.Require(next)
-}

@@ -3,26 +3,15 @@ CREATE TABLE traces (
   id         text PRIMARY KEY,
   created_at timestamptz NOT NULL DEFAULT now(),
   request    text NOT NULL,
-  context    jsonb NOT NULL,
-  decision   text NOT NULL,
-  fallback   text,
-  timings    jsonb NOT NULL,
-  config     text NOT NULL,
-  catalog    bigint NOT NULL
+  context    jsonb NOT NULL
 );
 CREATE INDEX traces_created ON traces (created_at);
 
 CREATE TABLE trace_candidates (
-  trace_id    text NOT NULL REFERENCES traces (id) ON DELETE CASCADE,
-  position    int NOT NULL,
-  skill_uri   text NOT NULL,
-  version_id  text NOT NULL,
-  reason      text NOT NULL,
-  ranks       jsonb NOT NULL,
-  fused       real NOT NULL,
-  score       real,
-  probability real,
-  selected    boolean NOT NULL,
+  trace_id  text NOT NULL REFERENCES traces (id) ON DELETE CASCADE,
+  position  int NOT NULL,
+  skill_uri text NOT NULL,
+  selected  boolean NOT NULL,
   PRIMARY KEY (trace_id, position)
 );
 
@@ -32,7 +21,6 @@ CREATE TABLE outcomes (
   skill_uri  text NOT NULL,
   used       boolean NOT NULL,
   helpful    boolean,
-  source     text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX outcomes_trace ON outcomes (trace_id);
@@ -55,7 +43,8 @@ CREATE TABLE calls (
   outcome        text,
   reason         text,
   trace_id       text,
-  count          integer NOT NULL
+  count          integer NOT NULL,
+  entrypoint     text
 );
 CREATE INDEX calls_node ON calls (node_id, id);
 CREATE INDEX calls_member ON calls (member_id, id);
@@ -64,7 +53,7 @@ CREATE INDEX calls_trace ON calls (trace_id) WHERE trace_id IS NOT NULL;
 CREATE INDEX calls_created ON calls (created_at);
 
 CREATE VIEW facts AS
-SELECT t.created_at, r.node_id, r.member_id, r.harness, c.skill_uri,
+SELECT t.created_at, r.node_id, r.member_id, r.harness, r.entrypoint, c.skill_uri,
   1 AS candidates,
   c.selected::int AS recommended,
   (c.selected AND EXISTS (SELECT 1 FROM outcomes o WHERE o.trace_id = c.trace_id AND o.skill_uri = c.skill_uri AND o.used))::int AS adopted,
@@ -76,7 +65,7 @@ FROM traces t
 JOIN trace_candidates c ON c.trace_id = t.id
 JOIN calls r ON r.trace_id = t.id AND r.method = 'route'
 UNION ALL
-SELECT c.created_at, c.node_id, c.member_id, c.harness, c.skill_uri,
+SELECT c.created_at, c.node_id, c.member_id, c.harness, c.entrypoint, c.skill_uri,
   0, 0, 0,
   CASE WHEN c.paths = '{SKILL.md}' THEN c.count ELSE 0 END,
   CASE WHEN c.paths = '{SKILL.md}' THEN 0 ELSE c.count END,
@@ -89,6 +78,7 @@ CREATE TABLE usage (
   node_id     bigint NOT NULL,
   skill_uri   text NOT NULL,
   harness     text,
+  entrypoint  text NOT NULL,
   candidates  bigint NOT NULL,
   recommended bigint NOT NULL,
   adopted     bigint NOT NULL,
@@ -96,8 +86,7 @@ CREATE TABLE usage (
   read        bigint NOT NULL,
   helpful     bigint NOT NULL,
   unhelpful   bigint NOT NULL,
-  members     bigint NOT NULL,
-  UNIQUE NULLS NOT DISTINCT (day, node_id, skill_uri, harness)
+  UNIQUE NULLS NOT DISTINCT (day, node_id, skill_uri, harness, entrypoint)
 );
 CREATE INDEX usage_skill ON usage (skill_uri, day);
 

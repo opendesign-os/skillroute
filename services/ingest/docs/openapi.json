@@ -2513,13 +2513,12 @@
             "description": "JSON that depends on kind: the near-duplicate skills with their similarity for duplicates, the findings for scan, the comment for decision and platform, and the requested visibility, comment and covered versions for visibility"
           },
           "kind": {
-            "description": "duplicates: near-duplicate check by the encoder; scan: automatic content scan; decision: review decision on a version of a non-public skill; platform: platform review of a version of a public skill; visibility: decision on a request to make the skill public",
+            "description": "duplicates: near-duplicate check by the encoder; scan: automatic content scan; decision: review decision on a version of a non-public skill; platform: platform review of a version of a public skill",
             "enum": [
               "duplicates",
               "scan",
               "decision",
-              "platform",
-              "visibility"
+              "platform"
             ],
             "type": "string"
           },
@@ -2968,7 +2967,7 @@
             "type": "object"
           },
           "permissions": {
-            "description": "Permissions the caller holds on this skill: always skills.skills.read, plus any of skills.versions.read, skills.versions.write, skills.versions.review, skills.skills.manage, skills.public.review and iam.bindings.write that the caller holds",
+            "description": "Permissions the caller holds for this skill: always skills.skills.read, plus any of skills.versions.read, skills.versions.write, skills.versions.review, skills.skills.manage and iam.bindings.write (grant access to this skill) the caller holds on the skill, and skills.public.review when held on the platform",
             "items": {
               "type": "string"
             },
@@ -3454,7 +3453,7 @@
     }
   },
   "info": {
-    "description": "Management API of the skillroute ingest service and its embedded organization and permission module: uploads and git sources, review and publishing, channels, overrides, visibility, availability, and the directory, grants, settings, requests and audit log.\n\n- {skill} in a path is the skill URI without skill://, URL-encoded as a whole, such as acme%2Fbilling%2Frefunds.\n- Every endpoint except /health and /webhooks/{kind} needs a Bearer token issued by the login service or an API key; /.well-known/oauth-protected-resource (RFC 9728) names the authorization server.\n- Error messages follow Accept-Language: en-US (default) or zh-CN.\n- MCP (Streamable HTTP, stateless) with the upload and update tools is at /mcp and needs skills.versions.write.",
+    "description": "Management API of the skillroute ingest service and its embedded organization and permission module: uploads and git sources, review and publishing, channels, overrides, visibility, availability, and the directory, grants, settings, requests and audit log.\n\n- {skill} in a path is the skill URI without skill://, URL-encoded as a whole, such as acme%2Fbilling%2Frefunds.\n- Every endpoint except /health and /webhooks/{kind} needs a Bearer token issued by the login service or an API key; /.well-known/oauth-protected-resource (RFC 9728) names the authorization server.\n- Error messages follow Accept-Language: en-US (default) or zh-CN.",
     "title": "skillroute ingest",
     "version": "0.1.0"
   },
@@ -3462,7 +3461,7 @@
   "paths": {
     "/audits": {
       "get": {
-        "description": "The caller sees the records on nodes their iam.audits.read covers plus the records acted for themself, which the implicit member role gives every member except guests; missing permissions only shorten the list. Filters combine with AND, since defaults to the earliest record and until to one minute from now, and records are kept for two years. 401 without a valid token or API key.",
+        "description": "The caller sees the records on nodes their iam.audits.read covers plus the records acted for themself, which the implicit member role gives every member except guests; missing permissions only shorten the list. Filters combine with AND, since defaults to the earliest record and until to one minute from now, and records are kept for two years. 401 without a valid token or API key. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-audits",
         "parameters": [
           {
@@ -3682,7 +3681,7 @@
     },
     "/audits/export": {
       "get": {
-        "description": "Uses the visibility, filters, order and after cursor of list-audits and returns up to limit records as a file download. Exports by people write an iam.audits.export audit record with the filter and the record count; exports with API keys are not recorded. 401 without a valid token or API key.",
+        "description": "Uses the visibility, filters, order and after cursor of list-audits and returns up to limit records as a file download. Exports by people write an iam.audits.export audit record with the filter and the record count; exports with API keys are not recorded. 401 without a valid token or API key. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "export-audits",
         "parameters": [
           {
@@ -3941,7 +3940,7 @@
     },
     "/audits/facets": {
       "get": {
-        "description": "Uses the visibility and filters of list-audits. facets counts the matching records per value of action, outcome, principal_type, member_id, client and object_type, and histogram counts them per UTC bucket of the chosen width, leaving out empty buckets. 401 without a valid token or API key.",
+        "description": "Uses the visibility and filters of list-audits. facets counts the matching records per value of action, outcome, principal_type, member_id, client and object_type, and histogram counts them per UTC bucket of the chosen width, leaving out empty buckets. 401 without a valid token or API key. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "get-audit-facets",
         "parameters": [
           {
@@ -4138,7 +4137,7 @@
     },
     "/availability": {
       "get": {
-        "description": "Needs only a valid token. Returns every tenant-wide and group rule of the caller's tenant, not only those that apply to the caller, plus the caller's own choices, in creation order; callers outside any tenant get an empty list. Not paginated; returns 401 without a valid token or API key.",
+        "description": "Needs only a valid token. Returns every tenant-wide and group rule of the caller's tenant, not only those that apply to the caller, plus the caller's own choices, in creation order; callers outside any tenant get an empty list. Not paginated; returns 401 without a valid token or API key. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-availability",
         "responses": {
           "200": {
@@ -4183,7 +4182,7 @@
         ]
       },
       "put": {
-        "description": "Tenant and group rules need skills.availability.write on the caller's tenant; a member's own choice needs it for the caller themselves, targets a single skill and is enabled or blocked. A rule for the same principal and target is replaced, so only its tier changes, and the change is written to the audit log and the event stream that routers read. Returns 401 without a valid token or API key, 403 without the permission or for callers outside any tenant, 404 when a target skill does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid tier, a principal other than the caller's tenant, one of its groups or the caller, or a malformed target or unknown target namespace.",
+        "description": "Tenant and group rules need skills.availability.write on the caller's tenant; a member's own choice needs it for the caller themselves, targets a single skill and is enabled or blocked. A rule for the same principal and target is replaced, so only its tier changes, and the change is written to the audit log and the event stream that routers read. Returns 401 without a valid token or API key, 403 without the permission or for callers outside any tenant, 404 when a target skill does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid tier, a principal other than the caller's tenant, one of its groups or the caller, or a malformed target or unknown target namespace. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "set-availability",
         "requestBody": {
           "content": {
@@ -4280,7 +4279,7 @@
     },
     "/availability/{id}": {
       "delete": {
-        "description": "Rules need skills.availability.write on the caller's tenant, and own choices need it for the caller themselves; the deletion is written to the audit log and the event stream that routers read. Returns 401 without a valid token or API key, 403 without the permission, 404 when the rule does not exist, belongs to another tenant or is another member's choice, and 422 when id is not an integer.",
+        "description": "Rules need skills.availability.write on the caller's tenant, and own choices need it for the caller themselves; the deletion is written to the audit log and the event stream that routers read. Returns 401 without a valid token or API key, 403 without the permission, 404 when the rule does not exist, belongs to another tenant or is another member's choice, and 422 when id is not an integer. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "delete-availability",
         "parameters": [
           {
@@ -4363,7 +4362,7 @@
     },
     "/bindings": {
       "get": {
-        "description": "Without inherited, lists the bindings on the nodes and resources the caller's iam.bindings.read covers, filtered by the query and paged in ID order with after and limit; missing permissions only shorten the list. With inherited and the scope_type and scope_id of a node or resource, returns every binding in effect there, marking those bound on ancestor nodes as inherited, and needs iam.bindings.read on that scope. 401 without a valid token or API key; 403 without iam.bindings.read on the inherited scope; 404 when a resource reference does not resolve; 422 for an unknown resource type, or inherited without an existing node or resource.",
+        "description": "Without inherited, lists the bindings on the nodes and resources the caller's iam.bindings.read covers, filtered by the query and paged in ID order with after and limit; missing permissions only shorten the list. With inherited and the scope_type and scope_id of a node or resource, returns every binding in effect there, marking those bound on ancestor nodes as inherited, and needs iam.bindings.read on that scope. 401 without a valid token or API key; 403 without iam.bindings.read on the inherited scope; 404 when a resource reference does not resolve; 422 for an unknown resource type, or inherited without an existing node or resource. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-bindings",
         "parameters": [
           {
@@ -4570,7 +4569,7 @@
         ]
       },
       "post": {
-        "description": "Allow bindings need iam.bindings.write on the scope and every permission the role grants there, deny rules only iam.bindings.write, and the platform scope, node 1 as principal and scopes inside the system tenant also need iam.platform.write; refusals are audited as denied. Writes an iam.bindings.create audit record, or iam.bindings.update when it replaces a binding, and responds 201 in both cases. 401 without a valid token or API key; 403 without the permissions; 404 when a resource scope does not exist; 409 for personal spaces, a revoked key, platform bindings other than allow bindings for members and groups of the system tenant or system keys, deny rules for principals of another tenant, and grants to other tenants beyond shared resource permissions their sharing setting allows; 415 when the body is not JSON; 422 when the principal, role or scope does not exist or the role grants nothing that takes effect on the scope.",
+        "description": "Allow bindings need iam.bindings.write on the scope and every permission the role grants there, deny rules only iam.bindings.write, and the platform scope, node 1 as principal and scopes inside the system tenant also need iam.platform.write; refusals are audited as denied. Writes an iam.bindings.create audit record, or iam.bindings.update when it replaces a binding, and responds 201 in both cases. 401 without a valid token or API key; 403 without the permissions; 404 when a resource scope does not exist; 409 for personal spaces, a revoked key, platform bindings other than allow bindings for members and groups of the system tenant or system keys, deny rules for principals of another tenant, and grants to other tenants beyond shared resource permissions their sharing setting allows; 415 when the body is not JSON; 422 when the principal, role or scope does not exist or the role grants nothing that takes effect on the scope. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "create-binding",
         "requestBody": {
           "content": {
@@ -4677,7 +4676,7 @@
     },
     "/bindings/{binding}": {
       "delete": {
-        "description": "Needs iam.bindings.write on the scope, plus iam.platform.write for the platform scope, for node 1 as principal and inside the system tenant, with refusals audited as denied; unlike creating, it does not need the permissions the binding grants. Writes an iam.bindings.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the binding does not exist or the caller can neither read nor write bindings on its scope.",
+        "description": "Needs iam.bindings.write on the scope, plus iam.platform.write for the platform scope, for node 1 as principal and inside the system tenant, with refusals audited as denied; unlike creating, it does not need the permissions the binding grants. Writes an iam.bindings.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the binding does not exist or the caller can neither read nor write bindings on its scope. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "delete-binding",
         "parameters": [
           {
@@ -4760,7 +4759,7 @@
     },
     "/blobs/{digest}": {
       "delete": {
-        "description": "Needs skills.skills.manage on the platform. Revokes every version of the owner whose files include the digest, removing it from its channels with an audit record and a revoke event for each, then deletes the object from content storage and refuses the digest under that owner from then on; the response lists the revoked versions. Returns 401 without a valid token or API key, 403 without the permission, 404 when the owner does not exist, 422 when the digest is not sha256: followed by 64 hex digits or owner is missing, and 502 when content storage fails to delete the object.",
+        "description": "Needs skills.skills.manage on the platform. First refuses the digest under that owner, so uploads of it fail with 409 from then on, including ones already in progress; then revokes every version of the owner whose files include the digest, removing it from its channels with an audit record and a revoke event for each, and deletes the object from content storage; the response lists the revoked versions. Returns 401 without a valid token or API key, 403 without the permission, 404 when the owner does not exist, 422 when the digest is not sha256: followed by 64 hex digits or owner is missing, and 502 when content storage fails to delete the object; the digest then stays refused and calling again finishes the erasure. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "erase-blob",
         "parameters": [
           {
@@ -4869,7 +4868,7 @@
             "bearer": []
           }
         ],
-        "summary": "Erase content by digest for legal reasons: revoke every version of the owner that contains it, delete the object and refuse it from then on (skills.skills.manage on the platform)",
+        "summary": "Erase content by digest for legal reasons: refuse it from now on, revoke every version of the owner that contains it and delete the object (skills.skills.manage on the platform)",
         "tags": [
           "Publishing"
         ]
@@ -4877,7 +4876,7 @@
     },
     "/checks": {
       "post": {
-        "description": "The caller needs iam.bindings.read on the object and must see the subject: iam.members.read on a member, or iam.keys.read on a key's tenant. scopes and client evaluate a member as if through an OAuth token; limit tells what cut off a permission the bindings give, and product carries the product's own explanation for its resources. 401 without a valid token or API key; 403 without iam.bindings.read on an object the caller can see; 404 when the subject or object does not exist or is not visible to the caller; 415 when the body is not JSON; 422 for an unknown permission or resource type.",
+        "description": "The caller needs iam.bindings.read on the object and must see the subject: iam.members.read on a member, or iam.keys.read on a key's tenant. scopes and client evaluate a member as if through an OAuth token; limit tells what cut off a permission the bindings give, and product carries the product's own explanation for its resources. 401 without a valid token or API key; 403 without iam.bindings.read on an object the caller can see; 404 when the subject or object does not exist or is not visible to the caller; 415 when the body is not JSON; 422 for an unknown permission or resource type. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "check-access",
         "requestBody": {
           "content": {
@@ -4974,7 +4973,7 @@
     },
     "/groups": {
       "get": {
-        "description": "Needs iam.groups.read on the tenant given by node_id, by default the caller's tenant; groups are sorted by slug and include their member count, without pagination. 401 without a valid token or API key; 403 without the permission; 422 when node_id is neither a tenant nor the platform.",
+        "description": "Needs iam.groups.read on the tenant given by node_id, by default the caller's tenant; groups are sorted by slug and include their member count, without pagination. 401 without a valid token or API key; 403 without the permission; 422 when node_id is neither a tenant nor the platform. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-groups",
         "parameters": [
           {
@@ -5052,7 +5051,7 @@
         ]
       },
       "post": {
-        "description": "Needs iam.groups.write on the tenant given by node_id, by default the caller's tenant, plus iam.platform.write in the system tenant; refusals are audited as denied. Writes an iam.groups.create audit record. 401 without a valid token or API key; 403 without the permissions; 409 when the slug is taken in the tenant; 415 when the body is not JSON; 422 when node_id is neither a tenant nor the platform.",
+        "description": "Needs iam.groups.write on the tenant given by node_id, by default the caller's tenant, plus iam.platform.write in the system tenant; refusals are audited as denied. Writes an iam.groups.create audit record. 401 without a valid token or API key; 403 without the permissions; 409 when the slug is taken in the tenant; 415 when the body is not JSON; 422 when node_id is neither a tenant nor the platform. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "create-group",
         "requestBody": {
           "content": {
@@ -5149,7 +5148,7 @@
     },
     "/groups/{group}": {
       "delete": {
-        "description": "Besides iam.groups.write on the tenant, the caller must be able to grant every binding of the group as create-binding requires; refusals are audited as denied. The group's memberships and bindings go with it, with iam.groups.delete and iam.bindings.delete audit records. 401 without a valid token or API key; 403 without the permissions; 404 when the group does not exist or the caller can neither read nor write groups in its tenant.",
+        "description": "Besides iam.groups.write on the tenant, the caller must be able to grant every binding of the group as create-binding requires; refusals are audited as denied. The group's memberships and bindings go with it, with iam.groups.delete and iam.bindings.delete audit records. 401 without a valid token or API key; 403 without the permissions; 404 when the group does not exist or the caller can neither read nor write groups in its tenant. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "delete-group",
         "parameters": [
           {
@@ -5230,7 +5229,7 @@
         ]
       },
       "patch": {
-        "description": "Changes only the name; the slug stays. Needs iam.groups.write on the group's tenant, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.groups.update audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the group does not exist or the caller can neither read nor write groups in its tenant; 415 when the body is not JSON.",
+        "description": "Changes only the name; the slug stays. Needs iam.groups.write on the group's tenant, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.groups.update audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the group does not exist or the caller can neither read nor write groups in its tenant; 415 when the body is not JSON. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "update-group",
         "parameters": [
           {
@@ -5340,7 +5339,7 @@
     },
     "/groups/{group}/members": {
       "get": {
-        "description": "Needs iam.groups.read on the group's tenant; members are sorted by email, without pagination. 401 without a valid token or API key; 404 when the group does not exist or the caller lacks iam.groups.read in its tenant.",
+        "description": "Needs iam.groups.read on the group's tenant; members are sorted by email, without pagination. 401 without a valid token or API key; 404 when the group does not exist or the caller lacks iam.groups.read in its tenant. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-group-members",
         "parameters": [
           {
@@ -5420,7 +5419,7 @@
     },
     "/groups/{group}/members/{member}": {
       "delete": {
-        "description": "Needs the same rights as add-group-member, with refusals audited as denied, and writes an iam.memberships.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the group or member does not exist, the group is not visible, or the member is not in the group.",
+        "description": "Needs the same rights as add-group-member, with refusals audited as denied, and writes an iam.memberships.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the group or member does not exist, the group is not visible, or the member is not in the group. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "remove-group-member",
         "parameters": [
           {
@@ -5512,7 +5511,7 @@
         ]
       },
       "put": {
-        "description": "Joining a group gives its bindings, so besides iam.groups.write on the tenant the caller must be able to grant every binding of the group as create-binding requires; refusals are audited as denied. Adding a current member again changes nothing, and an iam.memberships.create audit record is written. 401 without a valid token or API key; 403 without the permissions; 404 when the group or member does not exist, the group is not visible, or the member belongs to another tenant.",
+        "description": "Joining a group gives its bindings, so besides iam.groups.write on the tenant the caller must be able to grant every binding of the group as create-binding requires; refusals are audited as denied. Adding a current member again changes nothing, and an iam.memberships.create audit record is written. 401 without a valid token or API key; 403 without the permissions; 404 when the group or member does not exist, the group is not visible, or the member belongs to another tenant. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "add-group-member",
         "parameters": [
           {
@@ -5606,7 +5605,7 @@
     },
     "/health": {
       "get": {
-        "description": "Needs no authentication. Pings the database and reports database ok when it answers; returns 503 when the database cannot be reached.",
+        "description": "Needs no authentication. Pings the database and reports database ok when it answers; returns 503 when the database cannot be reached. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "health",
         "responses": {
           "200": {
@@ -5648,7 +5647,7 @@
     },
     "/impersonations": {
       "post": {
-        "description": "Only a signed-in member holding iam.members.impersonate on the platform, never with a key or while impersonating; a missing permission is audited as denied. The single-use grant in url is valid for one minute and the impersonation lasts at most one hour; an iam.impersonations.create audit record is written, and records made during the impersonation name the system admin as principal and in details.act. 401 without a valid token or API key; 403 for keys, impersonation or a missing permission; 404 when the member does not exist; 409 when the member is not active, has not signed in, is the caller or has platform bindings; 415 when the body is not JSON.",
+        "description": "Only a signed-in member holding iam.members.impersonate on the platform, never with a key or while impersonating; a missing permission is audited as denied. The single-use grant in url is valid for one minute and the impersonation lasts at most one hour; an iam.impersonations.create audit record is written, and records made during the impersonation name the system admin as principal and in details.act. 401 without a valid token or API key; 403 for keys, impersonation or a missing permission; 404 when the member does not exist; 409 when the member is not active, has not signed in, is the caller or has platform bindings; 415 when the body is not JSON. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "create-impersonation",
         "requestBody": {
           "content": {
@@ -5755,7 +5754,7 @@
     },
     "/impersonations/{impersonation}/end": {
       "post": {
-        "description": "Only the system admin who started the impersonation ends it, from the impersonated session or their own. The impersonation is deleted, so the login service issues no more tokens for it, and an iam.impersonations.end audit record is written. 401 without a valid token or API key; 404 when the impersonation does not exist, has already ended or was started by someone else.",
+        "description": "Only the system admin who started the impersonation ends it, from the impersonated session or their own. The impersonation is deleted, so the login service issues no more tokens for it, and an iam.impersonations.end audit record is written. 401 without a valid token or API key; 404 when the impersonation does not exist, has already ended or was started by someone else. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "end-impersonation",
         "parameters": [
           {
@@ -5828,7 +5827,7 @@
     },
     "/keys": {
       "get": {
-        "description": "node_id defaults to the caller's tenant, or the platform for callers without one; with iam.keys.read there, the keys of that node and every node below are listed newest first, including revoked and expired ones, optionally only those of member_id. Without it, a member of that tenant gets only their own user keys and member_id is ignored. 401 without a valid token or API key; 403 for anyone else; 422 when node_id is neither a tenant nor the platform.",
+        "description": "node_id defaults to the caller's tenant, or the platform for callers without one; with iam.keys.read there, the keys of that node and every node below are listed newest first, including revoked and expired ones, optionally only those of member_id. Without it, a member of that tenant gets only their own user keys and member_id is ignored. 401 without a valid token or API key; 403 for anyone else; 422 when node_id is neither a tenant nor the platform. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-keys",
         "parameters": [
           {
@@ -5916,7 +5915,7 @@
         ]
       },
       "post": {
-        "description": "Not allowed while impersonating; tenant and user keys are created only by people and system keys, a person creating user keys only for themself and a system key, with iam.keys.write on their tenant, for any member who is active, has signed in and holds no platform bindings. Each grant becomes an allow binding of the key inside its tenant, or on the platform for system keys: for system and tenant keys the creator needs the right to grant it as create-binding requires, for user keys only every granted permission; expires_at defaults to the longest lifetime iam.keys.lifetime allows, and iam.keys.create and iam.bindings.create audit records are written. 401 without a valid token or API key; 403 without the permissions, for the wrong kind of caller or while impersonating; 404 when member_id names no member; 409 for an ineligible member or a grant outside the key's tenant; 415 when the body is not JSON; 422 for missing grants or member_id, an expiry out of range, or an invalid role or scope.",
+        "description": "Not allowed while impersonating; tenant and user keys are created only by people and system keys, a person creating user keys only for themself and a system key, with iam.keys.write on their tenant, for any member who is active, has signed in and holds no platform bindings. Each grant becomes an allow binding of the key inside its tenant, or on the platform for system keys: for system and tenant keys the creator needs the right to grant it as create-binding requires, for user keys only every granted permission; expires_at defaults to the longest lifetime iam.keys.lifetime allows, and iam.keys.create and iam.bindings.create audit records are written. 401 without a valid token or API key; 403 without the permissions, for the wrong kind of caller or while impersonating; 404 when member_id names no member; 409 for an ineligible member or a grant outside the key's tenant; 415 when the body is not JSON; 422 for missing grants or member_id, an expiry out of range, or an invalid role or scope. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "create-key",
         "requestBody": {
           "content": {
@@ -6023,7 +6022,7 @@
     },
     "/keys/{key}/revoke": {
       "post": {
-        "description": "Members revoke their own user keys; otherwise the caller needs iam.keys.write on the key's tenant, or iam.platform.write for system keys and inside the system tenant, with refusals audited as denied. Keys issued by the revoked key stop working at once although their own revoked_at stays null, and an iam.keys.revoke audit record is written. 401 without a valid token or API key; 403 without the permission or while impersonating; 404 when the key does not exist or the caller neither owns it nor holds iam.keys.read or iam.keys.write on its tenant; 409 when it is already revoked.",
+        "description": "Members revoke their own user keys; otherwise the caller needs iam.keys.write on the key's tenant, or iam.platform.write for system keys and inside the system tenant, with refusals audited as denied. Keys issued by the revoked key stop working at once although their own revoked_at stays null, and an iam.keys.revoke audit record is written. 401 without a valid token or API key; 403 without the permission or while impersonating; 404 when the key does not exist or the caller neither owns it nor holds iam.keys.read or iam.keys.write on its tenant; 409 when it is already revoked. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "revoke-key",
         "parameters": [
           {
@@ -6123,7 +6122,7 @@
     },
     "/keys/{key}/rotate": {
       "post": {
-        "description": "Needs the same rights as creating a key of its type, so a member rotates their own user keys and rotating a system key needs iam.platform.write; not allowed while impersonating, and missing permissions are audited as denied. The key gets a new secret and the full lifetime iam.keys.lifetime allows from now, and an iam.keys.rotate audit record is written. 401 without a valid token or API key; 403 without the rights or while impersonating; 404 when the key does not exist or the caller neither owns it nor holds iam.keys.read or iam.keys.write on its tenant; 409 when the key is revoked or, for a user key rotated by a system key, its member is no longer eligible.",
+        "description": "Needs the same rights as creating a key of its type, so a member rotates their own user keys and rotating a system key needs iam.platform.write; not allowed while impersonating, and missing permissions are audited as denied. The key gets a new secret and the full lifetime iam.keys.lifetime allows from now, and an iam.keys.rotate audit record is written. 401 without a valid token or API key; 403 without the rights or while impersonating; 404 when the key does not exist or the caller neither owns it nor holds iam.keys.read or iam.keys.write on its tenant; 409 when the key is revoked or, for a user key rotated by a system key, its member is no longer eligible. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "rotate-key",
         "parameters": [
           {
@@ -6223,7 +6222,7 @@
     },
     "/me": {
       "get": {
-        "description": "Open to every authenticated caller. permissions lists each permission in effect and where it applies, such as node:acme/billing, node:* for the whole platform, relative:self or skill:42, after deny rules and the caps of the token's OAuth scopes, the iam.clients setting and key grants; clients can use it to decide what to show, while every request is still checked on its own. 401 without a valid token or API key.",
+        "description": "Open to every authenticated caller. permissions lists each permission in effect and where it applies, such as node:acme/billing, node:* for the whole platform, relative:self or skill:42, after deny rules and the caps of the token's OAuth scopes, the iam.clients setting and key grants; clients can use it to decide what to show, while every request is still checked on its own. 401 without a valid token or API key. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "get-me",
         "responses": {
           "200": {
@@ -6270,7 +6269,7 @@
     },
     "/members": {
       "get": {
-        "description": "Lists the members in node_id and below, by default the caller's tenant or every tenant for callers without one, that the caller's iam.members.read covers: by node, by reporting chain through relative:member, or the caller themself, which the implicit member role gives every member except guests. Filter by status, type and q; results are sorted by email and paged with after and limit, and missing permissions only shorten the list. 401 without a valid token or API key; 422 when node_id does not exist.",
+        "description": "Lists the members in node_id and below, by default the caller's tenant or every tenant for callers without one, that the caller's iam.members.read covers: by node, by reporting chain through relative:member, or the caller themself, which the implicit member role gives every member except guests. Filter by status, type and q; results are sorted by email and paged with after and limit, and missing permissions only shorten the list. 401 without a valid token or API key; 422 when node_id does not exist. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-members",
         "parameters": [
           {
@@ -6402,7 +6401,7 @@
         ]
       },
       "post": {
-        "description": "Needs iam.members.write on the node, plus iam.platform.write in the system tenant, and for each group in group_ids the rights add-group-member needs; refusals are audited as denied. Creates an invited member with iam.members.invite and iam.memberships.create audit records; the login service emails a sign-up link, and maintenance deletes the invitation when it is not accepted within 7 days. 401 without a valid token or API key; 403 without the permissions; 409 when the tenant already has a member with this email, or the node is a personal space or archived; 415 when the body is not JSON; 422 when node_id is not a node inside a tenant or a group is not in the tenant.",
+        "description": "Needs iam.members.write on the node, plus iam.platform.write in the system tenant, and for each group in group_ids the rights add-group-member needs; refusals are audited as denied. Creates an invited member with iam.members.invite and iam.memberships.create audit records; the login service emails a sign-up link, and maintenance deletes the invitation when it is not accepted within 7 days. 401 without a valid token or API key; 403 without the permissions; 409 when the tenant already has a member with this email, or the node is a personal space or archived; 415 when the body is not JSON; 422 when node_id is not a node inside a tenant or a group is not in the tenant. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "invite-member",
         "requestBody": {
           "content": {
@@ -6499,7 +6498,7 @@
     },
     "/members/{member}": {
       "delete": {
-        "description": "Only invitations are deleted: needs iam.members.write on the member, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.members.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the member does not exist or the caller can neither read nor write them; 409 when the member is no longer invited, since members are deactivated with update-member instead.",
+        "description": "Only invitations are deleted: needs iam.members.write on the member, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.members.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the member does not exist or the caller can neither read nor write them; 409 when the member is no longer invited, since members are deactivated with update-member instead. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "delete-member",
         "parameters": [
           {
@@ -6590,7 +6589,7 @@
         ]
       },
       "get": {
-        "description": "Needs iam.members.read on the member; members other than guests can always read themselves through the implicit member role. The response includes the linked account. 401 without a valid token or API key; 404 when the member does not exist or the caller's iam.members.read does not cover them.",
+        "description": "Needs iam.members.read on the member; members other than guests can always read themselves through the implicit member role. The response includes the linked account. 401 without a valid token or API key; 404 when the member does not exist or the caller's iam.members.read does not cover them. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "get-member",
         "parameters": [
           {
@@ -6668,7 +6667,7 @@
         ]
       },
       "patch": {
-        "description": "Needs iam.members.write on the member and, when moving, on the new node; members of the system tenant also need iam.platform.write, and refusals are audited as denied. A new manager_id moves the member and their reports under that manager, deactivation revokes the member's user keys with iam.keys.revoke audit records, and an iam.members.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the member does not exist or the caller can neither read nor write them; 409 for a node in another tenant, a personal space or an archived node, or a manager who is the member or one of their reports; 415 when the body is not JSON; 422 for an unknown node or manager.",
+        "description": "Needs iam.members.write on the member and, when moving, on the new node; members of the system tenant also need iam.platform.write, and refusals are audited as denied. A new manager_id moves the member and their reports under that manager, deactivation revokes the member's user keys with iam.keys.revoke audit records, and an iam.members.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the member does not exist or the caller can neither read nor write them; 409 for a node in another tenant, a personal space or an archived node, or a manager who is the member or one of their reports; 415 when the body is not JSON; 422 for an unknown node or manager. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "update-member",
         "parameters": [
           {
@@ -6788,7 +6787,7 @@
     },
     "/namespaces": {
       "get": {
-        "description": "Needs only a valid token. Lists the active namespaces, tenants included, where the caller holds skills.versions.write, plus the caller's personal space once the first upload has created it, sorted by path; these are the namespaces the caller can upload to. Not paginated; returns 401 without a valid token or API key.",
+        "description": "Needs only a valid token. Lists the active namespaces, tenants included, where the caller holds skills.versions.write, plus the caller's personal space once the first upload has created it, sorted by path; these are the namespaces the caller can upload to. Not paginated; returns 401 without a valid token or API key. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-namespaces",
         "responses": {
           "200": {
@@ -6835,7 +6834,7 @@
     },
     "/nodes": {
       "get": {
-        "description": "Returns every node the caller's iam.nodes.read covers, which includes everything below a bound node, optionally only active or archived ones; personal spaces appear only to their owner. There is no pagination, and a caller without the permission gets an empty list rather than 403. 401 without a valid token or API key.",
+        "description": "Returns every node the caller's iam.nodes.read covers, which includes everything below a bound node, optionally only active or archived ones; personal spaces appear only to their owner. There is no pagination, and a caller without the permission gets an empty list rather than 403. 401 without a valid token or API key. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-nodes",
         "parameters": [
           {
@@ -6906,7 +6905,7 @@
         ]
       },
       "post": {
-        "description": "Needs iam.nodes.write on the parent, so a tenant (parent 1) needs it on the platform, and nodes inside the system tenant also need iam.platform.write; refusals are audited as denied. A tenant created here has no members or bindings, unlike create-tenant; an old alias with the new slug path is dropped so the path names the new node, and an iam.nodes.create audit record is written. 401 without a valid token or API key; 403 without the permissions; 409 when the parent is a personal space or archived, or the slug is taken among its children; 415 when the body is not JSON; 422 for an unknown parent or the reserved types personal and platform.",
+        "description": "Needs iam.nodes.write on the parent, so a tenant (parent 1) needs it on the platform, and nodes inside the system tenant also need iam.platform.write; refusals are audited as denied. A tenant created here has no members or bindings, unlike create-tenant; an old alias with the new slug path is dropped so the path names the new node, and an iam.nodes.create audit record is written. 401 without a valid token or API key; 403 without the permissions; 409 when the parent is a personal space or archived, or the slug is taken among its children; 415 when the body is not JSON; 422 for an unknown parent or the reserved types personal and platform. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "create-node",
         "requestBody": {
           "content": {
@@ -7003,7 +7002,7 @@
     },
     "/nodes/{node}": {
       "delete": {
-        "description": "Needs iam.nodes.write on the node, plus iam.platform.write inside the system tenant; refusals are audited as denied. Bindings that name the node as principal are removed with iam.bindings.delete audit records, bindings, settings and requests on the node are deleted with it, and an iam.nodes.delete audit record is written. 401 without a valid token or API key; 403 without the permissions; 404 when the node does not exist or the caller can neither read nor write it; 409 for the platform and the system tenant, and while the node still has child nodes, members, groups, custom roles, active keys or product contents.",
+        "description": "Needs iam.nodes.write on the node, plus iam.platform.write inside the system tenant; refusals are audited as denied. Bindings that name the node as principal are removed with iam.bindings.delete audit records, bindings, settings and requests on the node are deleted with it, and an iam.nodes.delete audit record is written. 401 without a valid token or API key; 403 without the permissions; 404 when the node does not exist or the caller can neither read nor write it; 409 for the platform and the system tenant, and while the node still has child nodes, members, groups, custom roles, active keys or product contents. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "delete-node",
         "parameters": [
           {
@@ -7096,7 +7095,7 @@
         ]
       },
       "patch": {
-        "description": "Needs iam.nodes.write on the node and, when moving, on the new parent; nodes in the system tenant also need iam.platform.write, and refusals are audited as denied. Renaming or moving keeps the old slug paths of the node and its descendants as aliases and passes the old and new paths to the products; an iam.nodes.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the node does not exist or the caller can neither read nor write it; 409 for the platform node, renaming or moving a tenant or personal space, moving into another tenant, a personal space or below itself, archiving the system tenant, or a slug taken among the new siblings; 415 when the body is not JSON; 422 for an unknown parent or a reserved type.",
+        "description": "Needs iam.nodes.write on the node and, when moving, on the new parent; nodes in the system tenant also need iam.platform.write, and refusals are audited as denied. Renaming or moving keeps the old slug paths of the node and its descendants as aliases and passes the old and new paths to the products; an iam.nodes.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the node does not exist or the caller can neither read nor write it; 409 for the platform node, renaming or moving a tenant or personal space, moving into another tenant, a personal space or below itself, archiving the system tenant, or a slug taken among the new siblings; 415 when the body is not JSON; 422 for an unknown parent or a reserved type. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "update-node",
         "parameters": [
           {
@@ -7218,7 +7217,7 @@
     },
     "/nodes/{node}/settings": {
       "get": {
-        "description": "Needs iam.settings.read on the node. Every setting of the registry comes with its effective value: in personal spaces the setting's personal value when it has one, otherwise the value set on the node or its nearest ancestor, named by node_id, otherwise the default with node_id null. 401 without a valid token or API key; 403 when the caller can see the node but lacks iam.settings.read; 404 when the node does not exist or the caller holds neither iam.settings.read nor iam.nodes.read there.",
+        "description": "Needs iam.settings.read on the node. Every setting of the registry comes with its effective value: in personal spaces the setting's personal value when it has one, otherwise the value set on the node or its nearest ancestor, named by node_id, otherwise the default with node_id null. 401 without a valid token or API key; 403 when the caller can see the node but lacks iam.settings.read; 404 when the node does not exist or the caller holds neither iam.settings.read nor iam.nodes.read there. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-settings",
         "parameters": [
           {
@@ -7310,7 +7309,7 @@
     },
     "/nodes/{node}/settings/{name}": {
       "delete": {
-        "description": "Needs the same permissions as put-setting, with refusals audited as denied. The node then inherits from its nearest ancestor or the default, products may react to the new value, and an iam.settings.delete audit record keeps the old and new effective values. 401 without a valid token or API key; 403 without the permissions; 404 when the node or setting does not exist, the node is not visible, or the setting is not set on this node; 409 when the setting cannot be set on this kind of node.",
+        "description": "Needs the same permissions as put-setting, with refusals audited as denied. The node then inherits from its nearest ancestor or the default, products may react to the new value, and an iam.settings.delete audit record keeps the old and new effective values. 401 without a valid token or API key; 403 without the permissions; 404 when the node or setting does not exist, the node is not visible, or the setting is not set on this node; 409 when the setting cannot be set on this kind of node. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "delete-setting",
         "parameters": [
           {
@@ -7413,7 +7412,7 @@
         ]
       },
       "put": {
-        "description": "Needs iam.settings.write on the node, plus iam.platform.write on the platform and inside the system tenant; refusals are audited as denied. Products may react to the change, and an iam.settings.update audit record keeps the old and new effective values. 401 without a valid token or API key; 403 without the permissions; 404 when the node or setting does not exist or the node is not visible to the caller; 409 when the setting cannot be set on this kind of node; 415 when the body is not JSON; 422 when the value does not match the setting's JSON Schema.",
+        "description": "Needs iam.settings.write on the node, plus iam.platform.write on the platform and inside the system tenant; refusals are audited as denied. Products may react to the change, and an iam.settings.update audit record keeps the old and new effective values. 401 without a valid token or API key; 403 without the permissions; 404 when the node or setting does not exist or the node is not visible to the caller; 409 when the setting cannot be set on this kind of node; 415 when the body is not JSON; 422 when the value does not match the setting's JSON Schema. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "put-setting",
         "parameters": [
           {
@@ -7545,7 +7544,7 @@
     },
     "/rebuild": {
       "post": {
-        "description": "Needs skills.derived.rebuild on the platform. Queues a background job for every skill and returns 202 with their number at once; each job rewrites the skill's derived entry from its stable version and sets, updates or removes its vectors in the encoder, which repairs lost derived data or vectors. The request is written to the audit log; returns 401 without a valid token or API key and 403 without the permission.",
+        "description": "Needs skills.derived.rebuild on the platform. Queues a background job for every skill and returns 202 with their number at once; each job rewrites the skill's derived entry from its stable version and sets, updates or removes its vectors in the encoder, which repairs lost derived data or vectors. The request is written to the audit log; returns 401 without a valid token or API key and 403 without the permission. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "rebuild",
         "responses": {
           "202": {
@@ -7602,7 +7601,7 @@
     },
     "/registry": {
       "get": {
-        "description": "Open to every authenticated caller, with the same content for everyone: permissions with the scope kinds they take effect on, preset roles, OAuth scopes with their permissions, settings with defaults and JSON Schemas, request types, product resource types, first-party clients and the permissions of the implicit member role. 401 without a valid token or API key.",
+        "description": "Open to every authenticated caller, with the same content for everyone: permissions with the scope kinds they take effect on, preset roles, OAuth scopes with their permissions, settings with defaults and JSON Schemas, request types, product resource types, first-party clients and the permissions of the implicit member role. 401 without a valid token or API key. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "get-registry",
         "responses": {
           "200": {
@@ -7649,7 +7648,7 @@
     },
     "/requests": {
       "get": {
-        "description": "Lists the requests in the caller's tenant, or in every tenant for callers without one, that the caller made or whose request type permission they hold on the object, so approvers see what they may decide. Filter by member_id, status and type; pages go newest first with after and limit. 401 without a valid token or API key.",
+        "description": "Lists the requests in the caller's tenant, or in every tenant for callers without one, that the caller made or whose request type permission they hold on the object, so approvers see what they may decide. Filter by member_id, status and type; pages go newest first with after and limit. 401 without a valid token or API key. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-requests",
         "parameters": [
           {
@@ -7768,7 +7767,7 @@
         ]
       },
       "post": {
-        "description": "Only members make requests, not tenant or system keys; for iam.access, details name a role and days (1 to 90, default 30) on a node or resource of the caller's own tenant and the role must take effect there, while other request types come from products. Writes an iam.requests.create audit record. 401 without a valid token or API key; 403 for keys without a member; 404 when the object does not exist, is a personal space, or is a node of another tenant or requested by a guest; 409 when the same request is already pending or iam.access names an object of another tenant; 415 when the body is not JSON; 422 for an unknown type, or a wrong object type, details or role.",
+        "description": "Only members make requests, not tenant or system keys; for iam.access, details name a role and days (1 to 90, default 30) on a node or resource of the caller's own tenant and the role must take effect there, while other request types come from products. Writes an iam.requests.create audit record. 401 without a valid token or API key; 403 for keys without a member; 404 when the object does not exist, is a personal space, or is a node of another tenant or requested by a guest; 409 when the same request is already pending or iam.access names an object of another tenant; 415 when the body is not JSON; 422 for an unknown type, or a wrong object type, details or role. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "create-request",
         "requestBody": {
           "content": {
@@ -7875,7 +7874,7 @@
     },
     "/requests/{request}/approve": {
       "post": {
-        "description": "Only a signed-in member other than the requester decides, never with a key or while impersonating. For iam.access the approver may only shorten days and needs the right to grant the role on the object as create-binding requires, and an allow binding expiring days after approval is created with its own audit record; other types need the request type's permission on the object and are carried out by their product. An iam.requests.approve audit record is written and the login service emails the requester. 401 without a valid token or API key; 403 for keys, impersonation, the requester or missing permissions, which are audited as denied; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired, or no product handles its type; 415 when a body is sent that is not JSON; 422 when details are not an object or change more than a shorter days.",
+        "description": "Only a signed-in member other than the requester decides, never with a key or while impersonating. For iam.access the approver may only shorten days and needs the right to grant the role on the object as create-binding requires, and an allow binding expiring days after approval is created with its own audit record; other types need the request type's permission on the object and are carried out by their product. An iam.requests.approve audit record is written and the login service emails the requester. 401 without a valid token or API key; 403 for keys, impersonation, the requester or missing permissions, which are audited as denied; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired, or no product handles its type; 415 when a body is sent that is not JSON; 422 when details are not an object or change more than a shorter days. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "approve-request",
         "parameters": [
           {
@@ -7994,7 +7993,7 @@
     },
     "/requests/{request}/cancel": {
       "post": {
-        "description": "Only the requester cancels; the comment is kept with the request and an iam.requests.cancel audit record is written. 401 without a valid token or API key; 403 when the caller is an approver rather than the requester; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired; 415 when a body is sent that is not JSON.",
+        "description": "Only the requester cancels; the comment is kept with the request and an iam.requests.cancel audit record is written. 401 without a valid token or API key; 403 when the caller is an approver rather than the requester; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired; 415 when a body is sent that is not JSON. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "cancel-request",
         "parameters": [
           {
@@ -8113,7 +8112,7 @@
     },
     "/requests/{request}/reject": {
       "post": {
-        "description": "Only a signed-in member other than the requester decides, never with a key or while impersonating, and needs the request type's permission on the object. Writes an iam.requests.reject audit record with the comment, and the login service emails the requester. 401 without a valid token or API key; 403 for keys, impersonation, the requester or a missing permission, which is audited as denied; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired; 415 when a body is sent that is not JSON.",
+        "description": "Only a signed-in member other than the requester decides, never with a key or while impersonating, and needs the request type's permission on the object. Writes an iam.requests.reject audit record with the comment, and the login service emails the requester. 401 without a valid token or API key; 403 for keys, impersonation, the requester or a missing permission, which is audited as denied; 404 when the request does not exist or the caller neither made it nor holds its permission on the object; 409 when it is no longer pending or has expired; 415 when a body is sent that is not JSON. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "reject-request",
         "parameters": [
           {
@@ -8232,7 +8231,7 @@
     },
     "/reviews": {
       "get": {
-        "description": "Needs only a valid token; the content depends on the caller's permissions. Lists versions in review, oldest first and at most 500: those of non-public skills where the caller holds skills.versions.review, and with skills.public.review on the platform also those of public skills, followed by the pending requests to make skills public. Not paginated; returns 401 without a valid token or API key.",
+        "description": "Needs only a valid token; the content depends on the caller's permissions. Lists versions in review, oldest first and at most 500: those of non-public skills where the caller holds skills.versions.review, and with skills.public.review on the platform also those of public skills, followed by the pending requests to make skills public. Not paginated; returns 401 without a valid token or API key. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-reviews",
         "responses": {
           "200": {
@@ -8279,7 +8278,7 @@
     },
     "/roles": {
       "get": {
-        "description": "Needs iam.roles.read on the tenant given by node_id, by default the caller's tenant; roles are sorted by slug, without pagination. 401 without a valid token or API key; 403 without the permission; 422 when node_id is neither a tenant nor the platform.",
+        "description": "Needs iam.roles.read on the tenant given by node_id, by default the caller's tenant; roles are sorted by slug, without pagination. 401 without a valid token or API key; 403 without the permission; 422 when node_id is neither a tenant nor the platform. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-roles",
         "parameters": [
           {
@@ -8357,7 +8356,7 @@
         ]
       },
       "post": {
-        "description": "Needs iam.roles.write on the tenant given by node_id, by default the caller's tenant, plus iam.platform.write in the system tenant, and every listed permission on that tenant; refusals are audited as denied. Writes an iam.roles.create audit record. 401 without a valid token or API key; 403 without the permissions; 409 when the slug is taken in the tenant; 415 when the body is not JSON; 422 for an unknown permission or a node_id that is neither a tenant nor the platform.",
+        "description": "Needs iam.roles.write on the tenant given by node_id, by default the caller's tenant, plus iam.platform.write in the system tenant, and every listed permission on that tenant; refusals are audited as denied. Writes an iam.roles.create audit record. 401 without a valid token or API key; 403 without the permissions; 409 when the slug is taken in the tenant; 415 when the body is not JSON; 422 for an unknown permission or a node_id that is neither a tenant nor the platform. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "create-role",
         "requestBody": {
           "content": {
@@ -8454,7 +8453,7 @@
     },
     "/roles/{role}": {
       "delete": {
-        "description": "Needs iam.roles.write on the role's tenant, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.roles.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the role does not exist or the caller can neither read nor write roles in its tenant; 409 while any binding uses the role.",
+        "description": "Needs iam.roles.write on the role's tenant, plus iam.platform.write in the system tenant, with refusals audited as denied, and writes an iam.roles.delete audit record. 401 without a valid token or API key; 403 without the permissions; 404 when the role does not exist or the caller can neither read nor write roles in its tenant; 409 while any binding uses the role. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "delete-role",
         "parameters": [
           {
@@ -8545,7 +8544,7 @@
         ]
       },
       "patch": {
-        "description": "Needs iam.roles.write on the role's tenant, plus iam.platform.write in the system tenant, and every permission being added; refusals are audited as denied. The new permissions take effect at once for every binding of the role, and an iam.roles.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the role does not exist or the caller can neither read nor write roles in its tenant; 415 when the body is not JSON; 422 for an unknown permission.",
+        "description": "Needs iam.roles.write on the role's tenant, plus iam.platform.write in the system tenant, and every permission being added; refusals are audited as denied. The new permissions take effect at once for every binding of the role, and an iam.roles.update audit record keeps the before and after values. 401 without a valid token or API key; 403 without the permissions; 404 when the role does not exist or the caller can neither read nor write roles in its tenant; 415 when the body is not JSON; 422 for an unknown permission. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "update-role",
         "parameters": [
           {
@@ -8655,7 +8654,7 @@
     },
     "/skills": {
       "get": {
-        "description": "Needs only a valid token. Lists the skills the caller can see: public skills, internal skills of the caller's tenant (not for guests), skills where the caller holds skills.skills.read on the skill or a namespace containing it, minus denied ones, and the caller's own personal skills. namespace, q, domain and tag narrow the list together; results are sorted by URI and paginated with after and limit, and description, domain, tags and trigger come from the derived data of the stable version. Returns 401 without a valid token or API key and 422 when limit is outside 1 to 100.",
+        "description": "Needs only a valid token. Lists the skills the caller can see: public skills, internal skills of the caller's tenant (not for guests), skills where the caller holds skills.skills.read on the skill or a namespace containing it, minus denied ones, and the caller's own personal skills. namespace, q, domain and tag narrow the list together; results are sorted by URI and paginated with after and limit, and description, domain, tags and trigger come from the derived data of the stable version. Returns 401 without a valid token or API key and 422 when limit is outside 1 to 100. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-skills",
         "parameters": [
           {
@@ -8778,7 +8777,7 @@
     },
     "/skills/{skill}": {
       "delete": {
-        "description": "Needs skills.skills.manage on the skill and cannot be undone. Removes the skill with its versions, channels, reviews and overrides, the grants on it and the availability rules that target it, writes an audit record and a delete event, and removes its derived data and vectors; stored content is collected later by garbage collection, after the grace period, once nothing of the owner references it. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible.",
+        "description": "Needs skills.skills.manage on the skill and cannot be undone. Removes the skill with its versions, channels, reviews and overrides, the grants on it and the availability rules that target it, writes an audit record and a delete event, and removes its derived data and vectors. Then deletes from content storage the file contents and manifests that no other skill or version of the owner references; shared content stays, and the manifests of revoked versions stay so that those versions remain barred from being ingested again under the owner. If content storage fails, garbage collection deletes the leftovers later and the deletion still succeeds. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "delete-skill",
         "parameters": [
           {
@@ -8861,7 +8860,7 @@
         ]
       },
       "get": {
-        "description": "Needs only visibility: any caller who can see the skill gets its detail, and platform reviewers also see skills with a pending request to become public. permissions lists what the caller may do on this skill and availability whether it is on for the caller's agents. Returns 401 without a valid token or API key and 404 when the skill does not exist or is not visible.",
+        "description": "Needs only visibility: any caller who can see the skill gets its detail, and platform reviewers also see skills with a pending request to become public. permissions lists what the caller may do on this skill and availability whether it is on for the caller's agents. Returns 401 without a valid token or API key and 404 when the skill does not exist or is not visible. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "get-skill",
         "parameters": [
           {
@@ -8941,7 +8940,7 @@
         ]
       },
       "patch": {
-        "description": "Needs skills.skills.manage on the skill. Fields left out stay unchanged and a request that changes nothing records nothing; setting a successor deprecates the skill unless status is also given, deprecating removes its vectors so it drops out of automatic recommendations, and every change is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or the successor does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid body or a successor that points to the skill itself.",
+        "description": "Needs skills.skills.manage on the skill. Fields left out stay unchanged and a request that changes nothing records nothing; setting a successor deprecates the skill unless status is also given, deprecating removes its vectors so it drops out of automatic recommendations, and every change is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or the successor does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid body or a successor that points to the skill itself. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "update-skill",
         "parameters": [
           {
@@ -9053,7 +9052,7 @@
     },
     "/skills/{skill}/audits": {
       "get": {
-        "description": "Needs skills.versions.write on the skill. Lists the audit records whose object is the skill or one of its versions, newest first, paginated with after (the ID of the last record on the previous page) and limit. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, and 422 for an invalid after or limit.",
+        "description": "Needs skills.versions.write on the skill. Lists the audit records whose object is the skill or one of its versions, newest first, paginated with after (the ID of the last record on the previous page) and limit. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, and 422 for an invalid after or limit. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-skill-audits",
         "parameters": [
           {
@@ -9170,7 +9169,7 @@
     },
     "/skills/{skill}/channels/{channel}": {
       "delete": {
-        "description": "Needs skills.versions.write on the skill. Only the pointer is removed and the versions stay; removing stable deletes the skill's derived data and vectors, so routers stop recommending it until stable points to a version again. The removal is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible or has no such channel.",
+        "description": "Needs skills.versions.write on the skill. Only the pointer is removed and the versions stay; removing stable deletes the skill's derived data and vectors, so routers stop recommending it until stable points to a version again. The removal is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible or has no such channel. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "remove-channel",
         "parameters": [
           {
@@ -9266,7 +9265,7 @@
         ]
       },
       "put": {
-        "description": "Needs skills.versions.write on the skill. Creates the channel if needed; pointing it to the version it already has changes nothing, and a real move is written to the audit log and the event stream, where moving stable rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible or has no such version, 409 when the version is not published or, for a public skill, lacks platform review, 415 when the body is not JSON, and 422 for an invalid channel name.",
+        "description": "Needs skills.versions.write on the skill. Creates the channel if needed; pointing it to the version it already has changes nothing, and a real move is written to the audit log and the event stream, where moving stable rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible or has no such version, 409 when the version is not published or, for a public skill, lacks platform review, 415 when the body is not JSON, and 422 for an invalid channel name. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "move-channel",
         "parameters": [
           {
@@ -9394,7 +9393,7 @@
     },
     "/skills/{skill}/overrides/{field}": {
       "delete": {
-        "description": "Needs skills.versions.write on the skill. The field falls back to the merged value of each version; the change is written to the audit log, and an override event rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible, or the field has no override.",
+        "description": "Needs skills.versions.write on the skill. The field falls back to the merged value of each version; the change is written to the audit log, and an override event rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the skill does not exist or is not visible, or the field has no override. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "remove-override",
         "parameters": [
           {
@@ -9493,7 +9492,7 @@
         ]
       },
       "put": {
-        "description": "Needs skills.versions.write on the skill. The value is validated and normalized for the field, stored on the skill so it applies to every version until removed, and returned; the change is written to the audit log, and an override event rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, 415 when the body is not JSON, and 422 when the value does not fit the field, such as a domain outside the domain list or requires naming a missing skill, the skill itself, or a skill outside its tenant that is not public.",
+        "description": "Needs skills.versions.write on the skill. The value is validated and normalized for the field, stored on the skill so it applies to every version until removed, and returned; the change is written to the audit log, and an override event rebuilds the skill's derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, 415 when the body is not JSON, and 422 when the value does not fit the field, such as a domain outside the domain list or requires naming a missing skill, the skill itself, or a skill outside its tenant that is not public. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "set-override",
         "parameters": [
           {
@@ -9621,7 +9620,7 @@
     },
     "/skills/{skill}/reviews": {
       "post": {
-        "description": "Needs skills.public.review on the platform. Approving makes the skill public and records platform approval for each listed version, which must all be published and must include the version of every channel; rejecting clears the request and keeps the current visibility. The decision is stored as a review and written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission or when the caller made the request or uploaded a listed version, 404 when the skill does not exist or is not visible, 409 when there is no pending request, a channel points to a version that is not listed, or a listed version is not published, 415 when the body is not JSON, and 422 for an invalid body or a listed version that does not exist.",
+        "description": "Needs skills.public.review on the platform. Approving makes the skill public and records platform approval for each listed version, which must all be published and must include the version of every channel; rejecting clears the request and keeps the current visibility. The decision is stored as a review and written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission or when the caller made the request or uploaded a listed version, 404 when the skill does not exist or is not visible, 409 when there is no pending request, a channel points to a version that is not listed, or a listed version is not published, 415 when the body is not JSON, and 422 for an invalid body or a listed version that does not exist. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "review-visibility",
         "parameters": [
           {
@@ -9743,7 +9742,7 @@
     },
     "/skills/{skill}/versions": {
       "get": {
-        "description": "Needs only visibility of the skill. Lists all versions newest first without pagination: published and yanked versions for everyone who can see the skill, and draft, review, rejected and revoked versions only with skills.versions.read on the skill, or skills.public.review on the platform when the skill is public or has a pending public request. Returns 401 without a valid token or API key and 404 when the skill does not exist or is not visible.",
+        "description": "Needs only visibility of the skill. Lists all versions newest first without pagination: published and yanked versions for everyone who can see the skill, and draft, review, rejected and revoked versions only with skills.versions.read on the skill, or skills.public.review on the platform when the skill is public or has a pending public request. Returns 401 without a valid token or API key and 404 when the skill does not exist or is not visible. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-versions",
         "parameters": [
           {
@@ -9823,7 +9822,7 @@
         ]
       },
       "post": {
-        "description": "Needs skills.versions.write on the namespace of the skill, and skills.versions.read on the skill when the version to change is not published. Takes every file of that version, adds or replaces the files in files and deletes the paths in remove, then ingests the result like an upload: the same checks and scans run, and a new draft version goes on to metadata generation and review, after which the channel moves to it. The same content returns the existing version with created false; failed checks, and content that was revoked or erased under the owner, come back in error and findings of the result. Returns 401 without a valid token, 403 without the permission or when the token scope lacks it, 404 when the skill or the version to change is not visible or does not exist, or when there is no version on the stable channel, 409 when the namespace of the skill is archived, 413 when the body exceeds 24 MiB, 415 when the body is not JSON, and 422 when the body is invalid, a path to remove is SKILL.md or not in the version, or the name in SKILL.md changes.",
+        "description": "Needs skills.versions.write on the namespace of the skill, and skills.versions.read on the skill when the version to change is not published. Takes every file of that version, adds or replaces the files in files and deletes the paths in remove, then ingests the result like an upload: the same checks and scans run, and a new draft version goes on to metadata generation and review, after which the channel moves to it. The same content returns the existing version with created false; failed checks, and content that was revoked or erased under the owner, come back in error and findings of the result. Returns 401 without a valid token, 403 without the permission or when the token scope lacks it, 404 when the skill or the version to change is not visible or does not exist, or when there is no version on the stable channel, 409 when the namespace of the skill is archived, 413 when the body exceeds 24 MiB, 415 when the body is not JSON, and 422 when the body is invalid, a path to remove is SKILL.md or not in the version, or the name in SKILL.md changes. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "create-version",
         "parameters": [
           {
@@ -9955,7 +9954,7 @@
     },
     "/skills/{skill}/versions/{version}": {
       "delete": {
-        "description": "Needs skills.versions.write on the skill and applies only to draft and rejected versions; published versions can be yanked or revoked instead. Removes the version with its files and reviews and writes an audit record and an event; its content is collected later by garbage collection when nothing else references it, and the same content can be ingested again. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or version does not exist or is not visible, and 409 when the version is in any other state.",
+        "description": "Needs skills.versions.write on the skill and applies only to draft and rejected versions; published versions can be yanked or revoked instead. Removes the version with its files and reviews, writes an audit record and an event, then deletes from content storage the file contents and the manifest that no other version or skill of the owner references; shared content stays. If content storage fails, garbage collection deletes the leftovers later and the deletion still succeeds. The same content can be ingested again. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or version does not exist or is not visible, and 409 when the version is in any other state. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "delete-version",
         "parameters": [
           {
@@ -10061,7 +10060,7 @@
         ]
       },
       "get": {
-        "description": "Published and yanked versions need only visibility of the skill; other states need skills.versions.read on the skill, or skills.public.review on the platform when the skill is public or has a pending public request. The frontmatter is read from SKILL.md in content storage, and a revoked version returns only its record and reviews. Returns 401 without a valid token or API key, 404 when the skill or version does not exist or is not visible to the caller, and 502 when content storage cannot be read.",
+        "description": "Published and yanked versions need only visibility of the skill; other states need skills.versions.read on the skill, or skills.public.review on the platform when the skill is public or has a pending public request. The frontmatter is read from SKILL.md in content storage, and a revoked version returns only its record and reviews. Returns 401 without a valid token or API key, 404 when the skill or version does not exist or is not visible to the caller, and 502 when content storage cannot be read. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "get-version",
         "parameters": [
           {
@@ -10164,7 +10163,7 @@
         ]
       },
       "patch": {
-        "description": "yanked needs skills.versions.write and applies to published versions; revoked needs skills.skills.manage, applies to published or yanked versions, and bars the same content from being ingested again under the owner. Both remove the version from every channel that points to it and are written to the audit log and the event stream, which updates derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or version does not exist or is not visible, 409 when the version's state does not allow the change, 415 when the body is not JSON, and 422 for an invalid state.",
+        "description": "yanked needs skills.versions.write and applies to published versions; revoked needs skills.skills.manage, applies to published or yanked versions, and bars the same content from being ingested again under the owner. Both remove the version from every channel that points to it and are written to the audit log and the event stream, which updates derived data and vectors. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill or version does not exist or is not visible, 409 when the version's state does not allow the change, 415 when the body is not JSON, and 422 for an invalid state. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "withdraw-version",
         "parameters": [
           {
@@ -10299,7 +10298,7 @@
     },
     "/skills/{skill}/versions/{version}/reviews": {
       "post": {
-        "description": "Needs skills.public.review on the platform when the skill is public, otherwise skills.versions.review on the skill. For a version in review, approving publishes it and moves the channel it was ingested for, unless that channel already points to a newer version, and rejecting marks it rejected; for a published version of a public skill the decision only records platform review. Each decision is stored as a review and written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission or when the caller uploaded the version (allowed in personal spaces), 404 when the skill or version does not exist or is not visible, 409 when the version is not awaiting review, already has platform approval, or the skill's visibility changed meanwhile, 415 when the body is not JSON, and 422 for an invalid decision or a comment over 2000 characters.",
+        "description": "Needs skills.public.review on the platform when the skill is public, otherwise skills.versions.review on the skill. For a version in review, approving publishes it and moves the channel it was ingested for, unless that channel already points to a newer version, and rejecting marks it rejected; outside personal spaces the uploader of the version cannot approve it but can reject it, which takes it back from review. For a published version of a public skill the decision only records platform review, which its uploader cannot give. Each decision is stored as a review and written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission or when the uploader approves the version or gives it platform review, 404 when the skill or version does not exist or is not visible, 409 when the version is not awaiting review, already has platform approval, or the skill's visibility changed meanwhile, 415 when the body is not JSON, and 422 for an invalid decision or a comment over 2000 characters. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "review-version",
         "parameters": [
           {
@@ -10434,7 +10433,7 @@
     },
     "/skills/{skill}/visibility": {
       "put": {
-        "description": "Needs skills.skills.manage on the skill. internal and private take effect at once and drop a pending request; public only records a request, shown in requested until a platform reviewer decides it with review-visibility, and submitting the current visibility withdraws a pending request. Every change is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid visibility or a personal skill that is not private.",
+        "description": "Needs skills.skills.manage on the skill. internal and private take effect at once and drop a pending request; public only records a request, shown in requested until a platform reviewer decides it with review-visibility, and submitting the current visibility withdraws a pending request. Every change is written to the audit log and the event stream. Returns 401 without a valid token or API key, 403 without the permission, 404 when the skill does not exist or is not visible, 415 when the body is not JSON, and 422 for an invalid visibility or a personal skill that is not private. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "set-visibility",
         "parameters": [
           {
@@ -10546,7 +10545,7 @@
     },
     "/sources": {
       "get": {
-        "description": "Needs only a valid token. Lists the bindings on namespaces where the caller holds skills.sources.write, including the caller's personal space, each with the revision, error and time of its last sync; namespace narrows the list to that namespace and those below it. Not paginated; returns 401 without a valid token or API key.",
+        "description": "Needs only a valid token. Lists the bindings on namespaces where the caller holds skills.sources.write, including the caller's personal space, each with the revision, error and time of its last sync; namespace narrows the list to that namespace and those below it. Not paginated; returns 401 without a valid token or API key. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-sources",
         "parameters": [
           {
@@ -10613,7 +10612,7 @@
         ]
       },
       "post": {
-        "description": "Needs skills.sources.write on the namespace, and the repository must be allowed for that namespace by the platform's git.repos configuration. Nothing is fetched yet: the first sync runs at the next periodic poll, on a push webhook or with sync-source, and each sync ingests the skills in the directory and moves the bound channel once their new versions are published; the binding is written to the audit log. Returns 401 without a valid token or API key, 403 without the permission or when the repository is not allowed, 404 when the namespace does not exist, 409 when the namespace is archived or the same location is already bound, 415 when the body is not JSON, and 422 for an unsupported kind or an invalid location, channel or namespace.",
+        "description": "Needs skills.sources.write on the namespace, and the repository must be allowed for that namespace by the platform's git.repos configuration. Nothing is fetched yet: the first sync runs at the next periodic poll, on a push webhook or with sync-source, and each sync ingests the skills in the directory and moves the bound channel once their new versions are published; the binding is written to the audit log. Returns 401 without a valid token or API key, 403 without the permission or when the repository is not allowed, 404 when the namespace does not exist, 409 when the namespace is archived or the same location is already bound, 415 when the body is not JSON, and 422 for an unsupported kind or an invalid location, channel or namespace. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "bind-source",
         "requestBody": {
           "content": {
@@ -10720,7 +10719,7 @@
     },
     "/sources/{id}": {
       "delete": {
-        "description": "Needs skills.sources.write on the source's namespace. Ingested versions and channels stay as they are, and the channels the source wrote become free for other sources and uploads; the unbinding is written to the audit log. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the source does not exist.",
+        "description": "Needs skills.sources.write on the source's namespace. Ingested versions and channels stay as they are, and the channels the source wrote become free for other sources and uploads; the unbinding is written to the audit log. Returns 401 without a valid token or API key, 403 without the permission, and 404 when the source does not exist. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "unbind-source",
         "parameters": [
           {
@@ -10803,7 +10802,7 @@
     },
     "/sources/{id}/sync": {
       "post": {
-        "description": "Needs skills.sources.write on the source's namespace. Runs while the request waits and always reads the full directory, even when the branch has not moved, so it also retries a failed sync; it returns one result per skill as upload does, records the revision, error and time on the source, and writes the request to the audit log. Returns 401 without a valid token or API key, 403 without the permission or when the repository is no longer allowed for the namespace, 404 when the source does not exist, 409 while another sync of the source is running, and 502 when the fetch from git fails.",
+        "description": "Needs skills.sources.write on the source's namespace. Runs while the request waits and always reads the full directory, even when the branch has not moved, so it also retries a failed sync; it returns one result per skill as upload does, records the revision, error and time on the source, and writes the request to the audit log. Returns 401 without a valid token or API key, 403 without the permission or when the repository is no longer allowed for the namespace, 404 when the source does not exist, 409 while another sync of the source is running, and 502 when the fetch from git fails. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "sync-source",
         "parameters": [
           {
@@ -10913,7 +10912,7 @@
     },
     "/tenants": {
       "get": {
-        "description": "Uses the login service's session cookie instead of a bearer token and needs a verified email. Lists the active tenants where the account is an active member, has a pending invitation or has a member created for its email, sorted by slug; installed tells whether the first tenant exists yet. 401 without a valid session; 403 when the email is not verified or the request comes from another origin.",
+        "description": "Uses the login service's session cookie instead of a bearer token and needs a verified email. Lists the active tenants where the account is an active member, has a pending invitation or has a member created for its email, sorted by slug; installed tells whether the first tenant exists yet. 401 without a valid session; 403 when the email is not verified or the request comes from another origin. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "list-tenants",
         "responses": {
           "200": {
@@ -10968,7 +10967,7 @@
         ]
       },
       "post": {
-        "description": "Any signed-in account with a verified email may call it from the service's own origin; the account becomes an active member holding the admin preset roles, such as owner, on the new tenant. The first tenant ever created becomes the system tenant and its creator gets the superadmin role on the platform; iam.nodes.create, iam.members.create and iam.bindings.create audit records are written. 401 without a valid session; 403 when the email is not verified or the request does not come from the service's own origin; 409 when the slug is taken; 415 when the body is not JSON.",
+        "description": "Any signed-in account with a verified email may call it from the service's own origin; the account becomes an active member holding the admin preset roles, such as owner, on the new tenant. The first tenant ever created becomes the system tenant and its creator gets the superadmin role on the platform; iam.nodes.create, iam.members.create and iam.bindings.create audit records are written. 401 without a valid session; 403 when the email is not verified or the request does not come from the service's own origin; 409 when the slug is taken; 415 when the body is not JSON. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "create-tenant",
         "requestBody": {
           "content": {
@@ -11065,7 +11064,7 @@
     },
     "/tenants/{tenant}/select": {
       "post": {
-        "description": "Needs a verified email and the service's own origin. Returns the tenant and the account's member ID when the account is already an active member; otherwise it links the account to a pending invitation or a member created for its email, which makes the member active and writes an iam.members.join audit record. 401 without a valid session; 403 when the membership is inactive, the email is not verified or the request comes from another origin; 404 when the tenant does not exist or is archived, or has no member this account can take.",
+        "description": "Needs a verified email and the service's own origin. Returns the tenant and the account's member ID when the account is already an active member; otherwise it links the account to a pending invitation or a member created for its email, which makes the member active and writes an iam.members.join audit record. 401 without a valid session; 403 when the membership is inactive, the email is not verified or the request comes from another origin; 404 when the tenant does not exist or is archived, or has no member this account can take. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "select-tenant",
         "parameters": [
           {
@@ -11155,7 +11154,7 @@
     },
     "/uploads": {
       "post": {
-        "description": "Needs skills.versions.write on the target namespace; the caller's personal space is created by the first upload to it. The body is a zip of at most 64 MiB, and at most 4096 files and 64 MiB unpacked, with a skill at the root or one skill in each top-level directory; each skill is checked and stored as a draft version, then a background job generates metadata, checks for duplicates and scans it, and the version awaits review unless the review setting is auto, the skill is not public and the scan found no errors, in which case the job publishes it and moves its channel. Problems of a single skill, such as failed checks or conflicts, appear in its result while the response stays 200, and content that already exists returns the existing version, moving the channel to it when it is published (for a public skill only with platform review). Returns 401 without a valid token or API key, 403 without the permission or when personal skills are turned off in the tenant, 404 when the namespace does not exist, 409 when the namespace is archived, 413 for a body over 64 MiB, 415 when the body is not application/zip, and 422 for an invalid namespace or channel, an unreadable zip, or a zip without SKILL.md.",
+        "description": "Needs skills.versions.write on the target namespace; the caller's personal space is created by the first upload to it. The body is a zip of at most 64 MiB, and at most 4096 files and 64 MiB unpacked, with a skill at the root or one skill in each top-level directory; each skill is checked and stored as a draft version, then a background job generates metadata, checks for duplicates and scans it, and the version awaits review unless the review setting is auto, the skill is not public and the scan found no errors, in which case the job publishes it and moves its channel. Problems of a single skill, such as failed checks or conflicts, appear in its result while the response stays 200, and content that already exists returns the existing version, moving the channel to it when it is published (for a public skill only with platform review). Returns 401 without a valid token or API key, 403 without the permission or when personal skills are turned off in the tenant, 404 when the namespace does not exist, 409 when the namespace is archived, 413 for a body over 64 MiB, 415 when the body is not application/zip, and 422 for an invalid namespace or channel, an unreadable zip, or a zip without SKILL.md. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "upload",
         "parameters": [
           {
@@ -11301,7 +11300,7 @@
     },
     "/webhooks/{kind}": {
       "post": {
-        "description": "Needs no bearer token: the source kind authenticates the request with the signature header of the sending platform, which for git is X-Hub-Signature-256 (an HMAC-SHA256 of the body with the webhook secret, sent by GitHub, Gitea and Forgejo) or X-Gitlab-Token. A push to a branch queues a sync job for every bound source of that kind whose repository and branch match and returns their IDs with 202; the payload's commit is not trusted, since each sync reads the branch itself, and tag pushes and branch deletions match no source. Returns 401 when the signature is missing or wrong, 404 when the kind does not accept webhooks, 413 for a body over 25 MiB, 415 when the body is not JSON, 422 when the payload cannot be parsed, and 503 when no webhook secret is configured.",
+        "description": "Needs no bearer token: the source kind authenticates the request with the signature header of the sending platform, which for git is X-Hub-Signature-256 (an HMAC-SHA256 of the body with the webhook secret, sent by GitHub, Gitea and Forgejo) or X-Gitlab-Token. A push to a branch queues a sync job for every bound source of that kind whose repository and branch match and returns their IDs with 202; the payload's commit is not trusted, since each sync reads the branch itself, and tag pushes and branch deletions match no source. Returns 401 when the signature is missing or wrong, 404 when the kind does not accept webhooks, 413 for a body over 25 MiB, 415 when the body is not JSON, 422 when the payload cannot be parsed, and 503 when no webhook secret is configured. Returns 500 on an unexpected internal error, whose details are only in the service logs.",
         "operationId": "push",
         "parameters": [
           {

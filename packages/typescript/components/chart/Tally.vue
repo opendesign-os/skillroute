@@ -5,7 +5,7 @@ import { ChartContainer, ChartLegendContent } from '@skillroute/shadcn'
 import { VisScatter, VisXYContainer } from '@unovis/vue'
 import { useElementSize } from '@vueuse/core'
 import { computed, useTemplateRef } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { useParts } from './series'
 
 const props = defineProps<{ parts: Array<Bar & { color: string }> }>()
 
@@ -17,7 +17,7 @@ interface Dot {
 
 const pitch = 8
 
-const { n } = useI18n()
+const { amount } = useParts(() => props.parts)
 
 const box = useTemplateRef<HTMLElement>('box')
 const { width, height } = useElementSize(box)
@@ -43,6 +43,6 @@ const color = (dot: Dot) => dot.color
         <VisScatter :x="x" :y="y" :size="pitch * 0.7" :color="color" />
       </VisXYContainer>
     </div>
-    <span v-for="(part, index) in parts" :key="index" class="col-start-3 text-right font-medium" :class="!part.value && 'text-muted-foreground'">{{ part.detail ?? n(part.value ?? 0, 'integer') }}</span>
+    <span v-for="(part, index) in parts" :key="index" class="col-start-3 text-right font-medium" :class="!part.value && 'text-muted-foreground'">{{ amount(part) }}</span>
   </ChartContainer>
 </template>

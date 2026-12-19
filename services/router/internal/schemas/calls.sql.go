@@ -31,7 +31,7 @@ func (q *Queries) ExpireCalls(ctx context.Context, arg ExpireCallsParams) error 
 
 const facetCalls = `-- name: FacetCalls :many
 WITH matched AS (
-  SELECT c.method, c.outcome, c.source, c.harness, c.client, c.member_id, c.skill_uri, c.created_at, c.count
+  SELECT c.method, c.outcome, c.source, c.entrypoint, c.harness, c.client, c.member_id, c.skill_uri, c.created_at, c.count
   FROM calls c
   JOIN nodes n ON n.id = c.node_id
   LEFT JOIN members m ON m.id = c.member_id
@@ -51,16 +51,18 @@ WITH matched AS (
     AND ($12::text = '' OR c.method = $12::text)
     AND ($13::text = '' OR c.outcome = $13::text)
     AND ($14::text = '' OR c.source = $14::text)
-    AND c.created_at >= $15::timestamptz AND c.created_at < $16::timestamptz
+    AND ($15::text = '' OR c.entrypoint = $15::text)
+    AND c.created_at >= $16::timestamptz AND c.created_at < $17::timestamptz
 )
 SELECT 'method'::text AS field, method::text AS value, ''::text AS outcome, sum(count)::bigint AS total FROM matched GROUP BY method
 UNION ALL SELECT 'outcome', coalesce(outcome, ''), '', sum(count)::bigint FROM matched GROUP BY outcome
 UNION ALL SELECT 'source', source, '', sum(count)::bigint FROM matched GROUP BY source
+UNION ALL SELECT 'entrypoint', coalesce(entrypoint, ''), '', sum(count)::bigint FROM matched GROUP BY entrypoint
 UNION ALL SELECT 'harness', coalesce(harness, ''), '', sum(count)::bigint FROM matched GROUP BY harness
 UNION ALL SELECT 'client', coalesce(client, ''), '', sum(count)::bigint FROM matched GROUP BY client
 UNION ALL SELECT 'member_id', coalesce(member_id::text, ''), '', sum(count)::bigint FROM matched GROUP BY member_id
 UNION ALL SELECT 'skill_uri', coalesce(skill_uri, ''), '', sum(count)::bigint FROM matched GROUP BY skill_uri
-UNION ALL SELECT 'time', to_char(date_trunc($17::text, created_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), coalesce(outcome, ''), sum(count)::bigint FROM matched GROUP BY 2, 3
+UNION ALL SELECT 'time', to_char(date_trunc($18::text, created_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), coalesce(outcome, ''), sum(count)::bigint FROM matched GROUP BY 2, 3
 `
 
 type FacetCallsParams struct {
@@ -78,6 +80,7 @@ type FacetCallsParams struct {
 	Method     string    `db:"method"`
 	Outcome    string    `db:"outcome"`
 	Source     string    `db:"source"`
+	Entrypoint string    `db:"entrypoint"`
 	Since      time.Time `db:"since"`
 	Until      time.Time `db:"until"`
 	Bucket     string    `db:"bucket"`
@@ -106,6 +109,7 @@ func (q *Queries) FacetCalls(ctx context.Context, arg FacetCallsParams) ([]Facet
 		arg.Method,
 		arg.Outcome,
 		arg.Source,
+		arg.Entrypoint,
 		arg.Since,
 		arg.Until,
 		arg.Bucket,
@@ -142,6 +146,7 @@ type InsertCallsParams struct {
 	Client        *string     `db:"client"`
 	Harness       *string     `db:"harness"`
 	Source        string      `db:"source"`
+	Entrypoint    *string     `db:"entrypoint"`
 	Method        string      `db:"method"`
 	SkillURI      *string     `db:"skill_uri"`
 	VersionID     *string     `db:"version_id"`
@@ -153,7 +158,7 @@ type InsertCallsParams struct {
 }
 
 const listCalls = `-- name: ListCalls :many
-SELECT c.id, c.created_at, coalesce(c.member_id::text, '')::text AS member_id, c.principal_type, c.principal_id, c.client, c.harness, c.source, c.method,
+SELECT c.id, c.created_at, coalesce(c.member_id::text, '')::text AS member_id, c.principal_type, c.principal_id, c.client, c.harness, c.source, c.entrypoint, c.method,
   c.skill_uri, c.version_id, c.paths, c.outcome,
   coalesce(CASE WHEN $1::boolean OR subpath(n.path, 0, least(nlevel(n.path), 2)) = ANY ($2::text[]::ltree[]) THEN c.reason END, '')::text AS reason,
   c.trace_id, c.count
@@ -176,10 +181,11 @@ WHERE ($1::boolean OR coalesce((n.type <> 'personal' AND n.path <@ ANY ($3::text
   AND ($13::text = '' OR c.method = $13::text)
   AND ($14::text = '' OR c.outcome = $14::text)
   AND ($15::text = '' OR c.source = $15::text)
-  AND c.created_at >= $16::timestamptz AND c.created_at < $17::timestamptz
-  AND ($18::bigint = 0 OR ($19::boolean AND c.id > $18::bigint) OR (NOT $19::boolean AND c.id < $18::bigint))
-ORDER BY CASE WHEN $19::boolean THEN c.id END ASC, CASE WHEN NOT $19::boolean THEN c.id END DESC
-LIMIT $20::bigint
+  AND ($16::text = '' OR c.entrypoint = $16::text)
+  AND c.created_at >= $17::timestamptz AND c.created_at < $18::timestamptz
+  AND ($19::bigint = 0 OR ($20::boolean AND c.id > $19::bigint) OR (NOT $20::boolean AND c.id < $19::bigint))
+ORDER BY CASE WHEN $20::boolean THEN c.id END ASC, CASE WHEN NOT $20::boolean THEN c.id END DESC
+LIMIT $21::bigint
 `
 
 type ListCallsParams struct {
@@ -198,6 +204,7 @@ type ListCallsParams struct {
 	Method     string    `db:"method"`
 	Outcome    string    `db:"outcome"`
 	Source     string    `db:"source"`
+	Entrypoint string    `db:"entrypoint"`
 	Since      time.Time `db:"since"`
 	Until      time.Time `db:"until"`
 	After      int64     `db:"after"`
@@ -214,6 +221,7 @@ type ListCallsRow struct {
 	Client        *string   `db:"client"`
 	Harness       *string   `db:"harness"`
 	Source        string    `db:"source"`
+	Entrypoint    *string   `db:"entrypoint"`
 	Method        string    `db:"method"`
 	SkillURI      *string   `db:"skill_uri"`
 	VersionID     *string   `db:"version_id"`
@@ -241,6 +249,7 @@ func (q *Queries) ListCalls(ctx context.Context, arg ListCallsParams) ([]ListCal
 		arg.Method,
 		arg.Outcome,
 		arg.Source,
+		arg.Entrypoint,
 		arg.Since,
 		arg.Until,
 		arg.After,
@@ -263,6 +272,7 @@ func (q *Queries) ListCalls(ctx context.Context, arg ListCallsParams) ([]ListCal
 			&i.Client,
 			&i.Harness,
 			&i.Source,
+			&i.Entrypoint,
 			&i.Method,
 			&i.SkillURI,
 			&i.VersionID,

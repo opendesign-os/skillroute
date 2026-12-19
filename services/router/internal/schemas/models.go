@@ -83,6 +83,7 @@ type Call struct {
 	Reason        *string     `db:"reason"`
 	TraceID       *string     `db:"trace_id"`
 	Count         int32       `db:"count"`
+	Entrypoint    *string     `db:"entrypoint"`
 }
 
 type Channel struct {
@@ -134,6 +135,7 @@ type Fact struct {
 	NodeID      int64       `db:"node_id"`
 	MemberID    pgtype.UUID `db:"member_id"`
 	Harness     *string     `db:"harness"`
+	Entrypoint  *string     `db:"entrypoint"`
 	SkillURI    string      `db:"skill_uri"`
 	Candidates  int32       `db:"candidates"`
 	Recommended int32       `db:"recommended"`
@@ -205,23 +207,12 @@ type Membership struct {
 }
 
 type Node struct {
-	ID        int64     `db:"id"`
-	Type      string    `db:"type"`
-	Slug      string    `db:"slug"`
-	Name      string    `db:"name"`
-	Path      string    `db:"path"`
-	Status    string    `db:"status"`
-	CreatedAt time.Time `db:"created_at"`
-}
-
-type Outbox struct {
-	ID         int64           `db:"id"`
-	CreatedAt  time.Time       `db:"created_at"`
-	Action     string          `db:"action"`
-	NodeID     *int64          `db:"node_id"`
-	ObjectType string          `db:"object_type"`
-	ObjectID   string          `db:"object_id"`
-	Details    json.RawMessage `db:"details"`
+	ID     int64  `db:"id"`
+	Type   string `db:"type"`
+	Slug   string `db:"slug"`
+	Name   string `db:"name"`
+	Path   string `db:"path"`
+	Status string `db:"status"`
 }
 
 type Outcome struct {
@@ -230,7 +221,6 @@ type Outcome struct {
 	SkillURI  string    `db:"skill_uri"`
 	Used      bool      `db:"used"`
 	Helpful   *bool     `db:"helpful"`
-	Source    string    `db:"source"`
 	CreatedAt time.Time `db:"created_at"`
 }
 
@@ -259,7 +249,7 @@ type Request struct {
 type Review struct {
 	ID        int64           `db:"id"`
 	SkillURI  string          `db:"skill_uri"`
-	VersionID *string         `db:"version_id"`
+	VersionID string          `db:"version_id"`
 	Kind      string          `db:"kind"`
 	Verdict   string          `db:"verdict"`
 	Detail    json.RawMessage `db:"detail"`
@@ -324,24 +314,13 @@ type Trace struct {
 	CreatedAt time.Time       `db:"created_at"`
 	Request   string          `db:"request"`
 	Context   json.RawMessage `db:"context"`
-	Decision  string          `db:"decision"`
-	Fallback  *string         `db:"fallback"`
-	Timings   json.RawMessage `db:"timings"`
-	Config    string          `db:"config"`
-	Catalog   int64           `db:"catalog"`
 }
 
 type TraceCandidate struct {
-	TraceID     string          `db:"trace_id"`
-	Position    int32           `db:"position"`
-	SkillURI    string          `db:"skill_uri"`
-	VersionID   string          `db:"version_id"`
-	Reason      string          `db:"reason"`
-	Ranks       json.RawMessage `db:"ranks"`
-	Fused       float32         `db:"fused"`
-	Score       *float32        `db:"score"`
-	Probability *float32        `db:"probability"`
-	Selected    bool            `db:"selected"`
+	TraceID  string `db:"trace_id"`
+	Position int32  `db:"position"`
+	SkillURI string `db:"skill_uri"`
+	Selected bool   `db:"selected"`
 }
 
 type Usage struct {
@@ -349,6 +328,7 @@ type Usage struct {
 	NodeID      int64     `db:"node_id"`
 	SkillURI    string    `db:"skill_uri"`
 	Harness     *string   `db:"harness"`
+	Entrypoint  string    `db:"entrypoint"`
 	Candidates  int64     `db:"candidates"`
 	Recommended int64     `db:"recommended"`
 	Adopted     int64     `db:"adopted"`
@@ -356,7 +336,6 @@ type Usage struct {
 	Read        int64     `db:"read"`
 	Helpful     int64     `db:"helpful"`
 	Unhelpful   int64     `db:"unhelpful"`
-	Members     int64     `db:"members"`
 }
 
 type Version struct {

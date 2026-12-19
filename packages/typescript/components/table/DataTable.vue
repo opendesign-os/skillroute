@@ -30,6 +30,7 @@ import {
   TableRow,
 } from '@skillroute/shadcn'
 import { FlexRender } from '@tanstack/vue-table'
+import { useResizeObserver, useScroll } from '@vueuse/core'
 import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Notice from '../page/Notice.vue'
@@ -97,6 +98,18 @@ const widths: Record<Width, string> = {
 const narrow = (width: Width | undefined) => (width ? widths[width] : '')
 const align = (value: 'start' | 'end' | undefined) => (value === 'end' ? 'text-right tabular-nums' : '')
 const sorted = (value: false | 'asc' | 'desc') => (value === 'asc' ? 'ascending' : value === 'desc' ? 'descending' : undefined)
+
+const frame = ref<HTMLElement>()
+const scroller = computed(() => frame.value?.querySelector<HTMLElement>('[data-slot="table-container"]'))
+const { arrivedState, measure } = useScroll(scroller)
+useResizeObserver(() => [scroller.value, scroller.value?.querySelector<HTMLElement>('table')], () => measure())
+const clipped = computed(() => !arrivedState.right)
+const anchored = computed(() => props.table.getEndVisibleLeafColumns().length > 0)
+const shade = 'shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.18)]'
+const heading = 'bg-[color-mix(in_oklab,var(--muted)_60%,var(--card))]'
+const surface = 'bg-card group-hover:bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))]'
+const stick = (column: Column<Features, T, unknown>, fill: string) => (column.getIsPinned() === 'end' ? ['sticky z-10', settings.value ? 'right-12' : 'right-0', fill, { [shade]: clipped.value }] : '')
+const corner = (fill: string) => ['sticky right-0 z-10', fill, { [shade]: clipped.value && !anchored.value }]
 </script>
 
 <template>
@@ -107,14 +120,14 @@ const sorted = (value: false | 'asc' | 'desc') => (value === 'asc' ? 'ascending'
         <slot name="actions" />
       </div>
     </div>
-    <div class="@container/table">
+    <div ref="frame" class="@container/table">
       <Table>
         <TableHeader>
           <TableRow v-for="(group, index) in groups" :key="group.id" class="border-0 bg-muted/60 hover:bg-muted/60">
             <TableHead
               v-for="header in group.headers"
               :key="header.id"
-              :class="[align(header.column.columnDef.meta?.align), narrow(header.column.columnDef.meta?.from), header.column.columnDef.meta?.class, 'h-9 text-xs font-medium text-muted-foreground first:pl-5 last:pr-5']"
+              :class="[align(header.column.columnDef.meta?.align), narrow(header.column.columnDef.meta?.from), header.column.columnDef.meta?.class, stick(header.column, heading), 'h-9 text-xs font-medium text-muted-foreground first:pl-5 last:pr-5']"
               :aria-sort="sorted(header.column.getIsSorted())"
             >
               <button
@@ -130,41 +143,47 @@ const sorted = (value: false | 'asc' | 'desc') => (value === 'asc' ? 'ascending'
               </button>
               <FlexRender v-else-if="!header.isPlaceholder" :header="header" />
             </TableHead>
-            <TableHead v-if="settings" class="h-9 w-12 pr-3 text-right">
-              <DropdownMenu v-if="index === groups.length - 1">
-                <DropdownMenuTrigger as-child>
-                  <Button variant="ghost" size="icon-xs" class="text-muted-foreground" :aria-label="t('ui.columns')" :title="t('ui.columns')">
-                    <Columns3 />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" class="w-52">
-                  <DropdownMenuCheckboxItem v-for="column in hideable" :key="column.id" :model-value="column.getIsVisible()" @select.prevent @update:model-value="(on: boolean) => column.toggleVisibility(on)">
-                    {{ title(column) }}
-                  </DropdownMenuCheckboxItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+            <TableHead v-if="settings" :class="['h-9 p-0', corner(heading)]">
+              <div class="flex w-12 justify-center">
+                <DropdownMenu v-if="index === groups.length - 1">
+                  <DropdownMenuTrigger as-child>
+                    <Button variant="ghost" size="icon-xs" class="text-muted-foreground" :aria-label="t('ui.columns')" :title="t('ui.columns')">
+                      <Columns3 />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" class="w-52">
+                    <DropdownMenuCheckboxItem v-for="column in hideable" :key="column.id" :model-value="column.getIsVisible()" @select.prevent @update:model-value="(on: boolean) => column.toggleVisibility(on)">
+                      {{ title(column) }}
+                    </DropdownMenuCheckboxItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
             </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           <template v-if="rows.length">
-            <TableRow v-for="row in rows" :key="row.id">
+            <TableRow v-for="row in rows" :key="row.id" class="group">
               <TableCell
                 v-for="cell in row.getVisibleCells()"
                 :key="cell.id"
-                :class="[align(cell.column.columnDef.meta?.align), narrow(cell.column.columnDef.meta?.from), cell.column.columnDef.meta?.class, { 'text-muted-foreground': cell.column.columnDef.meta?.muted }, 'h-12 first:pl-5 last:pr-5']"
+                :class="[align(cell.column.columnDef.meta?.align), narrow(cell.column.columnDef.meta?.from), cell.column.columnDef.meta?.class, { 'text-muted-foreground': cell.column.columnDef.meta?.muted }, stick(cell.column, surface), 'h-12 first:pl-5 last:pr-5']"
               >
                 <FlexRender :cell="cell" />
               </TableCell>
-              <TableCell v-if="settings" class="w-12" />
+              <TableCell v-if="settings" :class="['p-0', corner(surface)]">
+                <div class="w-12" />
+              </TableCell>
             </TableRow>
           </template>
           <template v-else-if="loading">
             <TableRow v-for="index in 6" :key="index" class="hover:bg-transparent" aria-hidden="true">
-              <TableCell v-for="column in columns" :key="column.id" :class="[narrow(column.columnDef.meta?.from), 'h-12 first:pl-5 last:pr-5']">
+              <TableCell v-for="column in columns" :key="column.id" :class="[narrow(column.columnDef.meta?.from), stick(column, 'bg-card'), 'h-12 first:pl-5 last:pr-5']">
                 <Skeleton class="h-4 w-full max-w-40" />
               </TableCell>
-              <TableCell v-if="settings" class="w-12" />
+              <TableCell v-if="settings" :class="['p-0', corner('bg-card')]">
+                <div class="w-12" />
+              </TableCell>
             </TableRow>
           </template>
           <TableEmpty v-else :colspan="columns.length + (settings ? 1 : 0)">

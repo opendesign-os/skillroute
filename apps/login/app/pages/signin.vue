@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Clock, ShieldCheck } from '@lucide/vue'
-import { Field, FieldError, FieldLabel, Input } from '@skillroute/shadcn'
+import { Button, Field, FieldError, FieldLabel, Input } from '@skillroute/shadcn'
 import { useCountdown } from '@vueuse/core'
 
 const { t } = useI18n()
@@ -72,9 +72,9 @@ async function authenticate() {
       <p class="text-center text-xs text-muted-foreground">
         <span class="tabular-nums">{{ t('auth.limited.retry', { time: clock(pause.remaining.value) }) }}</span>
         ·
-        <button type="button" class="font-medium text-foreground underline-offset-4 hover:underline" @click="choose('email')">
+        <Button type="button" variant="link" class="h-auto p-0 text-xs text-foreground" @click="choose('email')">
           {{ t('auth.back') }}
-        </button>
+        </Button>
       </p>
     </div>
   </Frame>
@@ -95,12 +95,12 @@ async function authenticate() {
           {{ t('auth.factor.submit') }}
         </Action>
         <div class="flex flex-col items-center gap-2">
-          <button type="button" class="text-xs font-medium underline-offset-4 hover:underline" @click="choose(step === 'totp' ? 'recovery' : 'totp')">
+          <Button type="button" variant="link" class="h-auto p-0 text-xs text-foreground" @click="choose(step === 'totp' ? 'recovery' : 'totp')">
             {{ step === 'totp' ? t('auth.factor.recovery.link') : t('auth.factor.totp') }}
-          </button>
-          <button type="button" class="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" @click="choose('password')">
+          </Button>
+          <Button type="button" variant="link" class="h-auto p-0 text-xs font-normal text-muted-foreground hover:text-foreground" @click="choose('password')">
             {{ t('auth.back') }}
-          </button>
+          </Button>
         </div>
       </div>
     </form>
@@ -113,9 +113,9 @@ async function authenticate() {
           <FieldLabel for="email" class="text-xs">
             {{ t('auth.email') }}
           </FieldLabel>
-          <button v-if="step === 'password'" type="button" class="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" @click="choose('email')">
+          <Button v-if="step === 'password'" type="button" variant="link" class="h-auto p-0 text-xs font-normal text-muted-foreground hover:text-foreground" @click="choose('email')">
             {{ t('auth.other') }}
-          </button>
+          </Button>
         </div>
         <Email id="email" v-model="email" :readonly="step === 'password'" />
       </Field>

@@ -82,7 +82,7 @@ export const gates: Partial<Record<Screen, (access: Access) => boolean>> = {
   groups: ({ held }) => held('iam.groups.read'),
   roles: ({ held }) => held('iam.roles.read'),
   keys: ({ held }) => held('iam.keys.read'),
-  audits: ({ granted }) => granted('iam.audits.read'),
+  audits: ({ held }) => held('iam.audits.read'),
   settings: ({ covers, tenant }) => covers('iam.settings.read', tenant.value?.address ?? ''),
   tenants: ({ covers }) => covers('iam.platform.write', '*'),
   ops: ({ held }) => held('skills.derived.rebuild'),
@@ -115,50 +115,15 @@ const pages = {
 
 type Page = keyof typeof pages
 
-type Item = 'overview' | 'library' | 'approvals' | 'usage' | 'calls' | 'health' | 'people' | 'permissions' | 'keys' | 'availability' | 'namespaces' | 'audits' | 'settings' | 'tenants' | 'evals' | 'ops'
-
-const sections: Array<{ key: 'workspace' | 'insights' | 'access' | 'governance' | 'platform'; items: Array<{ key: Item; icon: Component; pages: Page[]; details?: Screen[] }> }> = [
+const sections: Array<{ key: 'workspace' | 'insights' | 'access' | 'governance' | 'platform'; items: Array<{ key?: 'library' | 'approvals' | 'people' | 'permissions'; icon?: Component; pages: [Page, ...Page[]]; details?: Screen[] }> }> = [
   {
     key: 'workspace',
-    items: [
-      { key: 'overview', icon: House, pages: ['overview'] },
-      { key: 'library', icon: Boxes, pages: ['skills', 'atlas', 'sources'], details: ['skill', 'version', 'upload'] },
-      { key: 'approvals', icon: ClipboardCheck, pages: ['reviews', 'requests'] },
-    ],
+    items: [{ pages: ['overview'] }, { key: 'library', pages: ['skills', 'atlas', 'sources'], details: ['skill', 'version', 'upload'] }, { key: 'approvals', pages: ['reviews', 'requests'] }],
   },
-  {
-    key: 'insights',
-    items: [
-      { key: 'usage', icon: ChartColumn, pages: ['usage'] },
-      { key: 'calls', icon: Activity, pages: ['calls'] },
-      { key: 'health', icon: HeartPulse, pages: ['health'] },
-    ],
-  },
-  {
-    key: 'access',
-    items: [
-      { key: 'people', icon: Users, pages: ['members', 'groups'] },
-      { key: 'permissions', icon: ShieldCheck, pages: ['roles', 'checks'] },
-      { key: 'keys', icon: KeyRound, pages: ['keys'] },
-    ],
-  },
-  {
-    key: 'governance',
-    items: [
-      { key: 'availability', icon: ToggleRight, pages: ['availability'] },
-      { key: 'namespaces', icon: FolderTree, pages: ['namespaces'], details: ['namespace'] },
-      { key: 'audits', icon: FileClock, pages: ['audits'] },
-      { key: 'settings', icon: SlidersHorizontal, pages: ['settings'] },
-    ],
-  },
-  {
-    key: 'platform',
-    items: [
-      { key: 'tenants', icon: Building2, pages: ['tenants'] },
-      { key: 'evals', icon: FlaskConical, pages: ['evals'] },
-      { key: 'ops', icon: Server, pages: ['ops'] },
-    ],
-  },
+  { key: 'insights', items: [{ pages: ['usage'] }, { pages: ['calls'] }, { pages: ['health'] }] },
+  { key: 'access', items: [{ key: 'people', pages: ['members', 'groups'] }, { key: 'permissions', icon: ShieldCheck, pages: ['roles', 'checks'] }, { pages: ['keys'] }] },
+  { key: 'governance', items: [{ pages: ['availability'] }, { pages: ['namespaces'], details: ['namespace'] }, { pages: ['audits'] }, { pages: ['settings'] }] },
+  { key: 'platform', items: [{ pages: ['tenants'] }, { pages: ['evals'] }, { pages: ['ops'] }] },
 ]
 
 const actions = [
@@ -205,11 +170,12 @@ export function useMenu() {
         label: t(`shell.sections.${section.key}`),
         items: section.items
           .map((item) => {
+            const [head] = item.pages
             const children = item.pages
               .filter((key) => (gates[key] ?? anyone)(access))
               .map((key) => ({ key, label: t(`shell.pages.${key}`), icon: pages[key].icon, link: pages[key].link, active: key === page.value }))
             const active = children.some((child) => child.active) || Boolean(page.value && item.details?.includes(page.value))
-            return { key: item.key, label: t(`shell.menu.${item.key}`), icon: item.icon, link: children[0]?.link, pages: children, active }
+            return { key: item.key ?? head, label: t(item.key ? `shell.menu.${item.key}` : `shell.pages.${head}`), icon: item.icon ?? pages[head].icon, link: children[0]?.link, pages: children, active }
           })
           .filter((item) => item.pages.length),
       }))

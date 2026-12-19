@@ -8,13 +8,11 @@ package schemas
 import (
 	"context"
 	"encoding/json"
-
-	"github.com/jackc/pgx/v5/pgtype/zeronull"
 )
 
 const certified = `-- name: Certified :many
-SELECT DISTINCT version_id::text AS version_id FROM reviews
-WHERE skill_uri = $1 AND version_id IS NOT NULL AND kind = 'platform' AND verdict = 'approved'
+SELECT DISTINCT version_id FROM reviews
+WHERE skill_uri = $1 AND kind = 'platform' AND verdict = 'approved'
 ORDER BY version_id
 `
 
@@ -44,7 +42,7 @@ INSERT INTO reviews (skill_uri, version_id, kind, verdict, detail, created_by) V
 
 type InsertReviewParams struct {
 	SkillURI  string          `db:"skill_uri"`
-	VersionID zeronull.Text   `db:"version_id"`
+	VersionID string          `db:"version_id"`
 	Kind      string          `db:"kind"`
 	Verdict   string          `db:"verdict"`
 	Detail    json.RawMessage `db:"detail"`
@@ -66,7 +64,7 @@ func (q *Queries) InsertReview(ctx context.Context, arg InsertReviewParams) erro
 const platformApproved = `-- name: PlatformApproved :one
 SELECT EXISTS (
   SELECT 1 FROM reviews
-  WHERE skill_uri = $1 AND version_id = $2::text AND kind = 'platform' AND verdict = 'approved'
+  WHERE skill_uri = $1 AND version_id = $2 AND kind = 'platform' AND verdict = 'approved'
 )
 `
 
@@ -83,12 +81,12 @@ func (q *Queries) PlatformApproved(ctx context.Context, arg PlatformApprovedPara
 }
 
 const reviews = `-- name: Reviews :many
-SELECT id, skill_uri, version_id, kind, verdict, detail, created_by, created_at FROM reviews WHERE skill_uri = $1 AND version_id IS NOT DISTINCT FROM $2 ORDER BY id
+SELECT id, skill_uri, version_id, kind, verdict, detail, created_by, created_at FROM reviews WHERE skill_uri = $1 AND version_id = $2 ORDER BY id
 `
 
 type ReviewsParams struct {
-	SkillURI  string        `db:"skill_uri"`
-	VersionID zeronull.Text `db:"version_id"`
+	SkillURI  string `db:"skill_uri"`
+	VersionID string `db:"version_id"`
 }
 
 func (q *Queries) Reviews(ctx context.Context, arg ReviewsParams) ([]Review, error) {

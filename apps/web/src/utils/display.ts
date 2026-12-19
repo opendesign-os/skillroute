@@ -23,6 +23,11 @@ export const contains = (prefix: string, path: string) => short(path) === prefix
 
 export const personal = (uri: string) => short(uri).split('/').some((segment) => segment.startsWith('~'))
 
+export const cut = (value: string) => {
+  const [kind = '', ...rest] = value.split(':')
+  return [kind, rest.join(':')] as const
+}
+
 export const digest = (id: string) => id.replace(/^sha256:/, '').slice(0, 12)
 
 export const label = (version: Pick<models.ingest.Version, 'id' | 'label'>) => version.label || digest(version.id)

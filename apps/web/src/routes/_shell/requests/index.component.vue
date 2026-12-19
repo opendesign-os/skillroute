@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import type { Series, Tile } from '@skillroute/components'
 import { CalendarClock, Inbox, Send, Shapes } from '@lucide/vue'
-import { Board, Chart, columnHelper, DataTable, Donut, Enum, Notice, Page, Panel, Person, Segments, Strip, useDataTable } from '@skillroute/components'
-import { useLabel, useOptions, useTime } from '@skillroute/composables'
+import { Board, Chart, columnHelper, DataTable, Donut, Entity, Enum, Notice, Page, Panel, Segments, Strip, useDataTable } from '@skillroute/components'
+import { day, useLabel, useOptions, useTime } from '@skillroute/composables'
 import * as models from '@skillroute/models'
 import { ingest } from '@skillroute/queries'
 import { Badge, Button, Skeleton } from '@skillroute/shadcn'
+import { useQuery } from '@tanstack/vue-query'
 import { linkOptions } from '@tanstack/vue-router'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Confirm, Expiry, Problem } from '../../../components'
 import { useDirectory, useMe, useSearchParams } from '../../../composables'
-import { daily } from '../../../utils'
+import { daily, paginate } from '../../../utils'
 import { Decide, useRequestText } from './-components'
 
 type Request = models.ingest.Request
@@ -23,23 +24,28 @@ const { t, n, d } = useI18n()
 const display = useLabel()
 const time = useTime()
 const { name, person } = useDirectory()
-const { member } = useMe()
+const { member, impersonating } = useMe()
 const { object, content } = useRequestText()
 const tabs = useOptions('requests.tabs', models.RequestsTab.options)
 
 const registry = ingest.useGetRegistry({ query: { staleTime: Infinity } })
-const pending = ingest.useListRequests({ status: 'pending', limit: 100 })
-const own = ingest.useListRequests(() => ({ member_id: member.value?.id, limit: 100 }), { query: { enabled: () => Boolean(member.value) } })
-const decisions = computed(() => (pending.data.value?.requests ?? []).filter((item) => item.member_id !== member.value?.id))
-const mine = computed(() => own.data.value?.requests ?? [])
+const pending = useQuery({
+  queryKey: ['requests', 'all', 'pending'],
+  queryFn: () => paginate('requests', (after?: number) => ingest.listRequests({ status: 'pending', after, limit: 100 })),
+})
+const own = useQuery({
+  queryKey: computed(() => ['requests', 'all', member.value?.id]),
+  enabled: () => Boolean(member.value),
+  queryFn: () => paginate('requests', (after?: number) => ingest.listRequests({ member_id: member.value?.id, after, limit: 100 })),
+})
+const decisions = computed(() => (pending.data.value ?? []).filter((item) => item.member_id !== member.value?.id))
+const mine = computed(() => own.data.value ?? [])
 const query = computed(() => (search.value.tab === 'decide' ? pending : own))
 
 const segments = computed(() => tabs.value.map((tab) => ({ ...tab, count: tab.value === 'decide' ? decisions.value.length : mine.value.filter((item) => item.status === 'pending').length })))
 
-const day = 86_400_000
 const waited = (value: string) => Math.max(0, Math.floor((Date.now() - Date.parse(value)) / day))
 const days = (value: string) => Math.max(0, Math.ceil((Date.parse(value) - Date.now()) / day))
-const slice = (label: string, value: number) => ({ label, value, detail: n(value, 'integer') })
 const kind = (type: string) => display('request', type)
 
 const bands = [['day', 0, 1], ['days', 1, 3], ['older', 3, Infinity]] as const
@@ -57,7 +63,7 @@ const tiles = computed<Tile[]>(() => {
       detail: t('requests.metrics.decideNote', { n: oldest }, oldest),
       link: linkOptions({ to: '/requests', search: { tab: 'decide' } }),
       mark: 'columns',
-      parts: bands.map(([band, low, high]) => slice(t(`requests.metrics.ages.${band}`), ages.filter((value) => value >= low && value < high).length)),
+      parts: bands.map(([band, low, high]) => ({ label: t(`requests.metrics.ages.${band}`), value: ages.filter((value) => value >= low && value < high).length })),
     },
     {
       label: t('requests.metrics.mine'),
@@ -66,8 +72,8 @@ const tiles = computed<Tile[]>(() => {
       detail: t('requests.metrics.mineNote', { n: n(mine.value.filter((item) => item.status === 'pending').length, 'integer') }),
       link: linkOptions({ to: '/requests', search: { tab: 'mine' } }),
       parts: [
-        ...statuses.map((status) => slice(t(`status.${status}`), mine.value.filter((item) => item.status === status).length)),
-        slice(t('requests.metrics.rest'), mine.value.filter((item) => !(statuses as readonly string[]).includes(item.status)).length),
+        ...statuses.map((status) => ({ label: t(`status.${status}`), value: mine.value.filter((item) => item.status === status).length })),
+        { label: t('requests.metrics.rest'), value: mine.value.filter((item) => !(statuses as readonly string[]).includes(item.status)).length },
       ],
     },
     {
@@ -76,7 +82,7 @@ const tiles = computed<Tile[]>(() => {
       value: n(soon.length, 'integer'),
       detail: t('requests.metrics.expiringNote'),
       link: linkOptions({ to: '/requests', search: { tab: 'decide' } }),
-      parts: types.map((type) => slice(kind(type), soon.filter((item) => item.type === type).length)),
+      parts: types.map((type) => ({ label: kind(type), value: soon.filter((item) => item.type === type).length })),
     },
   ]
 })
@@ -107,7 +113,7 @@ const series = computed<Series[]>(() =>
 const mix = computed(() => {
   const tally = new Map<string, number>()
   for (const item of rows.value) tally.set(item.type, (tally.get(item.type) ?? 0) + 1)
-  return [...tally].sort((first, second) => second[1] - first[1]).map(([type, value]) => slice(kind(type), value))
+  return [...tally].sort((first, second) => second[1] - first[1]).map(([type, value]) => ({ label: kind(type), value }))
 })
 
 const deciding = ref<Request | null>(null)
@@ -122,7 +128,7 @@ function withdraw() {
 const column = columnHelper<Request>()
 const columns = computed(() =>
   column.columns([
-    ...(search.value.tab === 'decide' ? [column.accessor('member_id', { header: () => t('requests.member'), cell: ({ getValue }) => h(Person, { name: name(getValue()), detail: person(getValue())?.email, class: 'max-w-56' }) })] : []),
+    ...(search.value.tab === 'decide' ? [column.accessor('member_id', { header: () => t('requests.member'), cell: ({ getValue }) => h(Entity, { name: name(getValue()), detail: person(getValue())?.email, class: 'max-w-56' }) })] : []),
     column.accessor('type', { header: () => t('term.type'), cell: ({ getValue }) => kind(getValue()) }),
     column.display({ id: 'object', header: () => t('requests.object'), cell: ({ row }) => h('span', { class: 'font-medium' }, object(row.original)) }),
     column.display({ id: 'content', header: () => t('requests.content'), cell: ({ row }) => content(row.original) || '—', meta: { from: '3xl' } }),
@@ -142,7 +148,7 @@ const columns = computed(() =>
       cell: ({ row }) =>
         h('span', { class: 'flex justify-end' }, [
           search.value.tab === 'decide'
-            ? h(Button, { variant: 'outline', size: 'xs', onClick: () => (deciding.value = row.original) }, () => t('requests.decide'))
+            ? h(Button, { variant: 'outline', size: 'xs', disabled: impersonating.value, onClick: () => (deciding.value = row.original) }, () => t('requests.decide'))
             : row.original.status === 'pending'
               ? h(Button, { variant: 'ghost', size: 'xs', onClick: () => (withdrawing.value = row.original) }, () => t('requests.withdraw'))
               : null,
@@ -171,7 +177,7 @@ const table = useDataTable({ columns, data: rows })
       </Panel>
     </Board>
 
-    <Panel :title="t(`requests.tabs.${search.tab}`)" :description="t(`requests.notes.${search.tab}`)" flush>
+    <Panel :title="t(`requests.tabs.${search.tab}`)" :description="impersonating && search.tab === 'decide' ? t('requests.impersonating') : t(`requests.notes.${search.tab}`)" flush>
       <template #badges>
         <Badge v-if="rows.length" variant="count">{{ t('requests.count', { n: rows.length }, rows.length) }}</Badge>
       </template>

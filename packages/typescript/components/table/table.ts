@@ -13,6 +13,7 @@ export interface DataTableOptions<T extends RowData> {
   columns: MaybeRef<ColumnDef<Features, T, any>[]>
   data: MaybeRef<T[]>
   size?: number
+  pin?: string
   globalFilter?: Ref<string>
   columnFilters?: Ref<ColumnFiltersState>
 }
@@ -37,6 +38,7 @@ export function useDataTable<T extends RowData>(options: DataTableOptions<T>) {
     enableMultiSort: false,
     enableHiding: !!options.name,
     autoResetPageIndex: false,
+    initialState: { columnPinning: { start: [], end: [options.pin ?? 'actions'] } },
     state: computed(() => ({ sorting: sorting.value, columnVisibility: visibility.value, globalFilter: globalFilter.value, columnFilters: columnFilters.value, pagination: pagination.value })),
     onSortingChange: (updater) => (sorting.value = functionalUpdate(updater, sorting.value)),
     onColumnVisibilityChange: (updater) => (visibility.value = functionalUpdate(updater, visibility.value)),

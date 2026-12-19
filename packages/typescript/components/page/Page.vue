@@ -1,12 +1,7 @@
 <script setup lang="ts">
-defineProps<{ title: string; description?: string }>()
+import Toolbar from './Toolbar.vue'
 
-const chips = [
-  '[&_[data-slot=button]]:rounded-full [&_[data-slot=button]]:border-transparent [&_[data-slot=button]]:bg-card [&_[data-slot=button]]:shadow-card',
-  '[&_[data-slot=combobox-anchor]]:rounded-full [&_[data-slot=combobox-anchor]]:border-transparent [&_[data-slot=combobox-anchor]]:bg-card [&_[data-slot=combobox-anchor]]:shadow-card',
-  '[&_[data-slot=dropdown-menu-trigger]]:rounded-full [&_[data-slot=dropdown-menu-trigger]]:border-transparent [&_[data-slot=dropdown-menu-trigger]]:bg-card [&_[data-slot=dropdown-menu-trigger]]:shadow-card',
-  '[&_[data-slot=input-group]]:rounded-full [&_[data-slot=input-group]]:border-transparent [&_[data-slot=input-group]]:bg-card [&_[data-slot=input-group]]:shadow-card',
-]
+defineProps<{ title: string; description?: string }>()
 </script>
 
 <template>
@@ -32,9 +27,9 @@ const chips = [
       </div>
     </header>
     <div class="flex flex-1 flex-col gap-4 p-6 pt-5">
-      <div v-if="$slots.filters" class="flex flex-wrap items-center gap-2" :class="chips">
+      <Toolbar v-if="$slots.filters">
         <slot name="filters" />
-      </div>
+      </Toolbar>
       <slot />
     </div>
   </div>

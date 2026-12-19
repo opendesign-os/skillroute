@@ -8,6 +8,7 @@ import (
 	"github.com/opendesign-os/skillroute/packages/go/content"
 	"github.com/opendesign-os/skillroute/packages/go/encoder"
 	"github.com/opendesign-os/skillroute/packages/go/iam"
+	"github.com/opendesign-os/skillroute/packages/go/ingest"
 	"github.com/opendesign-os/skillroute/packages/go/lexicon"
 	"github.com/opendesign-os/skillroute/services/router/internal/clients"
 	"github.com/opendesign-os/skillroute/services/router/internal/repositories"
@@ -20,6 +21,7 @@ type Options struct {
 	Storage   *content.Storage
 	Encoder   *encoder.ClientWithResponses
 	Reranker  *clients.Reranker
+	Ingest    *ingest.Publisher
 	Policy    Policy
 	Retention time.Duration
 	Redact    []string
@@ -28,11 +30,12 @@ type Options struct {
 }
 
 type Services struct {
-	Router  *Router
-	Catalog *Catalog
-	Records *Records
-	Evals   *Evals
-	Calls   *Calls
+	Router    *Router
+	Catalog   *Catalog
+	Records   *Records
+	Evals     *Evals
+	Calls     *Calls
+	Publisher *Publisher
 }
 
 func New(options Options) (*Services, error) {
@@ -54,10 +57,11 @@ func New(options Options) (*Services, error) {
 		return nil, err
 	}
 	return &Services{
-		Router:  router,
-		Catalog: skills,
-		Records: &Records{store: options.Store, module: options.Module, scopes: scopes, calls: calls, retention: options.Retention},
-		Evals:   &Evals{store: options.Store, module: options.Module, scopes: scopes, router: router},
-		Calls:   calls,
+		Router:    router,
+		Catalog:   skills,
+		Records:   &Records{store: options.Store, module: options.Module, scopes: scopes, calls: calls, retention: options.Retention},
+		Evals:     &Evals{store: options.Store, module: options.Module, scopes: scopes, router: router},
+		Calls:     calls,
+		Publisher: &Publisher{ingest: options.Ingest},
 	}, nil
 }

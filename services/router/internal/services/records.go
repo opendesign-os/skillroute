@@ -11,6 +11,7 @@ import (
 	"github.com/opendesign-os/skillroute/packages/go/iam"
 	"github.com/opendesign-os/skillroute/packages/go/policy"
 	"github.com/opendesign-os/skillroute/packages/go/postgres"
+	"github.com/opendesign-os/skillroute/packages/go/problem"
 	"github.com/opendesign-os/skillroute/packages/go/protocol"
 	"github.com/opendesign-os/skillroute/packages/go/skill"
 	"github.com/opendesign-os/skillroute/services/router/internal/domain"
@@ -22,6 +23,7 @@ import (
 const (
 	summaryLock = 7268201
 	period      = 30
+	periodLimit = 366
 	rivalLeast  = 3
 	rivalLimit  = 500
 	groupLeast  = 5
@@ -164,6 +166,9 @@ func (s *Records) Usage(ctx context.Context, caller iam.Caller, query models.Usa
 	if query.Since.IsZero() {
 		start = until.AddDate(0, 0, -period)
 	}
+	if until.Sub(start) > periodLimit*day {
+		return models.Usage{}, problem.Invalid("The period can span at most %d days; narrow since and until", periodLimit)
+	}
 	previous := start.Add(-until.Sub(start))
 	tenant := s.scopes.identify(caller).tenant.Path
 	out := models.Usage{Series: []models.Period{}, Rows: []models.Row{}}
@@ -171,11 +176,11 @@ func (s *Records) Usage(ctx context.Context, caller iam.Caller, query models.Usa
 		return out, err
 	}
 	skills := pattern(query.SkillURI)
-	counts, err := s.store.UsageCounts(ctx, schemas.UsageCountsParams{Since: start, Bucket: query.Bucket, By: query.By, Previous: previous, Until: until, Everything: stats.everything, Nodes: stats.nodes, Denied: stats.denied, Skill: skills, Source: query.Source, Tenant: tenant})
+	counts, err := s.store.UsageCounts(ctx, schemas.UsageCountsParams{Since: start, Bucket: query.Bucket, By: query.By, Previous: previous, Until: until, Everything: stats.everything, Nodes: stats.nodes, Denied: stats.denied, Skill: skills, Source: query.Source, Tenant: tenant, Entrypoint: query.Entrypoint})
 	if err != nil {
 		return out, err
 	}
-	members, err := s.store.UsageMembers(ctx, schemas.UsageMembersParams{Since: start, Bucket: query.Bucket, By: query.By, Previous: previous, Until: until, Everything: stats.everything, Nodes: stats.nodes, Denied: stats.denied, Skill: skills, Source: query.Source, Tenant: tenant})
+	members, err := s.store.UsageMembers(ctx, schemas.UsageMembersParams{Since: start, Bucket: query.Bucket, By: query.By, Previous: previous, Until: until, Everything: stats.everything, Nodes: stats.nodes, Denied: stats.denied, Skill: skills, Source: query.Source, Tenant: tenant, Entrypoint: query.Entrypoint})
 	if err != nil {
 		return out, err
 	}
@@ -183,6 +188,7 @@ func (s *Records) Usage(ctx context.Context, caller iam.Caller, query models.Usa
 	for _, row := range members {
 		active[slot{row.Current, row.Level, row.Start.Unix(), row.Key}] = row.Members
 	}
+	points := map[int64]models.Counts{}
 	for _, row := range counts {
 		total := models.Counts{Candidates: row.Candidates, Recommended: row.Recommended, Adopted: row.Adopted, Loaded: row.Loaded, Read: row.Read, Helpful: row.Helpful, Unhelpful: row.Unhelpful, Members: active[slot{row.Current, row.Level, row.Start.Unix(), row.Key}]}
 		switch {
@@ -191,14 +197,21 @@ func (s *Records) Usage(ctx context.Context, caller iam.Caller, query models.Usa
 		case row.Level == 3:
 			out.Previous = total
 		case row.Level == 1 && row.Current:
-			out.Series = append(out.Series, models.Period{Start: row.Start, Counts: total})
-		case row.Level == 2 && row.Current && (query.By == "skill" || query.By == "harness"):
+			points[row.Start.Unix()] = total
+		case row.Level == 2 && row.Current && query.By != "group" && query.By != "member":
 			out.Rows = append(out.Rows, models.Row{Key: row.Key, Counts: total})
 		}
 	}
+	first, step := start, 1
+	if query.Bucket == "week" {
+		first, step = start.AddDate(0, 0, -((int(start.Weekday())+6)%7)), 7
+	}
+	for at := first; at.Before(until); at = at.AddDate(0, 0, step) {
+		out.Series = append(out.Series, models.Period{Start: at, Counts: points[at.Unix()]})
+	}
 	switch query.By {
 	case "group":
-		rows, err := s.store.UsageGroups(ctx, schemas.UsageGroupsParams{Since: start, Until: until, Everything: stats.everything, Nodes: stats.nodes, Denied: stats.denied, Skill: skills, Source: query.Source, Tenant: tenant, Least: groupLeast})
+		rows, err := s.store.UsageGroups(ctx, schemas.UsageGroupsParams{Since: start, Until: until, Everything: stats.everything, Nodes: stats.nodes, Denied: stats.denied, Skill: skills, Source: query.Source, Tenant: tenant, Entrypoint: query.Entrypoint, Least: groupLeast})
 		if err != nil {
 			return out, err
 		}
@@ -210,7 +223,7 @@ func (s *Records) Usage(ctx context.Context, caller iam.Caller, query models.Usa
 		if err != nil {
 			return out, err
 		}
-		rows, err := s.store.UsagePeople(ctx, schemas.UsagePeopleParams{Since: start, Until: until, Everything: people.everything, Nodes: people.nodes, Chains: people.chains, Members: people.members, Denied: people.denied, Barred: people.barred, Excluded: people.excluded, Skill: skills, Source: query.Source, Tenant: tenant})
+		rows, err := s.store.UsagePeople(ctx, schemas.UsagePeopleParams{Since: start, Until: until, Everything: people.everything, Nodes: people.nodes, Chains: people.chains, Members: people.members, Denied: people.denied, Barred: people.barred, Excluded: people.excluded, Skill: skills, Source: query.Source, Tenant: tenant, Entrypoint: query.Entrypoint})
 		if err != nil {
 			return out, err
 		}

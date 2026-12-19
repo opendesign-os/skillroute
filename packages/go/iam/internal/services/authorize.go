@@ -67,16 +67,12 @@ func same(first, second json.RawMessage) bool {
 }
 
 func (s *Services) Forbidden(ctx context.Context, caller domain.Caller, permission string, target domain.Target, err error) error {
-	return s.Challenge(ctx, caller, permission, target, err, s.metadata)
-}
-
-func (s *Services) Challenge(ctx context.Context, caller domain.Caller, permission string, target domain.Target, err error, metadata string) error {
 	scopes := s.Insufficient(ctx, caller, permission, target)
 	if len(scopes) == 0 {
 		return err
 	}
 	headers := http.Header{}
-	headers.Set("WWW-Authenticate", fmt.Sprintf("Bearer error=%q, scope=%q, resource_metadata=%q", "insufficient_scope", strings.Join(scopes, " "), metadata))
+	headers.Set("WWW-Authenticate", fmt.Sprintf("Bearer error=%q, scope=%q, resource_metadata=%q", "insufficient_scope", strings.Join(scopes, " "), s.metadata))
 	return huma.ErrorWithHeaders(problem.Forbidden("Token scope does not include %s", permission), headers)
 }
 

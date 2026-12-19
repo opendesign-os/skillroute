@@ -1,42 +1,40 @@
 <script setup lang="ts">
 import type { Series, Tile } from '@skillroute/components'
 import { Ban, CalendarClock, Hourglass, KeyRound, Plus, RotateCw, Trash2 } from '@lucide/vue'
-import { Badges, Board, Chart, columnHelper, DataTable, days, Donut, Enum, Notice, Page, Panel, Person, Picker, Segments, Strip, useDataTable } from '@skillroute/components'
-import { useLabel, useTime } from '@skillroute/composables'
+import { Badges, Board, Chart, columnHelper, DataTable, days, Donut, Entity, Enum, Notice, Page, Panel, Picker, Segments, Strip, useDataTable } from '@skillroute/components'
+import { day, minute, useLabel, useTime } from '@skillroute/composables'
 import * as models from '@skillroute/models'
 import { ingest, violations } from '@skillroute/queries'
 import { Badge, Button, Field, FieldDescription, FieldError, FieldGroup, FieldLabel, Input, Skeleton, ToggleGroup, ToggleGroupItem } from '@skillroute/shadcn'
 import { useForm } from '@tanstack/vue-form'
-import { computed, h, reactive, ref } from 'vue'
+import { computed, h, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Confirm, Entity, Expiry, Modal, Problem, Snippet } from '../../../components'
-import { useDirectory, useMe, useSearchParams } from '../../../composables'
+import { Confirm, Expiry, Modal, Problem, Secret } from '../../../components'
+import { useDirectory, useMe, useRoles, useSearchParams } from '../../../composables'
 
 type Key = models.ingest.Key
 type Level = Key['type']
 type Status = 'active' | 'expired' | 'revoked'
 
-const day = 86_400_000
 const prefixes: Record<Level, string> = { system: 'ak_sys_', tenant: 'ak_tnt_', user: 'ak_usr_' }
 const hues: Record<Level, string> = { system: 'var(--chart-4)', tenant: 'var(--chart-1)', user: 'var(--chart-2)' }
 
 const { t, n, d } = useI18n()
 const display = useLabel()
 const time = useTime()
-const { me, tenant, covers } = useMe()
+const { me, tenant, impersonating, covers } = useMe()
 const { search, update } = useSearchParams('/_shell/keys/')
 
 const address = computed(() => tenant.value?.address ?? '')
 const platform = computed(() => covers('iam.keys.read', '*'))
-const impersonating = computed(() => Boolean(me.value?.impersonation))
 const writable = (level: Level) => !impersonating.value && (level === 'system' ? covers('iam.platform.write', '*') : covers('iam.keys.write', address.value))
 
 const list = ingest.useListKeys(() => (platform.value ? { node_id: 1 } : {}), { query: { enabled: () => Boolean(me.value) } })
 const { name, person } = useDirectory(() => (list.data.value?.keys ?? []).map((key) => key.member_id))
 const bindings = ingest.useListBindings({ principal_type: 'key', limit: 100 })
 const nodes = ingest.useListNodes()
-const roles = ingest.useListRoles()
-const registry = ingest.useGetRegistry()
+const place = computed(() => (kind.value === 'system' ? { address: '*', path: '1' } : ((nodes.data.value?.nodes ?? []).find((node) => String(node.id) === grant.value?.scope_id) ?? tenant.value)))
+const { options: choices, custom: roles } = useRoles(place)
 const settings = ingest.useListSettings(() => encodeURIComponent(address.value), { query: { enabled: () => Boolean(address.value) } })
 
 const loading = computed(() => list.isPending.value)
@@ -69,7 +67,6 @@ const idle = (key: Key) => !key.used_at || Date.now() - Date.parse(key.used_at) 
 
 const levels = computed<Level[]>(() => (platform.value ? ['system', 'tenant', 'user'] : ['tenant', 'user']))
 const tiles = computed<Tile[]>(() => {
-  const slice = (label: string, value: number, color?: string) => ({ label, value, detail: n(value, 'integer'), color })
   const expiring = active.value.filter((key) => left(key) <= 7)
   const dormant = active.value.filter(idle)
   const revoked = keys.value.filter((key) => status(key) === 'revoked').length
@@ -80,21 +77,21 @@ const tiles = computed<Tile[]>(() => {
       icon: KeyRound,
       value: n(active.value.length, 'integer'),
       detail: t('keys.metrics.activeNote'),
-      parts: levels.value.map((level) => slice(display('level', level), active.value.filter((key) => key.type === level).length, hues[level])),
+      parts: levels.value.map((level) => ({ label: display('level', level), value: active.value.filter((key) => key.type === level).length, color: hues[level] })),
     },
     {
       label: t('keys.metrics.expiring'),
       icon: CalendarClock,
       value: n(expiring.length, 'integer'),
       detail: t('keys.metrics.expiringNote'),
-      parts: [slice(t('keys.metrics.used'), expiring.filter((key) => !idle(key)).length, 'var(--good)'), slice(t('keys.metrics.idle'), expiring.filter(idle).length, 'var(--chart-muted)')],
+      parts: [{ label: t('keys.metrics.used'), value: expiring.filter((key) => !idle(key)).length, color: 'var(--good)' }, { label: t('keys.metrics.idle'), value: expiring.filter(idle).length, color: 'var(--chart-muted)' }],
     },
     {
       label: t('keys.metrics.idle'),
       icon: Hourglass,
       value: n(dormant.length, 'integer'),
       detail: t('keys.metrics.idleNote'),
-      parts: [slice(t('keys.metrics.never'), dormant.filter((key) => !key.used_at).length), slice(t('keys.metrics.stale'), dormant.filter((key) => key.used_at).length)],
+      parts: [{ label: t('keys.metrics.never'), value: dormant.filter((key) => !key.used_at).length }, { label: t('keys.metrics.stale'), value: dormant.filter((key) => key.used_at).length }],
     },
     {
       label: t('keys.metrics.closed'),
@@ -102,7 +99,7 @@ const tiles = computed<Tile[]>(() => {
       value: n(revoked + expired, 'integer'),
       detail: t('keys.metrics.closedNote'),
       mark: 'tally',
-      parts: [slice(t('status.revoked'), revoked, 'var(--bad)'), slice(t('status.expired'), expired, 'var(--chart-muted)')],
+      parts: [{ label: t('status.revoked'), value: revoked, color: 'var(--bad)' }, { label: t('status.expired'), value: expired, color: 'var(--chart-muted)' }],
     },
   ]
 })
@@ -128,10 +125,6 @@ const series = computed<Series[]>(() =>
 )
 
 const lifetime = computed(() => Number(settings.data.value?.settings.find((item) => item.name === 'iam.keys.lifetime')?.value ?? 365))
-const choices = computed(() => [
-  ...(registry.data.value?.roles ?? []).map((item) => ({ value: `preset:${item.slug}`, label: display('role', item.slug) })),
-  ...(kind.value === 'system' ? [] : (roles.data.value?.roles ?? []).map((item) => ({ value: `role:${item.id}`, label: item.name }))),
-])
 const scopes = computed(() =>
   (nodes.data.value?.nodes ?? [])
     .filter((node) => tenant.value && node.type !== 'personal' && (node.id === tenant.value.id || node.path.startsWith(`${tenant.value.path}.`)))
@@ -139,7 +132,7 @@ const scopes = computed(() =>
 )
 const kinds = computed(() => (['tenant', 'system'] as const).filter((level) => writable(level)))
 const calendar = (at: Date) => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`
-const deadline = (value: string) => new Date(Math.min(new Date(`${value}T23:59:59`).getTime(), Date.now() + lifetime.value * day - 60_000)).toISOString()
+const deadline = (value: string) => new Date(Math.min(new Date(`${value}T23:59:59`).getTime(), Date.now() + lifetime.value * day - minute)).toISOString()
 
 const drafting = ref(false)
 const secret = ref<models.ingest.KeySecret | null>(null)
@@ -177,6 +170,11 @@ const form = useForm({
 const ready = form.useSelector((state) => state.canSubmit)
 const kind = form.useSelector((state) => state.values.type)
 const grant = form.useSelector((state) => state.values.grants?.[0])
+
+watch(() => grant.value?.scope_id, () => {
+  const current = grant.value
+  if (current?.role_id && !choices.value.some((item) => !item.disabled && item.value === `${current.role_type}:${current.role_id}`)) form.setFieldValue('grants[0].role_id', '')
+})
 
 function open() {
   create.reset()
@@ -233,7 +231,7 @@ const columns = column.columns([
       const key = row.original
       const parent = issuer(key)
       const by = parent ? t('keys.issued', { name: names.value.get(parent) ?? `#${parent}` }) : undefined
-      if (key.member_id) return h(Person, { name: name(key.member_id), detail: by ?? person(key.member_id)?.email, class: 'max-w-56' })
+      if (key.member_id) return h(Entity, { name: name(key.member_id), detail: by ?? person(key.member_id)?.email, class: 'max-w-56' })
       return by ?? '—'
     },
     meta: { from: '4xl' },
@@ -261,7 +259,6 @@ const columns = column.columns([
 ])
 const table = useDataTable({ name: 'keys', columns, data: rows })
 
-const header = computed(() => (secret.value ? `Authorization: Bearer ${secret.value.secret}` : ''))
 const failure = computed(() => list.error.value)
 </script>
 
@@ -375,12 +372,7 @@ const failure = computed(() => list.error.value)
       </FieldGroup>
     </Modal>
 
-    <Modal :open="secret !== null" :title="t('keys.secret')" :description="t('keys.secretNote')" @update:open="(value) => !value && (secret = null)">
-      <FieldGroup v-if="secret" class="gap-4">
-        <Snippet :label="t('keys.full')" :value="secret.secret" />
-        <Snippet :label="t('keys.connect')" :value="header" />
-      </FieldGroup>
-    </Modal>
+    <Secret v-model="secret" />
 
     <Confirm
       :open="pending !== null"

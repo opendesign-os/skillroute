@@ -14,8 +14,8 @@ import (
 )
 
 func main() {
-	root := &cobra.Command{Use: "edge", Short: "skillroute Edge: a local stdio MCP server that caches skills, adds context signals, and routes offline when the router is unreachable", SilenceUsage: true}
-	root.PersistentFlags().String("config", app.Path(), "config file")
+	root := &cobra.Command{Use: "edge", Short: "skillroute Edge: a local stdio MCP server with every skillroute tool that caches skills, adds context signals, and routes offline when the router is unreachable", SilenceUsage: true}
+	root.PersistentFlags().String("config", app.Path(), "configuration file")
 	root.AddCommand(serve(), login(), logout(), hook(), install(), uninstall(), doctor())
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -49,7 +49,7 @@ func serve() *cobra.Command {
 
 func login() *cobra.Command {
 	var device, key bool
-	command := &cobra.Command{Use: "login", Short: "Log in to the router's authorization server and store the credentials", Args: cobra.NoArgs,
+	command := &cobra.Command{Use: "login", Short: "Log in to the authorization server of the skillroute server and store the credentials", Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			config, err := load(command)
 			if err != nil {

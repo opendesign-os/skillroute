@@ -263,15 +263,8 @@ func (s *Ingest) write(ctx context.Context, uri string, parsed domain.Content, s
 	if !slices.Contains(tracked, parsed.Version) {
 		tracked = append(tracked, parsed.Version)
 	}
-	barred, err := s.store.Barred(ctx, schemas.BarredParams{Owner: owner, Digests: tracked})
-	if err != nil {
+	if err := s.refuse(ctx, s.store.Queries, owner, parsed.Version, tracked); err != nil {
 		return schemas.Version{}, false, err
-	}
-	if len(barred) > 0 {
-		if row := barred[0]; row.Digest != parsed.Version || !row.Revoked {
-			return schemas.Version{}, false, problem.Conflict("Content %s was erased under %s and cannot be ingested again", row.Digest, owner)
-		}
-		return schemas.Version{}, false, problem.Conflict("Version %s was revoked under %s and cannot be ingested again; change the content to make a new version", parsed.Version, owner)
 	}
 	if label := parsed.Document.Label; label != "" {
 		ids, err := s.store.Labeled(ctx, schemas.LabeledParams{SkillURI: uri, Label: label})
@@ -315,6 +308,9 @@ func (s *Ingest) write(ctx context.Context, uri string, parsed domain.Content, s
 		if err := tx.TouchBlobs(ctx, schemas.TouchBlobsParams{Owner: owner, Digests: tracked}); err != nil {
 			return err
 		}
+		if err := s.refuse(ctx, tx.Queries, owner, parsed.Version, tracked); err != nil {
+			return err
+		}
 		for _, digest := range digests {
 			if err := s.storage.Ensure(ctx, content.Blob(owner, digest), blobs[digest]); err != nil {
 				return problem.BadGateway("Failed to write to content storage: %v", err)
@@ -351,6 +347,24 @@ func (s *Ingest) write(ctx context.Context, uri string, parsed domain.Content, s
 	}
 	version, err := s.store.Version(ctx, schemas.VersionParams{SkillURI: uri, ID: parsed.Version})
 	return version, created, err
+}
+
+func (s *Ingest) refuse(ctx context.Context, queries *schemas.Queries, owner, version string, digests []string) error {
+	barred, err := queries.Barred(ctx, schemas.BarredParams{Owner: owner, Digests: digests})
+	if err != nil || len(barred) == 0 {
+		return err
+	}
+	for _, row := range barred {
+		if row.Digest != version || !row.Revoked {
+			if err := s.storage.Delete(ctx, content.Blob(owner, row.Digest)); err != nil {
+				return problem.BadGateway("Failed to delete from content storage: %v", err)
+			}
+		}
+	}
+	if row := barred[0]; row.Digest == version && row.Revoked {
+		return problem.Conflict("Version %s was revoked under %s and cannot be ingested again; change the content to make a new version", version, owner)
+	}
+	return problem.Conflict("Content %s was erased under %s and cannot be ingested again", barred[0].Digest, owner)
 }
 
 func (s *Ingest) create(ctx context.Context, tx *repositories.Tx, uri string, node iam.Node) (schemas.Skill, error) {
@@ -419,17 +433,11 @@ func (s *Ingest) Collect(ctx context.Context, _ domain.Collect) error {
 	before := time.Now().Add(-s.grace)
 	for {
 		err := s.store.Tx(ctx, func(tx *repositories.Tx) error {
-			orphan, err := tx.Orphan(ctx, before)
+			orphan, err := tx.Orphan(ctx, schemas.OrphanParams{Before: zeronull.Timestamptz(before)})
 			if err != nil {
 				return err
 			}
-			if err := s.storage.Delete(ctx, content.Blob(orphan.Owner, orphan.Digest)); err != nil {
-				return err
-			}
-			if err := s.storage.Delete(ctx, content.Manifest(orphan.Owner, orphan.Digest)); err != nil {
-				return err
-			}
-			return tx.DeleteBlob(ctx, schemas.DeleteBlobParams{Owner: orphan.Owner, Digest: orphan.Digest})
+			return s.drop(ctx, tx, orphan.Owner, orphan.Digest)
 		})
 		if postgres.Missing(err) {
 			return nil

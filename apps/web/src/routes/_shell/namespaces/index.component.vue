@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Tile } from '@skillroute/components'
 import { Boxes, ClipboardCheck, FolderTree, Plus } from '@lucide/vue'
-import { columnHelper, DataTable, Enum, Notice, Page, Panel, Picker, Strip, useDataTable } from '@skillroute/components'
+import { columnHelper, DataTable, Entity, Enum, Notice, Page, Panel, Picker, Strip, useDataTable } from '@skillroute/components'
 import { useLabel } from '@skillroute/composables'
 import * as models from '@skillroute/models'
 import { ingest, violations } from '@skillroute/queries'
@@ -10,8 +10,7 @@ import { useForm } from '@tanstack/vue-form'
 import { Link, useNavigate } from '@tanstack/vue-router'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { z } from 'zod'
-import { Entity, Meter, Modal, Problem } from '../../../components'
+import { Meter, Modal, Problem } from '../../../components'
 import { useMe } from '../../../composables'
 import { Treemap } from './-components'
 
@@ -48,7 +47,6 @@ const parents = computed(() => rows.value.filter((row) => row.status === 'active
 
 const modes = ['manual', 'auto'] as const
 const metrics = computed<Tile[]>(() => {
-  const slice = (label: string, value: number) => ({ label, value, detail: n(value, 'integer') })
   const skills = (list: Row[]) => list.reduce((sum, item) => sum + item.skills, 0)
   return [
     {
@@ -56,21 +54,21 @@ const metrics = computed<Tile[]>(() => {
       icon: FolderTree,
       value: n(rows.value.length, 'integer'),
       detail: t('namespaces.metrics.totalNote'),
-      parts: (['active', 'archived'] as const).map((status) => slice(t(`status.${status}`), rows.value.filter((item) => item.status === status).length)),
+      parts: (['active', 'archived'] as const).map((status) => ({ label: t(`status.${status}`), value: rows.value.filter((item) => item.status === status).length })),
     },
     {
       label: t('namespaces.metrics.skills'),
       icon: Boxes,
       value: n(skills(rows.value), 'integer'),
       detail: t('namespaces.metrics.skillsNote'),
-      parts: modes.map((mode) => slice(t(`mode.${mode}`), skills(rows.value.filter((item) => item.review === mode)))),
+      parts: modes.map((mode) => ({ label: t(`mode.${mode}`), value: skills(rows.value.filter((item) => item.review === mode)) })),
     },
     {
       label: t('namespaces.metrics.manual'),
       icon: ClipboardCheck,
       value: n(rows.value.filter((item) => item.review === 'manual').length, 'integer'),
       detail: t('namespaces.metrics.manualNote'),
-      parts: modes.map((mode) => slice(t(`mode.${mode}`), rows.value.filter((item) => item.review === mode).length)),
+      parts: modes.map((mode) => ({ label: t(`mode.${mode}`), value: rows.value.filter((item) => item.review === mode).length })),
     },
   ]
 })
@@ -81,17 +79,11 @@ const areas = computed(() => rows.value.filter((row) => row.skills > 0).map((row
 const creating = ref(false)
 const create = reactive(ingest.useCreateNode({ mutation: { meta: { invalidates: [['nodes'], ['namespaces']], success: (node: models.ingest.Node) => ({ key: 'namespaces.created', params: { name: node.address } }) } } }))
 
-const Draft = models.ingest.CreateNodeBody.extend({
-  parent_id: z.int().min(models.ingest.createNodeBodyParentIdMin, { error: () => t('ui.required') }),
-  name: z.string().trim().min(models.ingest.createNodeBodyNameMin, { error: () => t('ui.required') }).max(models.ingest.createNodeBodyNameMax),
-  slug: z.string().trim().min(models.ingest.createNodeBodySlugMin, { error: () => t('ui.required'), abort: true }).max(models.ingest.createNodeBodySlugMax).regex(models.ingest.createNodeBodySlugRegExp, { error: () => t('namespaces.slugNote') }),
-})
-
-const blank = (): z.input<typeof Draft> => ({ parent_id: tenant.value?.id ?? Number(parents.value[0]?.value ?? 0), name: '', slug: '', type: 'namespace' })
+const blank = (): models.ingest.CreateNodeBody => ({ parent_id: tenant.value?.id ?? Number(parents.value[0]?.value ?? 0), name: '', slug: '', type: 'namespace' })
 
 const form = useForm({
   defaultValues: blank(),
-  validators: { onSubmit: Draft },
+  validators: { onSubmit: models.ingest.CreateNodeBody },
   onSubmit: ({ value }) =>
     create.mutate(
       { data: { ...value, name: value.name.trim(), slug: value.slug.trim() } },

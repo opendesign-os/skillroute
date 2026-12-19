@@ -15,7 +15,6 @@ import { Route as ShellRouteImport } from './routes/_shell'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as ShellIndexRouteImport } from './routes/_shell/index'
-import { Route as ShellAtlasRouteImport } from './routes/_shell/atlas'
 import { Route as ShellAvailabilityRouteImport } from './routes/_shell/availability'
 import { Route as ShellDebugRouteImport } from './routes/_shell/debug'
 import { Route as ShellEvalsRouteImport } from './routes/_shell/evals'
@@ -25,6 +24,7 @@ import { Route as ShellReviewsRouteImport } from './routes/_shell/reviews'
 import { Route as ShellSourcesRouteImport } from './routes/_shell/sources'
 import { Route as ShellUploadRouteImport } from './routes/_shell/upload'
 import { Route as ShellAccountIndexRouteImport } from './routes/_shell/account/index'
+import { Route as ShellAtlasIndexRouteImport } from './routes/_shell/atlas/index'
 import { Route as ShellAuditsIndexRouteImport } from './routes/_shell/audits/index'
 import { Route as ShellCallsIndexRouteImport } from './routes/_shell/calls/index'
 import { Route as ShellChecksIndexRouteImport } from './routes/_shell/checks/index'
@@ -78,16 +78,6 @@ const ShellIndexRoute = ShellIndexRouteImport.update({
 } as any).update({
   component: lazyRouteComponent(
     () => import('./routes/_shell/index.component.vue'),
-    'default',
-  ),
-})
-const ShellAtlasRoute = ShellAtlasRouteImport.update({
-  id: '/atlas',
-  path: '/atlas',
-  getParentRoute: () => ShellRoute,
-} as any).update({
-  component: lazyRouteComponent(
-    () => import('./routes/_shell/atlas.component.vue'),
     'default',
   ),
 })
@@ -178,6 +168,16 @@ const ShellAccountIndexRoute = ShellAccountIndexRouteImport.update({
 } as any).update({
   component: lazyRouteComponent(
     () => import('./routes/_shell/account/index.component.vue'),
+    'default',
+  ),
+})
+const ShellAtlasIndexRoute = ShellAtlasIndexRouteImport.update({
+  id: '/atlas/',
+  path: '/atlas/',
+  getParentRoute: () => ShellRoute,
+} as any).update({
+  component: lazyRouteComponent(
+    () => import('./routes/_shell/atlas/index.component.vue'),
     'default',
   ),
 })
@@ -349,7 +349,6 @@ export interface FileRoutesByFullPath {
   '/': typeof ShellIndexRoute
   '/docs': typeof DocsRoute
   '/login': typeof LoginRoute
-  '/atlas': typeof ShellAtlasRoute
   '/availability': typeof ShellAvailabilityRoute
   '/debug': typeof ShellDebugRoute
   '/evals': typeof ShellEvalsRoute
@@ -360,6 +359,7 @@ export interface FileRoutesByFullPath {
   '/upload': typeof ShellUploadRoute
   '/namespaces/$namespace': typeof ShellNamespacesNamespaceRoute
   '/account/': typeof ShellAccountIndexRoute
+  '/atlas/': typeof ShellAtlasIndexRoute
   '/audits/': typeof ShellAuditsIndexRoute
   '/calls/': typeof ShellCallsIndexRoute
   '/checks/': typeof ShellChecksIndexRoute
@@ -379,7 +379,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/docs': typeof DocsRoute
   '/login': typeof LoginRoute
-  '/atlas': typeof ShellAtlasRoute
   '/availability': typeof ShellAvailabilityRoute
   '/debug': typeof ShellDebugRoute
   '/evals': typeof ShellEvalsRoute
@@ -391,6 +390,7 @@ export interface FileRoutesByTo {
   '/': typeof ShellIndexRoute
   '/namespaces/$namespace': typeof ShellNamespacesNamespaceRoute
   '/account': typeof ShellAccountIndexRoute
+  '/atlas': typeof ShellAtlasIndexRoute
   '/audits': typeof ShellAuditsIndexRoute
   '/calls': typeof ShellCallsIndexRoute
   '/checks': typeof ShellChecksIndexRoute
@@ -412,7 +412,6 @@ export interface FileRoutesById {
   '/_shell': typeof ShellRouteWithChildren
   '/docs': typeof DocsRoute
   '/login': typeof LoginRoute
-  '/_shell/atlas': typeof ShellAtlasRoute
   '/_shell/availability': typeof ShellAvailabilityRoute
   '/_shell/debug': typeof ShellDebugRoute
   '/_shell/evals': typeof ShellEvalsRoute
@@ -424,6 +423,7 @@ export interface FileRoutesById {
   '/_shell/': typeof ShellIndexRoute
   '/_shell/namespaces/$namespace': typeof ShellNamespacesNamespaceRoute
   '/_shell/account/': typeof ShellAccountIndexRoute
+  '/_shell/atlas/': typeof ShellAtlasIndexRoute
   '/_shell/audits/': typeof ShellAuditsIndexRoute
   '/_shell/calls/': typeof ShellCallsIndexRoute
   '/_shell/checks/': typeof ShellChecksIndexRoute
@@ -446,7 +446,6 @@ export interface FileRouteTypes {
     | '/'
     | '/docs'
     | '/login'
-    | '/atlas'
     | '/availability'
     | '/debug'
     | '/evals'
@@ -457,6 +456,7 @@ export interface FileRouteTypes {
     | '/upload'
     | '/namespaces/$namespace'
     | '/account/'
+    | '/atlas/'
     | '/audits/'
     | '/calls/'
     | '/checks/'
@@ -476,7 +476,6 @@ export interface FileRouteTypes {
   to:
     | '/docs'
     | '/login'
-    | '/atlas'
     | '/availability'
     | '/debug'
     | '/evals'
@@ -488,6 +487,7 @@ export interface FileRouteTypes {
     | '/'
     | '/namespaces/$namespace'
     | '/account'
+    | '/atlas'
     | '/audits'
     | '/calls'
     | '/checks'
@@ -508,7 +508,6 @@ export interface FileRouteTypes {
     | '/_shell'
     | '/docs'
     | '/login'
-    | '/_shell/atlas'
     | '/_shell/availability'
     | '/_shell/debug'
     | '/_shell/evals'
@@ -520,6 +519,7 @@ export interface FileRouteTypes {
     | '/_shell/'
     | '/_shell/namespaces/$namespace'
     | '/_shell/account/'
+    | '/_shell/atlas/'
     | '/_shell/audits/'
     | '/_shell/calls/'
     | '/_shell/checks/'
@@ -571,13 +571,6 @@ declare module '@tanstack/vue-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof ShellIndexRouteImport
-      parentRoute: typeof ShellRoute
-    }
-    '/_shell/atlas': {
-      id: '/_shell/atlas'
-      path: '/atlas'
-      fullPath: '/atlas'
-      preLoaderRoute: typeof ShellAtlasRouteImport
       parentRoute: typeof ShellRoute
     }
     '/_shell/availability': {
@@ -641,6 +634,13 @@ declare module '@tanstack/vue-router' {
       path: '/account'
       fullPath: '/account/'
       preLoaderRoute: typeof ShellAccountIndexRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/atlas/': {
+      id: '/_shell/atlas/'
+      path: '/atlas'
+      fullPath: '/atlas/'
+      preLoaderRoute: typeof ShellAtlasIndexRouteImport
       parentRoute: typeof ShellRoute
     }
     '/_shell/audits/': {
@@ -759,7 +759,6 @@ declare module '@tanstack/vue-router' {
 }
 
 interface ShellRouteChildren {
-  ShellAtlasRoute: typeof ShellAtlasRoute
   ShellAvailabilityRoute: typeof ShellAvailabilityRoute
   ShellDebugRoute: typeof ShellDebugRoute
   ShellEvalsRoute: typeof ShellEvalsRoute
@@ -771,6 +770,7 @@ interface ShellRouteChildren {
   ShellIndexRoute: typeof ShellIndexRoute
   ShellNamespacesNamespaceRoute: typeof ShellNamespacesNamespaceRoute
   ShellAccountIndexRoute: typeof ShellAccountIndexRoute
+  ShellAtlasIndexRoute: typeof ShellAtlasIndexRoute
   ShellAuditsIndexRoute: typeof ShellAuditsIndexRoute
   ShellCallsIndexRoute: typeof ShellCallsIndexRoute
   ShellChecksIndexRoute: typeof ShellChecksIndexRoute
@@ -789,7 +789,6 @@ interface ShellRouteChildren {
 }
 
 const ShellRouteChildren: ShellRouteChildren = {
-  ShellAtlasRoute: ShellAtlasRoute,
   ShellAvailabilityRoute: ShellAvailabilityRoute,
   ShellDebugRoute: ShellDebugRoute,
   ShellEvalsRoute: ShellEvalsRoute,
@@ -801,6 +800,7 @@ const ShellRouteChildren: ShellRouteChildren = {
   ShellIndexRoute: ShellIndexRoute,
   ShellNamespacesNamespaceRoute: ShellNamespacesNamespaceRoute,
   ShellAccountIndexRoute: ShellAccountIndexRoute,
+  ShellAtlasIndexRoute: ShellAtlasIndexRoute,
   ShellAuditsIndexRoute: ShellAuditsIndexRoute,
   ShellCallsIndexRoute: ShellCallsIndexRoute,
   ShellChecksIndexRoute: ShellChecksIndexRoute,

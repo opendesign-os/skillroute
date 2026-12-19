@@ -12,7 +12,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Apply, Problem, Verdict } from '../../../components'
 import { useBindingText, useDirectory, useMe, useSearchParams, useSkills } from '../../../composables'
-import { short } from '../../../utils'
+import { cut, short } from '../../../utils'
 
 type Binding = models.ingest.Binding
 type Query = Pick<models.ingest.CheckAccessBody, 'permission' | 'client'> & { subject: string; object: string; scopes?: string }
@@ -40,11 +40,6 @@ const objects = computed(() => [
 const clients = computed(() => [{ value: '', label: t('checks.console') }, ...(registry.data.value?.clients ?? []).map((client) => ({ value: client.id, label: display('client', client.id) }))])
 const scopes = computed(() => (registry.data.value?.scopes ?? []).map((scope) => scope.name))
 const picked = (value?: string) => (value ?? '').split(/[\s,]+/).filter(Boolean)
-
-const cut = (value: string) => {
-  const index = value.indexOf(':')
-  return [value.slice(0, index), value.slice(index + 1)] as const
-}
 
 const check = computed<models.ingest.Check | undefined>(() => {
   const { subject, permission, object, scopes, client } = search.value

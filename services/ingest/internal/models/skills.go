@@ -56,7 +56,7 @@ type Channel struct {
 
 type SkillDetail struct {
 	Skill
-	Permissions  []string                   `json:"permissions" doc:"Permissions the caller holds on this skill: always skills.skills.read, plus any of skills.versions.read, skills.versions.write, skills.versions.review, skills.skills.manage, skills.public.review and iam.bindings.write that the caller holds"`
+	Permissions  []string                   `json:"permissions" doc:"Permissions the caller holds for this skill: always skills.skills.read, plus any of skills.versions.read, skills.versions.write, skills.versions.review, skills.skills.manage and iam.bindings.write (grant access to this skill) the caller holds on the skill, and skills.public.review when held on the platform"`
 	Availability *Verdict                   `json:"availability,omitempty" doc:"Whether the skill is on for the caller's agents, and the rule or choice that decides it; absent for callers outside any tenant"`
 	Channels     []Channel                  `json:"channels" doc:"Channels of the skill and the versions they point to, sorted by name"`
 	Certified    []string                   `json:"certified" doc:"IDs of the versions a platform reviewer approved, sorted by ID; channels of a public skill can point only to these"`

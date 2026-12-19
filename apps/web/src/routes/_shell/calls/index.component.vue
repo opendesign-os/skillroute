@@ -1,44 +1,45 @@
 <script setup lang="ts">
 import type { Series, Tile } from '@skillroute/components'
 import type { Component } from 'vue'
-import { Activity, Boxes, CalendarRange, CircleCheck, Download, Layers, PanelRight, ShieldX, TriangleAlert, Users, Workflow } from '@lucide/vue'
-import { Board, Chart, columnHelper, DataTable, Donut, drop, Enum, Menu, Notice, Page, Panel, Person, Picker, Query, refine, Strip, Titlebar, tokens, useDataTable } from '@skillroute/components'
-import { useLabel, useOptions, useTime } from '@skillroute/composables'
+import { Activity, Boxes, CalendarRange, CircleCheck, DoorOpen, Layers, PanelRight, ShieldX, TriangleAlert, Users, Workflow } from '@lucide/vue'
+import { Board, Chart, columnHelper, DataTable, Donut, drop, Entity, Enum, Notice, Page, Panel, Picker, Query, ratio, refine, rollup, Strip, Titlebar, tokens, useDataTable } from '@skillroute/components'
+import { day, hour, minute, useLabel, useOptions, useTime } from '@skillroute/composables'
 import * as models from '@skillroute/models'
 import { router } from '@skillroute/queries'
 import { Alert, AlertDescription, Badge, Button, Item, ItemContent, ItemGroup, ItemTitle, Sheet, SheetContent, Skeleton } from '@skillroute/shadcn'
 import { useInfiniteQuery, useMutation } from '@tanstack/vue-query'
 import { computed, h, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Problem, Rhythm, Uri } from '../../../components'
-import { useDirectory, useMe, useSearchParams } from '../../../composables'
-import { digest, download, short } from '../../../utils'
+import { Export, Facets, Problem, Rhythm, Uri } from '../../../components'
+import { useDirectory, useMe, useSearchParams, useTallies } from '../../../composables'
+import { basename, digest, download, durations, short } from '../../../utils'
 
 type Call = models.router.Call
 type Field = models.router.Facet['field']
 type Filters = Pick<models.router.ListCallFacetsParams, Field>
 type Format = NonNullable<models.router.ExportCallsParams['format']>
-type Choice = 'outcome' | 'method' | 'source'
+type Choice = 'outcome' | 'method' | 'entrypoint' | 'source'
 type Count = models.router.Facet
 
-const minute = 60_000
-const hour = 60 * minute
-const day = 24 * hour
-const spans: Record<models.Span, number> = { '1h': hour, '24h': day, '7d': 7 * day, '30d': 30 * day, '90d': 90 * day }
 const fields = models.router.Facet.shape.field.options
+const formats = models.router.ExportCallsParams.shape.format.unwrap().options
 const outcomes = models.router.Call.shape.outcome.unwrap().options
-const choices: Record<Choice, readonly string[]> = { outcome: outcomes, method: models.router.Call.shape.method.options, source: models.router.Call.shape.source.options }
-const glyphs: Record<Choice, Component> = { outcome: CircleCheck, method: Workflow, source: Layers }
+const choices: Record<Choice, readonly string[]> = {
+  outcome: outcomes,
+  method: models.router.Call.shape.method.options,
+  entrypoint: models.router.Call.shape.entrypoint.unwrap().options,
+  source: models.router.Call.shape.source.options,
+}
+const glyphs: Record<Choice, Component> = { outcome: CircleCheck, method: Workflow, entrypoint: DoorOpen, source: Layers }
 const colors: Record<string, string> = { ok: 'var(--good)', not_found: 'var(--chart-muted)', forbidden: 'var(--bad)', error: 'color-mix(in oklab, var(--bad) 55%, transparent)', '': 'var(--chart-3)' }
-const shades = { route: 'blue', list: 'gray', get: 'gray', read: 'green', feedback: 'orange', gap: 'red' } as const
 
 const { t, n, d } = useI18n()
 const display = useLabel()
 const time = useTime()
 const access = useMe()
-const { person, name, resolve } = useDirectory()
+const { person, principal, resolve } = useDirectory()
 const { search, update } = useSearchParams('/_shell/calls/')
-const periods = useOptions('calls.spans', models.Span.options)
+const spans = useOptions('span', models.Span.options)
 
 const filters = computed(() => {
   const found: Partial<Record<Field, string>> = {}
@@ -51,13 +52,13 @@ const filters = computed(() => {
   }
   return found as Filters
 })
-const since = computed(() => Math.floor(Date.now() / minute) * minute - spans[search.value.span])
+const since = computed(() => Math.floor(Date.now() / minute) * minute - durations[search.value.span])
 const params = computed(() => ({ ...filters.value, since: new Date(since.value).toISOString() }))
 const step = computed(() => {
-  const width = spans[search.value.span] + minute
+  const width = durations[search.value.span] + minute
   return width > 7 * day ? day : width > 6 * hour ? hour : minute
 })
-const daily = computed(() => spans[search.value.span] > 7 * day)
+const daily = computed(() => durations[search.value.span] > 7 * day)
 const week = computed(() => {
   const until = Math.floor(Date.now() / minute) * minute + minute
   return { ...filters.value, since: new Date(until - 7 * day).toISOString(), until: new Date(until).toISOString() }
@@ -74,8 +75,7 @@ const facets = router.useListCallFacets(params)
 const recent = router.useListCallFacets(week, { query: { enabled: () => !daily.value } })
 
 const histogram = computed(() => facets.data.value?.histogram ?? [])
-const counts = (field: Field) => (facets.data.value?.facets ?? []).filter((item) => item.field === field).sort((first, second) => second.count - first.count)
-const tally = (field: Field, value: string) => counts(field).find((item) => item.value === value)?.count ?? 0
+const { counts, tally, groups } = useTallies(() => facets.data.value?.facets, fields)
 const total = computed(() => counts('method').reduce((sum, item) => sum + item.count, 0))
 const failed = computed(() => tally('outcome', 'not_found') + tally('outcome', 'forbidden') + tally('outcome', 'error'))
 const members = computed(() => counts('member_id').filter((item) => item.value))
@@ -108,10 +108,9 @@ const fine = computed(() => step.value < day)
 const labels = computed(() => buckets.value.map((bucket) => d(new Date(bucket.at), fine.value ? 'clock' : 'day')))
 const titles = computed(() => buckets.value.map((bucket) => d(new Date(bucket.at), fine.value ? 'time' : 'date')))
 
-const slice = (label: string, value: number, color?: string) => ({ label, value, detail: n(value, 'integer'), color })
 const leaders = (items: Count[], caption: (value: string) => string) => {
-  const rest = items.slice(3).reduce((sum, item) => sum + item.count, 0)
-  return [...items.slice(0, 3).map((item) => slice(caption(item.value), item.count)), ...(rest || !items.length ? [slice(t('calls.metrics.other'), rest, 'var(--chart-muted)')] : [])]
+  const parts = rollup(items.map((item) => ({ label: caption(item.value), value: item.count })), t('ui.other'), 3)
+  return parts.length ? parts : [{ label: t('ui.other'), value: 0, color: 'var(--chart-muted)' }]
 }
 
 const tiles = computed<Tile[]>(() => [
@@ -120,15 +119,15 @@ const tiles = computed<Tile[]>(() => [
     icon: Activity,
     value: n(total.value, 'integer'),
     detail: edge.value ? t('calls.metrics.edge', { n: edge.value }, edge.value) : t('calls.metrics.callsNote'),
-    parts: choices.source.map((value) => slice(display('source', value), tally('source', value))),
+    parts: choices.entrypoint.map((value) => ({ label: display('entrypoint', value), value: tally('entrypoint', value) })),
   },
   {
     label: t('calls.metrics.failed'),
     icon: ShieldX,
     value: n(failed.value, 'integer'),
-    detail: t('calls.metrics.failedNote', { share: n(total.value ? failed.value / total.value : 0, 'percent') }),
+    detail: t('calls.metrics.failedNote', { share: n(ratio(failed.value, total.value), 'percent') }),
     color: 'var(--bad)',
-    parts: (['not_found', 'forbidden', 'error'] as const).map((value) => slice(display('outcome', value), tally('outcome', value), colors[value])),
+    parts: (['not_found', 'forbidden', 'error'] as const).map((value) => ({ label: display('outcome', value), value: tally('outcome', value), color: colors[value] })),
   },
   {
     label: t('calls.metrics.members'),
@@ -142,36 +141,30 @@ const tiles = computed<Tile[]>(() => [
     icon: Boxes,
     value: n(skills.value.length, 'integer'),
     detail: skills.value[0] ? t('calls.metrics.top', { name: short(skills.value[0].value) }) : t('ui.none'),
-    parts: leaders(skills.value, (value) => short(value).split('/').at(-1) ?? value),
+    parts: leaders(skills.value, basename),
   },
 ])
 
 const results = computed(() => counts('outcome').map((item) => ({ label: item.value ? display('outcome', item.value) : display('method', 'gap'), value: item.count, color: colors[item.value] ?? 'var(--chart-1)' })))
-const harnesses = computed(() => {
-  const ranked = counts('harness')
-  const head = ranked.slice(0, 5).map((item) => ({ label: item.value || t('calls.unknown'), value: item.count }))
-  const rest = ranked.slice(5).reduce((sum, item) => sum + item.count, 0)
-  return rest ? [...head, { label: t('calls.harness.other'), value: rest }] : head
-})
+const harnesses = computed(() => rollup(counts('harness').map((item) => ({ label: item.value || t('ui.unreported'), value: item.count })), t('ui.other')))
 const rhythm = computed(() =>
-  daily.value ? histogram.value.map((item) => ({ at: `${item.start.slice(0, 10)}T00:00:00`, count: item.count })) : (recent.data.value?.histogram ?? []).map((item) => ({ at: item.start, count: item.count })),
+  daily.value
+    ? buckets.value.map((bucket) => ({ at: `${new Date(bucket.at).toISOString().slice(0, 10)}T00:00:00`, count: [...bucket.counts.values()].reduce((sum, count) => sum + count, 0) }))
+    : (recent.data.value?.histogram ?? []).map((item) => ({ at: item.start, count: item.count })),
 )
-const pulsing = computed(() => (daily.value ? facets.isPending.value : recent.isPending.value))
+const pulse = computed(() => (daily.value ? facets : recent))
 
 const caption = (field: Field, value: string) => {
-  if (!value) return field === 'harness' ? t('calls.unknown') : '—'
-  if (field === 'outcome' || field === 'method' || field === 'source') return display(field, value)
+  if (!value) return field === 'harness' ? t('ui.unreported') : '—'
   if (field === 'member_id') return name(value)
   if (field === 'skill_uri') return short(value)
-  if (field === 'client') return display('client', value)
-  return value
+  return display(field, value)
 }
 const qualifier = (field: Field, value: string) => {
   if (field === 'member_id') return `member_id:${person(value)?.email ?? value}`
   if (field === 'skill_uri') return `skill_uri:${short(value)}`
   return `${field}:${value}`
 }
-const groups = computed(() => fields.map((field) => ({ field, items: counts(field).slice(0, 6) })).filter((group) => group.items.length))
 const active = (field: Field, value: string) => filters.value[field] === (field === 'member_id' ? value : field === 'skill_uri' ? short(value) : value)
 
 const query = computed({ get: () => search.value.q, set: (q: string) => update({ q }) })
@@ -191,15 +184,10 @@ const exporting = useMutation({
   meta: { invalidates: [['audits']], success: { key: 'calls.exported' } },
   onSuccess: (result, format) => download(result, `calls.${format}`),
 })
-const formats = computed(() => (['csv', 'json'] as const).map((format) => ({ label: t(`calls.formats.${format}`), select: () => exporting.mutate(format) })))
 
 const selected = ref<Call | null>(null)
-const principal = (call: Call) => {
-  if (call.principal_type === 'member') return name(call.principal_id ?? '')
-  if (call.principal_type === 'key') return t('calls.key', { id: call.principal_id ?? '' })
-  return display('principal', call.principal_type)
-}
 const impersonator = (call: Call) => (call.principal_type === 'member' && call.principal_id && call.member_id && call.principal_id !== call.member_id ? call.principal_id : '')
+const { name } = useDirectory(() => [...members.value.map((item) => item.value), ...calls.value.map(impersonator)])
 const outcome = (call: Call) =>
   call.outcome
     ? h('span', { class: 'flex flex-wrap items-center gap-1.5' }, [
@@ -220,13 +208,14 @@ const columns = column.columns([
     header: () => t('calls.columns.member'),
     cell: ({ row }) =>
       h('span', { class: 'flex min-w-0 items-center gap-1.5' }, [
-        row.original.member_id ? h(Person, { name: name(row.original.member_id) }) : h('span', { class: 'truncate text-muted-foreground' }, principal(row.original)),
+        row.original.member_id ? h(Entity, { name: name(row.original.member_id), size: 'sm' }) : h('span', { class: 'truncate text-muted-foreground' }, principal(row.original.principal_type, row.original.principal_id)),
         impersonator(row.original) ? h(Badge, { variant: 'orange' }, () => t('calls.impersonated')) : null,
       ]),
   }),
+  column.accessor('entrypoint', { header: () => t('calls.columns.entrypoint'), cell: ({ getValue }) => (getValue() ? h(Enum, { kind: 'entrypoint', value: getValue()! }) : '—'), meta: { from: '3xl' } }),
   column.accessor('harness', { header: () => t('calls.columns.harness'), cell: ({ getValue }) => getValue() || '—', meta: { muted: true, from: '4xl' } }),
   column.accessor('client', { header: () => t('calls.columns.client'), cell: ({ getValue }) => (getValue() ? display('client', getValue()!) : '—'), meta: { muted: true, from: '6xl' } }),
-  column.accessor('method', { header: () => t('calls.columns.method'), cell: ({ getValue }) => h(Badge, { variant: shades[getValue()] }, () => display('method', getValue())) }),
+  column.accessor('method', { header: () => t('calls.columns.method'), cell: ({ getValue }) => h(Enum, { kind: 'method', value: getValue() }) }),
   column.accessor('skill_uri', {
     header: () => t('calls.columns.skill'),
     cell: ({ getValue }) => {
@@ -249,12 +238,7 @@ const table = useDataTable({ name: 'calls', columns, data: calls })
 <template>
   <Page :title="t('calls.title')" :description="t(access.granted('skills.calls.read') ? 'calls.description' : 'calls.own')">
     <template #actions>
-      <Menu :items="formats">
-        <Button size="sm" :disabled="exporting.isPending.value">
-          <Download />
-          {{ t('calls.export') }}
-        </Button>
-      </Menu>
+      <Export :formats="formats" :busy="exporting.isPending.value" @select="(format) => exporting.mutate(format)" />
     </template>
 
     <template #filters>
@@ -268,60 +252,51 @@ const table = useDataTable({ name: 'calls', columns, data: calls })
         :icon="glyphs[picker.field]"
         @update:model-value="(value) => choose(picker.field, value)"
       />
-      <Picker :model-value="search.span" :options="periods" :label="t('calls.span')" :icon="CalendarRange" @update:model-value="(span) => update({ span })" />
+      <Picker :model-value="search.span" :options="spans" :label="t('term.span')" :icon="CalendarRange" @update:model-value="(span) => update({ span })" />
     </template>
 
-    <Strip :items="tiles" />
+    <Problem v-if="facets.isError.value" :error="facets.error.value" class="rounded-xl bg-card shadow-card" @retry="facets.refetch()" />
+    <template v-else>
+      <Skeleton v-if="facets.isPending.value" class="h-28 w-full rounded-xl" />
+      <Strip v-else :items="tiles" />
 
-    <Board class="xl:grid-cols-3">
-      <Panel class="xl:col-span-2" :title="t('calls.trend.title')" :description="t('calls.trend.description')">
-        <template #badges>
-          <Badge variant="count">{{ n(total, 'integer') }}</Badge>
-        </template>
-        <Problem v-if="facets.isError.value" :error="facets.error.value" @retry="facets.refetch()" />
-        <Chart v-else-if="histogram.length" :labels="labels" :titles="titles" :series="series" :format="(value: number) => n(value, 'integer')" :height="200" partial />
-        <Notice v-else :icon="Activity" :description="t('calls.quiet')" class="flex-1" />
+      <Board class="xl:grid-cols-3">
+        <Panel class="xl:col-span-2" :title="t('calls.trend.title')" :description="t('calls.trend.description')">
+          <template #badges>
+            <Badge variant="count">{{ n(total, 'integer') }}</Badge>
+          </template>
+          <Skeleton v-if="facets.isPending.value" class="h-52 w-full" />
+          <Chart v-else-if="histogram.length" :labels="labels" :titles="titles" :series="series" :format="(value: number) => n(value, 'integer')" :height="200" partial />
+          <Notice v-else :icon="Activity" :description="t('calls.quiet')" class="flex-1" />
+        </Panel>
+
+        <Panel :title="t('calls.outcomes.title')" :description="t('calls.outcomes.description')">
+          <Skeleton v-if="facets.isPending.value" class="h-52 w-full" />
+          <Donut v-else-if="results.length" :parts="results" pie />
+          <Notice v-else :icon="CircleCheck" :description="t('calls.quiet')" class="flex-1" />
+        </Panel>
+
+        <Panel class="xl:col-span-2" :title="t('calls.rhythm.title')" :description="t(daily ? 'calls.rhythm.daily' : 'calls.rhythm.hourly')">
+          <Skeleton v-if="pulse.isPending.value" class="h-64 w-full" />
+          <Problem v-else-if="pulse.isError.value" :error="pulse.error.value" @retry="pulse.refetch()" />
+          <Notice v-else-if="!rhythm.length" :icon="Activity" :description="t('calls.quiet')" class="flex-1" />
+          <Rhythm v-else class="h-64" :items="rhythm" :grain="daily ? 'day' : 'hour'" :measure="t('calls.rhythm.measure')" />
+        </Panel>
+
+        <Panel :title="t('calls.harness.title')" :description="t('calls.harness.description')">
+          <Notice v-if="filters.entrypoint === 'web'" :icon="DoorOpen" :description="t('calls.harness.web')" class="flex-1" />
+          <Skeleton v-else-if="facets.isPending.value" class="h-52 w-full" />
+          <Donut v-else-if="harnesses.length" :parts="harnesses" :label="n(total, 'compact')" :caption="t('calls.harness.caption')" />
+          <Notice v-else :icon="Activity" :description="t('calls.quiet')" class="flex-1" />
+        </Panel>
+      </Board>
+
+      <Panel :title="t('calls.facets.title')" :description="t('calls.facets.description')">
+        <Skeleton v-if="facets.isPending.value" class="h-24 w-full" />
+        <Facets v-else-if="groups.length" :groups="groups" scope="calls.fields" :caption="caption" :active="active" @select="add" />
+        <Notice v-else :description="t('calls.quiet')" />
       </Panel>
-
-      <Panel :title="t('calls.outcomes.title')" :description="t('calls.outcomes.description')">
-        <Donut v-if="results.length" :parts="results" pie />
-        <Notice v-else :icon="CircleCheck" :description="t('calls.quiet')" class="flex-1" />
-      </Panel>
-
-      <Panel class="xl:col-span-2" :title="t('calls.rhythm.title')" :description="t(daily ? 'calls.rhythm.daily' : 'calls.rhythm.hourly')">
-        <Skeleton v-if="pulsing" class="h-64 w-full" />
-        <Notice v-else-if="!rhythm.length" :icon="Activity" :description="t('calls.quiet')" class="flex-1" />
-        <Rhythm v-else class="h-64" :items="rhythm" :grain="daily ? 'day' : 'hour'" :measure="t('calls.rhythm.measure')" />
-      </Panel>
-
-      <Panel :title="t('calls.harness.title')" :description="t('calls.harness.description')">
-        <Donut v-if="harnesses.length" :parts="harnesses" :label="n(total, 'compact')" :caption="t('calls.harness.caption')" />
-        <Notice v-else :icon="Activity" :description="t('calls.quiet')" class="flex-1" />
-      </Panel>
-    </Board>
-
-    <Panel :title="t('calls.facets.title')" :description="t('calls.facets.description')">
-      <div v-if="groups.length" class="grid gap-x-6 gap-y-4 md:grid-cols-2 2xl:grid-cols-4">
-        <div v-for="group in groups" :key="group.field" class="grid content-start gap-1.5">
-          <span class="text-xs text-muted-foreground">{{ t(`calls.fields.${group.field}`) }}</span>
-          <div class="flex flex-wrap gap-1.5">
-            <Button
-              v-for="item in group.items"
-              :key="item.value"
-              :variant="active(group.field, item.value) ? 'default' : 'outline'"
-              size="xs"
-              class="max-w-full rounded-full font-normal"
-              :disabled="!item.value"
-              @click="add(group.field, item.value)"
-            >
-              <span class="truncate">{{ caption(group.field, item.value) }}</span>
-              <Badge variant="count">{{ n(item.count, 'integer') }}</Badge>
-            </Button>
-          </div>
-        </div>
-      </div>
-      <Notice v-else :description="t('calls.quiet')" />
-    </Panel>
+    </template>
 
     <Panel :title="t('calls.list.title')" :description="t('calls.list.description')" flush>
       <template #badges>
@@ -344,7 +319,7 @@ const table = useDataTable({ name: 'calls', columns, data: calls })
       <SheetContent class="w-full gap-0 sm:max-w-xl" :show-close-button="false">
         <Titlebar :description="selected ? d(new Date(selected.created_at), 'time') : ''">
           <template #title>
-            <Badge v-if="selected" :variant="shades[selected.method]">{{ display('method', selected.method) }}</Badge>
+            <Enum v-if="selected" kind="method" :value="selected.method" />
             <span class="truncate font-mono">{{ selected?.skill_uri ? short(selected.skill_uri) : '' }}</span>
           </template>
         </Titlebar>
@@ -355,13 +330,18 @@ const table = useDataTable({ name: 'calls', columns, data: calls })
             <dt class="text-muted-foreground">{{ t('calls.columns.member') }}</dt>
             <dd>{{ selected.member_id ? name(selected.member_id) : '—' }}</dd>
             <dt class="text-muted-foreground">{{ t('calls.principal') }}</dt>
-            <dd>{{ principal(selected) }}</dd>
+            <dd>{{ principal(selected.principal_type, selected.principal_id) }}</dd>
             <dt class="text-muted-foreground">{{ t('calls.impersonator') }}</dt>
             <dd class="flex items-center gap-1.5">
               <template v-if="impersonator(selected)">
                 {{ name(impersonator(selected)) }}
                 <Badge variant="orange">{{ t('calls.impersonated') }}</Badge>
               </template>
+              <template v-else>—</template>
+            </dd>
+            <dt class="text-muted-foreground">{{ t('calls.columns.entrypoint') }}</dt>
+            <dd>
+              <Enum v-if="selected.entrypoint" kind="entrypoint" :value="selected.entrypoint" />
               <template v-else>—</template>
             </dd>
             <dt class="text-muted-foreground">{{ t('calls.columns.harness') }}</dt>

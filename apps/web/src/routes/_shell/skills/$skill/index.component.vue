@@ -12,7 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { Problem, Verdict } from '../../../../components'
 import { useMe, useSearchParams } from '../../../../composables'
 import { absolute, personal, short } from '../../../../utils'
-import { Access, History, Move, Overrides, Overview, Remove, Revoke, Settings, Share, Snippets, Trial, Usage, useSkill, Versions } from './-components'
+import { Access, History, Move, Overrides, Overview, Rail, Remove, Revoke, Settings, Share, Trial, Usage, useSkill, Versions } from './-components'
 
 const params = getRouteApi('/_shell/skills/$skill/').useParams()
 const { search, update } = useSearchParams('/_shell/skills/$skill/')
@@ -146,7 +146,7 @@ const menu = computed(() => [
           <Settings :skill="path" @remove="removing = true" />
         </TabsContent>
       </Tabs>
-      <Snippets :skill="path" />
+      <Rail :skill="path" />
     </div>
 
     <Move v-model:open="moving" :skill="path" />

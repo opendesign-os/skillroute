@@ -16,6 +16,7 @@ import (
 	"github.com/opendesign-os/skillroute/packages/go/disk"
 	"github.com/opendesign-os/skillroute/packages/go/encoder"
 	"github.com/opendesign-os/skillroute/packages/go/iam"
+	"github.com/opendesign-os/skillroute/packages/go/ingest"
 	"github.com/opendesign-os/skillroute/packages/go/lexicon"
 	"github.com/opendesign-os/skillroute/packages/go/policy"
 	"github.com/opendesign-os/skillroute/packages/go/rest"
@@ -53,8 +54,8 @@ func Contract(ctx context.Context) ([]byte, error) {
 	return json.MarshalIndent(api.New(api.Options{Module: module}).OpenAPI(), "", "  ")
 }
 
-func Migrate(ctx context.Context, config Config) error {
-	return repositories.Migrate(ctx, config.Database)
+func Migrate(ctx context.Context, database string) error {
+	return repositories.Migrate(ctx, database)
 }
 
 func Open(ctx context.Context, config Config) (*App, error) {
@@ -67,12 +68,12 @@ func Open(ctx context.Context, config Config) (*App, error) {
 		_ = app.Close()
 		return nil, err
 	}
-	pool, err := repositories.Connect(ctx, config.Database)
+	pool, err := repositories.Connect(ctx, config.Database.URL)
 	if err != nil {
 		return fail(err)
 	}
 	app.closers = append(app.closers, func() error { pool.Close(); return nil })
-	if app.Module, err = iam.New(ctx, iam.Options{Pool: pool, Products: []iam.Registry{policy.Registry()}, Issuer: config.Identity.Issuer, Audience: config.Identity.Audience, Resources: api.Resources(config.URL), Log: signals.Log}); err != nil {
+	if app.Module, err = iam.New(ctx, iam.Options{Pool: pool, Products: []iam.Registry{policy.Registry()}, Issuer: config.Issuer(), Audience: config.Origin(), Resources: config.Resources(), Log: signals.Log}); err != nil {
 		return fail(err)
 	}
 	storage, err := content.Open(ctx, config.Storage)
@@ -94,13 +95,16 @@ func Open(ctx context.Context, config Config) (*App, error) {
 	if rerank := config.Rerank; rerank.URL != "" {
 		options.Reranker = clients.NewReranker(rerank.Options)
 	}
+	if options.Ingest, err = ingest.New(config.Ingest, nil); err != nil {
+		return fail(err)
+	}
 	if app.Services, err = services.New(options); err != nil {
 		return fail(err)
 	}
 	if err := app.Services.Router.Build(ctx); err != nil {
 		return fail(err)
 	}
-	app.Handler = api.New(api.Options{Services: app.Services, Module: app.Module, URL: config.URL, Ping: pool.Ping, Log: signals.Log})
+	app.Handler = api.New(api.Options{Services: app.Services, Module: app.Module, Origin: config.Origin(), Prefix: config.Path(), Ping: pool.Ping, Log: signals.Log})
 	return app, nil
 }
 
@@ -148,13 +152,13 @@ func Evaluate(ctx context.Context, config Config, source Dataset) (models.Eval, 
 	return app.Services.Evals.Run(ctx, source.Name, cases)
 }
 
-func Labels(ctx context.Context, config Config, days int, directory string) (int, error) {
-	pool, err := repositories.Connect(ctx, config.Database)
+func Labels(ctx context.Context, database string, days int, directory string) (int, error) {
+	pool, err := repositories.Connect(ctx, database)
 	if err != nil {
 		return 0, err
 	}
 	defer pool.Close()
-	service, err := services.New(services.Options{Store: repositories.New(pool), Policy: config.Policy})
+	service, err := services.New(services.Options{Store: repositories.New(pool)})
 	if err != nil {
 		return 0, err
 	}

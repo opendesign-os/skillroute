@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { Copy } from '@lucide/vue'
+import { Entity } from '@skillroute/components'
 import { useCopy, useLabel } from '@skillroute/composables'
 import { Button } from '@skillroute/shadcn'
 import { Link } from '@tanstack/vue-router'
 import { useI18n } from 'vue-i18n'
 import { absolute, basename, dirname, short } from '../utils'
-import Entity from './Entity.vue'
 
 withDefaults(defineProps<{ uri: string; domain?: string }>(), { domain: undefined })
 

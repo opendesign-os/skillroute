@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -84,24 +85,28 @@ func Defaults() Policy {
 }
 
 func (p Policy) Check() error {
-	for name := range p.Recall.Weights {
+	var errs []error
+	for _, name := range slices.Sorted(maps.Keys(p.Recall.Weights)) {
 		if !slices.Contains([]string{protocol.Lexicon, protocol.Grams, protocol.Dense}, name) {
-			return fmt.Errorf("recall.weights accepts only lexicon, grams and dense, not %q", name)
+			errs = append(errs, fmt.Errorf("recall.weights accepts only lexicon, grams and dense, not %q", name))
 		}
 	}
-	switch {
-	case p.Recall.K < 1 || p.Recall.Limit < 1:
-		return errors.New("recall.k and recall.limit must be greater than 0")
-	case p.Rerank.First < 1 || p.Rerank.Limit < p.Rerank.First:
-		return errors.New("rerank.first must be greater than 0 and at most rerank.limit")
-	case p.Cost.Wrong <= 0 || p.Cost.Miss <= 0 || p.Cost.Ask <= 0:
-		return errors.New("cost.wrong, cost.miss and cost.ask must be greater than 0")
-	case p.Select.Cap < 1:
-		return errors.New("select.cap must be greater than 0")
-	case p.Prior.Samples < 1 || p.Prior.Cap < 0 || p.Prior.Cap > 0.5:
-		return errors.New("prior.samples must be greater than 0 and prior.cap between 0 and 0.5")
+	if p.Recall.K < 1 || p.Recall.Limit < 1 {
+		errs = append(errs, errors.New("recall.k and recall.limit must be greater than 0"))
 	}
-	return nil
+	if p.Rerank.First < 1 || p.Rerank.Limit < p.Rerank.First {
+		errs = append(errs, errors.New("rerank.first must be greater than 0 and at most rerank.limit"))
+	}
+	if p.Cost.Wrong <= 0 || p.Cost.Miss <= 0 || p.Cost.Ask <= 0 {
+		errs = append(errs, errors.New("cost.wrong, cost.miss and cost.ask must be greater than 0"))
+	}
+	if p.Select.Cap < 1 {
+		errs = append(errs, errors.New("select.cap must be greater than 0"))
+	}
+	if p.Prior.Samples < 1 || p.Prior.Cap < 0 || p.Prior.Cap > 0.5 {
+		errs = append(errs, errors.New("prior.samples must be greater than 0 and prior.cap between 0 and 0.5"))
+	}
+	return errors.Join(errs...)
 }
 
 func (p Policy) Version() string {
@@ -660,16 +665,9 @@ func (r *Router) enqueue(ctx context.Context, state *routing, trace *protocol.Tr
 		request, kept.Request = strings.Join(state.terms, " "), state.digest
 	}
 	task, _ := json.Marshal(kept)
-	timings, _ := json.Marshal(state.timings)
-	entry := record{trace: schemas.InsertTraceParams{
-		ID: id, Request: request, Context: task, Decision: trace.Decision, Fallback: trace.Fallback, Timings: timings, Config: trace.Config, Catalog: trace.Catalog,
-	}}
+	entry := record{trace: schemas.InsertTraceParams{ID: id, Request: request, Context: task}}
 	for i, candidate := range candidates {
-		ranks, _ := json.Marshal(candidate.Ranks)
-		entry.candidates = append(entry.candidates, schemas.InsertCandidatesParams{
-			TraceID: id, Position: int32(i), SkillURI: candidate.URI, VersionID: candidate.Version, Reason: candidate.Reason, Ranks: ranks,
-			Fused: float32(candidate.Fused), Score: narrow(candidate.Score), Probability: narrow(candidate.Probability), Selected: candidate.Selected,
-		})
+		entry.candidates = append(entry.candidates, schemas.InsertCandidatesParams{TraceID: id, Position: int32(i), SkillURI: candidate.URI, Selected: candidate.Selected})
 	}
 	select {
 	case r.traces <- entry:
@@ -680,14 +678,6 @@ func (r *Router) enqueue(ctx context.Context, state *routing, trace *protocol.Tr
 
 func label(ctx context.Context, id string) {
 	trace.SpanFromContext(ctx).SetAttributes(attribute.String("skillroute.trace.id", id))
-}
-
-func narrow(value *float64) *float32 {
-	if value == nil {
-		return nil
-	}
-	narrowed := float32(*value)
-	return &narrowed
 }
 
 func (r *Router) Run(ctx context.Context) {
@@ -748,7 +738,7 @@ func (r *Router) Feedback(ctx context.Context, caller iam.Caller, outcome protoc
 		r.calls.record(ctx, found, call, 0)
 		return problem.NotFound("%s not found", outcome.URI)
 	}
-	if err := r.store.InsertOutcome(ctx, schemas.InsertOutcomeParams{TraceID: outcome.Trace, SkillURI: call.Skill, Used: outcome.Used, Helpful: outcome.Helpful, Source: outcome.Source}); err != nil {
+	if err := r.store.InsertOutcome(ctx, schemas.InsertOutcomeParams{TraceID: outcome.Trace, SkillURI: call.Skill, Used: outcome.Used, Helpful: outcome.Helpful}); err != nil {
 		r.calls.fail(ctx, caller, call, err)
 		return err
 	}

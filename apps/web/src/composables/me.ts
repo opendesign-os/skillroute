@@ -13,5 +13,6 @@ export function useMe() {
     scopes(permission).some((scope) => scope === 'node:*' || scope === `node:${address}` || (scope.startsWith('node:') && address.startsWith(`${scope.slice(5)}/`)))
   const tenant = computed(() => me.value?.tenant)
   const member = computed(() => me.value?.member)
-  return { query, me, tenant, member, held, granted, covers }
+  const impersonating = computed(() => Boolean(me.value?.impersonation))
+  return { query, me, tenant, member, impersonating, held, granted, covers }
 }

@@ -7,7 +7,6 @@
  * - {skill} in a path is the skill URI without skill://, URL-encoded as a whole, such as acme%2Fbilling%2Frefunds.
  * - Every endpoint except /health and /webhooks/{kind} needs a Bearer token issued by the login service or an API key; /.well-known/oauth-protected-resource (RFC 9728) names the authorization server.
  * - Error messages follow Accept-Language: en-US (default) or zh-CN.
- * - MCP (Streamable HTTP, stateless) with the upload and update tools is at /mcp and needs skills.versions.write.
  * OpenAPI spec version: 0.1.0
  */
 import * as zod from 'zod';
@@ -1181,7 +1180,7 @@ export const SkillDetail = zod.object({
 })).describe('Channels of the skill and the versions they point to, sorted by name'),
   "listed": zod.boolean().describe('Whether the router may include the skill in its MCP skills/list results and offer it as an MCP prompt, which hosts show as a slash command; false for new skills'),
   "overrides": zod.record(zod.string(), zod.unknown()).describe('Manual overrides keyed by field (domain, tags, requires, questions); each replaces the merged value of that field for every version until it is removed'),
-  "permissions": zod.array(zod.string()).describe('Permissions the caller holds on this skill: always skills.skills.read, plus any of skills.versions.read, skills.versions.write, skills.versions.review, skills.skills.manage, skills.public.review and iam.bindings.write that the caller holds'),
+  "permissions": zod.array(zod.string()).describe('Permissions the caller holds for this skill: always skills.skills.read, plus any of skills.versions.read, skills.versions.write, skills.versions.review, skills.skills.manage and iam.bindings.write (grant access to this skill) the caller holds on the skill, and skills.public.review when held on the platform'),
   "requested": zod.string().optional().describe('Visibility requested by an admin and awaiting a platform reviewer\'s decision, currently always public; omitted when no request is pending'),
   "status": zod.enum(['active', 'deprecated']).describe('active, or deprecated: still readable but left out of automatic recommendations. New skills are active'),
   "successor": zod.string().optional().describe('URI of the skill that replaces this one after a rename or transfer; omitted when not set, and cleared when that skill is deleted'),
@@ -1418,7 +1417,7 @@ export const Review = zod.object({
   "created_at": zod.iso.datetime({"offset":true}).describe('When the review was recorded'),
   "created_by": zod.string().describe('Who recorded the review: the reviewer\'s account ID, the principal of a key, or system for automatic checks and automatic approval'),
   "detail": zod.unknown().describe('JSON that depends on kind: the near-duplicate skills with their similarity for duplicates, the findings for scan, the comment for decision and platform, and the requested visibility, comment and covered versions for visibility'),
-  "kind": zod.enum(['duplicates', 'scan', 'decision', 'platform', 'visibility']).describe('duplicates: near-duplicate check by the encoder; scan: automatic content scan; decision: review decision on a version of a non-public skill; platform: platform review of a version of a public skill; visibility: decision on a request to make the skill public'),
+  "kind": zod.enum(['duplicates', 'scan', 'decision', 'platform']).describe('duplicates: near-duplicate check by the encoder; scan: automatic content scan; decision: review decision on a version of a non-public skill; platform: platform review of a version of a public skill'),
   "verdict": zod.enum(['pass', 'warn', 'fail', 'approved', 'rejected']).describe('pass, warn or fail for duplicates and scan: warn when near duplicates or only warnings were found, fail when the scan found errors; approved or rejected for decision, platform and visibility')
 })
 
@@ -1459,7 +1458,7 @@ export const VersionDetail = zod.object({
   "created_at": zod.iso.datetime({"offset":true}).describe('When the review was recorded'),
   "created_by": zod.string().describe('Who recorded the review: the reviewer\'s account ID, the principal of a key, or system for automatic checks and automatic approval'),
   "detail": zod.unknown().describe('JSON that depends on kind: the near-duplicate skills with their similarity for duplicates, the findings for scan, the comment for decision and platform, and the requested visibility, comment and covered versions for visibility'),
-  "kind": zod.enum(['duplicates', 'scan', 'decision', 'platform', 'visibility']).describe('duplicates: near-duplicate check by the encoder; scan: automatic content scan; decision: review decision on a version of a non-public skill; platform: platform review of a version of a public skill; visibility: decision on a request to make the skill public'),
+  "kind": zod.enum(['duplicates', 'scan', 'decision', 'platform']).describe('duplicates: near-duplicate check by the encoder; scan: automatic content scan; decision: review decision on a version of a non-public skill; platform: platform review of a version of a public skill'),
   "verdict": zod.enum(['pass', 'warn', 'fail', 'approved', 'rejected']).describe('pass, warn or fail for duplicates and scan: warn when near duplicates or only warnings were found, fail when the scan found errors; approved or rejected for decision, platform and visibility')
 })).describe('Automatic checks and decisions on this version, oldest first'),
   "source": zod.object({

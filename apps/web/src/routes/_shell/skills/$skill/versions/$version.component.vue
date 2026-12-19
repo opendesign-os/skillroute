@@ -11,6 +11,7 @@ import { getRouteApi, Link } from '@tanstack/vue-router'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Confirm, Files, Modal, Problem, Reviews, Uri } from '../../../../../components'
+import { useDirectory } from '../../../../../composables'
 import { affected, digest, fields, label, param, personal, short, subject } from '../../../../../utils'
 
 type Decision = models.ingest.ReviewVersionBody['decision']
@@ -25,6 +26,7 @@ const time = useTime()
 const copy = useCopy()
 const size = useSize()
 const display = useLabel()
+const directory = useDirectory()
 
 const path = computed(() => short(params.value.skill))
 const key = computed(() => param(path.value))
@@ -165,7 +167,7 @@ const origin = computed(() => {
     <Problem v-else-if="query.isError.value" :error="query.error.value" class="rounded-xl bg-card shadow-card" @retry="query.refetch()" />
     <Skeleton v-else class="h-64 w-full rounded-xl" />
   </Page>
-  <Page v-else :title="`${path} · ${label(detail)}`" :description="t('version.description', { id: digest(detail.id), author: detail.created_by, time: time(detail.created_at) })">
+  <Page v-else :title="`${path} · ${label(detail)}`" :description="t('version.description', { id: digest(detail.id), author: directory.name(detail.created_by), time: time(detail.created_at) })">
     <template #badges>
       <Enum kind="state" :value="detail.state" dot />
       <Enum v-for="channel in detail.channels" :key="channel" kind="channel" :value="channel" />
@@ -178,7 +180,7 @@ const origin = computed(() => {
         </Link>
       </Button>
       <template v-if="decidable">
-        <Button variant="outline" size="sm" @click="start('rejected')">
+        <Button v-if="!uploader || detail.state === 'review'" variant="outline" size="sm" @click="start('rejected')">
           <X />
           {{ t('version.reject') }}
         </Button>

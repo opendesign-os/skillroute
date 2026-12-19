@@ -147,13 +147,12 @@ type Membership struct {
 }
 
 type Node struct {
-	ID        int64     `db:"id"`
-	Type      string    `db:"type"`
-	Slug      string    `db:"slug"`
-	Name      string    `db:"name"`
-	Path      string    `db:"path"`
-	Status    string    `db:"status"`
-	CreatedAt time.Time `db:"created_at"`
+	ID     int64  `db:"id"`
+	Type   string `db:"type"`
+	Slug   string `db:"slug"`
+	Name   string `db:"name"`
+	Path   string `db:"path"`
+	Status string `db:"status"`
 }
 
 type OauthAccessToken struct {
@@ -277,16 +276,6 @@ type OauthResource struct {
 	Metadata                      json.RawMessage  `db:"metadata"`
 }
 
-type Outbox struct {
-	ID         int64           `db:"id"`
-	CreatedAt  time.Time       `db:"created_at"`
-	Action     string          `db:"action"`
-	NodeID     zeronull.Int8   `db:"node_id"`
-	ObjectType string          `db:"object_type"`
-	ObjectID   string          `db:"object_id"`
-	Details    json.RawMessage `db:"details"`
-}
-
 type Passkey struct {
 	ID           string           `db:"id"`
 	Name         zeronull.Text    `db:"name"`
@@ -377,6 +366,7 @@ type User struct {
 	UpdatedAt        time.Time     `db:"updated_at"`
 	Username         zeronull.Text `db:"username"`
 	TwoFactorEnabled pgtype.Bool   `db:"two_factor_enabled"`
+	Language         zeronull.Text `db:"language"`
 }
 
 type Verification struct {

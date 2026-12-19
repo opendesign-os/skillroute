@@ -1,22 +1,17 @@
 <script setup lang="ts">
 import type { Bar } from './series'
 import type { ChartConfig } from '@skillroute/shadcn'
-import { ChartContainer, ChartTooltip, ChartTooltipContent, componentToString } from '@skillroute/shadcn'
+import { ChartContainer, ChartLegendContent, ChartTooltip, ChartTooltipContent, componentToString } from '@skillroute/shadcn'
 import { Donut } from '@unovis/ts'
 import { VisDonut, VisSingleContainer } from '@unovis/vue'
 import { computed } from 'vue'
-import { useI18n } from 'vue-i18n'
-import { palette } from './series'
+import { palette, useParts } from './series'
 
 const props = withDefaults(defineProps<{ parts: Bar[]; label?: string; caption?: string; pie?: boolean }>(), { label: '', caption: '', pie: false })
 
-const { n } = useI18n()
+const { amount, share } = useParts(() => props.parts)
 
 const config = computed(() => Object.fromEntries(props.parts.map((part, index) => [index, { label: part.label, color: part.color ?? palette[index % palette.length]! }])) satisfies ChartConfig)
-const total = computed(() => props.parts.reduce((sum, part) => sum + (part.value ?? 0), 0))
-const amount = (part: Bar) => part.detail ?? n(part.value ?? 0, 'integer')
-const share = (part: Bar) => (total.value ? n((part.value ?? 0) / total.value, 'percent') : '—')
-const tones = { good: 'text-good', bad: 'text-bad', neutral: 'text-muted-foreground' }
 
 const value = (part: Bar) => part.value ?? 0
 const color = (_part: Bar, index: number) => `var(--color-${index})`
@@ -34,14 +29,14 @@ const triggers = () => {
         <ChartTooltip :triggers="triggers()" />
       </VisSingleContainer>
     </div>
-    <ul class="grid w-full grid-cols-[repeat(2,minmax(0,16rem))] justify-center gap-x-6 text-[13px] tabular-nums">
-      <li v-for="(part, index) in parts" :key="index" class="flex min-w-0 items-center gap-2 py-1">
-        <span class="size-2 shrink-0 rounded-xs" :style="{ backgroundColor: `var(--color-${index})` }" aria-hidden="true" />
-        <span class="min-w-0 flex-1 truncate" :title="part.label">{{ part.label }}</span>
-        <span class="font-semibold">{{ amount(part) }}</span>
-        <span class="w-10 text-right text-muted-foreground">{{ share(part) }}</span>
-        <span v-if="part.change" class="text-xs font-medium" :class="tones[part.change.tone]">{{ part.change.text }}</span>
-      </li>
-    </ul>
+    <div class="@container w-full">
+      <div class="grid grid-flow-dense grid-cols-[minmax(0,1fr)_auto_2.5rem] justify-center gap-2 text-[13px] leading-4 tabular-nums @xs:grid-cols-[repeat(2,minmax(0,10rem)_auto_2.5rem)]">
+        <ChartLegendContent class="contents *:col-start-1 *:items-start *:wrap-anywhere *:*:mt-1 @xs:*:even:col-start-4 @xs:*:even:ml-4" />
+        <template v-for="(part, index) in parts" :key="index">
+          <span class="col-start-2 text-right font-semibold" :class="{ '@xs:col-start-5': index % 2 }">{{ amount(part) }}</span>
+          <span class="col-start-3 text-right text-muted-foreground" :class="{ '@xs:col-start-6': index % 2 }">{{ share(part) }}</span>
+        </template>
+      </div>
+    </div>
   </ChartContainer>
 </template>

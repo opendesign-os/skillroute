@@ -37,6 +37,7 @@ func (r iteratorForInsertCalls) Values() ([]interface{}, error) {
 		r.rows[0].Client,
 		r.rows[0].Harness,
 		r.rows[0].Source,
+		r.rows[0].Entrypoint,
 		r.rows[0].Method,
 		r.rows[0].SkillURI,
 		r.rows[0].VersionID,
@@ -53,7 +54,7 @@ func (r iteratorForInsertCalls) Err() error {
 }
 
 func (q *Queries) InsertCalls(ctx context.Context, arg []InsertCallsParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"calls"}, []string{"created_at", "node_id", "member_id", "principal_type", "principal_id", "client", "harness", "source", "method", "skill_uri", "version_id", "paths", "outcome", "reason", "trace_id", "count"}, &iteratorForInsertCalls{rows: arg})
+	return q.db.CopyFrom(ctx, []string{"calls"}, []string{"created_at", "node_id", "member_id", "principal_type", "principal_id", "client", "harness", "source", "entrypoint", "method", "skill_uri", "version_id", "paths", "outcome", "reason", "trace_id", "count"}, &iteratorForInsertCalls{rows: arg})
 }
 
 // iteratorForInsertCandidates implements pgx.CopyFromSource.
@@ -79,12 +80,6 @@ func (r iteratorForInsertCandidates) Values() ([]interface{}, error) {
 		r.rows[0].TraceID,
 		r.rows[0].Position,
 		r.rows[0].SkillURI,
-		r.rows[0].VersionID,
-		r.rows[0].Reason,
-		r.rows[0].Ranks,
-		r.rows[0].Fused,
-		r.rows[0].Score,
-		r.rows[0].Probability,
 		r.rows[0].Selected,
 	}, nil
 }
@@ -94,5 +89,5 @@ func (r iteratorForInsertCandidates) Err() error {
 }
 
 func (q *Queries) InsertCandidates(ctx context.Context, arg []InsertCandidatesParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"trace_candidates"}, []string{"trace_id", "position", "skill_uri", "version_id", "reason", "ranks", "fused", "score", "probability", "selected"}, &iteratorForInsertCandidates{rows: arg})
+	return q.db.CopyFrom(ctx, []string{"trace_candidates"}, []string{"trace_id", "position", "skill_uri", "selected"}, &iteratorForInsertCandidates{rows: arg})
 }

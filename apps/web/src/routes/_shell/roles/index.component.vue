@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Tile } from '@skillroute/components'
 import { Check, Copy, Ellipsis, KeyRound, ListTree, Pencil, PencilRuler, Plus, ShieldCheck, Trash2, X } from '@lucide/vue'
-import { Board, columnHelper, DataTable, Donut, Menu, Notice, Page, Panel, Strip, Titlebar, useDataTable } from '@skillroute/components'
+import { Board, columnHelper, DataTable, Donut, Entity, Menu, Notice, Page, Panel, rollup, Strip, Titlebar, useDataTable } from '@skillroute/components'
 import { useLabel } from '@skillroute/composables'
 import * as models from '@skillroute/models'
 import { ingest, violations } from '@skillroute/queries'
@@ -31,7 +31,7 @@ import { useForm } from '@tanstack/vue-form'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
-import { Confirm, Entity, Meter, Modal, Problem } from '../../../components'
+import { Confirm, Meter, Modal, Problem } from '../../../components'
 import { useBindings, useMe, useSearchParams } from '../../../composables'
 
 interface Row {
@@ -41,6 +41,7 @@ interface Row {
   slug: string
   preset: boolean
   permissions: string[]
+  grants: number
 }
 
 interface Line {
@@ -67,10 +68,6 @@ const sections = computed(() => {
   return [...found].map(([section, names]) => ({ section, names }))
 })
 
-const rows = computed<Row[]>(() => [
-  ...(registry.data.value?.roles ?? []).map((role) => ({ key: `preset:${role.slug}`, name: display('role', role.slug), slug: role.slug, preset: true, permissions: role.permissions })),
-  ...(custom.data.value?.roles ?? []).map((role) => ({ key: `role:${role.id}`, id: role.id, name: role.name, slug: role.slug, preset: false, permissions: role.permissions })),
-])
 const grants = computed(() => {
   const found = new Map<string, number>()
   for (const binding of bindings.data.value ?? []) {
@@ -80,15 +77,19 @@ const grants = computed(() => {
   }
   return found
 })
-const uses = (row: Row) => grants.value.get(row.key) ?? 0
+const rows = computed<Row[]>(() =>
+  [
+    ...(registry.data.value?.roles ?? []).map((role) => ({ key: `preset:${role.slug}`, name: display('role', role.slug), slug: role.slug, preset: true, permissions: role.permissions })),
+    ...(custom.data.value?.roles ?? []).map((role) => ({ key: `role:${role.id}`, id: role.id, name: role.name, slug: role.slug, preset: false, permissions: role.permissions })),
+  ].map((row) => ({ ...row, grants: grants.value.get(row.key) ?? 0 })),
+)
 
 const human = computed(() => new Set((registry.data.value?.permissions ?? []).filter((item) => item.human).map((item) => item.name)))
 const restricted = (row: Row) => row.permissions.some((permission) => human.value.has(permission))
 
 const metrics = computed<Tile[]>(() => {
-  const slice = (label: string, value: number, color?: string) => ({ label, value, detail: n(value, 'integer'), color })
-  const split = (list: Row[]) => [slice(t('roles.metrics.people'), list.filter(restricted).length), slice(t('roles.metrics.keys'), list.filter((row) => !restricted(row)).length)]
-  const sum = (list: Row[]) => list.reduce((all, row) => all + uses(row), 0)
+  const split = (list: Row[]) => [{ label: t('roles.metrics.people'), value: list.filter(restricted).length }, { label: t('roles.metrics.keys'), value: list.filter((row) => !restricted(row)).length }]
+  const sum = (list: Row[]) => list.reduce((all, row) => all + row.grants, 0)
   const presets = rows.value.filter((row) => row.preset)
   const others = rows.value.filter((row) => !row.preset)
   const permissions = registry.data.value?.permissions ?? []
@@ -101,10 +102,10 @@ const metrics = computed<Tile[]>(() => {
       icon: KeyRound,
       value: n(catalog.value.length, 'integer'),
       detail: t('roles.metrics.permissionsNote', { n: human.value.size }, human.value.size),
-      parts: [slice(t('roles.metrics.deniable'), deniable), slice(t('roles.metrics.undeniable'), permissions.length - deniable)],
+      parts: [{ label: t('roles.metrics.deniable'), value: deniable }, { label: t('roles.metrics.undeniable'), value: permissions.length - deniable }],
     },
     ...(granted('iam.bindings.read')
-      ? [{ label: t('roles.metrics.grants'), icon: ShieldCheck, value: n(sum(rows.value), 'integer'), detail: t('roles.metrics.grantsNote'), parts: [slice(t('roles.preset'), sum(presets)), slice(t('roles.custom'), sum(others))] }]
+      ? [{ label: t('roles.metrics.grants'), icon: ShieldCheck, value: n(sum(rows.value), 'integer'), detail: t('roles.metrics.grantsNote'), parts: [{ label: t('roles.preset'), value: sum(presets) }, { label: t('roles.custom'), value: sum(others) }] }]
       : []),
   ]
 })
@@ -117,12 +118,8 @@ const domains = computed(() => {
   }
   return [...found].sort((a, b) => b[1] - a[1]).map(([domain, value]) => ({ label: display('roles.domains', domain), value }))
 })
-const total = computed(() => rows.value.reduce((sum, row) => sum + uses(row), 0))
-const spread = computed(() => {
-  const ranked = rows.value.map((row) => ({ label: row.name, value: uses(row) })).filter((part) => part.value).sort((a, b) => b.value - a.value)
-  const rest = ranked.slice(5).reduce((sum, part) => sum + part.value, 0)
-  return rest ? [...ranked.slice(0, 5), { label: t('roles.usage.other'), value: rest }] : ranked
-})
+const total = computed(() => rows.value.reduce((sum, row) => sum + row.grants, 0))
+const spread = computed(() => rollup(rows.value.map((row) => ({ label: row.name, value: row.grants })), t('ui.other')))
 
 const compared = computed(() => search.value.compare.map((key) => rows.value.find((row) => row.key === key)).filter((row): row is Row => Boolean(row)))
 const selected = computed(() => rows.value.find((row) => row.key === search.value.role))
@@ -210,7 +207,7 @@ const columns = column.columns([
     cell: ({ row }) => h(Meter, { value: row.original.permissions.length, total: catalog.value.length, title: t('roles.coverage', { n: row.original.permissions.length, total: catalog.value.length }) }),
     meta: { align: 'end' },
   }),
-  column.accessor((row) => uses(row), { id: 'grants', header: () => t('roles.grants'), cell: ({ getValue }) => n(getValue(), 'integer'), meta: { align: 'end', from: '2xl' } }),
+  column.accessor('grants', { header: () => t('roles.grants'), cell: ({ getValue }) => n(getValue(), 'integer'), meta: { align: 'end', from: '2xl' } }),
   column.display({
     id: 'actions',
     cell: ({ row }) =>
@@ -294,7 +291,7 @@ const comparison = useDataTable({ columns: matrix, data: lines })
 
     <Sheet :open="Boolean(search.role)" @update:open="(value) => !value && update({ role: '' })">
       <SheetContent class="w-full gap-0 sm:max-w-md" :show-close-button="false">
-        <Titlebar :description="selected ? t('roles.summary', { n: selected.permissions.length, grants: uses(selected) }, selected.permissions.length) : ''">
+        <Titlebar :description="selected ? t('roles.summary', { n: selected.permissions.length, grants: selected.grants }, selected.permissions.length) : ''">
           <template #title>
             {{ selected?.name ?? t('roles.title') }}
             <Badge v-if="selected" :variant="selected.preset ? 'outline' : 'blue'">{{ t(selected.preset ? 'roles.preset' : 'roles.custom') }}</Badge>

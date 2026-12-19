@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1300" viewBox="0 0 1800 1300" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC','Segoe UI',sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="670" viewBox="0 0 1800 670" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC','Segoe UI',sans-serif">
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
@@ -7,8 +7,6 @@
       .box{fill:#ffffff;stroke:#cbd5e1;stroke-width:1}
       .ct{font-size:14px;font-weight:700;fill:#ffffff}
       .cb{font-size:12.5px;fill:#334155}
-      .rt{font-size:15px;font-weight:700}
-      .rn{font-size:12.5px;font-weight:400;fill:#64748b}
       .pt{font-size:16px;font-weight:700;fill:#0f172a}
       .nt{font-size:12.5px;fill:#64748b}
       .lg{font-size:13px;fill:#334155}
@@ -17,210 +15,80 @@
       .sn{font-size:12px;font-weight:700;fill:#0f172a}
     </style>
   </defs>
-  <rect width="1800" height="1300" fill="#ffffff"/>
+  <rect width="1800" height="670" fill="#ffffff"/>
   <text x="30" y="46" font-size="26" font-weight="700" fill="#0f172a">组织与权限架构</text>
-  <text x="30" y="76" font-size="14" fill="#64748b">组织与权限分两部分：登录服务签发令牌，组织与权限模块维护目录和授权；接入时两者都在统一登录服务里，各应用同步副本，在本地校验和判断；独立部署时应用带着同样的两部分</text>
-  <text x="30" y="116" class="pt" text-anchor="start">接入统一登录服务：多个应用共用一套账号、组织和授权</text>
-  <rect x="640" y="130" width="220" height="62" rx="8" class="box"/>
-  <path d="M640,158 V138 a8,8 0 0 1 8,-8 H852 a8,8 0 0 1 8,8 V158 Z" fill="#8b5cf6"/>
-  <text x="652" y="149" class="ct">Google、GitHub</text>
-  <text x="652" y="180" class="cb">第三方账号登录，可选</text>
-  <rect x="870" y="130" width="170" height="62" rx="8" class="box"/>
-  <path d="M870,158 V138 a8,8 0 0 1 8,-8 H1032 a8,8 0 0 1 8,8 V158 Z" fill="#8b5cf6"/>
-  <text x="882" y="149" class="ct">SMTP 服务</text>
-  <text x="882" y="180" class="cb">验证、重设密码、邀请</text>
-  <rect x="30" y="226" width="290" height="528" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-opacity=".45"/>
-  <text x="46" y="250" class="rt" fill="#64748b">客户端</text>
-  <rect x="45" y="266" width="260" height="62" rx="8" class="box"/>
-  <path d="M45,294 V274 a8,8 0 0 1 8,-8 H297 a8,8 0 0 1 8,8 V294 Z" fill="#64748b"/>
-  <text x="57" y="285" class="ct">浏览器：各应用的控制台</text>
-  <text x="57" y="316" class="cb">授权码 + PKCE，跳到登录服务登录</text>
-  <rect x="45" y="344" width="260" height="62" rx="8" class="box"/>
-  <path d="M45,372 V352 a8,8 0 0 1 8,-8 H297 a8,8 0 0 1 8,8 V372 Z" fill="#64748b"/>
-  <text x="57" y="363" class="ct">命令行：Edge、插件</text>
-  <text x="57" y="394" class="cb">回环地址回调，无浏览器时设备授权</text>
-  <rect x="45" y="422" width="260" height="62" rx="8" class="box"/>
-  <path d="M45,450 V430 a8,8 0 0 1 8,-8 H297 a8,8 0 0 1 8,8 V450 Z" fill="#64748b"/>
-  <text x="57" y="441" class="ct">MCP 宿主</text>
-  <text x="57" y="472" class="cb">客户端 ID 元数据文档登记</text>
-  <rect x="45" y="500" width="260" height="62" rx="8" class="box"/>
-  <path d="M45,528 V508 a8,8 0 0 1 8,-8 H297 a8,8 0 0 1 8,8 V528 Z" fill="#64748b"/>
-  <text x="57" y="519" class="ct">外部应用和 CI</text>
-  <text x="57" y="550" class="cb">系统、租户、用户三级 API key</text>
-  <rect x="370" y="226" width="670" height="528" rx="12" fill="#eff6ff" stroke="#3b82f6" stroke-opacity=".45"/>
-  <text x="386" y="250" class="rt" fill="#3b82f6">统一登录服务<tspan class="rn" dx="10">登录服务 + 组织与权限模块，都无状态，水平扩展</tspan></text>
-  <rect x="390" y="266" width="300" height="102" rx="8" class="box"/>
-  <path d="M390,294 V274 a8,8 0 0 1 8,-8 H682 a8,8 0 0 1 8,8 V294 Z" fill="#6366f1"/>
-  <text x="402" y="285" class="ct">登录服务：签发（Better Auth）</text>
-  <text x="402" y="316" class="cb">OAuth 2.1 / OIDC，授权码 + PKCE</text>
-  <text x="402" y="336" class="cb">JWT（ES256，10 分钟），带 tenant、act</text>
-  <text x="402" y="356" class="cb">refresh token 每次使用都轮换</text>
-  <rect x="710" y="266" width="300" height="102" rx="8" class="box"/>
-  <path d="M710,294 V274 a8,8 0 0 1 8,-8 H1002 a8,8 0 0 1 8,8 V294 Z" fill="#6366f1"/>
-  <text x="722" y="285" class="ct">登录服务：登录页面（Nuxt）</text>
-  <text x="722" y="316" class="cb">邮箱密码、两步验证、通行密钥</text>
-  <text x="722" y="336" class="cb">第三方账号：Google、GitHub</text>
-  <text x="722" y="356" class="cb">选租户；凭模拟许可建模拟会话</text>
-  <text x="390" y="394" class="rn" text-anchor="start" fill="#3b82f6">组织与权限模块：判断都在这里</text>
-  <rect x="390" y="408" width="200" height="102" rx="8" class="box"/>
-  <path d="M390,436 V416 a8,8 0 0 1 8,-8 H582 a8,8 0 0 1 8,8 V436 Z" fill="#3b82f6"/>
-  <text x="402" y="427" class="ct">目录与管理接口</text>
-  <text x="402" y="458" class="cb">租户、节点、成员和邀请</text>
-  <text x="402" y="478" class="cb">用户组、三级密钥、角色</text>
-  <text x="402" y="498" class="cb">授权和开关</text>
-  <rect x="600" y="408" width="200" height="102" rx="8" class="box"/>
-  <path d="M600,436 V416 a8,8 0 0 1 8,-8 H792 a8,8 0 0 1 8,8 V436 Z" fill="#3b82f6"/>
-  <text x="612" y="427" class="ct">外部应用接口</text>
-  <text x="612" y="458" class="cb">和控制台同一套管理接口</text>
-  <text x="612" y="478" class="cb">开通租户、邀请成员、建密钥</text>
-  <text x="612" y="498" class="cb">按租户和密钥限流</text>
-  <rect x="810" y="408" width="200" height="102" rx="8" class="box"/>
-  <path d="M810,436 V416 a8,8 0 0 1 8,-8 H1002 a8,8 0 0 1 8,8 V436 Z" fill="#3b82f6"/>
-  <text x="822" y="427" class="ct">注册表</text>
-  <text x="822" y="458" class="cb">各应用上报权限、角色</text>
-  <text x="822" y="478" class="cb">资源类型、开关、客户端</text>
-  <text x="822" y="498" class="cb">控制台据此授权</text>
-  <rect x="390" y="530" width="300" height="102" rx="8" class="box"/>
-  <path d="M390,558 V538 a8,8 0 0 1 8,-8 H682 a8,8 0 0 1 8,8 V558 Z" fill="#3b82f6"/>
-  <text x="402" y="549" class="ct">审计</text>
-  <text x="402" y="580" class="cb">和变更在同一个事务里写入</text>
-  <text x="402" y="600" class="cb">按月分区，保留 2 年</text>
-  <text x="402" y="620" class="cb">模拟的记录被模拟的租户也能看</text>
-  <rect x="710" y="530" width="300" height="102" rx="8" class="box"/>
-  <path d="M710,558 V538 a8,8 0 0 1 8,-8 H1002 a8,8 0 0 1 8,8 V558 Z" fill="#3b82f6"/>
-  <text x="722" y="549" class="ct">事件流</text>
-  <text x="722" y="580" class="cb">写目录和写事件在同一个事务</text>
-  <text x="722" y="600" class="cb">编号就是提交顺序；登录服务也读</text>
-  <text x="722" y="620" class="cb">游标 + 长轮询；落后太多先拉快照</text>
-  <rect x="390" y="652" width="300" height="82" rx="8" class="box"/>
-  <path d="M390,680 V660 a8,8 0 0 1 8,-8 H682 a8,8 0 0 1 8,8 V680 Z" fill="#f97316"/>
-  <text x="402" y="671" class="ct">Postgres 主库（写）</text>
-  <text x="402" y="702" class="cb">账号、会话、refresh token（登录服务）</text>
-  <text x="402" y="722" class="cb">目录、审计、事件（组织与权限模块）</text>
-  <rect x="710" y="652" width="300" height="82" rx="8" class="box"/>
-  <path d="M710,680 V660 a8,8 0 0 1 8,-8 H1002 a8,8 0 0 1 8,8 V680 Z" fill="#f97316"/>
-  <text x="722" y="671" class="ct">Postgres 只读副本（读）</text>
-  <text x="722" y="702" class="cb">由主库流复制</text>
-  <text x="722" y="722" class="cb">管理列表、审计查询、事件流和快照</text>
-  <rect x="1090" y="226" width="680" height="528" rx="12" fill="#f0fdfa" stroke="#10b981" stroke-opacity=".45"/>
-  <text x="1106" y="250" class="rt" fill="#10b981">接入的应用<tspan class="rn" dx="10">每个应用多实例，请求路径上没有远程调用</tspan></text>
-  <rect x="1105" y="266" width="650" height="82" rx="8" class="box"/>
-  <path d="M1105,294 V274 a8,8 0 0 1 8,-8 H1747 a8,8 0 0 1 8,8 V294 Z" fill="#10b981"/>
-  <text x="1117" y="285" class="ct">tandem、avrix 等其他应用</text>
-  <text x="1117" y="316" class="cb">结构和 skillroute 相同：同步任务、应用库、应用实例 ×N</text>
-  <text x="1117" y="336" class="cb">目录在统一登录服务的控制台管理，应用里的管理页面只读</text>
-  <rect x="1105" y="362" width="650" height="274" rx="8" class="box"/>
-  <path d="M1105,390 V370 a8,8 0 0 1 8,-8 H1747 a8,8 0 0 1 8,8 V390 Z" fill="#10b981"/>
-  <text x="1117" y="381" class="ct" text-anchor="start">skillroute</text>
-  <rect x="1120" y="402" width="300" height="102" rx="8" class="box"/>
-  <path d="M1120,430 V410 a8,8 0 0 1 8,-8 H1412 a8,8 0 0 1 8,8 V430 Z" fill="#10b981"/>
-  <text x="1132" y="421" class="ct">同步任务（单实例）</text>
-  <text x="1132" y="452" class="cb">advisory lock 选出一个实例</text>
-  <text x="1132" y="472" class="cb">按顺序幂等写入，NOTIFY 刷新缓存</text>
-  <text x="1132" y="492" class="cb">启动时用系统级密钥上报注册表</text>
-  <rect x="1440" y="402" width="300" height="102" rx="8" class="box"/>
-  <path d="M1440,430 V410 a8,8 0 0 1 8,-8 H1732 a8,8 0 0 1 8,8 V430 Z" fill="#f97316"/>
-  <text x="1452" y="421" class="ct">应用库（Postgres）</text>
-  <text x="1452" y="452" class="cb">目录副本和签名公钥（只读）</text>
-  <text x="1452" y="472" class="cb">资源、资源上的授权、共享、启用策略</text>
-  <text x="1452" y="492" class="cb">应用自己的数据</text>
-  <rect x="1120" y="540" width="620" height="82" rx="8" class="box"/>
-  <path d="M1120,568 V548 a8,8 0 0 1 8,-8 H1732 a8,8 0 0 1 8,8 V568 Z" fill="#10b981"/>
-  <text x="1132" y="559" class="ct">应用实例 ×N</text>
-  <text x="1132" y="590" class="cb">令牌：本地公钥验签，按 tenant 定租户；API key：查本地副本</text>
-  <text x="1132" y="610" class="cb">can / scope：进程内缓存，收到 NOTIFY 失效；scope 变成 SQL 条件</text>
-  <path d="M1420,453 H1440" class="ln" marker-end="url(#arrow)"/>
-  <path d="M1590,504 V540" class="ln" marker-end="url(#arrow)"/>
-  <path d="M305,297 H340" class="ln"/>
-  <path d="M305,375 H340" class="ln"/>
-  <path d="M305,453 H340" class="ln"/>
-  <path d="M340,297 V453" class="ln"/>
-  <path d="M340,317 H390" class="ln" marker-end="url(#arrow)"/>
-  <circle cx="365" cy="317" r="10" class="sc"/>
-  <text x="365" y="321" class="sn" text-anchor="middle">1</text>
-  <path d="M780,266 V192" class="ln" marker-end="url(#arrow)"/>
-  <path d="M950,266 V192" class="ln" marker-end="url(#arrow)"/>
-  <circle cx="780" cy="209" r="10" class="sc"/>
-  <text x="780" y="213" class="sn" text-anchor="middle">2</text>
-  <path d="M45,297 H38" class="ln"/>
-  <path d="M45,375 H38" class="ln"/>
-  <path d="M45,453 H38" class="ln"/>
-  <path d="M45,531 H38" class="ln"/>
-  <path d="M38,297 V772 H1430 V622" class="ln" marker-end="url(#arrow)"/>
-  <circle cx="700" cy="772" r="10" class="sc"/>
-  <text x="700" y="776" class="sn" text-anchor="middle">3</text>
-  <path d="M1010,581 H1062 V453 H1120" class="ln" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
-  <circle cx="1062" cy="520" r="10" class="sc"/>
-  <text x="1062" y="524" class="sn" text-anchor="middle">4</text>
-  <path d="M1120,422 H1046 V460 H1010" class="ln" marker-end="url(#arrow)"/>
-  <circle cx="1046" cy="441" r="10" class="sc"/>
-  <text x="1046" y="445" class="sn" text-anchor="middle">5</text>
-  <text x="30" y="816" class="pt" text-anchor="start">独立部署：skillroute 带着登录服务和同一个模块，不依赖统一登录服务</text>
-  <rect x="30" y="830" width="1740" height="270" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-opacity=".6"/>
-  <rect x="50" y="850" width="240" height="82" rx="8" class="box"/>
-  <path d="M50,878 V858 a8,8 0 0 1 8,-8 H282 a8,8 0 0 1 8,8 V878 Z" fill="#64748b"/>
-  <text x="62" y="869" class="ct">客户端</text>
-  <text x="62" y="900" class="cb">控制台、Edge、MCP 宿主</text>
-  <text x="62" y="920" class="cb">API key 调用方</text>
-  <rect x="390" y="850" width="620" height="82" rx="8" class="box"/>
-  <path d="M390,878 V858 a8,8 0 0 1 8,-8 H1002 a8,8 0 0 1 8,8 V878 Z" fill="#6366f1"/>
-  <text x="402" y="869" class="ct">登录服务（Nuxt + Better Auth）</text>
-  <text x="402" y="900" class="cb">登录、注册、选租户、授权确认和账号安全的页面，签发令牌</text>
-  <text x="402" y="920" class="cb">读目录和事件流，执行模块的决定：发邀请邮件、建模拟会话</text>
-  <rect x="390" y="950" width="620" height="82" rx="8" class="box"/>
-  <path d="M390,978 V958 a8,8 0 0 1 8,-8 H1002 a8,8 0 0 1 8,8 V978 Z" fill="#3b82f6"/>
-  <text x="402" y="969" class="ct">入库服务（内嵌组织与权限模块）</text>
-  <text x="402" y="1000" class="cb">目录与管理接口、审计、事件流、模拟许可</text>
-  <text x="402" y="1020" class="cb">技能入库、审核、共享、启用策略和管理接口</text>
-  <rect x="1110" y="850" width="300" height="182" rx="8" class="box"/>
-  <path d="M1110,878 V858 a8,8 0 0 1 8,-8 H1402 a8,8 0 0 1 8,8 V878 Z" fill="#f97316"/>
-  <text x="1122" y="869" class="ct">共享 Postgres</text>
-  <text x="1122" y="904" class="cb">账号、会话、签名密钥（登录服务写）</text>
-  <text x="1122" y="930" class="cb">目录、审计、事件（模块写）</text>
-  <text x="1122" y="956" class="cb">技能数据、启用策略（入库服务写）</text>
-  <text x="1122" y="982" class="cb">运行记录、调用记录（路由服务写）</text>
-  <text x="1122" y="1008" class="cb">一张表只有一个服务写</text>
-  <rect x="1450" y="850" width="300" height="102" rx="8" class="box"/>
-  <path d="M1450,878 V858 a8,8 0 0 1 8,-8 H1742 a8,8 0 0 1 8,8 V878 Z" fill="#10b981"/>
-  <text x="1462" y="869" class="ct">路由服务 ×N</text>
-  <text x="1462" y="900" class="cb">令牌：库里的公钥验签</text>
-  <text x="1462" y="920" class="cb">can / scope、开关：进程内缓存</text>
-  <text x="1462" y="940" class="cb">按事件刷新，不调用入库服务和登录服务</text>
-  <path d="M290,891 H390" class="ln" marker-end="url(#arrow)"/>
-  <circle cx="340" cy="891" r="10" class="sc"/>
-  <text x="340" y="895" class="sn" text-anchor="middle">1</text>
-  <path d="M290,918 H320 V991 H390" class="ln" marker-end="url(#arrow)"/>
-  <circle cx="320" cy="958" r="10" class="sc"/>
-  <text x="320" y="962" class="sn" text-anchor="middle">3</text>
-  <path d="M1010,891 H1110" class="ln" marker-end="url(#arrow)"/>
-  <text x="1060" y="882" class="nt" text-anchor="middle">写、读</text>
-  <path d="M1010,991 H1110" class="ln" marker-end="url(#arrow)"/>
-  <text x="1060" y="982" class="nt" text-anchor="middle">写</text>
-  <path d="M1450,891 H1410" class="ln" marker-end="url(#arrow)"/>
-  <text x="1430" y="882" class="nt" text-anchor="middle">读</text>
-  <path d="M170,932 V1056 H1600 V952" class="ln" marker-end="url(#arrow)"/>
-  <circle cx="900" cy="1056" r="10" class="sc"/>
-  <text x="900" y="1060" class="sn" text-anchor="middle">3</text>
-  <text x="390" y="1086" class="nt" text-anchor="start">同一份代码：登录服务签发令牌，入库服务内嵌模块维护目录；路由服务从共享库读目录和签名公钥，按事件刷新缓存；改为接入统一登录服务只改部署配置。</text>
-  <rect x="30" y="1120" width="1740" height="160" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
-  <text x="50" y="1146" class="pt" text-anchor="start">流程</text>
-  <circle cx="60" cy="1176" r="10" class="sc"/>
-  <text x="60" y="1180" class="sn" text-anchor="middle">1</text>
-  <text x="78" y="1180" class="lg" text-anchor="start">登录：控制台、命令行和 MCP 宿主从应用的资源元数据找到登录服务，授权码 + PKCE 或设备授权，选租户后拿到 JWT 和 refresh token</text>
-  <circle cx="60" cy="1206" r="10" class="sc"/>
-  <text x="60" y="1210" class="sn" text-anchor="middle">2</text>
-  <text x="78" y="1210" class="lg" text-anchor="start">第三方账号与邮件：登录服务可以转到 Google、GitHub 登录；验证、重设密码和邀请邮件经 SMTP 发出</text>
-  <circle cx="60" cy="1236" r="10" class="sc"/>
-  <text x="60" y="1240" class="sn" text-anchor="middle">3</text>
-  <text x="78" y="1240" class="lg" text-anchor="start">调用：带 JWT（resource 指明应用，tenant 指明租户）或 API key 调用应用，应用在本地验签，用 can 和 scope 判断</text>
-  <circle cx="940" cy="1176" r="10" class="sc"/>
-  <text x="940" y="1180" class="sn" text-anchor="middle">4</text>
-  <text x="958" y="1180" class="lg" text-anchor="start">同步：同步任务按游标长轮询，增量拉取目录事件和签名公钥，目标几秒内到达各应用</text>
-  <circle cx="940" cy="1206" r="10" class="sc"/>
-  <text x="940" y="1210" class="sn" text-anchor="middle">5</text>
-  <text x="958" y="1210" class="lg" text-anchor="start">注册：同步任务用系统级密钥上报应用的权限、角色、资源类型、开关和客户端</text>
-  <path d="M1500,1142 H1540" class="ln" marker-end="url(#arrow)"/>
-  <text x="1548" y="1146" class="lg" text-anchor="start">请求调用</text>
-  <path d="M1630,1142 H1670" class="ln" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
-  <text x="1678" y="1146" class="lg" text-anchor="start">事件</text>
+  <text x="30" y="76" font-size="14" fill="#64748b">组织与权限分两部分：登录服务签发令牌，组织与权限模块维护目录和授权；模块内嵌在入库服务里，三个服务共用一个 Postgres，令牌校验和判断都在各服务进程里</text>
+  <g transform="translate(0,-630)">
+    <rect x="640" y="740" width="220" height="62" rx="8" class="box"/>
+    <path d="M640,768 V748 a8,8 0 0 1 8,-8 H852 a8,8 0 0 1 8,8 V768 Z" fill="#8b5cf6"/>
+    <text x="652" y="759" class="ct">Google、GitHub</text>
+    <text x="652" y="790" class="cb">第三方账号登录，可选</text>
+    <rect x="870" y="740" width="170" height="62" rx="8" class="box"/>
+    <path d="M870,768 V748 a8,8 0 0 1 8,-8 H1032 a8,8 0 0 1 8,8 V768 Z" fill="#8b5cf6"/>
+    <text x="882" y="759" class="ct">SMTP 服务</text>
+    <text x="882" y="790" class="cb">验证码、邀请和审批结果</text>
+    <rect x="30" y="830" width="1740" height="270" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-opacity=".6"/>
+    <rect x="50" y="850" width="240" height="82" rx="8" class="box"/>
+    <path d="M50,878 V858 a8,8 0 0 1 8,-8 H282 a8,8 0 0 1 8,8 V878 Z" fill="#64748b"/>
+    <text x="62" y="869" class="ct">客户端</text>
+    <text x="62" y="900" class="cb">控制台、Edge、智能体工具</text>
+    <text x="62" y="920" class="cb">API key 调用方</text>
+    <rect x="390" y="850" width="620" height="82" rx="8" class="box"/>
+    <path d="M390,878 V858 a8,8 0 0 1 8,-8 H1002 a8,8 0 0 1 8,8 V878 Z" fill="#6366f1"/>
+    <text x="402" y="869" class="ct">登录服务（Nuxt + Better Auth）</text>
+    <text x="402" y="900" class="cb">登录、注册、选租户、授权确认和账号安全的页面，签发令牌</text>
+    <text x="402" y="920" class="cb">读目录和事件流，执行模块的决定：发邀请邮件、建模拟会话</text>
+    <rect x="390" y="950" width="620" height="82" rx="8" class="box"/>
+    <path d="M390,978 V958 a8,8 0 0 1 8,-8 H1002 a8,8 0 0 1 8,8 V978 Z" fill="#3b82f6"/>
+    <text x="402" y="969" class="ct">入库服务（内嵌组织与权限模块）</text>
+    <text x="402" y="1000" class="cb">目录与管理接口、审计、事件流、模拟许可</text>
+    <text x="402" y="1020" class="cb">技能入库、审核、共享、启用策略和管理接口</text>
+    <rect x="1110" y="850" width="300" height="182" rx="8" class="box"/>
+    <path d="M1110,878 V858 a8,8 0 0 1 8,-8 H1402 a8,8 0 0 1 8,8 V878 Z" fill="#f97316"/>
+    <text x="1122" y="869" class="ct">共享 Postgres</text>
+    <text x="1122" y="904" class="cb">账号、会话、签名密钥（登录服务写）</text>
+    <text x="1122" y="930" class="cb">目录、审计、事件（模块写）</text>
+    <text x="1122" y="956" class="cb">技能数据、启用策略（入库服务写）</text>
+    <text x="1122" y="982" class="cb">运行记录、调用记录（路由服务写）</text>
+    <text x="1122" y="1008" class="cb">一张表只有一个服务写</text>
+    <rect x="1450" y="850" width="300" height="102" rx="8" class="box"/>
+    <path d="M1450,878 V858 a8,8 0 0 1 8,-8 H1742 a8,8 0 0 1 8,8 V878 Z" fill="#10b981"/>
+    <text x="1462" y="869" class="ct">路由服务 ×N</text>
+    <text x="1462" y="900" class="cb">令牌：库里的公钥验签</text>
+    <text x="1462" y="920" class="cb">can / scope、开关：进程内缓存</text>
+    <text x="1462" y="940" class="cb">按事件刷新，不调用入库服务和登录服务</text>
+    <path d="M290,891 H390" class="ln" marker-end="url(#arrow)"/>
+    <circle cx="340" cy="891" r="10" class="sc"/>
+    <text x="340" y="895" class="sn" text-anchor="middle">1</text>
+    <path d="M780,850 V802" class="ln" marker-end="url(#arrow)"/>
+    <path d="M950,850 V802" class="ln" marker-end="url(#arrow)"/>
+    <circle cx="780" cy="816" r="10" class="sc"/>
+    <text x="780" y="820" class="sn" text-anchor="middle">2</text>
+    <path d="M290,918 H320 V991 H390" class="ln" marker-end="url(#arrow)"/>
+    <circle cx="320" cy="958" r="10" class="sc"/>
+    <text x="320" y="962" class="sn" text-anchor="middle">3</text>
+    <path d="M1010,891 H1110" class="ln" marker-end="url(#arrow)"/>
+    <text x="1060" y="882" class="nt" text-anchor="middle">写、读</text>
+    <path d="M1010,991 H1110" class="ln" marker-end="url(#arrow)"/>
+    <text x="1060" y="982" class="nt" text-anchor="middle">写</text>
+    <path d="M1450,891 H1410" class="ln" marker-end="url(#arrow)"/>
+    <text x="1430" y="882" class="nt" text-anchor="middle">读</text>
+    <path d="M170,932 V1056 H1600 V952" class="ln" marker-end="url(#arrow)"/>
+    <circle cx="900" cy="1056" r="10" class="sc"/>
+    <text x="900" y="1060" class="sn" text-anchor="middle">3</text>
+    <text x="390" y="1086" class="nt" text-anchor="start">目录变更和事件在同一个事务里写入并 NOTIFY，入库服务和路由服务的各实例刷新缓存；登录服务按游标读事件发邮件，启动时读入库服务发布的注册表，登记首方客户端。</text>
+    <rect x="30" y="1120" width="1740" height="160" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="50" y="1146" class="pt" text-anchor="start">流程</text>
+    <circle cx="60" cy="1176" r="10" class="sc"/>
+    <text x="60" y="1180" class="sn" text-anchor="middle">1</text>
+    <text x="78" y="1180" class="lg" text-anchor="start">登录：控制台、命令行和智能体工具从入库服务或路由服务的资源元数据找到登录服务，授权码 + PKCE 或设备授权，选租户后拿到 JWT 和 refresh token</text>
+    <circle cx="60" cy="1206" r="10" class="sc"/>
+    <text x="60" y="1210" class="sn" text-anchor="middle">2</text>
+    <text x="78" y="1210" class="lg" text-anchor="start">第三方账号与邮件：登录服务可以转到 Google、GitHub 登录；验证码、邀请和审批结果的邮件经 SMTP 发出</text>
+    <circle cx="60" cy="1236" r="10" class="sc"/>
+    <text x="60" y="1240" class="sn" text-anchor="middle">3</text>
+    <text x="78" y="1240" class="lg" text-anchor="start">调用：带 JWT（resource 指明服务，tenant 指明租户）或 API key 调用入库服务和路由服务，它们在本地验签，用 can 和 scope 判断</text>
+    <path d="M1630,1142 H1670" class="ln" marker-end="url(#arrow)"/>
+    <text x="1678" y="1146" class="lg" text-anchor="start">请求调用</text>
+  </g>
 </svg>

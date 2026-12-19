@@ -1,0 +1,16 @@
+package: ingest
+output: client.gen.go
+generate:
+  models: true
+  client: true
+output-options:
+  include-operation-ids:
+    - upload
+    - create-version
+    - get-skill
+    - update-skill
+    - set-override
+    - remove-override
+  prefer-skip-optional-pointer-on-container-types: true
+  name-normalizer: ToCamelCaseWithInitialisms
+  additional-initialisms: [OS, URIs]

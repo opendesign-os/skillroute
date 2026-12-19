@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"slices"
 	"strconv"
 	"time"
@@ -31,6 +32,7 @@ type Options struct {
 	Domains   []string
 	Interval  time.Duration
 	Grace     time.Duration
+	Log       *slog.Logger
 }
 
 type Services struct {
@@ -49,10 +51,14 @@ type base struct {
 	store   *repositories.Store
 	storage *content.Storage
 	iam     *iam.Module
+	log     *slog.Logger
 }
 
 func New(options Options) *Services {
-	shared := &base{store: options.Store, storage: options.Storage}
+	if options.Log == nil {
+		options.Log = slog.Default()
+	}
+	shared := &base{store: options.Store, storage: options.Storage, log: options.Log}
 	services := &Services{
 		Catalog:      &Catalog{base: shared},
 		Metadata:     &Metadata{base: shared, annotator: options.Annotator, domains: options.Domains},

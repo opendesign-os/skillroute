@@ -70,9 +70,9 @@ const (
 	TenantKey = domain.TenantKey
 	UserKey   = domain.UserKey
 
-	PlatformAdmin = domain.PlatformAdmin
-	Access        = domain.Access
-	Admin         = domain.Admin
+	Superadmin = domain.Superadmin
+	Access     = domain.Access
+	Admin      = domain.Admin
 
 	NodesRead     = domain.NodesRead
 	NodesWrite    = domain.NodesWrite

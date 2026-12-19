@@ -11,20 +11,14 @@ import (
 )
 
 type InsertCandidatesParams struct {
-	TraceID     string          `db:"trace_id"`
-	Position    int32           `db:"position"`
-	SkillURI    string          `db:"skill_uri"`
-	VersionID   string          `db:"version_id"`
-	Reason      string          `db:"reason"`
-	Ranks       json.RawMessage `db:"ranks"`
-	Fused       float32         `db:"fused"`
-	Score       *float32        `db:"score"`
-	Probability *float32        `db:"probability"`
-	Selected    bool            `db:"selected"`
+	TraceID  string `db:"trace_id"`
+	Position int32  `db:"position"`
+	SkillURI string `db:"skill_uri"`
+	Selected bool   `db:"selected"`
 }
 
 const insertOutcome = `-- name: InsertOutcome :exec
-INSERT INTO outcomes (trace_id, skill_uri, used, helpful, source) VALUES ($1, $2, $3, $4, $5)
+INSERT INTO outcomes (trace_id, skill_uri, used, helpful) VALUES ($1, $2, $3, $4)
 `
 
 type InsertOutcomeParams struct {
@@ -32,7 +26,6 @@ type InsertOutcomeParams struct {
 	SkillURI string `db:"skill_uri"`
 	Used     bool   `db:"used"`
 	Helpful  *bool  `db:"helpful"`
-	Source   string `db:"source"`
 }
 
 func (q *Queries) InsertOutcome(ctx context.Context, arg InsertOutcomeParams) error {
@@ -41,37 +34,21 @@ func (q *Queries) InsertOutcome(ctx context.Context, arg InsertOutcomeParams) er
 		arg.SkillURI,
 		arg.Used,
 		arg.Helpful,
-		arg.Source,
 	)
 	return err
 }
 
 const insertTrace = `-- name: InsertTrace :exec
-INSERT INTO traces (id, request, context, decision, fallback, timings, config, catalog)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO traces (id, request, context) VALUES ($1, $2, $3)
 `
 
 type InsertTraceParams struct {
-	ID       string          `db:"id"`
-	Request  string          `db:"request"`
-	Context  json.RawMessage `db:"context"`
-	Decision string          `db:"decision"`
-	Fallback *string         `db:"fallback"`
-	Timings  json.RawMessage `db:"timings"`
-	Config   string          `db:"config"`
-	Catalog  int64           `db:"catalog"`
+	ID      string          `db:"id"`
+	Request string          `db:"request"`
+	Context json.RawMessage `db:"context"`
 }
 
 func (q *Queries) InsertTrace(ctx context.Context, arg InsertTraceParams) error {
-	_, err := q.db.Exec(ctx, insertTrace,
-		arg.ID,
-		arg.Request,
-		arg.Context,
-		arg.Decision,
-		arg.Fallback,
-		arg.Timings,
-		arg.Config,
-		arg.Catalog,
-	)
+	_, err := q.db.Exec(ctx, insertTrace, arg.ID, arg.Request, arg.Context)
 	return err
 }

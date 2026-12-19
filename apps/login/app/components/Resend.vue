@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Button } from '@skillroute/shadcn'
 import { useCountdown } from '@vueuse/core'
 
 const props = defineProps<{ email: string, type: 'email-verification' | 'forget-password' }>()
@@ -21,8 +22,8 @@ async function resend() {
   <p class="text-center text-xs text-muted-foreground">
     {{ t('auth.verify.missing') }}
     <span v-if="cooldown.remaining.value > 0" class="tabular-nums">{{ t('auth.verify.wait', { time: clock(cooldown.remaining.value) }) }}</span>
-    <button v-else type="button" class="font-medium text-foreground underline-offset-4 hover:underline" @click="resend">
+    <Button v-else type="button" variant="link" class="h-auto p-0 text-xs text-foreground" @click="resend">
       {{ t('auth.verify.resend') }}
-    </button>
+    </Button>
   </p>
 </template>

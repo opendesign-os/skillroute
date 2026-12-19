@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { Change, Series, Tile } from '@skillroute/components'
+import type { Series, Tile } from '@skillroute/components'
 import type { Component } from 'vue'
 import { Activity as Pulse, ArrowDownToLine, ArrowRight, Boxes, Check, ClipboardCheck, Copy, Flag, GitBranch, Globe, HeartPulse, History, KeyRound, MoveRight, Sparkles, Swords, TextCursorInput, ToggleLeft, ToggleRight, Trash2, Undo2, Upload, VolumeX } from '@lucide/vue'
-import { Chart, columnHelper, DataTable, Delta, Donut, Notice, Page, Panel, Spark, Strip, Ticker, useDataTable } from '@skillroute/components'
-import { useLabel, useTime } from '@skillroute/composables'
+import { Chart, columnHelper, DataTable, Delta, Donut, Notice, Page, Panel, ratio, Spark, Strip, Ticker, useChange, useDataTable } from '@skillroute/components'
+import { minute, useLabel, useTime } from '@skillroute/composables'
 import * as models from '@skillroute/models'
 import { ingest, router } from '@skillroute/queries'
 import { Badge, Button, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle, Progress, Skeleton, Tabs, TabsList, TabsTrigger } from '@skillroute/shadcn'
@@ -14,7 +14,7 @@ import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Meter, Problem, Rhythm, Skill, Starter } from '../../components'
 import { useCatalog, useDirectory, useDomains, useMe, useSearchParams } from '../../composables'
-import { account, digest, short } from '../../utils'
+import { account, digest, durations, short } from '../../utils'
 import { gates, useQueue } from './-components'
 
 const { t, n, d } = useI18n()
@@ -24,11 +24,10 @@ const { skills, diagnoses, find } = useCatalog()
 const domains = useDomains()
 const queue = useQueue()
 
-const days = { '7d': 7, '30d': 30, '90d': 90 } as const
 const allowed = computed(() => gates.usage!(access))
 const params = computed(() => ({
-  since: new Date(Date.now() - days[search.value.period] * 86_400_000).toISOString(),
-  bucket: search.value.period === '90d' ? ('week' as const) : ('day' as const),
+  since: new Date(Date.now() - durations[search.value.span]).toISOString(),
+  bucket: search.value.span === '90d' ? ('week' as const) : ('day' as const),
   by: 'skill' as const,
 }))
 const usage = router.useGetUsage(params, { query: { enabled: allowed, staleTime: 5 * 60_000 } })
@@ -71,10 +70,7 @@ const tiles = computed<Tile[]>(() => {
       value: n(listings.value.length, 'integer'),
       detail: t('overview.metrics.skillsNote', { on: n(on, 'integer') }),
       link: linkOptions({ to: '/skills' }),
-      parts: models.ingest.Listing.shape.visibility.options.map((value) => {
-        const total = listings.value.filter((skill) => skill.visibility === value).length
-        return { label: t(`visibility.${value}`), value: total, detail: n(total, 'integer') }
-      }),
+      parts: models.ingest.Listing.shape.visibility.options.map((value) => ({ label: t(`visibility.${value}`), value: listings.value.filter((skill) => skill.visibility === value).length })),
     },
     {
       label: t('overview.metrics.reviews'),
@@ -83,8 +79,8 @@ const tiles = computed<Tile[]>(() => {
       detail: t('overview.metrics.reviewsNote', { versions: n(versions.length, 'integer'), visibility: n(visibility.length, 'integer') }),
       link: gates.reviews!(access) ? linkOptions({ to: '/reviews' }) : undefined,
       parts: [
-        { label: t('shell.inbox.tabs.versions'), value: versions.length, detail: n(versions.length, 'integer') },
-        { label: t('shell.inbox.tabs.visibility'), value: visibility.length, detail: n(visibility.length, 'integer') },
+        { label: t('shell.inbox.tabs.versions'), value: versions.length },
+        { label: t('shell.inbox.tabs.visibility'), value: visibility.length },
       ],
     },
     {
@@ -94,8 +90,8 @@ const tiles = computed<Tile[]>(() => {
       detail: t('overview.metrics.requestsNote', { mine: n(mine.length, 'integer') }),
       link: linkOptions({ to: '/requests' }),
       parts: [
-        { label: t('shell.inbox.tabs.decisions'), value: decisions.length, detail: n(decisions.length, 'integer') },
-        { label: t('requests.tabs.mine'), value: mine.length, detail: n(mine.length, 'integer') },
+        { label: t('shell.inbox.tabs.decisions'), value: decisions.length },
+        { label: t('requests.tabs.mine'), value: mine.length },
       ],
     },
     {
@@ -104,18 +100,13 @@ const tiles = computed<Tile[]>(() => {
       value: n(diagnoses.value.length, 'integer'),
       detail: t('overview.metrics.healthNote', { silent: n(count('silent'), 'integer') }),
       link: gates.health!(access) ? linkOptions({ to: '/health' }) : undefined,
-      parts: models.Symptom.options.map((symptom) => ({ label: t(`health.tabs.${symptom}`), value: count(symptom), detail: n(count(symptom), 'integer') })),
+      parts: models.Symptom.options.map((symptom) => ({ label: t(`health.tabs.${symptom}`), value: count(symptom) })),
     },
   ]
 })
 
 const report = computed(() => usage.data.value)
-const ratio = (part: number, whole: number) => (whole ? part / whole : 0)
-const change = (current: number, before: number, rate = false): Change => {
-  const delta = current - before
-  const text = rate ? n(delta, 'delta') : before ? n(delta / before, 'delta') : n(delta, 'signed')
-  return { text, direction: delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat', tone: delta > 0 ? 'good' : delta < 0 ? 'bad' : 'neutral' }
-}
+const change = useChange()
 const figures = computed(() => {
   const found = report.value
   if (!found) return []
@@ -165,7 +156,7 @@ const quiet = computed(() => Boolean(report.value) && report.value!.total.candid
 const mix = computed(() => domains(listings.value.map((skill) => skill.domain)))
 
 const leaders = computed(() => [...(report.value?.rows ?? [])].sort((a, b) => b.loaded - a.loaded).slice(0, 6))
-const weekly = computed(() => new Date(Date.now() - 7 * 86_400_000).toISOString())
+const weekly = computed(() => new Date(Date.now() - durations['7d']).toISOString())
 const histories = useQueries({
   queries: computed(() => leaders.value.map((row) => router.getGetUsageQueryOptions({ skill_uri: row.key, since: weekly.value, bucket: 'day' }, { query: { staleTime: 5 * 60_000 } }))),
 })
@@ -214,15 +205,15 @@ const changes = computed(() =>
   (feed.data.value?.events ?? []).map((event) => ({
     ...event,
     look: looks[event.action] ?? { icon: History, tone: 'bg-tone-gray text-tone-gray-foreground' },
-    link: event.uri ? linkOptions({ to: '/skills/$skill', params: { skill: short(event.uri) }, search: { tab: 'history' } }) : linkOptions({ to: '/availability' }),
+    link: event.uri ? linkOptions({ to: '/skills/$skill', params: { skill: short(event.uri) }, search: { tab: 'history' } }) : gates.availability!(access) ? linkOptions({ to: '/availability' }) : undefined,
   })),
 )
 
-const span = () => {
-  const until = Math.ceil(Date.now() / 60_000) * 60_000
-  return { since: new Date(until - 7 * 86_400_000).toISOString(), until: new Date(until).toISOString() }
+const week = () => {
+  const until = Math.ceil(Date.now() / minute) * minute
+  return { since: new Date(until - durations['7d']).toISOString(), until: new Date(until).toISOString() }
 }
-const facets = router.useListCallFacets(span, { query: { enabled: traced, staleTime: 5 * 60_000 } })
+const facets = router.useListCallFacets(week, { query: { enabled: traced, staleTime: 5 * 60_000 } })
 const rhythm = computed(() => (facets.data.value?.histogram ?? []).map((item) => ({ at: item.start, count: item.count })))
 
 const glyphs: Record<models.Symptom, Component> = { silent: VolumeX, short: TextCursorInput, rivals: Swords, duplicates: Copy }
@@ -253,10 +244,10 @@ const insights = computed(() => {
 <template>
   <Page :title="greeting" :description="description">
     <template #actions>
-      <Tabs v-if="allowed" :model-value="search.period" @update:model-value="(period) => update({ period: period as models.Period })">
+      <Tabs v-if="allowed" :model-value="search.span" @update:model-value="(span) => update({ span: span as models.UsageSpan })">
         <TabsList class="h-8">
-          <TabsTrigger v-for="period in models.Period.options" :key="period" :value="period" class="px-2.5 text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
-            {{ t(`overview.periods.${period}`) }}
+          <TabsTrigger v-for="span in models.UsageSpan.options" :key="span" :value="span" class="px-2.5 text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+            {{ t(`span.${span}`) }}
           </TabsTrigger>
         </TabsList>
       </Tabs>
@@ -385,15 +376,17 @@ const insights = computed(() => {
             <Badge variant="count"><Pulse class="size-3" />{{ n((facets.data.value?.histogram ?? []).reduce((sum, item) => sum + item.count, 0), 'integer') }}</Badge>
           </template>
           <Skeleton v-if="facets.isPending.value" class="h-56 w-full" />
+          <Problem v-else-if="facets.isError.value" :error="facets.error.value" @retry="facets.refetch()" />
           <Rhythm v-else class="h-64" :items="rhythm" :measure="t('overview.activity.measure')" />
         </Panel>
 
         <Panel :class="!traced && 'xl:col-span-3'" :title="t('overview.changes.title')" :description="t('overview.changes.description')">
           <Skeleton v-if="feed.isPending.value" class="h-56 w-full" />
+          <Problem v-else-if="feed.isError.value" :error="feed.error.value" @retry="feed.refetch()" />
           <Notice v-else-if="!changes.length" :icon="History" :description="t('overview.changes.empty')" />
           <ItemGroup v-else class="gap-0.5">
             <Item v-for="change in changes" :key="change.id" size="sm" class="px-2 py-2" as-child>
-              <Link v-bind="change.link">
+              <component :is="change.link ? Link : 'div'" v-bind="change.link">
                 <ItemMedia variant="icon" class="size-8 rounded-lg border-0" :class="change.look.tone">
                   <component :is="change.look.icon" />
                 </ItemMedia>
@@ -402,7 +395,7 @@ const insights = computed(() => {
                   <ItemDescription class="truncate text-xs">{{ change.uri ? [short(change.uri), change.version && digest(change.version)].filter(Boolean).join(' · ') : t('overview.changes.tenant') }}</ItemDescription>
                 </ItemContent>
                 <ItemActions class="shrink-0 text-xs text-muted-foreground">{{ time(change.created_at) }}</ItemActions>
-              </Link>
+              </component>
             </Item>
           </ItemGroup>
         </Panel>

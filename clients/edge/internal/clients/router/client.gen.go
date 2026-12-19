@@ -532,7 +532,7 @@ type ClientInterface interface {
 
 	// CreateCallsWithBody Report calls Edge served from its local cache; the caller comes from the token
 	//
-	// Called by Edge to report calls it answered from its local cache: offline routing, manifests and file reads; each report is checked against what the caller can see and recorded with outcome not_found when the skill is unusable. Needs skills.skills.read; returns 202 once the reports are queued, and the calls are merged with identical calls of the same minute and written in batches, normally within about a minute; reports that do not fit the queue are dropped and counted in a gap row. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when a get or read report has no valid skill URI or the body breaks its limits of 1 to 1000 reports with at most 50 paths each.
+	// Called by Edge to report calls it answered from its local cache: offline routing, manifests and file reads; each report is checked against what the caller can see and recorded with outcome not_found when the skill is unusable. Needs skills.skills.read; returns 202 once the reports are queued, and the calls are merged with identical calls of the same minute and written in batches, normally within about a minute; reports that do not fit the queue are dropped and counted in a gap row. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when a get or read report has no valid skill URI or the body breaks its limits of 1 to 1000 reports with at most 50 paths each. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -541,7 +541,7 @@ type ClientInterface interface {
 
 	// CreateCalls Report calls Edge served from its local cache; the caller comes from the token
 	//
-	// Called by Edge to report calls it answered from its local cache: offline routing, manifests and file reads; each report is checked against what the caller can see and recorded with outcome not_found when the skill is unusable. Needs skills.skills.read; returns 202 once the reports are queued, and the calls are merged with identical calls of the same minute and written in batches, normally within about a minute; reports that do not fit the queue are dropped and counted in a gap row. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when a get or read report has no valid skill URI or the body breaks its limits of 1 to 1000 reports with at most 50 paths each.
+	// Called by Edge to report calls it answered from its local cache: offline routing, manifests and file reads; each report is checked against what the caller can see and recorded with outcome not_found when the skill is unusable. Needs skills.skills.read; returns 202 once the reports are queued, and the calls are merged with identical calls of the same minute and written in batches, normally within about a minute; reports that do not fit the queue are dropped and counted in a gap row. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when a get or read report has no valid skill URI or the body breaks its limits of 1 to 1000 reports with at most 50 paths each. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -550,35 +550,35 @@ type ClientInterface interface {
 
 	// ListCommands All commands declared by skills visible to the caller; Edge probes the local machine for them
 	//
-	// Called by Edge to probe which of these commands exist on the local machine, so that routing can leave out skills whose commands are missing. Needs skills.skills.read; returns the commands declared in scripts.yaml by every skill visible to the caller, whether on or off for them, deduplicated and sorted. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read.
+	// Called by Edge to probe which of these commands exist on the local machine, so that routing can leave out skills whose commands are missing. Needs skills.skills.read; returns the commands declared in scripts.yaml by every skill visible to the caller, whether on or off for them, deduplicated and sorted. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Corresponds with GET /commands (the `ListCommands` operationId).
 	ListCommands(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListEvents Change events of skills visible to the caller, read incrementally by id
 	//
-	// Called by Edge to keep its local cache current and by the console to show recent changes. Needs skills.skills.read; returns change events of skills visible to the caller, including deletes and moves with the previous URI, and availability changes of the caller's tenant, oldest first with order=asc or newest first with order=desc, paged by after; events the caller cannot see are skipped, so a page may hold fewer than limit. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when after, limit or order is invalid.
+	// Called by Edge to keep its local cache current and by the console to show recent changes. Needs skills.skills.read; returns change events of skills visible to the caller, including deletes and moves with the previous URI, and availability changes of the caller's tenant, oldest first with order=asc or newest first with order=desc, paged by after; events the caller cannot see are skipped, so a page may hold fewer than limit. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when after, limit or order is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Corresponds with GET /events (the `ListEvents` operationId).
 	ListEvents(ctx context.Context, params *ListEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ReadFile Read the raw bytes of a file by URI; only files of skills visible to the caller and on for them
+	// ReadFile Read the raw bytes of a file by URI; only files of skills visible to the caller and, unless the token belongs to the console client, on for them
 	//
-	// Called by Edge and the console to read a file such as SKILL.md, a reference or a script; the read tool at /mcp does the same. Needs skills.skills.read; serves the given version, or the one on the stable channel when version is omitted, with ETag and Cache-Control, and records a read call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill, version or file is absent or unusable for the caller, 502 when content storage fails.
+	// Called by Edge and the console to read a file such as SKILL.md, a reference or a script; the read tool at /mcp does the same. Needs skills.skills.read; serves the given version, or the one on the stable channel when version is omitted, with ETag and Cache-Control, and records a read call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill, version or file is absent or unusable for the caller, 502 when content storage fails. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Corresponds with GET /files/{file} (the `ReadFile` operationId).
 	ReadFile(ctx context.Context, file string, params *ReadFileParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// Health Database and local index status
 	//
-	// Public and without a token, for load balancers and monitoring. Reports the database as ok, with the catalog version and the number of skills in the local index of this instance; 503 when the database does not answer a ping.
+	// Public and without a token, for load balancers and monitoring. Reports the database as ok, with the catalog version and the number of skills in the local index of this instance; 503 when the database does not answer a ping. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Corresponds with GET /health (the `Health` operationId).
 	Health(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateOutcomeWithBody Record whether a recommended skill was used and whether it helped
 	//
-	// Called by Edge for the MCP tools it serves, while the same tools at /mcp record outcomes in process: the feedback tool sends feedback, loading a skill with a trace sends load, and the user's pick after an ambiguous decision sends choice. Needs skills.skills.read; writes an outcome row, which feeds the adoption and helpfulness counts, and a call record, then returns 204. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the trace is invalid, signed for another caller, older than the retention (30 days by default) or, for choice, older than an hour, or when the skill is absent or unusable for the caller, 415 when the body is not JSON, 422 when uri is not a valid skill URI or a field is invalid.
+	// Called by Edge for the MCP tools it serves, while the same tools at /mcp record outcomes in process: the feedback tool sends feedback, loading a skill with a trace sends load, and the user's pick after an ambiguous decision sends choice. Needs skills.skills.read; writes an outcome row, which feeds the adoption and helpfulness counts, and a call record, then returns 204. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the trace is invalid, signed for another caller, older than the retention (30 days by default) or, for choice, older than an hour, or when the skill is absent or unusable for the caller, 415 when the body is not JSON, 422 when uri is not a valid skill URI or a field is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -587,7 +587,7 @@ type ClientInterface interface {
 
 	// CreateOutcome Record whether a recommended skill was used and whether it helped
 	//
-	// Called by Edge for the MCP tools it serves, while the same tools at /mcp record outcomes in process: the feedback tool sends feedback, loading a skill with a trace sends load, and the user's pick after an ambiguous decision sends choice. Needs skills.skills.read; writes an outcome row, which feeds the adoption and helpfulness counts, and a call record, then returns 204. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the trace is invalid, signed for another caller, older than the retention (30 days by default) or, for choice, older than an hour, or when the skill is absent or unusable for the caller, 415 when the body is not JSON, 422 when uri is not a valid skill URI or a field is invalid.
+	// Called by Edge for the MCP tools it serves, while the same tools at /mcp record outcomes in process: the feedback tool sends feedback, loading a skill with a trace sends load, and the user's pick after an ambiguous decision sends choice. Needs skills.skills.read; writes an outcome row, which feeds the adoption and helpfulness counts, and a call record, then returns 204. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the trace is invalid, signed for another caller, older than the retention (30 days by default) or, for choice, older than an hour, or when the skill is absent or unusable for the caller, 415 when the body is not JSON, 422 when uri is not a valid skill URI or a field is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -596,21 +596,21 @@ type ClientInterface interface {
 
 	// ListSkills Manifests of the published skills that are listed, visible to the caller and on for them
 	//
-	// Called by Edge to fill its local cache. Needs skills.skills.read; returns the manifests of the stable versions of active skills that are listed, visible to the caller and on for them, ordered by URI and paged with after and limit, and records a list call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when limit is out of range, 502 when content storage fails while reading a SKILL.md.
+	// Called by Edge to fill its local cache. Needs skills.skills.read; returns the manifests of the stable versions of active skills that are listed, visible to the caller and on for them, ordered by URI and paged with after and limit, and records a list call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when limit is out of range, 502 when content storage fails while reading a SKILL.md. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Corresponds with GET /skills (the `ListSkills` operationId).
 	ListSkills(ctx context.Context, params *ListSkillsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetSkill File list and frontmatter of a skill
 	//
-	// Called by Edge when a host loads a skill; the load tool at /mcp does the same. Needs skills.skills.read; returns the files and frontmatter of the given version, or of the one on the stable channel when version is omitted, accepts the old address of a renamed or moved namespace, and records a get call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill or version is absent, revoked, unreleased without skills.versions.read, not visible, denied or off for the caller, 502 when content storage fails.
+	// Called by Edge when a host loads a skill; the load tool at /mcp does the same. Needs skills.skills.read; returns the files and frontmatter of the given version, or of the one on the stable channel when version is omitted, accepts the old address of a renamed or moved namespace, and records a get call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill or version is absent, revoked, unreleased without skills.versions.read, not visible, denied, or off for the caller unless the token belongs to the console client, 502 when content storage fails. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Corresponds with GET /skills/{skill} (the `GetSkill` operationId).
 	GetSkill(ctx context.Context, skill string, params *GetSkillParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateTraceWithBody Route a task request: recommend, ask or recommend nothing, and write a route record
 	//
-	// Called by Edge, and by the console with dry_run=true for debugging; MCP hosts reach the same routing through the route tool at /mcp. Needs skills.skills.read, which the skills:use scope allows, and considers only skills visible to the caller and on for them; unless dry_run, it writes the route record and a call record asynchronously and returns a trace handle signed for the caller, to pass on to load and feedback. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when request is empty or a field is invalid.
+	// Called by Edge, and by the console with dry_run=true for debugging; MCP hosts reach the same routing through the route tool at /mcp. Needs skills.skills.read, which the skills:use scope allows, and considers only skills visible to the caller and on for them; unless dry_run, it writes the route record and a call record asynchronously and returns a trace handle signed for the caller, to pass on to load and feedback. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when request is empty or a field is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -619,7 +619,7 @@ type ClientInterface interface {
 
 	// CreateTrace Route a task request: recommend, ask or recommend nothing, and write a route record
 	//
-	// Called by Edge, and by the console with dry_run=true for debugging; MCP hosts reach the same routing through the route tool at /mcp. Needs skills.skills.read, which the skills:use scope allows, and considers only skills visible to the caller and on for them; unless dry_run, it writes the route record and a call record asynchronously and returns a trace handle signed for the caller, to pass on to load and feedback. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when request is empty or a field is invalid.
+	// Called by Edge, and by the console with dry_run=true for debugging; MCP hosts reach the same routing through the route tool at /mcp. Needs skills.skills.read, which the skills:use scope allows, and considers only skills visible to the caller and on for them; unless dry_run, it writes the route record and a call record asynchronously and returns a trace handle signed for the caller, to pass on to load and feedback. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when request is empty or a field is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -629,7 +629,7 @@ type ClientInterface interface {
 
 // CreateCallsWithBody Report calls Edge served from its local cache; the caller comes from the token
 //
-// Called by Edge to report calls it answered from its local cache: offline routing, manifests and file reads; each report is checked against what the caller can see and recorded with outcome not_found when the skill is unusable. Needs skills.skills.read; returns 202 once the reports are queued, and the calls are merged with identical calls of the same minute and written in batches, normally within about a minute; reports that do not fit the queue are dropped and counted in a gap row. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when a get or read report has no valid skill URI or the body breaks its limits of 1 to 1000 reports with at most 50 paths each.
+// Called by Edge to report calls it answered from its local cache: offline routing, manifests and file reads; each report is checked against what the caller can see and recorded with outcome not_found when the skill is unusable. Needs skills.skills.read; returns 202 once the reports are queued, and the calls are merged with identical calls of the same minute and written in batches, normally within about a minute; reports that do not fit the queue are dropped and counted in a gap row. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when a get or read report has no valid skill URI or the body breaks its limits of 1 to 1000 reports with at most 50 paths each. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Takes any type of body and a specified content type.
 //
@@ -648,7 +648,7 @@ func (c *Client) CreateCallsWithBody(ctx context.Context, contentType string, bo
 
 // CreateCalls Report calls Edge served from its local cache; the caller comes from the token
 //
-// Called by Edge to report calls it answered from its local cache: offline routing, manifests and file reads; each report is checked against what the caller can see and recorded with outcome not_found when the skill is unusable. Needs skills.skills.read; returns 202 once the reports are queued, and the calls are merged with identical calls of the same minute and written in batches, normally within about a minute; reports that do not fit the queue are dropped and counted in a gap row. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when a get or read report has no valid skill URI or the body breaks its limits of 1 to 1000 reports with at most 50 paths each.
+// Called by Edge to report calls it answered from its local cache: offline routing, manifests and file reads; each report is checked against what the caller can see and recorded with outcome not_found when the skill is unusable. Needs skills.skills.read; returns 202 once the reports are queued, and the calls are merged with identical calls of the same minute and written in batches, normally within about a minute; reports that do not fit the queue are dropped and counted in a gap row. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when a get or read report has no valid skill URI or the body breaks its limits of 1 to 1000 reports with at most 50 paths each. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -667,7 +667,7 @@ func (c *Client) CreateCalls(ctx context.Context, body CreateCallsJSONRequestBod
 
 // ListCommands All commands declared by skills visible to the caller; Edge probes the local machine for them
 //
-// Called by Edge to probe which of these commands exist on the local machine, so that routing can leave out skills whose commands are missing. Needs skills.skills.read; returns the commands declared in scripts.yaml by every skill visible to the caller, whether on or off for them, deduplicated and sorted. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read.
+// Called by Edge to probe which of these commands exist on the local machine, so that routing can leave out skills whose commands are missing. Needs skills.skills.read; returns the commands declared in scripts.yaml by every skill visible to the caller, whether on or off for them, deduplicated and sorted. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Corresponds with GET /commands (the `ListCommands` operationId).
 func (c *Client) ListCommands(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -684,7 +684,7 @@ func (c *Client) ListCommands(ctx context.Context, reqEditors ...RequestEditorFn
 
 // ListEvents Change events of skills visible to the caller, read incrementally by id
 //
-// Called by Edge to keep its local cache current and by the console to show recent changes. Needs skills.skills.read; returns change events of skills visible to the caller, including deletes and moves with the previous URI, and availability changes of the caller's tenant, oldest first with order=asc or newest first with order=desc, paged by after; events the caller cannot see are skipped, so a page may hold fewer than limit. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when after, limit or order is invalid.
+// Called by Edge to keep its local cache current and by the console to show recent changes. Needs skills.skills.read; returns change events of skills visible to the caller, including deletes and moves with the previous URI, and availability changes of the caller's tenant, oldest first with order=asc or newest first with order=desc, paged by after; events the caller cannot see are skipped, so a page may hold fewer than limit. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when after, limit or order is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Corresponds with GET /events (the `ListEvents` operationId).
 func (c *Client) ListEvents(ctx context.Context, params *ListEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -699,9 +699,9 @@ func (c *Client) ListEvents(ctx context.Context, params *ListEventsParams, reqEd
 	return c.Client.Do(req)
 }
 
-// ReadFile Read the raw bytes of a file by URI; only files of skills visible to the caller and on for them
+// ReadFile Read the raw bytes of a file by URI; only files of skills visible to the caller and, unless the token belongs to the console client, on for them
 //
-// Called by Edge and the console to read a file such as SKILL.md, a reference or a script; the read tool at /mcp does the same. Needs skills.skills.read; serves the given version, or the one on the stable channel when version is omitted, with ETag and Cache-Control, and records a read call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill, version or file is absent or unusable for the caller, 502 when content storage fails.
+// Called by Edge and the console to read a file such as SKILL.md, a reference or a script; the read tool at /mcp does the same. Needs skills.skills.read; serves the given version, or the one on the stable channel when version is omitted, with ETag and Cache-Control, and records a read call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill, version or file is absent or unusable for the caller, 502 when content storage fails. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Corresponds with GET /files/{file} (the `ReadFile` operationId).
 func (c *Client) ReadFile(ctx context.Context, file string, params *ReadFileParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -718,7 +718,7 @@ func (c *Client) ReadFile(ctx context.Context, file string, params *ReadFilePara
 
 // Health Database and local index status
 //
-// Public and without a token, for load balancers and monitoring. Reports the database as ok, with the catalog version and the number of skills in the local index of this instance; 503 when the database does not answer a ping.
+// Public and without a token, for load balancers and monitoring. Reports the database as ok, with the catalog version and the number of skills in the local index of this instance; 503 when the database does not answer a ping. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Corresponds with GET /health (the `Health` operationId).
 func (c *Client) Health(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -735,7 +735,7 @@ func (c *Client) Health(ctx context.Context, reqEditors ...RequestEditorFn) (*ht
 
 // CreateOutcomeWithBody Record whether a recommended skill was used and whether it helped
 //
-// Called by Edge for the MCP tools it serves, while the same tools at /mcp record outcomes in process: the feedback tool sends feedback, loading a skill with a trace sends load, and the user's pick after an ambiguous decision sends choice. Needs skills.skills.read; writes an outcome row, which feeds the adoption and helpfulness counts, and a call record, then returns 204. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the trace is invalid, signed for another caller, older than the retention (30 days by default) or, for choice, older than an hour, or when the skill is absent or unusable for the caller, 415 when the body is not JSON, 422 when uri is not a valid skill URI or a field is invalid.
+// Called by Edge for the MCP tools it serves, while the same tools at /mcp record outcomes in process: the feedback tool sends feedback, loading a skill with a trace sends load, and the user's pick after an ambiguous decision sends choice. Needs skills.skills.read; writes an outcome row, which feeds the adoption and helpfulness counts, and a call record, then returns 204. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the trace is invalid, signed for another caller, older than the retention (30 days by default) or, for choice, older than an hour, or when the skill is absent or unusable for the caller, 415 when the body is not JSON, 422 when uri is not a valid skill URI or a field is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Takes any type of body and a specified content type.
 //
@@ -754,7 +754,7 @@ func (c *Client) CreateOutcomeWithBody(ctx context.Context, contentType string, 
 
 // CreateOutcome Record whether a recommended skill was used and whether it helped
 //
-// Called by Edge for the MCP tools it serves, while the same tools at /mcp record outcomes in process: the feedback tool sends feedback, loading a skill with a trace sends load, and the user's pick after an ambiguous decision sends choice. Needs skills.skills.read; writes an outcome row, which feeds the adoption and helpfulness counts, and a call record, then returns 204. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the trace is invalid, signed for another caller, older than the retention (30 days by default) or, for choice, older than an hour, or when the skill is absent or unusable for the caller, 415 when the body is not JSON, 422 when uri is not a valid skill URI or a field is invalid.
+// Called by Edge for the MCP tools it serves, while the same tools at /mcp record outcomes in process: the feedback tool sends feedback, loading a skill with a trace sends load, and the user's pick after an ambiguous decision sends choice. Needs skills.skills.read; writes an outcome row, which feeds the adoption and helpfulness counts, and a call record, then returns 204. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the trace is invalid, signed for another caller, older than the retention (30 days by default) or, for choice, older than an hour, or when the skill is absent or unusable for the caller, 415 when the body is not JSON, 422 when uri is not a valid skill URI or a field is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -773,7 +773,7 @@ func (c *Client) CreateOutcome(ctx context.Context, body CreateOutcomeJSONReques
 
 // ListSkills Manifests of the published skills that are listed, visible to the caller and on for them
 //
-// Called by Edge to fill its local cache. Needs skills.skills.read; returns the manifests of the stable versions of active skills that are listed, visible to the caller and on for them, ordered by URI and paged with after and limit, and records a list call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when limit is out of range, 502 when content storage fails while reading a SKILL.md.
+// Called by Edge to fill its local cache. Needs skills.skills.read; returns the manifests of the stable versions of active skills that are listed, visible to the caller and on for them, ordered by URI and paged with after and limit, and records a list call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when limit is out of range, 502 when content storage fails while reading a SKILL.md. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Corresponds with GET /skills (the `ListSkills` operationId).
 func (c *Client) ListSkills(ctx context.Context, params *ListSkillsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -790,7 +790,7 @@ func (c *Client) ListSkills(ctx context.Context, params *ListSkillsParams, reqEd
 
 // GetSkill File list and frontmatter of a skill
 //
-// Called by Edge when a host loads a skill; the load tool at /mcp does the same. Needs skills.skills.read; returns the files and frontmatter of the given version, or of the one on the stable channel when version is omitted, accepts the old address of a renamed or moved namespace, and records a get call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill or version is absent, revoked, unreleased without skills.versions.read, not visible, denied or off for the caller, 502 when content storage fails.
+// Called by Edge when a host loads a skill; the load tool at /mcp does the same. Needs skills.skills.read; returns the files and frontmatter of the given version, or of the one on the stable channel when version is omitted, accepts the old address of a renamed or moved namespace, and records a get call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill or version is absent, revoked, unreleased without skills.versions.read, not visible, denied, or off for the caller unless the token belongs to the console client, 502 when content storage fails. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Corresponds with GET /skills/{skill} (the `GetSkill` operationId).
 func (c *Client) GetSkill(ctx context.Context, skill string, params *GetSkillParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -807,7 +807,7 @@ func (c *Client) GetSkill(ctx context.Context, skill string, params *GetSkillPar
 
 // CreateTraceWithBody Route a task request: recommend, ask or recommend nothing, and write a route record
 //
-// Called by Edge, and by the console with dry_run=true for debugging; MCP hosts reach the same routing through the route tool at /mcp. Needs skills.skills.read, which the skills:use scope allows, and considers only skills visible to the caller and on for them; unless dry_run, it writes the route record and a call record asynchronously and returns a trace handle signed for the caller, to pass on to load and feedback. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when request is empty or a field is invalid.
+// Called by Edge, and by the console with dry_run=true for debugging; MCP hosts reach the same routing through the route tool at /mcp. Needs skills.skills.read, which the skills:use scope allows, and considers only skills visible to the caller and on for them; unless dry_run, it writes the route record and a call record asynchronously and returns a trace handle signed for the caller, to pass on to load and feedback. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when request is empty or a field is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Takes any type of body and a specified content type.
 //
@@ -826,7 +826,7 @@ func (c *Client) CreateTraceWithBody(ctx context.Context, params *CreateTracePar
 
 // CreateTrace Route a task request: recommend, ask or recommend nothing, and write a route record
 //
-// Called by Edge, and by the console with dry_run=true for debugging; MCP hosts reach the same routing through the route tool at /mcp. Needs skills.skills.read, which the skills:use scope allows, and considers only skills visible to the caller and on for them; unless dry_run, it writes the route record and a call record asynchronously and returns a trace handle signed for the caller, to pass on to load and feedback. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when request is empty or a field is invalid.
+// Called by Edge, and by the console with dry_run=true for debugging; MCP hosts reach the same routing through the route tool at /mcp. Needs skills.skills.read, which the skills:use scope allows, and considers only skills visible to the caller and on for them; unless dry_run, it writes the route record and a call record asynchronously and returns a trace handle signed for the caller, to pass on to load and feedback. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when request is empty or a field is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1356,7 +1356,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateCallsWithBodyWithResponse Report calls Edge served from its local cache; the caller comes from the token
 	//
-	// Called by Edge to report calls it answered from its local cache: offline routing, manifests and file reads; each report is checked against what the caller can see and recorded with outcome not_found when the skill is unusable. Needs skills.skills.read; returns 202 once the reports are queued, and the calls are merged with identical calls of the same minute and written in batches, normally within about a minute; reports that do not fit the queue are dropped and counted in a gap row. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when a get or read report has no valid skill URI or the body breaks its limits of 1 to 1000 reports with at most 50 paths each.
+	// Called by Edge to report calls it answered from its local cache: offline routing, manifests and file reads; each report is checked against what the caller can see and recorded with outcome not_found when the skill is unusable. Needs skills.skills.read; returns 202 once the reports are queued, and the calls are merged with identical calls of the same minute and written in batches, normally within about a minute; reports that do not fit the queue are dropped and counted in a gap row. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when a get or read report has no valid skill URI or the body breaks its limits of 1 to 1000 reports with at most 50 paths each. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1365,7 +1365,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateCallsWithResponse Report calls Edge served from its local cache; the caller comes from the token
 	//
-	// Called by Edge to report calls it answered from its local cache: offline routing, manifests and file reads; each report is checked against what the caller can see and recorded with outcome not_found when the skill is unusable. Needs skills.skills.read; returns 202 once the reports are queued, and the calls are merged with identical calls of the same minute and written in batches, normally within about a minute; reports that do not fit the queue are dropped and counted in a gap row. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when a get or read report has no valid skill URI or the body breaks its limits of 1 to 1000 reports with at most 50 paths each.
+	// Called by Edge to report calls it answered from its local cache: offline routing, manifests and file reads; each report is checked against what the caller can see and recorded with outcome not_found when the skill is unusable. Needs skills.skills.read; returns 202 once the reports are queued, and the calls are merged with identical calls of the same minute and written in batches, normally within about a minute; reports that do not fit the queue are dropped and counted in a gap row. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when a get or read report has no valid skill URI or the body breaks its limits of 1 to 1000 reports with at most 50 paths each. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1374,7 +1374,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListCommandsWithResponse All commands declared by skills visible to the caller; Edge probes the local machine for them
 	//
-	// Called by Edge to probe which of these commands exist on the local machine, so that routing can leave out skills whose commands are missing. Needs skills.skills.read; returns the commands declared in scripts.yaml by every skill visible to the caller, whether on or off for them, deduplicated and sorted. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read.
+	// Called by Edge to probe which of these commands exist on the local machine, so that routing can leave out skills whose commands are missing. Needs skills.skills.read; returns the commands declared in scripts.yaml by every skill visible to the caller, whether on or off for them, deduplicated and sorted. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -1383,16 +1383,16 @@ type ClientWithResponsesInterface interface {
 
 	// ListEventsWithResponse Change events of skills visible to the caller, read incrementally by id
 	//
-	// Called by Edge to keep its local cache current and by the console to show recent changes. Needs skills.skills.read; returns change events of skills visible to the caller, including deletes and moves with the previous URI, and availability changes of the caller's tenant, oldest first with order=asc or newest first with order=desc, paged by after; events the caller cannot see are skipped, so a page may hold fewer than limit. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when after, limit or order is invalid.
+	// Called by Edge to keep its local cache current and by the console to show recent changes. Needs skills.skills.read; returns change events of skills visible to the caller, including deletes and moves with the previous URI, and availability changes of the caller's tenant, oldest first with order=asc or newest first with order=desc, paged by after; events the caller cannot see are skipped, so a page may hold fewer than limit. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when after, limit or order is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /events (the `ListEvents` operationId).
 	ListEventsWithResponse(ctx context.Context, params *ListEventsParams, reqEditors ...RequestEditorFn) (*ListEventsResponse, error)
 
-	// ReadFileWithResponse Read the raw bytes of a file by URI; only files of skills visible to the caller and on for them
+	// ReadFileWithResponse Read the raw bytes of a file by URI; only files of skills visible to the caller and, unless the token belongs to the console client, on for them
 	//
-	// Called by Edge and the console to read a file such as SKILL.md, a reference or a script; the read tool at /mcp does the same. Needs skills.skills.read; serves the given version, or the one on the stable channel when version is omitted, with ETag and Cache-Control, and records a read call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill, version or file is absent or unusable for the caller, 502 when content storage fails.
+	// Called by Edge and the console to read a file such as SKILL.md, a reference or a script; the read tool at /mcp does the same. Needs skills.skills.read; serves the given version, or the one on the stable channel when version is omitted, with ETag and Cache-Control, and records a read call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill, version or file is absent or unusable for the caller, 502 when content storage fails. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -1401,7 +1401,7 @@ type ClientWithResponsesInterface interface {
 
 	// HealthWithResponse Database and local index status
 	//
-	// Public and without a token, for load balancers and monitoring. Reports the database as ok, with the catalog version and the number of skills in the local index of this instance; 503 when the database does not answer a ping.
+	// Public and without a token, for load balancers and monitoring. Reports the database as ok, with the catalog version and the number of skills in the local index of this instance; 503 when the database does not answer a ping. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -1410,7 +1410,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateOutcomeWithBodyWithResponse Record whether a recommended skill was used and whether it helped
 	//
-	// Called by Edge for the MCP tools it serves, while the same tools at /mcp record outcomes in process: the feedback tool sends feedback, loading a skill with a trace sends load, and the user's pick after an ambiguous decision sends choice. Needs skills.skills.read; writes an outcome row, which feeds the adoption and helpfulness counts, and a call record, then returns 204. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the trace is invalid, signed for another caller, older than the retention (30 days by default) or, for choice, older than an hour, or when the skill is absent or unusable for the caller, 415 when the body is not JSON, 422 when uri is not a valid skill URI or a field is invalid.
+	// Called by Edge for the MCP tools it serves, while the same tools at /mcp record outcomes in process: the feedback tool sends feedback, loading a skill with a trace sends load, and the user's pick after an ambiguous decision sends choice. Needs skills.skills.read; writes an outcome row, which feeds the adoption and helpfulness counts, and a call record, then returns 204. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the trace is invalid, signed for another caller, older than the retention (30 days by default) or, for choice, older than an hour, or when the skill is absent or unusable for the caller, 415 when the body is not JSON, 422 when uri is not a valid skill URI or a field is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1419,7 +1419,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateOutcomeWithResponse Record whether a recommended skill was used and whether it helped
 	//
-	// Called by Edge for the MCP tools it serves, while the same tools at /mcp record outcomes in process: the feedback tool sends feedback, loading a skill with a trace sends load, and the user's pick after an ambiguous decision sends choice. Needs skills.skills.read; writes an outcome row, which feeds the adoption and helpfulness counts, and a call record, then returns 204. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the trace is invalid, signed for another caller, older than the retention (30 days by default) or, for choice, older than an hour, or when the skill is absent or unusable for the caller, 415 when the body is not JSON, 422 when uri is not a valid skill URI or a field is invalid.
+	// Called by Edge for the MCP tools it serves, while the same tools at /mcp record outcomes in process: the feedback tool sends feedback, loading a skill with a trace sends load, and the user's pick after an ambiguous decision sends choice. Needs skills.skills.read; writes an outcome row, which feeds the adoption and helpfulness counts, and a call record, then returns 204. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the trace is invalid, signed for another caller, older than the retention (30 days by default) or, for choice, older than an hour, or when the skill is absent or unusable for the caller, 415 when the body is not JSON, 422 when uri is not a valid skill URI or a field is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1428,7 +1428,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListSkillsWithResponse Manifests of the published skills that are listed, visible to the caller and on for them
 	//
-	// Called by Edge to fill its local cache. Needs skills.skills.read; returns the manifests of the stable versions of active skills that are listed, visible to the caller and on for them, ordered by URI and paged with after and limit, and records a list call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when limit is out of range, 502 when content storage fails while reading a SKILL.md.
+	// Called by Edge to fill its local cache. Needs skills.skills.read; returns the manifests of the stable versions of active skills that are listed, visible to the caller and on for them, ordered by URI and paged with after and limit, and records a list call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when limit is out of range, 502 when content storage fails while reading a SKILL.md. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -1437,7 +1437,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetSkillWithResponse File list and frontmatter of a skill
 	//
-	// Called by Edge when a host loads a skill; the load tool at /mcp does the same. Needs skills.skills.read; returns the files and frontmatter of the given version, or of the one on the stable channel when version is omitted, accepts the old address of a renamed or moved namespace, and records a get call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill or version is absent, revoked, unreleased without skills.versions.read, not visible, denied or off for the caller, 502 when content storage fails.
+	// Called by Edge when a host loads a skill; the load tool at /mcp does the same. Needs skills.skills.read; returns the files and frontmatter of the given version, or of the one on the stable channel when version is omitted, accepts the old address of a renamed or moved namespace, and records a get call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill or version is absent, revoked, unreleased without skills.versions.read, not visible, denied, or off for the caller unless the token belongs to the console client, 502 when content storage fails. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -1446,7 +1446,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateTraceWithBodyWithResponse Route a task request: recommend, ask or recommend nothing, and write a route record
 	//
-	// Called by Edge, and by the console with dry_run=true for debugging; MCP hosts reach the same routing through the route tool at /mcp. Needs skills.skills.read, which the skills:use scope allows, and considers only skills visible to the caller and on for them; unless dry_run, it writes the route record and a call record asynchronously and returns a trace handle signed for the caller, to pass on to load and feedback. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when request is empty or a field is invalid.
+	// Called by Edge, and by the console with dry_run=true for debugging; MCP hosts reach the same routing through the route tool at /mcp. Needs skills.skills.read, which the skills:use scope allows, and considers only skills visible to the caller and on for them; unless dry_run, it writes the route record and a call record asynchronously and returns a trace handle signed for the caller, to pass on to load and feedback. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when request is empty or a field is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1455,7 +1455,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateTraceWithResponse Route a task request: recommend, ask or recommend nothing, and write a route record
 	//
-	// Called by Edge, and by the console with dry_run=true for debugging; MCP hosts reach the same routing through the route tool at /mcp. Needs skills.skills.read, which the skills:use scope allows, and considers only skills visible to the caller and on for them; unless dry_run, it writes the route record and a call record asynchronously and returns a trace handle signed for the caller, to pass on to load and feedback. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when request is empty or a field is invalid.
+	// Called by Edge, and by the console with dry_run=true for debugging; MCP hosts reach the same routing through the route tool at /mcp. Needs skills.skills.read, which the skills:use scope allows, and considers only skills visible to the caller and on for them; unless dry_run, it writes the route record and a call record asynchronously and returns a trace handle signed for the caller, to pass on to load and feedback. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when request is empty or a field is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2116,7 +2116,7 @@ func (r CreateTraceResponse) ContentType() string {
 
 // CreateCallsWithBodyWithResponse Report calls Edge served from its local cache; the caller comes from the token
 //
-// Called by Edge to report calls it answered from its local cache: offline routing, manifests and file reads; each report is checked against what the caller can see and recorded with outcome not_found when the skill is unusable. Needs skills.skills.read; returns 202 once the reports are queued, and the calls are merged with identical calls of the same minute and written in batches, normally within about a minute; reports that do not fit the queue are dropped and counted in a gap row. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when a get or read report has no valid skill URI or the body breaks its limits of 1 to 1000 reports with at most 50 paths each.
+// Called by Edge to report calls it answered from its local cache: offline routing, manifests and file reads; each report is checked against what the caller can see and recorded with outcome not_found when the skill is unusable. Needs skills.skills.read; returns 202 once the reports are queued, and the calls are merged with identical calls of the same minute and written in batches, normally within about a minute; reports that do not fit the queue are dropped and counted in a gap row. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when a get or read report has no valid skill URI or the body breaks its limits of 1 to 1000 reports with at most 50 paths each. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -2131,7 +2131,7 @@ func (c *ClientWithResponses) CreateCallsWithBodyWithResponse(ctx context.Contex
 
 // CreateCallsWithResponse Report calls Edge served from its local cache; the caller comes from the token
 //
-// Called by Edge to report calls it answered from its local cache: offline routing, manifests and file reads; each report is checked against what the caller can see and recorded with outcome not_found when the skill is unusable. Needs skills.skills.read; returns 202 once the reports are queued, and the calls are merged with identical calls of the same minute and written in batches, normally within about a minute; reports that do not fit the queue are dropped and counted in a gap row. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when a get or read report has no valid skill URI or the body breaks its limits of 1 to 1000 reports with at most 50 paths each.
+// Called by Edge to report calls it answered from its local cache: offline routing, manifests and file reads; each report is checked against what the caller can see and recorded with outcome not_found when the skill is unusable. Needs skills.skills.read; returns 202 once the reports are queued, and the calls are merged with identical calls of the same minute and written in batches, normally within about a minute; reports that do not fit the queue are dropped and counted in a gap row. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when a get or read report has no valid skill URI or the body breaks its limits of 1 to 1000 reports with at most 50 paths each. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -2146,7 +2146,7 @@ func (c *ClientWithResponses) CreateCallsWithResponse(ctx context.Context, body 
 
 // ListCommandsWithResponse All commands declared by skills visible to the caller; Edge probes the local machine for them
 //
-// Called by Edge to probe which of these commands exist on the local machine, so that routing can leave out skills whose commands are missing. Needs skills.skills.read; returns the commands declared in scripts.yaml by every skill visible to the caller, whether on or off for them, deduplicated and sorted. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read.
+// Called by Edge to probe which of these commands exist on the local machine, so that routing can leave out skills whose commands are missing. Needs skills.skills.read; returns the commands declared in scripts.yaml by every skill visible to the caller, whether on or off for them, deduplicated and sorted. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -2161,7 +2161,7 @@ func (c *ClientWithResponses) ListCommandsWithResponse(ctx context.Context, reqE
 
 // ListEventsWithResponse Change events of skills visible to the caller, read incrementally by id
 //
-// Called by Edge to keep its local cache current and by the console to show recent changes. Needs skills.skills.read; returns change events of skills visible to the caller, including deletes and moves with the previous URI, and availability changes of the caller's tenant, oldest first with order=asc or newest first with order=desc, paged by after; events the caller cannot see are skipped, so a page may hold fewer than limit. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when after, limit or order is invalid.
+// Called by Edge to keep its local cache current and by the console to show recent changes. Needs skills.skills.read; returns change events of skills visible to the caller, including deletes and moves with the previous URI, and availability changes of the caller's tenant, oldest first with order=asc or newest first with order=desc, paged by after; events the caller cannot see are skipped, so a page may hold fewer than limit. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when after, limit or order is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -2174,9 +2174,9 @@ func (c *ClientWithResponses) ListEventsWithResponse(ctx context.Context, params
 	return ParseListEventsResponse(rsp)
 }
 
-// ReadFileWithResponse Read the raw bytes of a file by URI; only files of skills visible to the caller and on for them
+// ReadFileWithResponse Read the raw bytes of a file by URI; only files of skills visible to the caller and, unless the token belongs to the console client, on for them
 //
-// Called by Edge and the console to read a file such as SKILL.md, a reference or a script; the read tool at /mcp does the same. Needs skills.skills.read; serves the given version, or the one on the stable channel when version is omitted, with ETag and Cache-Control, and records a read call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill, version or file is absent or unusable for the caller, 502 when content storage fails.
+// Called by Edge and the console to read a file such as SKILL.md, a reference or a script; the read tool at /mcp does the same. Needs skills.skills.read; serves the given version, or the one on the stable channel when version is omitted, with ETag and Cache-Control, and records a read call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill, version or file is absent or unusable for the caller, 502 when content storage fails. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -2191,7 +2191,7 @@ func (c *ClientWithResponses) ReadFileWithResponse(ctx context.Context, file str
 
 // HealthWithResponse Database and local index status
 //
-// Public and without a token, for load balancers and monitoring. Reports the database as ok, with the catalog version and the number of skills in the local index of this instance; 503 when the database does not answer a ping.
+// Public and without a token, for load balancers and monitoring. Reports the database as ok, with the catalog version and the number of skills in the local index of this instance; 503 when the database does not answer a ping. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -2206,7 +2206,7 @@ func (c *ClientWithResponses) HealthWithResponse(ctx context.Context, reqEditors
 
 // CreateOutcomeWithBodyWithResponse Record whether a recommended skill was used and whether it helped
 //
-// Called by Edge for the MCP tools it serves, while the same tools at /mcp record outcomes in process: the feedback tool sends feedback, loading a skill with a trace sends load, and the user's pick after an ambiguous decision sends choice. Needs skills.skills.read; writes an outcome row, which feeds the adoption and helpfulness counts, and a call record, then returns 204. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the trace is invalid, signed for another caller, older than the retention (30 days by default) or, for choice, older than an hour, or when the skill is absent or unusable for the caller, 415 when the body is not JSON, 422 when uri is not a valid skill URI or a field is invalid.
+// Called by Edge for the MCP tools it serves, while the same tools at /mcp record outcomes in process: the feedback tool sends feedback, loading a skill with a trace sends load, and the user's pick after an ambiguous decision sends choice. Needs skills.skills.read; writes an outcome row, which feeds the adoption and helpfulness counts, and a call record, then returns 204. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the trace is invalid, signed for another caller, older than the retention (30 days by default) or, for choice, older than an hour, or when the skill is absent or unusable for the caller, 415 when the body is not JSON, 422 when uri is not a valid skill URI or a field is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -2221,7 +2221,7 @@ func (c *ClientWithResponses) CreateOutcomeWithBodyWithResponse(ctx context.Cont
 
 // CreateOutcomeWithResponse Record whether a recommended skill was used and whether it helped
 //
-// Called by Edge for the MCP tools it serves, while the same tools at /mcp record outcomes in process: the feedback tool sends feedback, loading a skill with a trace sends load, and the user's pick after an ambiguous decision sends choice. Needs skills.skills.read; writes an outcome row, which feeds the adoption and helpfulness counts, and a call record, then returns 204. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the trace is invalid, signed for another caller, older than the retention (30 days by default) or, for choice, older than an hour, or when the skill is absent or unusable for the caller, 415 when the body is not JSON, 422 when uri is not a valid skill URI or a field is invalid.
+// Called by Edge for the MCP tools it serves, while the same tools at /mcp record outcomes in process: the feedback tool sends feedback, loading a skill with a trace sends load, and the user's pick after an ambiguous decision sends choice. Needs skills.skills.read; writes an outcome row, which feeds the adoption and helpfulness counts, and a call record, then returns 204. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the trace is invalid, signed for another caller, older than the retention (30 days by default) or, for choice, older than an hour, or when the skill is absent or unusable for the caller, 415 when the body is not JSON, 422 when uri is not a valid skill URI or a field is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -2236,7 +2236,7 @@ func (c *ClientWithResponses) CreateOutcomeWithResponse(ctx context.Context, bod
 
 // ListSkillsWithResponse Manifests of the published skills that are listed, visible to the caller and on for them
 //
-// Called by Edge to fill its local cache. Needs skills.skills.read; returns the manifests of the stable versions of active skills that are listed, visible to the caller and on for them, ordered by URI and paged with after and limit, and records a list call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when limit is out of range, 502 when content storage fails while reading a SKILL.md.
+// Called by Edge to fill its local cache. Needs skills.skills.read; returns the manifests of the stable versions of active skills that are listed, visible to the caller and on for them, ordered by URI and paged with after and limit, and records a list call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 422 when limit is out of range, 502 when content storage fails while reading a SKILL.md. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -2251,7 +2251,7 @@ func (c *ClientWithResponses) ListSkillsWithResponse(ctx context.Context, params
 
 // GetSkillWithResponse File list and frontmatter of a skill
 //
-// Called by Edge when a host loads a skill; the load tool at /mcp does the same. Needs skills.skills.read; returns the files and frontmatter of the given version, or of the one on the stable channel when version is omitted, accepts the old address of a renamed or moved namespace, and records a get call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill or version is absent, revoked, unreleased without skills.versions.read, not visible, denied or off for the caller, 502 when content storage fails.
+// Called by Edge when a host loads a skill; the load tool at /mcp does the same. Needs skills.skills.read; returns the files and frontmatter of the given version, or of the one on the stable channel when version is omitted, accepts the old address of a renamed or moved namespace, and records a get call. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 404 when the skill or version is absent, revoked, unreleased without skills.versions.read, not visible, denied, or off for the caller unless the token belongs to the console client, 502 when content storage fails. Returns 422 when the request does not match this contract and 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -2266,7 +2266,7 @@ func (c *ClientWithResponses) GetSkillWithResponse(ctx context.Context, skill st
 
 // CreateTraceWithBodyWithResponse Route a task request: recommend, ask or recommend nothing, and write a route record
 //
-// Called by Edge, and by the console with dry_run=true for debugging; MCP hosts reach the same routing through the route tool at /mcp. Needs skills.skills.read, which the skills:use scope allows, and considers only skills visible to the caller and on for them; unless dry_run, it writes the route record and a call record asynchronously and returns a trace handle signed for the caller, to pass on to load and feedback. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when request is empty or a field is invalid.
+// Called by Edge, and by the console with dry_run=true for debugging; MCP hosts reach the same routing through the route tool at /mcp. Needs skills.skills.read, which the skills:use scope allows, and considers only skills visible to the caller and on for them; unless dry_run, it writes the route record and a call record asynchronously and returns a trace handle signed for the caller, to pass on to load and feedback. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when request is empty or a field is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -2281,7 +2281,7 @@ func (c *ClientWithResponses) CreateTraceWithBodyWithResponse(ctx context.Contex
 
 // CreateTraceWithResponse Route a task request: recommend, ask or recommend nothing, and write a route record
 //
-// Called by Edge, and by the console with dry_run=true for debugging; MCP hosts reach the same routing through the route tool at /mcp. Needs skills.skills.read, which the skills:use scope allows, and considers only skills visible to the caller and on for them; unless dry_run, it writes the route record and a call record asynchronously and returns a trace handle signed for the caller, to pass on to load and feedback. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when request is empty or a field is invalid.
+// Called by Edge, and by the console with dry_run=true for debugging; MCP hosts reach the same routing through the route tool at /mcp. Needs skills.skills.read, which the skills:use scope allows, and considers only skills visible to the caller and on for them; unless dry_run, it writes the route record and a call record asynchronously and returns a trace handle signed for the caller, to pass on to load and feedback. 401 without a valid token or API key, 403 when the scopes of the token, its OAuth client or the grants of the API key do not allow skills.skills.read, 415 when the body is not JSON, 422 when request is empty or a field is invalid. Returns 500 on an unexpected internal error, whose details are only in the service logs.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

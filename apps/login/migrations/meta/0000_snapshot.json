@@ -1,5 +1,5 @@
 {
-  "id": "9c410528-e729-4e72-a53e-a7edd23b0471",
+  "id": "6504ff23-9208-41a5-ad55-36687aca76c2",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -1892,6 +1892,12 @@
           "primaryKey": false,
           "notNull": false,
           "default": false
+        },
+        "language": {
+          "name": "language",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},

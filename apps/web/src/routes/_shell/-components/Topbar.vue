@@ -25,6 +25,8 @@ const modes = [
   { value: 'auto', icon: Monitor },
 ] as const
 
+const shortcut = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K'
+
 const profile = computed(() => {
   const claims = account.value?.profile
   const user = claims?.preferred_username ?? ''
@@ -38,7 +40,7 @@ const profile = computed(() => {
       <PanelLeft />
     </Button>
     <Separator orientation="vertical" class="mr-1 data-[orientation=vertical]:h-4" />
-    <Breadcrumb class="min-w-0">
+    <Breadcrumb class="min-w-0" :aria-label="t('shell.breadcrumb')">
       <BreadcrumbList class="flex-nowrap text-[13px]">
         <template v-for="(crumb, index) in crumbs" :key="index">
           <BreadcrumbSeparator v-if="index" />
@@ -56,15 +58,11 @@ const profile = computed(() => {
       </BreadcrumbList>
     </Breadcrumb>
     <div class="ml-auto flex items-center gap-1.5">
-      <button
-        type="button"
-        class="mr-1 hidden h-8 w-56 shrink-0 items-center gap-2 rounded-lg border border-input px-2.5 text-[13px] text-muted-foreground transition-colors outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 md:flex"
-        @click="emit('search')"
-      >
-        <Search class="size-3.5 shrink-0" aria-hidden="true" />
+      <Button variant="outline" size="sm" class="mr-1 hidden w-56 shrink-0 justify-start rounded-lg px-2.5 text-[13px] font-normal text-muted-foreground md:flex" @click="emit('search')">
+        <Search class="size-3.5" aria-hidden="true" />
         <span class="truncate">{{ t('shell.search') }}</span>
-        <Kbd class="ml-auto bg-transparent">⌘K</Kbd>
-      </button>
+        <Kbd class="ml-auto bg-transparent">{{ shortcut }}</Kbd>
+      </Button>
       <Button variant="ghost" size="icon-sm" class="md:hidden" :aria-label="t('shell.search')" @click="emit('search')">
         <Search />
       </Button>
@@ -96,13 +94,13 @@ const profile = computed(() => {
       <Inbox />
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
-          <button type="button" class="ml-1 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50" :aria-label="t('shell.account')">
+          <Button variant="ghost" size="icon-sm" class="ml-1 rounded-full" :aria-label="t('shell.account')">
             <Avatar class="size-8 border">
               <AvatarFallback class="bg-tone-blue text-xs font-semibold text-tone-blue-foreground">
                 {{ [...profile.name][0] ?? '?' }}
               </AvatarFallback>
             </Avatar>
-          </button>
+          </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="w-60">
           <DropdownMenuLabel class="font-normal">

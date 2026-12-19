@@ -81,7 +81,7 @@ func Registry() iam.Registry {
 		},
 		Requests:  []iam.RequestType{{Name: Request, Object: Skill, Permission: Enable}},
 		Resources: []iam.Resource{{Type: Skill, Sharing: &iam.Sharing{Setting: Sharing, Value: json.RawMessage(`"external"`)}}},
-		Clients:   []iam.Client{{ID: Console, Public: true, Scopes: []string{iam.Admin, Admin}}, {ID: Edge, Public: true, Scopes: []string{Use}}},
+		Clients:   []iam.Client{{ID: Console, Public: true, Scopes: []string{iam.Admin, Admin}}, {ID: Edge, Public: true, Scopes: []string{Use, Writer}}},
 		Member:    []string{Read, Inspect, Write, Source, Approve, Manage, Enable, Calls},
 	}
 }

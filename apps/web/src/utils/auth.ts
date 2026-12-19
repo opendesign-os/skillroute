@@ -1,3 +1,4 @@
+import { send } from '@skillroute/queries'
 import type { User } from 'oidc-client-ts'
 import { InMemoryWebStorage, UserManager, WebStorageStateStore } from 'oidc-client-ts'
 import { shallowRef } from 'vue'
@@ -42,14 +43,12 @@ export const signin = async (target = here()) => (await manager).signinRedirect(
 export const signout = async () => (await manager).signoutRedirect()
 
 export async function enter(tenant: number) {
-  const response = await fetch('/auth/api/tenant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tenant: String(tenant) }) })
-  if (!response.ok) throw new Error(`Tenant selection failed with status ${response.status}`)
+  await send('/auth/api/tenant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tenant: String(tenant) }) })
   await signin('/')
 }
 
 export async function restore() {
-  const response = await fetch('/auth/api/impersonate', { method: 'DELETE' })
-  if (!response.ok) throw new Error(`Ending the impersonation failed with status ${response.status}`)
+  await send('/auth/api/impersonate', { method: 'DELETE' })
   await signin('/')
 }
 

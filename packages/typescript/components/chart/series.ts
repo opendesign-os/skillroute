@@ -1,4 +1,6 @@
-import type { Component, InjectionKey } from 'vue'
+import type { Component, InjectionKey, MaybeRefOrGetter } from 'vue'
+import { computed, toValue } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 export interface Series {
   key: string
@@ -13,13 +15,37 @@ export interface Bar {
   value: number | null
   detail?: string
   color?: string
-  change?: Change
 }
 
 export interface Change {
   text: string
   direction: 'up' | 'down' | 'flat'
   tone: 'good' | 'bad' | 'neutral'
+}
+
+export const ratio = (part: number, whole: number) => (whole ? part / whole : 0)
+
+export const rollup = (parts: Bar[], label: string, size = 5): Bar[] => {
+  const ranked = parts.filter((part) => part.value && part.label !== label).sort((first, second) => (second.value ?? 0) - (first.value ?? 0))
+  const rest = [...ranked.slice(size), ...parts.filter((part) => part.label === label)].reduce((sum, part) => sum + (part.value ?? 0), 0)
+  return rest ? [...ranked.slice(0, size), { label, value: rest, color: 'var(--chart-muted)' }] : ranked
+}
+
+export function useParts(parts: MaybeRefOrGetter<Bar[]>) {
+  const { n } = useI18n()
+  const total = computed(() => toValue(parts).reduce((sum, part) => sum + (part.value ?? 0), 0))
+  const amount = (part: Bar) => part.detail ?? n(part.value ?? 0, 'integer')
+  const share = (part?: Bar) => (total.value ? n((part?.value ?? 0) / total.value, 'percent') : '—')
+  return { total, amount, share }
+}
+
+export function useChange() {
+  const { n } = useI18n()
+  return (current: number, before: number, rate = false): Change => {
+    const delta = current - before
+    const text = rate ? n(delta, 'delta') : before ? n(delta / before, 'delta') : n(delta, 'signed')
+    return { text, direction: delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat', tone: delta > 0 ? 'good' : delta < 0 ? 'bad' : 'neutral' }
+  }
 }
 
 export interface Tile {

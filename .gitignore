@@ -2,6 +2,8 @@
 __pycache__/
 .ruff_cache/
 .data/
+.srp/
+replica/
 .env
 .env.*
 !.env.example

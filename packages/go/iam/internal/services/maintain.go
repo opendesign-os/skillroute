@@ -62,9 +62,6 @@ func (s *Services) Maintain(ctx context.Context) error {
 	if err := queries.MaintainAudits(ctx); err != nil {
 		return err
 	}
-	if err := queries.PruneOutbox(ctx); err != nil {
-		return err
-	}
 	if err := queries.PruneImpersonations(ctx); err != nil {
 		return err
 	}
@@ -103,7 +100,7 @@ func (s *Services) Recover(ctx context.Context, email string) error {
 			}
 			records = append(records, Record{Action: "iam.members.update", Node: system, Object: domain.Reference{Type: domain.TypeMember, ID: member.ID}, Details: change{Before: s.member(before, nil), After: s.member(member, nil)}, Event: true})
 		}
-		_, bound, err := s.put(ctx, queries, grant{row: schemas.Binding{NodeID: root, PrincipalType: domain.TypeMember, PrincipalID: member.ID, RoleType: domain.TypePreset, RoleID: domain.PlatformAdmin, ScopeType: domain.TypeNode, ScopeID: domain.Root, Effect: domain.Allow}})
+		_, bound, err := s.put(ctx, queries, grant{row: schemas.Binding{NodeID: root, PrincipalType: domain.TypeMember, PrincipalID: member.ID, RoleType: domain.TypePreset, RoleID: domain.Superadmin, ScopeType: domain.TypeNode, ScopeID: domain.Root, Effect: domain.Allow}})
 		if err != nil {
 			return err
 		}

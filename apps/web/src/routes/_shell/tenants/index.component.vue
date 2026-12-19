@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Tile } from '@skillroute/components'
 import { Archive, ArchiveRestore, Boxes, Building2, FolderTree, Plus, UserRoundCog, Users } from '@lucide/vue'
-import { Board, columnHelper, DataTable, Donut, Enum, Notice, Page, Panel, Person, Strip, Titlebar, useDataTable } from '@skillroute/components'
+import { Board, columnHelper, DataTable, Donut, Entity, Enum, Notice, Page, Panel, rollup, Strip, Titlebar, useDataTable } from '@skillroute/components'
 import { useLabel } from '@skillroute/composables'
 import * as models from '@skillroute/models'
 import { ingest, violations } from '@skillroute/queries'
@@ -10,8 +10,7 @@ import { useForm } from '@tanstack/vue-form'
 import { useInfiniteQuery } from '@tanstack/vue-query'
 import { computed, h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { z } from 'zod'
-import { Confirm, Entity, Meter, Modal, Problem } from '../../../components'
+import { Confirm, Meter, Modal, Problem } from '../../../components'
 import { useMe, useSearchParams } from '../../../composables'
 
 type Node = models.ingest.Node
@@ -24,17 +23,11 @@ interface Row {
 }
 
 const { t, n } = useI18n()
-
-const Draft = models.ingest.CreateNodeBody.extend({
-  name: z.string().trim().min(models.ingest.createNodeBodyNameMin, { error: () => t('ui.required') }).max(models.ingest.createNodeBodyNameMax),
-  slug: z.string().trim().min(models.ingest.createNodeBodySlugMin, { error: () => t('ui.required'), abort: true }).max(models.ingest.createNodeBodySlugMax).regex(models.ingest.createNodeBodySlugRegExp, { error: () => t('tenants.slugNote') }),
-})
 const display = useLabel()
-const { me, tenant: home, covers } = useMe()
+const { me, tenant: home, impersonating, covers } = useMe()
 const { search, update } = useSearchParams('/_shell/tenants/')
 
 const writable = computed(() => covers('iam.platform.write', '*'))
-const impersonating = computed(() => Boolean(me.value?.impersonation))
 const allowed = computed(() => covers('iam.members.impersonate', '*') && !impersonating.value)
 
 const nodes = ingest.useListNodes()
@@ -52,7 +45,6 @@ const rows = computed<Row[]>(() =>
 const totals = computed(() => rows.value.reduce((sum, row) => ({ namespaces: sum.namespaces + row.namespaces, skills: sum.skills + row.skills }), { namespaces: 0, skills: 0 }))
 const statuses = ['active', 'archived'] as const
 const tiles = computed<Tile[]>(() => {
-  const slice = (label: string, value: number) => ({ label, value, detail: n(value, 'integer') })
   const below = rows.value.flatMap((row) => children(row.node))
   const held = rows.value.flatMap((row) => listed(row.node))
   return [
@@ -61,31 +53,26 @@ const tiles = computed<Tile[]>(() => {
       icon: Building2,
       value: n(rows.value.length, 'integer'),
       detail: t('tenants.metrics.tenantsNote'),
-      parts: statuses.map((status) => slice(display('status', status), rows.value.filter((row) => row.node.status === status).length)),
+      parts: statuses.map((status) => ({ label: display('status', status), value: rows.value.filter((row) => row.node.status === status).length })),
     },
     {
       label: t('tenants.metrics.namespaces'),
       icon: FolderTree,
       value: n(below.length, 'integer'),
       detail: t('tenants.metrics.namespacesNote'),
-      parts: statuses.map((status) => slice(display('status', status), below.filter((item) => item.status === status).length)),
+      parts: statuses.map((status) => ({ label: display('status', status), value: below.filter((item) => item.status === status).length })),
     },
     {
       label: t('tenants.metrics.skills'),
       icon: Boxes,
       value: n(held.reduce((sum, item) => sum + item.skills, 0), 'integer'),
       detail: t('tenants.metrics.skillsNote'),
-      parts: (['manual', 'auto'] as const).map((mode) => slice(display('mode', mode), held.filter((item) => item.review === mode).reduce((sum, item) => sum + item.skills, 0))),
+      parts: (['manual', 'auto'] as const).map((mode) => ({ label: display('mode', mode), value: held.filter((item) => item.review === mode).reduce((sum, item) => sum + item.skills, 0) })),
     },
   ]
 })
 
-const share = (pick: (row: Row) => number) => {
-  const ranked = rows.value.filter((row) => pick(row) > 0).sort((first, second) => pick(second) - pick(first))
-  const head = ranked.slice(0, 5).map((row) => ({ label: row.node.name, value: pick(row), detail: n(pick(row), 'integer') }))
-  const rest = ranked.slice(5).reduce((sum, row) => sum + pick(row), 0)
-  return rest ? [...head, { label: t('tenants.mix.other'), value: rest, detail: n(rest, 'integer') }] : head
-}
+const share = (pick: (row: Row) => number) => rollup(rows.value.map((row) => ({ label: row.node.name, value: pick(row) })), t('ui.other'))
 const mix = computed(() => share((row) => row.skills))
 const spread = computed(() => share((row) => row.namespaces))
 
@@ -110,11 +97,11 @@ const create = reactive(ingest.useCreateNode({ mutation: { meta: { invalidates, 
 const change = reactive(ingest.useUpdateNode({ mutation: { meta: { invalidates, success: (node: Node) => ({ key: node.status === 'archived' ? 'tenants.archived' : 'tenants.restored', params: { name: node.name } }) } } }))
 const impersonate = reactive(ingest.useCreateImpersonation())
 
-const blank = (): z.input<typeof Draft> => ({ parent_id: 1, type: 'tenant', name: '', slug: '' })
+const blank = (): models.ingest.CreateNodeBody => ({ parent_id: 1, type: 'tenant', name: '', slug: '' })
 
 const form = useForm({
   defaultValues: blank(),
-  validators: { onSubmit: Draft },
+  validators: { onSubmit: models.ingest.CreateNodeBody },
   onSubmit: ({ value }) =>
     create.mutate(
       { data: { ...value, name: value.name.trim(), slug: value.slug.trim() } },
@@ -171,7 +158,7 @@ const table = useDataTable({ name: 'tenants', columns, data: rows })
 const person = columnHelper<Member>()
 const roster = useDataTable({
   columns: person.columns([
-    person.accessor('email', { header: () => t('members.member'), cell: ({ row }) => h(Person, { name: row.original.account?.name || row.original.email, detail: row.original.email }) }),
+    person.accessor('email', { header: () => t('members.member'), cell: ({ row }) => h(Entity, { name: row.original.account?.name || row.original.email, detail: row.original.email }) }),
     person.accessor('status', {
       header: () => t('term.status'),
       cell: ({ row }) =>

@@ -1,7 +1,8 @@
 import { z } from 'zod'
+import { Member } from '../ingest'
 
 export const MembersSearch = z.object({
-  tab: z.enum(['all', 'invited', 'active', 'inactive']).default('active').catch('active'),
+  tab: Member.shape.status.or(z.literal('all')).default('active').catch('active'),
   q: z.string().default('').catch(''),
 })
 

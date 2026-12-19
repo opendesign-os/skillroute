@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -43,12 +42,12 @@ func Contract() ([]byte, error) {
 	return json.MarshalIndent(server.OpenAPI(), "", "  ")
 }
 
-func Migrate(ctx context.Context, config Config) error {
-	return repositories.Migrate(ctx, config.Database)
+func Migrate(ctx context.Context, database string) error {
+	return repositories.Migrate(ctx, database)
 }
 
-func Recover(ctx context.Context, config Config, email string) error {
-	pool, err := repositories.Connect(ctx, config.Database)
+func Recover(ctx context.Context, database, email string) error {
+	pool, err := repositories.Connect(ctx, database)
 	if err != nil {
 		return err
 	}
@@ -72,7 +71,7 @@ func Open(ctx context.Context, config Config) (*App, error) {
 		}
 		return nil, err
 	}
-	pool, err := repositories.Connect(ctx, config.Database)
+	pool, err := repositories.Connect(ctx, config.Database.URL)
 	if err != nil {
 		return fail(err)
 	}
@@ -94,7 +93,7 @@ func Open(ctx context.Context, config Config) (*App, error) {
 	options := services.Options{
 		Store: repositories.New(pool, queue), Storage: storage, Detector: detector,
 		Remotes: []domain.Remote{&clients.Fetcher{Git: config.Git, Secret: config.Webhook}},
-		Domains: config.Domains, Interval: config.Git.Interval, Grace: config.Grace,
+		Domains: config.Domains, Interval: config.Git.Interval, Grace: config.Grace, Log: signals.Log,
 	}
 	if config.Encoder != "" {
 		if options.Encoder, err = encoder.New(config.Encoder); err != nil {
@@ -105,11 +104,10 @@ func Open(ctx context.Context, config Config) (*App, error) {
 		options.Annotator = clients.NewChat(config.Annotate, config.Domains)
 	}
 	service := services.New(options)
-	address, _ := url.Parse(config.URL)
 	module, err := iam.New(ctx, iam.Options{
 		Pool: pool, Products: []iam.Registry{policy.Registry()}, Hooks: service.Hooks(),
-		Issuer: config.Identity.Issuer, Audience: config.Identity.Audience, Resources: api.Resources(config.URL),
-		Origin: address.Scheme + "://" + address.Host, Log: signals.Log,
+		Issuer: config.Issuer(), Audience: config.Origin(), Resources: config.Resources(),
+		Origin: config.Origin(), Log: signals.Log,
 	})
 	if err != nil {
 		return fail(err)
@@ -119,7 +117,7 @@ func Open(ctx context.Context, config Config) (*App, error) {
 	if err := service.Sources.Observe(); err != nil {
 		return fail(err)
 	}
-	server := api.New(api.Options{Services: service, IAM: module, URL: config.URL, Ping: pool.Ping, Log: signals.Log})
+	server := api.New(api.Options{Services: service, IAM: module, Ping: pool.Ping, Log: signals.Log})
 	return &App{Handler: api.Console(config.Console, server), Queue: queue, IAM: module, Log: signals.Log, closers: closers}, nil
 }
 

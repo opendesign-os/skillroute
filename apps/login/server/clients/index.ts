@@ -1,3 +1,3 @@
-export { document, email, events, grant, impersonating, membership, tenant } from './directory'
+export { document, events, grant, impersonating, latest, member, membership, tenant } from './directory'
 export type { Document } from './directory'
-export { send } from './mail'
+export { deferred, refused, send } from './mail'

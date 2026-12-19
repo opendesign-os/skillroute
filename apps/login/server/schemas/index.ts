@@ -24,6 +24,7 @@ export const user = pgTable("user", {
     .notNull(),
   username: text("username").unique(),
   twoFactorEnabled: boolean("two_factor_enabled").default(false),
+  language: text("language"),
 });
 
 export const session = pgTable(

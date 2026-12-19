@@ -27,9 +27,10 @@ const metadataLimit = 1 << 20
 var ErrDevice = errors.New("the authorization server does not support device authorization")
 
 type IdentityOptions struct {
-	Server string
-	Client string
-	Scopes []string
+	Server   string
+	Resource string
+	Client   string
+	Scopes   []string
 }
 
 type Identity struct {
@@ -42,8 +43,12 @@ type Identity struct {
 
 func Discover(ctx context.Context, options IdentityOptions) (*Identity, error) {
 	client := &http.Client{Timeout: 30 * time.Second, Transport: otelhttp.NewTransport(nil)}
-	resource := strings.TrimSuffix(options.Server, "/")
-	protected, err := oauthex.GetProtectedResourceMetadata(ctx, resource+"/.well-known/oauth-protected-resource", resource, client)
+	resource := options.Resource
+	address, err := url.Parse(resource)
+	if err != nil {
+		return nil, err
+	}
+	protected, err := oauthex.GetProtectedResourceMetadata(ctx, address.Scheme+"://"+address.Host+"/.well-known/oauth-protected-resource"+address.Path, resource, client)
 	if err != nil {
 		return nil, fmt.Errorf("read the authorization server of %s: %w", resource, err)
 	}
